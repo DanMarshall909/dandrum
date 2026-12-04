@@ -76,7 +76,7 @@ Alternative considered: maintain parallel capability tables in `web/trigger/engi
 Unify `PublicParameter` (`src/trigger-host/src/parameters.rs`), `ParameterDescriptor` (`web/trigger/shell/parameter-descriptor.mjs`), and Trigger's `Parameter` DTO on one schema:
 
 - `id`: canonical stable parameter ID (or preserved public alias for existing instruments)
-- `host_slot`: immutable numeric plugin slot (`u32`), never reused or renumbered when a parameter is renamed or other parameters are added/removed. **Structural host-slot growth, accepted by Dan on 4 December 2026:** newly added public parameters beyond the 23 established `dandrum.trigger.advanced-drums.v1` slots allocate monotonic persisted `host_slot` IDs (`>= 0x6000`) in patch metadata for headless/session stability, with dynamic DAW host parameter-count rescan (`CLAP_PARAM_RESCAN_ALL` / VST3 `restartComponent(kParamValuesChanged)`) explicitly capability-flagged so hosts that forbid dynamic parameter-count changes retain fixed-slot safety.
+- `host_slot`: immutable numeric plugin slot (`u32`), never reused or renumbered when a parameter is renamed or other parameters are added/removed. **Structural host-slot growth, accepted by Dan on 4 December 2026:** newly added public parameters beyond the 23 established `dandrum.trigger.advanced-drums.v1` slots allocate monotonic persisted `host_slot` IDs (`>= 0x6000`) in patch metadata for headless/session stability, with dynamic DAW host parameter-count rescan (`CLAP_PARAM_RESCAN_ALL` / VST3 `restartComponent(kReloadComponent)` component reload, noting that VST3 has no live in-place parameter-count rescan equivalent to `CLAP_PARAM_RESCAN_ALL`) explicitly capability-flagged so hosts that forbid dynamic parameter-count changes or reloads retain fixed-slot safety.
 - `name`: mutable display label
 - `value_type`: `float` | `integer` | `enum` | `boolean` (with `enum_values` when `enum`)
 - `unit`: physical unit (`Hz`, `dB`, `st`, `ms`, `s`, `%`, `pan`, `ratio`, `normalised`)
@@ -97,7 +97,7 @@ Alternative considered: derive `host_slot` by hashing display names or array ind
 Preserve `instrument-presets` and `dandrum-instrument-session` ownership:
 - Structural edits (adding/removing `poly` regions, modules, cables, named buses, or mapping rules) produce a new structural patch revision prepared off the audio callback. If validation or preparation fails, the accepted patch, active runtime, sounding voices, host slots, and undo/redo history remain intact.
 - Compatible preset documents target only declared `preset_surface` aliases and resource static parameters and cannot mutate graph topology.
-- Saving and loading preserve canonical identities, template provenance, and `host_slot` bindings across restarts while retaining backward compatibility with existing `DTRGSTAT` v1/v2/v3 state payloads.
+- Saving and loading preserve canonical identities, template provenance, and `host_slot` bindings across restarts while retaining backward compatibility with existing unframed legacy v2 JSON `SavedState` (`src/trigger-host/tests/fixtures/trigger-v2-state.json`) and v3 `DTRGSTAT` binary-framed portable state payloads (continuing to reject invalid legacy versions such as v1).
 
 ## Risks / Trade-offs
 

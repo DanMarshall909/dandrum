@@ -24,7 +24,7 @@ Trigger's current React contract (`web/trigger/engine/contract.ts`), mock domain
 
 ## Impact
 
-- Kernel discovery and document surface (`src/rust-engine/src/kernel.rs`, `src/rust-engine/src/kernel/document.rs`, `src/rust-engine/src/preparation.rs`).
+- Kernel discovery, schema, and document surface (`schema/patch.schema.yaml`, `src/rust-engine/src/kernel.rs`, `src/rust-engine/src/kernel/document.rs`, `src/rust-engine/src/preparation.rs`).
 - Trigger host and plugin parameter/state boundaries (`src/trigger-host/src/parameters.rs`, `src/trigger-host/src/state.rs`, `src/vst3-adapter/src/parameters.rs`, `src/clap-adapter/src/trigger.rs`, `src/instrument-session/src/lib.rs`).
 - Trigger contract, projection, native compiler, and curated UI models (`web/trigger/engine/contract.ts`, `native-document.mjs`, `native-engine.mjs`, `native-controls.mjs`, `domains/instrument.mjs`, `voice-defaults.mjs`, `web/trigger/shell/routing-model.mjs`, `web/trigger/shell/voice-model.mjs`, `web/trigger/shell/parameter-descriptor.mjs`).
 - Rust, JavaScript, and native host tests; unblocks #7 (minimum identity/capability vertical slice), #8 (modulation scope, domains, combination, and timing), and #9 (Task 1.1 stable voice-amplitude, layer-gain, and template provenance contracts). No second voice allocator or DSP primitive rewrite is introduced.
