@@ -7526,6 +7526,25 @@ values:
     .expect("valid preset loads");
     let applied = patch.apply_preset(&valid_preset).expect("preset applies");
     assert_eq!(applied.metadata().trigger(), patch.metadata().trigger());
+
+    let ineligible_patch = load_kernel_patch_str(
+        r#"
+instrument: { id: dandrum.trigger-test, preset_schema_version: 1 }
+ports:
+  - { name: level, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+preset_surface:
+  parameters:
+    - { name: main.level, maps_to: level, eligibility: { automation: true, modulation: true, preset: false } }
+modules:
+  - { id: amp, type: gain, static: { channels: 1 } }
+"#,
+    )
+    .expect("patch loads");
+    assert!(
+        ineligible_patch.apply_preset(&valid_preset).is_err(),
+        "preset must reject parameter with eligibility.preset == false"
+    );
 }
 
 #[test]
@@ -8262,6 +8281,32 @@ connections:
     assert_eq!(params_v2[0].host_slot, DYNAMIC_HOST_SLOT_BASE);
     assert_eq!(params_v2[1].host_slot, DYNAMIC_HOST_SLOT_BASE + 1);
     assert_eq!(params_v2[1].domain, ParameterDomain::Bipolar);
+
+    // Deleting 0x6000 while keeping 0x6001 must allocate >= 0x6002 rather than reusing 0x6000.
+    let patch_v3 = load_kernel_patch_str(
+        r#"
+ports:
+  - { name: p_new, direction: input, signal: control, channels: 1, default: 0.5, min: -1.0, max: 1.0, maps_to: osc.pitch }
+  - { name: p_added, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+preset_surface:
+  parameters:
+    - name: poly.main.osc.pitch
+      maps_to: p_new
+      host_slot: 24577
+    - name: poly.main.amp.gain
+      maps_to: p_added
+modules:
+  - { id: osc, type: oscillator, static: { waveform: saw, channels: 1 } }
+  - { id: amp, type: gain, static: { channels: 1 } }
+connections:
+  - { from: osc.audio, to: amp.audio_in }
+"#,
+    )
+    .expect("monotonic slot patch loads");
+    let params_v3 = patch_v3.discover_parameters();
+    assert_eq!(params_v3[0].host_slot, DYNAMIC_HOST_SLOT_BASE + 1);
+    assert_eq!(params_v3[1].host_slot, DYNAMIC_HOST_SLOT_BASE + 2);
 
     // Invalid metadata cases must be rejected cleanly.
     for invalid_alias in [

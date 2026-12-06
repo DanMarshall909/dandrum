@@ -84,9 +84,16 @@ export function SamplePage({model}) { return <>{model.isSample && <>
                 {model.ann && <><span style={{"font": "500 11px/16px var(--font-value)","color": "var(--dd-warn)","background": "var(--dd-warn-wash)","border": "1px dashed var(--dd-warn)","borderRadius": "2px","padding": "0 5px","whiteSpace": "nowrap"}}>{g.ann}</span></>}
               </div>
               <div style={{"display": "flex","gap": "0"}}>
-                {(g.knobs || []).map((k,index) => <React.Fragment key={k.id ?? k.key ?? index}>
-                  <div data-knob={k.key} data-reset={"knob|" + (k.key)} style={{"borderRadius": "4px","boxShadow": k.ring}}><DD.Knob {...model.kTight} size="sm" value={k.v} defaultValue={k.default} descriptor={k.descriptor} parseValue={k.parse} onCommit={k.commit} onChange={k.set} bipolar={k.bi} label={k.label} valueText={k.t} modulations={k.mods} hostAutomated={k.host} assigning={model.assigning}></DD.Knob></div>
-                </React.Fragment>)}
+                {(g.knobs || []).map((k,index) => {
+                  const timing=k.updateTiming??k.descriptor?.updateTiming??'live';
+                  const cue=k.timingCue??(timing==='next_event'?'Next note':timing==='preparation'?'On prepare':'Live');
+                  return <React.Fragment key={k.id ?? k.key ?? index}>
+                    <div data-knob={k.key} data-reset={"knob|" + (k.key)} data-update-timing={timing} title={timing!=='live'?`${k.label} · ${cue}`:undefined} style={{"borderRadius": "4px","boxShadow": k.ring}}>
+                      <DD.Knob {...model.kTight} size="sm" value={k.v} defaultValue={k.default} descriptor={k.descriptor} parseValue={k.parse} onCommit={k.commit} onChange={k.set} bipolar={k.bi} label={k.label} valueText={k.t} modulations={k.mods} hostAutomated={k.host} assigning={model.assigning} updateTiming={timing} timingCue={cue}></DD.Knob>
+                      {timing!=='live'&&<span className="timing-cue" style={{"display":"block","font":"600 9px/12px var(--font-ui)","color":"var(--dd-paper-3)","textTransform":"uppercase","letterSpacing":".04em","textAlign":"center"}}>{cue}</span>}
+                    </div>
+                  </React.Fragment>;
+                })}
               </div>
             </div>
           </React.Fragment>)}

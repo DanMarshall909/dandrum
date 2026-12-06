@@ -113,12 +113,43 @@ test('native projection round-trips multi-module voice graphs, additional named 
   assert.equal(patch.params['drums.level'].provenance?.templateRole,'voice_amplitude');
   assert.ok(patch.buses.some(b=>b.id==='perc_aux'&&b.channels.length===2));
   assert.ok(patch.buses.some(b=>b.id==='sub_mono'&&b.channels.length===1));
+  assert.ok(patch.modules.some(m=>m.id==='sub_gain'&&m.canonicalId==='root.sub_gain'&&m.type==='gain'));
 
   const recompiled=parse(compileNativePatch(patch,nativeSession));
   assert.equal(recompiled.metadata.trigger.compact,true);
   assert.ok(recompiled.ports.some(p=>p.name==='perc_aux'&&p.channels===2));
   assert.ok(recompiled.ports.some(p=>p.name==='sub_mono'&&p.channels===1));
   assert.ok(recompiled.modules.some(m=>m.id==='sub_gain'&&m.type==='gain'));
+
+  const clearedPatch=structuredClone(patch);
+  delete clearedPatch.triggerMetadata;
+  const recompiledCleared=parse(compileNativePatch(clearedPatch,nativeSession));
+  assert.equal(recompiledCleared.metadata.trigger,undefined);
+
+  const polyYaml=`
+metadata: { name: Poly Combo }
+module_definitions:
+  - type: hybrid_voice
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: mix.mix }
+    modules:
+      - { id: player, type: sample_player, static: { source: kick, region: hit, channels: 2 } }
+      - { id: sub_osc, type: oscillator, static: { waveform: sine, channels: 2 } }
+      - { id: mix, type: audio_mixer, static: { channels: 2 } }
+    connections:
+      - { from: player.audio, to: mix.inputs }
+      - { from: sub_osc.audio, to: mix.inputs }
+ports:
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: voices.audio }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: voices, type: poly, static: { definition: hybrid_voice, max_voices: 4 } }
+`;
+  const polySession={yaml:polyYaml,sourcePath:'/repo/poly.yaml',connection:nativeSession.connection,document:{generation:1,instrumentId:'poly-combo',sources:[],maps:[],parameters:[],outputBuses:[{id:'master',name:'Master',main:true,channels:['left','right']}]}};
+  const polyPatch=patchFromSession(polySession);
+  assert.ok(polyPatch.modules.some(m=>m.canonicalId==='poly.voices.player'&&m.type==='Sample player'));
+  assert.ok(polyPatch.modules.some(m=>m.canonicalId==='poly.voices.sub_osc'&&m.type==='oscillator'));
+  assert.ok(polyPatch.modules.some(m=>m.canonicalId==='poly.voices.mix'&&m.type==='audio_mixer'));
 
   const engine=new NativeEngine({backend:backend(nativeSession),pollMs:0,heartbeatMs:0});
   t.after(()=>engine.close());

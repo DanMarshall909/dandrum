@@ -36,7 +36,7 @@ export function modulationModel(presenter,model){
     model.me={id:mod.id,routeId:current?.id,name:mod.name,slot:mod.slot,dest:patch.routes.filter(r=>r.source===mod.id).map(r=>r.destination).join(', ')||'Unassigned',amt:amount(a),pol:current?.polarity==='Bi'?'bipolar':'unipolar',bi:current?.polarity==='Bi',col:color(mod.slot),
       shapes:shapeList.map(([id,label])=>({id,label})),shape:mod.shape,setShape:shape=>command('Change '+mod.name+' shape','setModulator',mod.id,{shape}),ghost:shapePoints(mod,current),pts:shapePoints(mod,current,a),live:0,yTop:current?.polarity==='Bi'?'+100%':'100%',yBot:current?.polarity==='Bi'?'−100%':'0',xLabel:lfo?(mod.config.rate??2.4).toFixed(2)+' Hz':env?'time · note on → release':rand?'per note':'input 0–100%',
       knobs:modulatorKnobs(presenter,mod,current),toggles:toggles.map(([key,label])=>({label,on:!!mod.config[key],change:value=>command('Change '+mod.name+' '+label,'setModulator',mod.id,{config:{...mod.config,[key]:value}})})),addDest:e=>openDestination(e,mod.id)};
-  }else model.isMod=false;
+  }else{model.me=null;if(!model.modulationDisabled)model.isMod=false;}
   presenter.controlKnobs=[...model.sampleKnobGroups.flatMap(g=>g.knobs),...model.voiceSecs.flatMap(s=>s.knobs),...(model.me?.knobs??[]),...(model.processorControls??[]),...model.insp.rows.filter(row=>row.knobs).flatMap(row=>row.list)];
   if(model.page==='mod'&&mod){
     const currentRoute=presenter.state.modInsp?patch.routes.find(r=>r.source===mod.id):selected;

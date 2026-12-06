@@ -7,7 +7,7 @@ export function nativeControls(presenter,model){
   const patch=presenter.props.store.getSnapshot().patch,rule=patch.rules.find(rule=>rule.id===presenter.state.zoneSel);
   const groups=new Map();
   const knob=parameter=>{
-    const descriptor=descriptorFromParameterMetadata(parameter);
+    const descriptor=descriptorFromParameterMetadata(parameter,{normalized:true});
     const updateTiming=descriptor.updateTiming;
     const label=parameter.name&&parameter.name!==parameter.id
       ?parameter.name

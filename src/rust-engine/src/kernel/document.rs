@@ -376,6 +376,14 @@ impl KernelPatch {
         }
         for alias in &self.preset_surface.parameters {
             if let Some(value) = preset.values.get(&alias.name) {
+                if !alias.metadata().eligibility.preset {
+                    diagnostics.push(Diagnostic::new(
+                        error_codes::VALIDATION_INVALID_VALUE,
+                        Severity::Error,
+                        format!("preset target {} is not eligible for presets", alias.name),
+                    ));
+                    continue;
+                }
                 match value {
                     ParameterValue::Number(value)
                         if value.is_finite()
@@ -1080,7 +1088,12 @@ fn resolve_preset_surface(
             ));
         }
     }
-    let mut next_dynamic_slot = DYNAMIC_HOST_SLOT_BASE;
+    let mut next_dynamic_slot = used_slots
+        .iter()
+        .copied()
+        .filter(|&slot| slot >= DYNAMIC_HOST_SLOT_BASE)
+        .max()
+        .map_or(DYNAMIC_HOST_SLOT_BASE, |max| max.saturating_add(1));
 
     for alias in &document.parameters {
         if alias.name.trim().is_empty() {
@@ -1115,12 +1128,9 @@ fn resolve_preset_surface(
                 {
                     legacy
                 } else {
-                    while used_slots.contains(&next_dynamic_slot) {
-                        next_dynamic_slot += 1;
-                    }
                     let assigned = next_dynamic_slot;
                     used_slots.insert(assigned);
-                    next_dynamic_slot += 1;
+                    next_dynamic_slot = next_dynamic_slot.saturating_add(1);
                     assigned
                 };
                 match resolve_alias_metadata(alias, port, root, host_slot) {

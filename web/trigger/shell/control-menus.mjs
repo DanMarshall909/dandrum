@@ -23,11 +23,11 @@ export function controlMenus(presenter,model){
   }
   if(!menu)return;
   const destination=destinationFor(menu.label),routes=patch.routes.filter(r=>r.destination===destination),path=menu.path??[],setPath=path=>presenter.setState({kmenu:{...menu,path}});
-  const midiTarget=patch.params[menu.label]?.id;
+  const midiTarget=patch.params[menu.label]?.id,modUnavailable=!!model.modulationDisabled;
   model.kmenus=[fit(menu.x,menu.y,menu.label,[
-    {label:'Modulation',submenu:true,icon:'modulate',onSelect:()=>setPath(['mod'])},
-    {label:'Learn MIDI',disabled:!midiTarget,shortcut:!midiTarget?'Not a live parameter':'',onSelect:()=>{close();presenter.learnMidi(midiTarget);}},
-    {label:'Map to macro…',submenu:true,onSelect:()=>setPath(['macro'])},{separator:true},
+    {label:'Modulation',submenu:!modUnavailable,disabled:modUnavailable,shortcut:modUnavailable?'Unavailable':'',icon:'modulate',onSelect:()=>setPath(['mod'])},
+    {label:'Learn MIDI',disabled:modUnavailable||!midiTarget,shortcut:modUnavailable?'Unavailable':!midiTarget?'Not a live parameter':'',onSelect:()=>{close();presenter.learnMidi(midiTarget);}},
+    {label:'Map to macro…',submenu:!modUnavailable,disabled:modUnavailable,shortcut:modUnavailable?'Unavailable':'',onSelect:()=>setPath(['macro'])},{separator:true},
     {label:'Reset to default',disabled:!patch.params[menu.label]&&!presenter.controlKnobs?.some(k=>k.key===menu.label),shortcut:'Middle-click',onSelect:()=>presenter.resetTarget('knob',menu.label)},
   ])];
   const direction=menu.x+3*264>model.W?-1:1;

@@ -43,6 +43,24 @@ test('native controls bind labels, units, domains, and updateTiming from metadat
   const desc=descriptorFromParameterMetadata(engine.getPatch().params.opaque_id_42);
   assert.equal(desc.updateTiming,'next_event');
   assert.equal(desc.kind,'linear');
+
+  const nativePatch=engine.getPatch();
+  const kickTrimKnob=kickKnob;
+  assert.equal(kickTrimKnob.t,'1');
+  assert.equal(kickTrimKnob.descriptor.toPosition(kickTrimKnob.v),kickTrimKnob.v);
+  assert.equal(kickTrimKnob.descriptor.toNative(0.5),0.5);
+  assert.equal(kickTrimKnob.parse('2'),0.5);
+
+  const intDesc=descriptorFromParameterMetadata({valueType:'integer',domain:'linear',min:1,max:16,default:8});
+  assert.equal(intDesc.kind,'integer');
+  assert.equal(intDesc.discrete,true);
+  assert.equal(intDesc.step,1);
+
+  const boolDesc=descriptorFromParameterMetadata({valueType:'boolean',domain:'boolean',min:0,max:1,default:1});
+  assert.equal(boolDesc.kind,'boolean');
+  assert.equal(boolDesc.discrete,true);
+  assert.deepEqual(boolDesc.values,[0,1]);
+  assert.equal(nativePatch.params.opaque_id_42.updateTiming,'next_event');
 });
 
 test('routing model exposes an additional valid named bus beyond rev/dly dynamically without routing UI edits',async t=>{
@@ -74,7 +92,7 @@ test('unsupported adapter capabilities are disabled and explained truthfully in 
   const store=new Store(engine),presenter=new ShellPresenter(store);
   t.after(()=>{store.close();engine.close();});
 
-  store.select({st:'voice'});
+  store.select({st:'voice',kmenu:{x:40,y:40,label:'drums.level'}});
   const voiceModel=presenter.buildModel();
   assert.equal(voiceModel.capabilities.features.modulation,false);
   assert.equal(voiceModel.capabilities.features.fx,false);
@@ -83,6 +101,10 @@ test('unsupported adapter capabilities are disabled and explained truthfully in 
   assert.equal(voiceModel.fxDisabled,true);
   assert.ok(voiceModel.fxDisabledReason);
   assert.equal(voiceModel.routeDestinations.some(d=>d.id==='Send · Reverb'),false);
+  const kmenuItems=voiceModel.kmenus[0].items;
+  assert.equal(kmenuItems.find(item=>item.label==='Modulation').disabled,true);
+  assert.equal(kmenuItems.find(item=>item.label==='Learn MIDI').disabled,true);
+  assert.equal(kmenuItems.find(item=>item.label==='Map to macro…').disabled,true);
 
   await assert.rejects(()=>engine.addProcessor('drums','EQ'),error=>error.code==='capabilityUnavailable');
 });

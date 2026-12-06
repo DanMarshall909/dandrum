@@ -34,6 +34,35 @@ function relativeSamplePath(uri,sourcePath){
   return relative;
 }
 
+function projectModulesFromGraph(graph){
+  const raw=(graph?.modules??[]).filter(module=>!['midi_input','audio_output'].includes(module.type));
+  if(!raw.length||raw.every(module=>['audio_mixer','control_mixer'].includes(module.type))){
+    return [{id:'sample',canonicalId:'poly.main.sample',type:'Sample player',params:{mode:'once'},paramIds:{}}];
+  }
+  const defs=new Map((graph?.module_definitions??[]).map(def=>[def.type,def]));
+  const projected=[],usedIds=new Set();
+  const allocId=preferred=>{let id=preferred;if(!usedIds.has(id)){usedIds.add(id);return id;}let i=2;while(usedIds.has(`${preferred}_${i}`))i+=1;id=`${preferred}_${i}`;usedIds.add(id);return id;};
+  for(const module of raw){
+    if(module.type==='sample_map_player'||module.type==='sample_player'){
+      projected.push({id:allocId('sample'),canonicalId:'poly.main.sample',nativeId:module.id,nativeType:module.type,type:'Sample player',params:{mode:'once'},paramIds:{}});
+    }else if(module.type==='poly'){
+      const def=defs.get(module.static?.definition);
+      const inner=(def?.modules??[]).filter(item=>!['midi_input','audio_output'].includes(item.type));
+      if(inner.length){
+        for(const item of inner){
+          const isSampler=item.type==='sample_player'||item.type==='sample_map_player';
+          projected.push({id:allocId(isSampler?'sample':`${module.id}.${item.id}`),canonicalId:`poly.${module.id}.${item.id}`,nativeId:item.id,nativeType:item.type,type:isSampler?'Sample player':item.type,params:clone(item.static??{}),paramIds:{}});
+        }
+      }else{
+        projected.push({id:allocId(module.id),canonicalId:`poly.${module.id}`,nativeId:module.id,nativeType:module.type,type:module.type,params:clone(module.static??{}),paramIds:{}});
+      }
+    }else{
+      projected.push({id:allocId(module.id),canonicalId:`root.${module.id}`,nativeId:module.id,nativeType:module.type,type:module.type,params:clone(module.static??{}),paramIds:{}});
+    }
+  }
+  return projected;
+}
+
 /** Project prepared frame bounds rather than inventing duration or sample metadata. */
 export function patchFromSession(session){
   const {document,sourcePath}=session,graph=parse(session.yaml);
@@ -41,7 +70,7 @@ export function patchFromSession(session){
   const patch=emptyPatch();patch.macros=[];patch.id=document.instrumentId;patch.name=graph.metadata?.name??document.instrumentId;
   if(graph.metadata?.trigger&&typeof graph.metadata.trigger==='object')patch.triggerMetadata=clone(graph.metadata.trigger);
   patch.nodes[0].name=patch.name;
-  patch.modules=[{id:'sample',canonicalId:'poly.main.sample',type:'Sample player',params:{mode:'once'},paramIds:{}}];
+  patch.modules=projectModulesFromGraph(graph);
   patch.polyRegions=(graph.modules??[]).filter(module=>module.type==='poly').map(module=>({id:module.id,static:clone(module.static??{})}));
   const player=graph.modules?.find(module=>module.type==='sample_map_player');
   patch.voicePolicy.limit=player?.static?.max_voices??16;patch.voicePolicy.steal=player?.static?.voice_steal??'oldest';
@@ -111,9 +140,9 @@ export function patchFromSession(session){
   return patch;
 }
 
-function validateCapabilities(patch,declaredBuses){
-  if(patch.modules.some(module=>module.type!=='Sample player'||module.bypassed))unsupported('Voice modules and bypass');
-  if(patch.modules.some(module=>module.params.mode&&module.params.mode!=='once'))unsupported('Voice playback modes');
+function validateCapabilities(patch,declaredBuses,declaredModuleIds=new Set(['sample'])){
+  if(patch.modules.some(module=>module.bypassed||(module.type!=='Sample player'&&!declaredModuleIds.has(module.id))))unsupported('Voice modules and bypass');
+  if(patch.modules.some(module=>module.type==='Sample player'&&module.params.mode&&module.params.mode!=='once'))unsupported('Voice playback modes');
   if(patch.modulators.length||patch.routes.length||patch.macros.some(macro=>macro.bindings?.length||macro.value))unsupported('Modulation and macros');
   if(patch.chains.some(chain=>chain.modules.length||chain.muted||chain.level)||patch.buses.some(bus=>!declaredBuses.has(bus.id)||bus.muted||bus.level))unsupported('FX and additional output buses');
   if(patch.nodes.some(node=>(node.output&& !['inherit','main'].includes(node.output))||Object.values(node.sends??{}).some(Boolean)))unsupported('Output routing and sends');
@@ -160,14 +189,19 @@ function retainSilentSurface(graph,session,patch){
 export function compileNativePatch(patch,session,{retainPublicSurface=false}={}){
   const graph=clone(parse(session.yaml));
   const declaredBuses=new Set(discoverBusesFromGraph(graph,session.document?.buses).map(bus=>bus.id));
-  validateCapabilities(patch,declaredBuses);
+  const declaredModuleIds=new Set(projectModulesFromGraph(graph).map(module=>module.id));
+  validateCapabilities(patch,declaredBuses,declaredModuleIds);
   if(!graph.modules?.some(module=>module.type==='sample_map_player')){
     if(!retainPublicSurface)throw new Error('Native sampler graph has no sample map player');
     restoreSamplerGraph(graph,session);
   }
   const publicIds=new Set((graph.preset_surface?.parameters??[]).map(parameter=>parameter.name));
   if(Object.keys(patch.params).some(id=>!publicIds.has(id)))unsupported('Controls absent from the native parameter surface');
-  graph.metadata={...graph.metadata,name:patch.name,...(patch.triggerMetadata&&typeof patch.triggerMetadata==='object'?{trigger:clone(patch.triggerMetadata)}:{})};
+  const metadata=clone(graph.metadata??{});
+  metadata.name=patch.name;
+  if(patch.triggerMetadata&&typeof patch.triggerMetadata==='object')metadata.trigger=clone(patch.triggerMetadata);
+  else delete metadata.trigger;
+  graph.metadata=metadata;
   const sourceIds=new Map(),regionRefs=new Map(),compiledRegions=new Map();
   const sources=patch.assets.map(asset=>{
     if(asset.state!=='loaded'||(!asset.uri.startsWith('/')&&!selectedResource(asset.uri))||asset.render)throw new Error('Native sampler requires real decoded sample assets');

@@ -1,6 +1,7 @@
 import {shapePoints} from './modulator-shape.mjs';
 import {moduleControls,moduleParameterId} from '../engine/voice-defaults.mjs';
 import {parameterUnits} from './parameter-units.mjs';
+import {descriptorFromParameterMetadata} from './parameter-descriptor.mjs';
 import {envelopeGeometry} from './envelope-geometry.mjs';
 import {envelopeValue} from './envelope-values.mjs';
 const p=(label,value,field)=>({p:true,label,value,field});
@@ -15,8 +16,11 @@ export function voiceModel(presenter,model){
   model.voiceSecs=modules.flatMap(module=>(templates[module.type]??[]).map(section=>{
     const key=module.type==='Filter'?'type':'mode';return {...section,id:module.id+'-'+section.title,sub:module.type==='Lush'?'Lush · Dandrum synth':module.type==='Filter'?'Ladder '+(module.params.slope??24)+' dB':module.type,segV:module.params[key]??section.segV,
       setSeg:value=>command('Change '+module.type+' '+key,'setModuleParam',module.id,key,value),select:()=>select(module.id),
-      knobs:section.knobs.map(knob=>{const id=moduleParameterId(module,knob.key),value=patch.params[id]?.value??module.params[moduleControls[module.type]?.[knob.key]]??knob.v;
-        const units=parameterUnits(knob.key);return {...knob,key:id,v:value,t:units.format(value),parse:units.parse,descriptor:units.descriptor,updateTiming:patch.params[id]?.updateTiming??'live',set:value=>presenter.changeParameter(id,value)};})};
+      knobs:section.knobs.map(knob=>{const id=moduleParameterId(module,knob.key),param=patch.params[id],value=param?.value??module.params[moduleControls[module.type]?.[knob.key]]??knob.v;
+        const updateTiming=param?.updateTiming??'live',timingCue=updateTiming==='next_event'?'Next note':updateTiming==='preparation'?'On prepare':'Live';
+        const hasPhysicalMeta=param&&Number.isFinite(param.physicalMin)&&Number.isFinite(param.physicalMax);
+        const units=hasPhysicalMeta?(()=>{const desc=descriptorFromParameterMetadata(param,{normalized:true});return {descriptor:desc,format:v=>desc.format(v),parse:text=>{const r=desc.parseEdit(text);return r.valid?r.position:null;}};})():parameterUnits(knob.key);
+        return {...knob,key:id,v:value,t:units.format(value),parse:units.parse,descriptor:units.descriptor,updateTiming,timingCue,set:value=>presenter.changeParameter(id,value)};})};
   }));
   if(modules[0]?.type==='Sample player'&&modules[1]?.type==='Lush'){const pitch=model.voiceSecs.splice(1,1)[0];model.voiceSecs.splice(2,0,pitch);}
   model.editTemplate=()=>presenter.setState({dialog:{kind:'voice-template'}});
