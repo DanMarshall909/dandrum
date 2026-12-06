@@ -1,5 +1,6 @@
 import {emptyPatch} from './presets.mjs';
 import {patchFromSession,compileNativePatch,compiledNativeZoneId} from './native-document.mjs';
+import {buildCapabilityManifest} from './kernel-projection.mjs';
 import {NativeLive} from './native-live.mjs';
 import {createParameterController} from '../../shared/parameter-controller.mjs';
 import {structureOperations} from './domains/structure.mjs';
@@ -162,6 +163,10 @@ export class NativeEngine {
   }
   getTelemetrySnapshot(){return structuredClone(this.live.telemetry);}
   getPatch(){return structuredClone(this.patch);}
+  getCapabilities(){
+    const graph=this.session?.yaml?parse(this.session.yaml):null;
+    return buildCapabilityManifest({patch:this.patch,graph,session:this.session,features:{modulation:!!this.capabilities.modulation,fx:!!this.capabilities.fx,analysis:!!this.capabilities.analysis,multiPoly:(this.patch.polyRegions?.length??0)>1,arbitraryBuses:this.patch.buses.length>0}});
+  }
   id(prefix){let id;const used=new Set(Object.values(this.patch).flatMap(value=>Array.isArray(value)?value.map(item=>item.id):[]));do{id=`${prefix}-${++this.sequence}`;}while(used.has(id));return id;}
   wait(){return new Promise((resolve,reject)=>{const entry={timer:setTimeout(()=>{this.waits.delete(entry);resolve();},this.pollMs),reject};this.waits.add(entry);});}
   async pollJob(name,id,ready='completed'){
@@ -237,9 +242,9 @@ export class NativeEngine {
   }
   edit(name,args){
     try{this.assertNativeEdit(name,args);}catch(error){return Promise.reject(error);}
-    if(unsupported.has(name))return Promise.reject(new Error(`${name} is unsupported by the native sampler`));
-    if(name==='setModuleParam')return Promise.reject(new Error('Voice module configuration is unsupported; use exposed native parameters'));
-    if(['setHistory','addHistory'].includes(name)&&args.some(value=>value?.config?.snap||value?.snap))return Promise.reject(new Error('Zero crossing analysis is unsupported by the native sampler'));
+    if(unsupported.has(name))return Promise.reject(Object.assign(new Error(`${name} is unsupported by the native sampler`),{code:'capabilityUnavailable',method:name}));
+    if(name==='setModuleParam')return Promise.reject(Object.assign(new Error('Voice module configuration is unsupported; use exposed native parameters'),{code:'capabilityUnavailable',method:name}));
+    if(['setHistory','addHistory'].includes(name)&&args.some(value=>value?.config?.snap||value?.snap))return Promise.reject(Object.assign(new Error('Zero crossing analysis is unsupported by the native sampler'),{code:'capabilityUnavailable',method:name}));
     return this.prepared(draft=>operations[name].call(this,draft,...args));
   }
   ownsOperation(method,...args){

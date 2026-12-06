@@ -131,3 +131,63 @@ export function stepRational(rational,direction,descriptor){
 }
 
 export const fractionDragSteps=(verticalPixels,shiftKey=false)=>Math.trunc(verticalPixels/(shiftKey?24:6));
+
+export function descriptorFromParameterMetadata(parameter={}){
+  const min=Number.isFinite(parameter.physicalMin)?parameter.physicalMin:(parameter.min??0);
+  const rawMax=Number.isFinite(parameter.physicalMax)?parameter.physicalMax:(parameter.max??1);
+  const max=rawMax>min?rawMax:min+1;
+  const valueType=parameter.valueType??'float';
+  const domain=parameter.domain??'linear';
+  const unit=parameter.unit??'';
+  const enumLabels=Array.isArray(parameter.enumValues)?parameter.enumValues:[];
+  const isEnum=valueType==='enum'||domain==='enum'||enumLabels.length>0;
+  const isBool=valueType==='bool'||domain==='bool';
+  const kind=isEnum?'enum':isBool?(domain==='bool'?'bool':'integer'):valueType==='int'?'integer':domain;
+  const step=parameter.step??(valueType==='int'||isBool?1:Math.max((max-min)/100,1e-4));
+  const plainUnit=!unit||['normalised','gain','ratio','pan'].includes(unit);
+  const hasPhysicalBounds=Number.isFinite(parameter.physicalMin)&&Number.isFinite(parameter.physicalMax);
+  const rawDefault=hasPhysicalBounds&&Number.isFinite(parameter.default)?min+parameter.default*(max-min):(parameter.default??min);
+  const escapedUnit=unit?String(unit).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'';
+  const base=createParameterDescriptor({
+    kind,
+    min:isBool?0:min,
+    max:isBool?1:max,
+    defaultValue:clamp(rawDefault,isBool?0:min,isBool?1:max),
+    scale:domain==='log'&&min>0&&max>0?'log':'linear',
+    unit:plainUnit?'':unit,
+    step,
+    bipolar:min<0&&max>0,
+    discrete:isEnum||isBool||valueType==='int',
+    ...(isEnum&&enumLabels.length?{
+      values:enumLabels.map((_,index)=>index),
+      formatNative:value=>String(enumLabels[Math.round(value)]??value),
+      parseNative:text=>{
+        const idx=enumLabels.findIndex(label=>String(label).toLowerCase()===normalizedText(text).toLowerCase());
+        return idx>=0?idx:parseUnit(text);
+      },
+    }:isBool?{
+      values:[0,1],
+      formatNative:value=>value>=0.5?'On':'Off',
+      parseNative:text=>{
+        const norm=normalizedText(text).toLowerCase();
+        if(['on','true','1','yes'].includes(norm))return 1;
+        if(['off','false','0','no'].includes(norm))return 0;
+        return parseUnit(text);
+      },
+    }:{
+      formatNative:value=>{
+        const compact=Number(Number(value).toFixed(4)).toString();
+        return plainUnit?compact:`${compact} ${unit}`;
+      },
+      parseNative:escapedUnit?parsePhysical(escapedUnit):parseUnit,
+    }),
+  });
+  return Object.freeze({
+    ...base,
+    updateTiming:parameter.updateTiming??'live',
+    domain,
+    valueType,
+    eligibility:{automation:true,modulation:true,preset:true,...parameter.eligibility},
+    enumLabels:[...enumLabels],
+  });
+}

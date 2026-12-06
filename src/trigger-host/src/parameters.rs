@@ -721,7 +721,36 @@ impl ParameterController {
         }
         self.generation = generation;
         self.admitted_sequence = 0;
+        self.sync_parameter_metadata_from_document();
         Ok(())
+    }
+
+    fn sync_parameter_metadata_from_document(&mut self) {
+        let Ok(discovered) =
+            public_parameters_from_document(&self.host.session().owner_snapshot().yaml)
+        else {
+            return;
+        };
+        for current in &mut self.parameters {
+            if let Some(updated) = discovered.iter().find(|candidate| candidate.id == current.id) {
+                current.name = updated.name.clone();
+                current.host_slot = updated.host_slot;
+                current.value_type = updated.value_type;
+                current.enum_values = updated.enum_values.clone();
+                current.unit = updated.unit.clone();
+                current.domain = updated.domain;
+                current.step = updated.step;
+                if current.control_group.is_none()
+                    || updated.control_group.is_some()
+                    || updated.edit_scope != ParameterEditScope::Instrument
+                {
+                    current.edit_scope = updated.edit_scope;
+                }
+                current.eligibility = updated.eligibility;
+                current.update_timing = updated.update_timing;
+                current.provenance = updated.provenance.clone();
+            }
+        }
     }
     pub fn detach_editor(&mut self, attachment_id: &str) -> Result<(), ParameterError> {
         self.protocol
@@ -1646,6 +1675,7 @@ impl ParameterController {
             // retires this generation for all editors without dropping that End.
             self.end_gestures(None);
             self.generation = next_generation;
+            self.sync_parameter_metadata_from_document();
         }
         Ok(SessionJobProgress::Completed)
     }

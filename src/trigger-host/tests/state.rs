@@ -980,3 +980,67 @@ fn pure_state_projection_reuses_named_metadata_and_rejects_mutated_descriptor_au
     });
     assert_eq!(projected(&mismatched), Err(StateError::Invalid));
 }
+
+#[test]
+fn v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects() {
+    use dandrum_engine::kernel::document::load_kernel_patch_str;
+    use dandrum_trigger_host::state::{StateError, read_header};
+
+    let (_package, root) = package();
+    let (mut owner, _audio) = open(&root);
+    let v2_bytes = include_bytes!("fixtures/trigger-v2-state.json");
+    assert!(read_header(&mut v2_bytes.as_slice()).is_ok());
+
+    let mut v1_json: serde_json::Value = serde_json::from_slice(v2_bytes).unwrap();
+    v1_json["version"] = 1.into();
+    let v1_bytes = serde_json::to_vec(&v1_json).unwrap();
+    assert!(matches!(
+        read_header(&mut v1_bytes.as_slice()),
+        Err(StateError::Invalid)
+    ));
+    assert_eq!(owner.load_state(&mut v1_bytes.as_slice()), Err(StateError::Invalid));
+
+    let mut saved = Vec::new();
+    owner.save_state(&mut saved).unwrap();
+    let upgraded = portable_state_edit::edit(&saved, |metadata| {
+        let doc = metadata["document"].as_str().unwrap();
+        let next = doc
+            .replace(
+                "metadata: { name: Advanced Drum Kit }",
+                "metadata:\n  name: Advanced Drum Kit\n  trigger:\n    group_order: [drums]\n    compact: true",
+            )
+            .replace(
+                "- { name: drums.level, maps_to: level }",
+                "- { name: drums.level, maps_to: level, host_slot: 4099, display_name: Kit Level, template_id: trigger.default_amp, template_role: voice_amplitude }",
+            );
+        metadata["document"] = next.into();
+    });
+
+    let (_fresh_pkg, fresh_root) = package();
+    let (mut fresh, _fresh_audio) = open(&fresh_root);
+    fresh.load_state(&mut upgraded.as_slice()).unwrap();
+    let mut resaved = Vec::new();
+    fresh.save_state(&mut resaved).unwrap();
+
+    let restored_doc = fresh.session().owner_snapshot().yaml;
+    let parsed = load_kernel_patch_str(&restored_doc).unwrap();
+    assert_eq!(parsed.metadata().trigger().unwrap()["compact"], true);
+    let level_meta = parsed
+        .discover_parameters()
+        .into_iter()
+        .find(|p| p.id == "drums.level")
+        .unwrap();
+    assert_eq!(level_meta.host_slot, 4099);
+    assert_eq!(level_meta.name, "Kit Level");
+    assert_eq!(
+        level_meta.provenance.as_ref().map(|p| p.template_role.as_str()),
+        Some("voice_amplitude")
+    );
+    let fresh_level = fresh
+        .parameters()
+        .iter()
+        .find(|p| p.id == "drums.level")
+        .unwrap();
+    assert_eq!(fresh_level.host_slot, 4099);
+    assert_eq!(fresh_level.name, "Kit Level");
+}

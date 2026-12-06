@@ -1,5 +1,12 @@
 import {parse,stringify} from 'yaml';
 import {emptyPatch} from './presets.mjs';
+import {
+  DYNAMIC_HOST_SLOT_BASE,
+  buildCapabilityManifest,
+  deriveParameterMetadata,
+  discoverBusesFromGraph,
+  legacyHostSlot,
+} from './kernel-projection.mjs';
 
 const clone=value=>structuredClone(value);
 const readable=id=>id.replace(/[_.-]+/g,' ');
@@ -32,15 +39,34 @@ export function patchFromSession(session){
   const {document,sourcePath}=session,graph=parse(session.yaml);
   if(!document||!Number.isInteger(document.generation)||!graph)throw new Error('Native sampler session is unavailable');
   const patch=emptyPatch();patch.macros=[];patch.id=document.instrumentId;patch.name=graph.metadata?.name??document.instrumentId;
+  if(graph.metadata?.trigger&&typeof graph.metadata.trigger==='object')patch.triggerMetadata=clone(graph.metadata.trigger);
   patch.nodes[0].name=patch.name;
-  patch.modules=[{id:'sample',type:'Sample player',params:{mode:'once'},paramIds:{}}];
+  patch.modules=[{id:'sample',canonicalId:'poly.main.sample',type:'Sample player',params:{mode:'once'},paramIds:{}}];
+  patch.polyRegions=(graph.modules??[]).filter(module=>module.type==='poly').map(module=>({id:module.id,static:clone(module.static??{})}));
   const player=graph.modules?.find(module=>module.type==='sample_map_player');
   patch.voicePolicy.limit=player?.static?.max_voices??16;patch.voicePolicy.steal=player?.static?.voice_steal??'oldest';
+  const usedSlots=new Set();
   for(const param of document.parameters??[]){
-    patch.params[param.id]={id:param.id,name:param.name,value:param.normalisedValue,default:param.normalisedDefaultValue,min:0,max:1,unit:'normalised',physicalMin:param.minValue,physicalMax:param.maxValue,nativeScope:param.scope,nativeControlGroup:param.controlGroup};
+    const alias=graph.preset_surface?.parameters?.find(item=>item.name===param.id);
+    const slot=param.hostSlot??alias?.host_slot??legacyHostSlot(param.id);
+    if(Number.isInteger(slot)&&slot>0)usedSlots.add(slot);
+  }
+  let dynamicSlot=DYNAMIC_HOST_SLOT_BASE;
+  const allocateSlot=explicit=>{
+    if(Number.isInteger(explicit)&&explicit>0){usedSlots.add(explicit);return explicit;}
+    while(usedSlots.has(dynamicSlot))dynamicSlot+=1;
+    const assigned=dynamicSlot;usedSlots.add(assigned);dynamicSlot+=1;return assigned;
+  };
+  for(const param of document.parameters??[]){
+    const alias=graph.preset_surface?.parameters?.find(item=>item.name===param.id);
+    const port=alias?graph.ports?.find(item=>item.name===alias.maps_to):null;
+    const meta=deriveParameterMetadata(param,port,alias,allocateSlot);
+    patch.params[param.id]={...meta,value:param.normalisedValue,default:param.normalisedDefaultValue,min:0,max:1,physicalMin:param.minValue,physicalMax:param.maxValue,nativeScope:param.scope,nativeControlGroup:param.controlGroup};
     const label={pitch_ratio:'Tune',start_offset:'Start',level:'Gain',pan:'Pan'}[param.id.split('.').at(-1)];
     if(label&&param.scope==='instrument'&&!patch.modules[0].paramIds[label])patch.modules[0].paramIds[label]=param.id;
   }
+  patch.buses=discoverBusesFromGraph(graph,document.buses);
+  patch.capabilities=buildCapabilityManifest({patch,graph,session});
   for(const source of document.sources??[]){
     const declared=graph.assets?.sample_sources?.find(item=>item.id===source.id);
     if(!declared)throw new Error(`Native source ${source.id} has no file provenance`);
@@ -85,11 +111,11 @@ export function patchFromSession(session){
   return patch;
 }
 
-function validateCapabilities(patch){
+function validateCapabilities(patch,declaredBuses){
   if(patch.modules.some(module=>module.type!=='Sample player'||module.bypassed))unsupported('Voice modules and bypass');
   if(patch.modules.some(module=>module.params.mode&&module.params.mode!=='once'))unsupported('Voice playback modes');
   if(patch.modulators.length||patch.routes.length||patch.macros.some(macro=>macro.bindings?.length||macro.value))unsupported('Modulation and macros');
-  if(patch.chains.some(chain=>chain.modules.length||chain.muted||chain.level)||patch.buses.some(bus=>bus.id!=='main'||bus.muted||bus.level))unsupported('FX and additional output buses');
+  if(patch.chains.some(chain=>chain.modules.length||chain.muted||chain.level)||patch.buses.some(bus=>!declaredBuses.has(bus.id)||bus.muted||bus.level))unsupported('FX and additional output buses');
   if(patch.nodes.some(node=>(node.output&& !['inherit','main'].includes(node.output))||Object.values(node.sends??{}).some(Boolean)))unsupported('Output routing and sends');
   if(patch.history.some(op=>op.on&&(op.name==='Normalize'||op.config?.snap)))unsupported('Normalization and zero crossing analysis');
   if(patch.midiLearn)unsupported('MIDI learn');
@@ -132,15 +158,16 @@ function retainSilentSurface(graph,session,patch){
 
 /** A validated sampler graph is compiled before any native transaction is admitted. */
 export function compileNativePatch(patch,session,{retainPublicSurface=false}={}){
-  validateCapabilities(patch);
   const graph=clone(parse(session.yaml));
+  const declaredBuses=new Set(discoverBusesFromGraph(graph,session.document?.buses).map(bus=>bus.id));
+  validateCapabilities(patch,declaredBuses);
   if(!graph.modules?.some(module=>module.type==='sample_map_player')){
     if(!retainPublicSurface)throw new Error('Native sampler graph has no sample map player');
     restoreSamplerGraph(graph,session);
   }
   const publicIds=new Set((graph.preset_surface?.parameters??[]).map(parameter=>parameter.name));
   if(Object.keys(patch.params).some(id=>!publicIds.has(id)))unsupported('Controls absent from the native parameter surface');
-  graph.metadata={...graph.metadata,name:patch.name};
+  graph.metadata={...graph.metadata,name:patch.name,...(patch.triggerMetadata&&typeof patch.triggerMetadata==='object'?{trigger:clone(patch.triggerMetadata)}:{})};
   const sourceIds=new Map(),regionRefs=new Map(),compiledRegions=new Map();
   const sources=patch.assets.map(asset=>{
     if(asset.state!=='loaded'||(!asset.uri.startsWith('/')&&!selectedResource(asset.uri))||asset.render)throw new Error('Native sampler requires real decoded sample assets');

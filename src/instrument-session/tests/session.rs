@@ -1722,3 +1722,86 @@ fn invalid_legacy_clock_rejects_construction_and_preserves_an_existing_session()
     let hit = render_note(session.prepared(), 36);
     assert_eq!((hit[0][0], hit[1][0]), (-0.5, -0.5));
 }
+
+#[test]
+fn metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure() {
+    let (yaml, context, settings) = fixture();
+    let mut session = InstrumentSession::new(&yaml, context, settings).unwrap();
+    let (connection, initial) = session.attach().unwrap();
+    let mut host = RuntimeHost::new(&session, &initial);
+
+    let updated = yaml
+        .replace(
+            "metadata: { name: Advanced Drum Kit }",
+            "metadata:\n  name: Advanced Drum Kit\n  trigger:\n    group_order: [drums]\n    compact: true",
+        )
+        .replace(
+            "- { name: drums.level, maps_to: level }",
+            "- { name: drums.level, maps_to: level, host_slot: 4099, display_name: Kit Level, template_id: trigger.default_amp, template_role: voice_amplitude }",
+        );
+
+    let MappingAdmission::Admitted(job) = session
+        .admit_document(&connection, RequestId(1), initial.revision, updated.clone().into(), [])
+        .unwrap()
+    else {
+        panic!("expected document job admission");
+    };
+    let outcome = session.complete_mapping(job.prepare(), &mut host).unwrap();
+    let committed = accepted_outcome(&outcome).clone();
+    assert_eq!(committed.yaml, updated);
+    assert_eq!((committed.undo_len, committed.redo_len), (1, 0));
+
+    let parsed = load_kernel_patch_str(&committed.yaml).unwrap();
+    assert_eq!(parsed.metadata().trigger().unwrap()["compact"], true);
+    let level_meta = parsed
+        .discover_parameters()
+        .into_iter()
+        .find(|p| p.id == "drums.level")
+        .unwrap();
+    assert_eq!(level_meta.host_slot, 4099);
+    assert_eq!(level_meta.name, "Kit Level");
+    assert_eq!(
+        level_meta.provenance.as_ref().map(|p| p.template_role.as_str()),
+        Some("voice_amplitude")
+    );
+
+    // A subsequent invalid edit must fail preparation and leave committed state & history intact.
+    let invalid = format!("{updated}\ninvalid_root_field: true\n");
+    let MappingAdmission::Admitted(bad_job) = session
+        .admit_document(&connection, RequestId(2), committed.revision, invalid.into(), [])
+        .unwrap()
+    else {
+        panic!("expected bad document admission");
+    };
+    let bad_outcome = session.complete_mapping(bad_job.prepare(), &mut host).unwrap();
+    assert!(matches!(
+        bad_outcome.result,
+        Err(dandrum_instrument_session::RequestFailure::Session(
+            SessionError::InvalidDocument(_)
+        ))
+    ));
+    assert_eq!(session.snapshot(&connection).unwrap(), committed);
+
+    // Undo restores original YAML; redo restores metadata.trigger and persisted slot metadata.
+    let MappingAdmission::Admitted(undo_job) = session
+        .admit_undo(&connection, RequestId(3), committed.revision)
+        .unwrap()
+    else {
+        panic!("expected undo admission");
+    };
+    let undo_outcome = session.complete_mapping(undo_job.prepare(), &mut host).unwrap();
+    let undone = accepted_outcome(&undo_outcome).clone();
+    assert_eq!(undone.yaml, yaml);
+    assert_eq!((undone.undo_len, undone.redo_len), (0, 1));
+
+    let MappingAdmission::Admitted(redo_job) = session
+        .admit_redo(&connection, RequestId(4), undone.revision)
+        .unwrap()
+    else {
+        panic!("expected redo admission");
+    };
+    let redo_outcome = session.complete_mapping(redo_job.prepare(), &mut host).unwrap();
+    let redone = accepted_outcome(&redo_outcome).clone();
+    assert_eq!(redone.yaml, updated);
+    assert_eq!((redone.undo_len, redone.redo_len), (1, 0));
+}

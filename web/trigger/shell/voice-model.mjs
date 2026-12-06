@@ -16,11 +16,11 @@ export function voiceModel(presenter,model){
     const key=module.type==='Filter'?'type':'mode';return {...section,id:module.id+'-'+section.title,sub:module.type==='Lush'?'Lush · Dandrum synth':module.type==='Filter'?'Ladder '+(module.params.slope??24)+' dB':module.type,segV:module.params[key]??section.segV,
       setSeg:value=>command('Change '+module.type+' '+key,'setModuleParam',module.id,key,value),select:()=>select(module.id),
       knobs:section.knobs.map(knob=>{const id=moduleParameterId(module,knob.key),value=patch.params[id]?.value??module.params[moduleControls[module.type]?.[knob.key]]??knob.v;
-        const units=parameterUnits(knob.key);return {...knob,key:id,v:value,t:units.format(value),parse:units.parse,descriptor:units.descriptor,set:value=>presenter.changeParameter(id,value)};})};
+        const units=parameterUnits(knob.key);return {...knob,key:id,v:value,t:units.format(value),parse:units.parse,descriptor:units.descriptor,updateTiming:patch.params[id]?.updateTiming??'live',set:value=>presenter.changeParameter(id,value)};})};
   }));
   if(modules[0]?.type==='Sample player'&&modules[1]?.type==='Lush'){const pitch=model.voiceSecs.splice(1,1)[0];model.voiceSecs.splice(2,0,pitch);}
   model.editTemplate=()=>presenter.setState({dialog:{kind:'voice-template'}});
-  model.template={modules,add:type=>command('Add voice module','setTemplate',[...modules,{id:'voice-'+Date.now(),type,params:{}}]),
+  model.template={modules,moduleTypes:model.capabilities?.moduleTypes??[],add:type=>command('Add voice module','setTemplate',[...modules,{id:'voice-'+Date.now(),type,params:{}}]),
     remove:id=>command('Remove voice module','setTemplate',modules.filter(m=>m.id!==id)),move:(id,direction)=>{const next=[...modules],index=next.findIndex(m=>m.id===id),to=Math.max(0,Math.min(next.length-1,index+direction));[next[index],next[to]]=[next[to],next[index]];return command('Move voice module','setTemplate',next);}};
   const config=(mod,key,value)=>command('Change '+mod.name+' '+key,'setModulator',mod.id,{config:{...mod.config,[key]:value}});
   model.envs=patch.modulators.filter(m=>m.kind==='envelope').slice(0,2).map(mod=>{
