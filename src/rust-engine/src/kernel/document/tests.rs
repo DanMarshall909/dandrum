@@ -7430,3 +7430,876 @@ connections:
         (0..6).map(mix).collect::<Vec<f32>>()
     );
 }
+
+#[test]
+fn metadata_trigger_passes_schema_and_is_ignored_by_dsp_rendering() {
+    let base_yaml = r#"
+metadata:
+  name: trigger_curation_test
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: tone.audio }
+modules:
+  - { id: tone, type: oscillator, static: { waveform: sine, channels: 1 }, defaults: { pitch: 1.0 } }
+"#;
+    let trigger_yaml = r#"
+metadata:
+  name: trigger_curation_test
+  trigger:
+    group_order: [drums, synth]
+    layout:
+      compact: true
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: tone.audio }
+modules:
+  - { id: tone, type: oscillator, static: { waveform: sine, channels: 1 }, defaults: { pitch: 1.0 } }
+"#;
+    let base_patch = load_kernel_patch_str(base_yaml).expect("base patch loads");
+    let trigger_patch = load_kernel_patch_str(trigger_yaml).expect("patch with metadata.trigger loads");
+
+    assert_eq!(base_patch.metadata().trigger(), None);
+    let trigger_meta = trigger_patch
+        .metadata()
+        .trigger()
+        .expect("metadata.trigger should be retained");
+    assert_eq!(trigger_meta["group_order"][0], "drums");
+    assert_eq!(trigger_meta["layout"]["compact"], true);
+
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 16,
+        duration_frames: 16,
+    };
+    let base_prepared = crate::preparation::prepare_kernel_patch(&base_patch, &settings).unwrap();
+    let trigger_prepared =
+        crate::preparation::prepare_kernel_patch(&trigger_patch, &settings).unwrap();
+    let base_out =
+        render_kernel_offline_named(&base_prepared, vec![], &PreparedSamplerAssets::empty()).unwrap();
+    let trigger_out =
+        render_kernel_offline_named(&trigger_prepared, vec![], &PreparedSamplerAssets::empty())
+            .unwrap();
+    assert_eq!(base_out, trigger_out);
+}
+
+#[test]
+fn preset_rejects_metadata_trigger_and_preserves_patch_trigger_metadata() {
+    let patch_yaml = r#"
+metadata:
+  name: trigger_preset_isolation
+  trigger:
+    group_order: [drums]
+instrument: { id: dandrum.trigger-test, preset_schema_version: 1 }
+ports:
+  - { name: level, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+preset_surface:
+  parameters:
+    - { name: main.level, maps_to: level }
+modules:
+  - { id: amp, type: gain, static: { channels: 1 } }
+"#;
+    let patch = load_kernel_patch_str(patch_yaml).expect("patch loads");
+    let invalid_preset = r#"
+name: Invalid Trigger Metadata Preset
+instrument: { id: dandrum.trigger-test, preset_schema_version: 1 }
+metadata:
+  author: Test
+  trigger:
+    group_order: [mutated]
+values:
+  main.level: 0.5
+"#;
+    assert!(
+        load_preset_str(invalid_preset).is_err(),
+        "preset files must reject non-preset metadata.trigger"
+    );
+
+    let valid_preset = load_preset_str(
+        r#"
+name: Valid Preset
+instrument: { id: dandrum.trigger-test, preset_schema_version: 1 }
+metadata:
+  author: Test
+values:
+  main.level: 0.5
+"#,
+    )
+    .expect("valid preset loads");
+    let applied = patch.apply_preset(&valid_preset).expect("preset applies");
+    assert_eq!(applied.metadata().trigger(), patch.metadata().trigger());
+}
+
+#[test]
+fn poly_voice_renders_parallel_sample_player_and_oscillator_sum() {
+    let directory = tempfile::tempdir().expect("temporary sample root");
+    let sample_values = [-0.5_f32, 0.25, -0.125, 0.0];
+    crate::wav::write_wav_stereo_i16(
+        fs::File::create(directory.path().join("hit.wav")).expect("sample file"),
+        48_000,
+        &sample_values,
+        &sample_values,
+    )
+    .expect("write sample");
+
+    let build_patch = |voice_modules: &str, voice_connections: &str, out_from: &str| {
+        format!(
+            r#"
+metadata: {{ name: parallel_voice }}
+assets:
+  sample_sources:
+    - id: hit
+      path: hit.wav
+      regions: [{{ id: body, start_frame: 0, end_frame: 4 }}]
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }}
+module_definitions:
+  - type: hybrid_voice
+    ports:
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: {out_from} }}
+    modules:
+{voice_modules}
+    connections:
+{voice_connections}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: hybrid_voice, max_voices: 2, allocation: oldest-steal }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#
+        )
+    };
+
+    let sample_only_yaml = build_patch(
+        "      - { id: player, type: sample_player, static: { source: hit, region: body, channels: 1 } }",
+        "      - { from: voice.gate, to: player.trigger }",
+        "player.audio",
+    );
+    let osc_only_yaml = build_patch(
+        "      - { id: osc, type: oscillator, static: { waveform: saw, channels: 1 }, defaults: { pitch: 4.0 } }",
+        "      - { from: voice.note, to: osc.pitch }",
+        "osc.audio",
+    );
+    let combined_yaml = build_patch(
+        r#"      - { id: player, type: sample_player, static: { source: hit, region: body, channels: 1 } }
+      - { id: osc, type: oscillator, static: { waveform: saw, channels: 1 }, defaults: { pitch: 4.0 } }
+      - { id: sum, type: audio_mixer, static: { channels: 1 } }"#,
+        r#"      - { from: voice.gate, to: player.trigger }
+      - { from: voice.note, to: osc.pitch }
+      - { from: player.audio, to: sum.inputs }
+      - { from: osc.audio, to: sum.inputs }"#,
+        "sum.mix",
+    );
+
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 4,
+        duration_frames: 4,
+    };
+    let context = PreparationContext::new(directory.path(), 48_000);
+    let events = vec![TimedInputEvent::new(
+        0,
+        ScriptEvent::NoteOn {
+            note: 60,
+            velocity: 100,
+        },
+    )];
+
+    let render_yaml = |yaml: &str| {
+        let patch = load_kernel_patch_str(yaml).expect("patch loads");
+        assert!(patch.root().validate(patch.registry()).is_ok());
+        let prepared = prepare_kernel_patch_with_context(&patch, &settings, &context)
+            .expect("patch prepares");
+        render_kernel_offline_named(&prepared, events.clone(), &PreparedSamplerAssets::empty())
+            .expect("patch renders")
+    };
+
+    let sample_out = render_yaml(&sample_only_yaml);
+    let osc_out = render_yaml(&osc_only_yaml);
+    let combined_out = render_yaml(&combined_yaml);
+
+    let s = &sample_out[0].1[0];
+    let o = &osc_out[0].1[0];
+    let c = &combined_out[0].1[0];
+    assert!(s[0] < 0.0, "sample starts negative: {s:?}");
+    assert!(o.iter().any(|sample| *sample != 0.0), "oscillator is active: {o:?}");
+    for i in 0..4 {
+        assert!(
+            (c[i] - (s[i] + o[i])).abs() < 1e-6,
+            "frame {i}: combined {} != sample {} + osc {}",
+            c[i],
+            s[i],
+            o[i]
+        );
+    }
+}
+
+#[test]
+fn two_sibling_poly_regions_keep_independent_voice_pools_and_modulators() {
+    let yaml = r#"
+metadata: { name: sibling_poly_regions }
+ports:
+  - { name: bus_a, direction: output, signal: audio, channels: 1, maps_from: poly_a.audio }
+  - { name: bus_b, direction: output, signal: audio, channels: 1, maps_from: poly_b.audio }
+module_definitions:
+  - type: mod_voice
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+    modules:
+      - { id: env, type: decay, static: { curve: linear }, defaults: { time_ms: 1.0 } }
+      - { id: vel_audio, type: control_to_audio, static: { channels: 1 } }
+      - { id: env_audio, type: control_to_audio, static: { channels: 1 } }
+      - { id: amp, type: multiply, static: { channels: 1 } }
+    connections:
+      - { from: voice.gate, to: env.trigger }
+      - { from: voice.velocity, to: vel_audio.in }
+      - { from: env.value, to: env_audio.in }
+      - { from: vel_audio.out, to: amp.audio_in }
+      - { from: env_audio.out, to: amp.gain }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: filter_a, type: event_filter, static: { selector: note, note: 36 } }
+  - { id: filter_b, type: event_filter, static: { selector: note, note: 38 } }
+  - { id: poly_a, type: poly, static: { definition: mod_voice, max_voices: 1, allocation: oldest-steal } }
+  - { id: poly_b, type: poly, static: { definition: mod_voice, max_voices: 1, allocation: reject-new } }
+connections:
+  - { from: midi.events, to: filter_a.events_in }
+  - { from: midi.events, to: filter_b.events_in }
+  - { from: filter_a.events_out, to: poly_a.notes }
+  - { from: filter_b.events_out, to: poly_b.notes }
+"#;
+    let patch = load_kernel_patch_str(yaml).expect("sibling poly patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 6,
+        duration_frames: 6,
+    };
+    let prepared = crate::preparation::prepare_kernel_patch(&patch, &settings)
+        .expect("sibling poly patch prepares");
+    let events = vec![
+        // Frame 0: trigger note 36 in poly_a and note 38 in poly_b with velocity 127 (~1.0)
+        TimedInputEvent::new(
+            0,
+            ScriptEvent::NoteOn {
+                note: 36,
+                velocity: 127,
+            },
+        ),
+        TimedInputEvent::new(
+            0,
+            ScriptEvent::NoteOn {
+                note: 38,
+                velocity: 127,
+            },
+        ),
+        // Frame 3: second trigger in each region with half velocity (64):
+        // poly_a (oldest-steal) steals and restarts env at ~0.504;
+        // poly_b (reject-new) ignores note 38 and keeps original voice decaying from ~1.0.
+        TimedInputEvent::new(
+            3,
+            ScriptEvent::NoteOn {
+                note: 36,
+                velocity: 64,
+            },
+        ),
+        TimedInputEvent::new(
+            3,
+            ScriptEvent::NoteOn {
+                note: 38,
+                velocity: 64,
+            },
+        ),
+    ];
+    let rendered =
+        render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
+            .expect("sibling poly patch renders");
+    let bus_a = &rendered
+        .iter()
+        .find(|(name, _)| name == "bus_a")
+        .expect("bus_a")
+        .1[0];
+    let bus_b = &rendered
+        .iter()
+        .find(|(name, _)| name == "bus_b")
+        .expect("bus_b")
+        .1[0];
+
+    // Before frame 3 both identical regions produce identical decaying values.
+    assert!((bus_a[0] - bus_b[0]).abs() < 1e-6);
+    assert!(bus_a[0] > 0.9);
+    // At frame 3, poly_a steals (drops to ~64/127 ~= 0.504 * env), while poly_b keeps decaying (> 0.85).
+    assert!(
+        bus_a[3] < 0.6 && bus_b[3] > 0.85,
+        "expected poly_a to steal ({}) and poly_b to reject ({})",
+        bus_a[3],
+        bus_b[3]
+    );
+}
+
+#[test]
+fn poly_region_isolates_per_voice_modulator_while_sharing_outside_modulator() {
+    let yaml = r#"
+metadata: { name: shared_vs_per_voice_mod }
+ports:
+  - { name: per_voice_bus, direction: output, signal: audio, channels: 1, maps_from: voices.per_voice_out }
+  - { name: shared_bus, direction: output, signal: audio, channels: 1, maps_from: voices.shared_out }
+module_definitions:
+  - type: mod_scope_voice
+    ports:
+      - { name: shared_in, direction: input, signal: control, channels: 1, default: 0.0, maps_to: shared_audio.in }
+      - { name: per_voice_out, direction: output, signal: audio, channels: 1, maps_from: voice_env_audio.out }
+      - { name: shared_out, direction: output, signal: audio, channels: 1, maps_from: shared_audio.out }
+    modules:
+      - { id: voice_env, type: decay, static: { curve: linear }, defaults: { time_ms: 1.0 } }
+      - { id: voice_env_audio, type: control_to_audio, static: { channels: 1 } }
+      - { id: shared_audio, type: control_to_audio, static: { channels: 1 } }
+    connections:
+      - { from: voice.gate, to: voice_env.trigger }
+      - { from: voice_env.value, to: voice_env_audio.in }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: shared_env, type: decay, static: { curve: linear }, defaults: { time_ms: 1.0 } }
+  - { id: voices, type: poly, static: { definition: mod_scope_voice, max_voices: 2, allocation: oldest-steal } }
+connections:
+  - { from: midi.events, to: shared_env.trigger }
+  - { from: midi.events, to: voices.notes }
+  - { from: shared_env.value, to: voices.shared_in }
+"#;
+    let patch = load_kernel_patch_str(yaml).expect("shared vs per-voice patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 6,
+        duration_frames: 6,
+    };
+    let prepared =
+        crate::preparation::prepare_kernel_patch(&patch, &settings).expect("patch prepares");
+    let events = vec![
+        TimedInputEvent::new(
+            0,
+            ScriptEvent::NoteOn {
+                note: 60,
+                velocity: 100,
+            },
+        ),
+        TimedInputEvent::new(
+            3,
+            ScriptEvent::NoteOn {
+                note: 64,
+                velocity: 100,
+            },
+        ),
+    ];
+    let rendered =
+        render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
+            .expect("patch renders");
+    let per_voice = &rendered
+        .iter()
+        .find(|(name, _)| name == "per_voice_bus")
+        .unwrap()
+        .1[0];
+    let shared = &rendered
+        .iter()
+        .find(|(name, _)| name == "shared_bus")
+        .unwrap()
+        .1[0];
+
+    // At frame 0: 1 active voice => per_voice[0] ~= 1.0, shared[0] ~= 1.0.
+    // At frame 3: 2 active voices => voice 1's per-voice env (~0.9375) + voice 2's fresh env (~1.0) > 1.85;
+    // meanwhile both voices read the single shared_env (retriggered at frame 3 to 1.0) => 2 * 1.0 = 2.0,
+    // and at frame 5 shared[5] == 2 * shared_env(2 samples) whereas per_voice[5] = voice1(5 samples) + voice2(2 samples) < shared[5].
+    assert!(per_voice[3] > 1.85, "per_voice summed two voices: {per_voice:?}");
+    assert!(
+        (shared[3] - 2.0).abs() < 0.05,
+        "shared modulator summed across 2 voices: {shared:?}"
+    );
+    assert!(
+        per_voice[5] < shared[5],
+        "voice 1 decayed longer than restarted shared env: per_voice={} shared={}",
+        per_voice[5],
+        shared[5]
+    );
+}
+
+#[test]
+fn invalid_port_type_channel_multiplicity_cycle_and_poly_escape_fail_preparation() {
+    let signal_mismatch = r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: osc.audio }
+modules:
+  - { id: env, type: adsr }
+  - { id: osc, type: oscillator, static: { waveform: sine, channels: 1 } }
+connections:
+  - { from: osc.audio, to: env.gate }
+"#;
+    let channel_mismatch = r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: g.audio_out }
+modules:
+  - { id: osc, type: oscillator, static: { waveform: sine, channels: 1 } }
+  - { id: g, type: gain, static: { channels: 2 } }
+connections:
+  - { from: osc.audio, to: g.audio_in }
+"#;
+    let multiplicity_violation = r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: g.audio_out }
+modules:
+  - { id: osc1, type: oscillator, static: { waveform: sine, channels: 1 } }
+  - { id: osc2, type: oscillator, static: { waveform: saw, channels: 1 } }
+  - { id: g, type: gain, static: { channels: 1 } }
+connections:
+  - { from: osc1.audio, to: g.audio_in }
+  - { from: osc2.audio, to: g.audio_in }
+"#;
+    let illegal_cycle = r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: b.audio_out }
+modules:
+  - { id: a, type: gain, static: { channels: 1 } }
+  - { id: b, type: gain, static: { channels: 1 } }
+connections:
+  - { from: a.audio_out, to: b.audio_in }
+  - { from: b.audio_out, to: a.audio_in }
+"#;
+    let poly_escape = r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: leak.audio_out }
+module_definitions:
+  - type: inner_voice
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: osc.audio }
+    modules:
+      - { id: osc, type: oscillator, static: { waveform: sine, channels: 1 } }
+    connections: []
+modules:
+  - { id: midi, type: midi_input }
+  - { id: voices, type: poly, static: { definition: inner_voice, max_voices: 2, allocation: oldest-steal } }
+  - { id: leak, type: gain, static: { channels: 1 } }
+connections:
+  - { from: midi.events, to: voices.notes }
+  - { from: osc.audio, to: leak.audio_in }
+"#;
+
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 16,
+        duration_frames: 16,
+    };
+
+    for (label, yaml, expected_code) in [
+        (
+            "signal mismatch",
+            signal_mismatch,
+            error_codes::KERNEL_INCOMPATIBLE_SIGNAL_TYPES,
+        ),
+        (
+            "channel mismatch",
+            channel_mismatch,
+            error_codes::KERNEL_CHANNEL_COUNT_MISMATCH,
+        ),
+        (
+            "single-source multiplicity violation",
+            multiplicity_violation,
+            error_codes::KERNEL_MULTIPLE_SOURCES,
+        ),
+        (
+            "cycle without feedback_delay",
+            illegal_cycle,
+            error_codes::KERNEL_CYCLE_WITHOUT_FEEDBACK_DELAY,
+        ),
+        (
+            "poly boundary escape",
+            poly_escape,
+            error_codes::KERNEL_MISSING_NODE,
+        ),
+    ] {
+        let patch = load_kernel_patch_str(yaml).expect("YAML shape loads");
+        let err = crate::preparation::prepare_kernel_patch(&patch, &settings)
+            .expect_err(label);
+        assert!(
+            err.diagnostics()
+                .errors()
+                .any(|d| d.error_code() == expected_code),
+            "{label}: expected {expected_code}, got {:?}",
+            err.diagnostics().errors().collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn arbitrary_named_bus_and_non_stereo_bus_render_signed_audio() {
+    use crate::preparation::{
+        HostBuses, prepare_kernel_patch_realtime_for_planar_host_with_context,
+    };
+    use crate::render_settings::{RealtimeRenderSettings, SampleRate};
+
+    let multi_bus_yaml = r#"
+metadata: { name: third_bus_and_surround }
+ports:
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: main_gain.audio_out }
+  - { name: perc_aux, direction: output, signal: audio, channels: 2, maps_from: aux_gain.audio_out }
+  - { name: sub_mono, direction: output, signal: audio, channels: 1, maps_from: mono_gain.audio_out }
+  - { name: surround_aux, direction: output, signal: audio, channels: 6, maps_from: surr_gain.audio_out }
+modules:
+  - { id: main_osc, type: oscillator, static: { waveform: square, channels: 2 }, defaults: { pitch: 1.0 } }
+  - { id: main_gain, type: gain, static: { channels: 2 }, defaults: { gain: 0.25 } }
+  - { id: aux_osc, type: oscillator, static: { waveform: square, channels: 2 }, defaults: { pitch: 1.0 } }
+  - { id: aux_gain, type: gain, static: { channels: 2 }, defaults: { gain: 0.5 } }
+  - { id: mono_osc, type: oscillator, static: { waveform: square, channels: 1 }, defaults: { pitch: 1.0 } }
+  - { id: mono_gain, type: gain, static: { channels: 1 }, defaults: { gain: 0.75 } }
+  - { id: surr_osc, type: oscillator, static: { waveform: square, channels: 6 }, defaults: { pitch: 1.0 } }
+  - { id: surr_gain, type: gain, static: { channels: 6 }, defaults: { gain: 0.125 } }
+connections:
+  - { from: main_osc.audio, to: main_gain.audio_in }
+  - { from: aux_osc.audio, to: aux_gain.audio_in }
+  - { from: mono_osc.audio, to: mono_gain.audio_in }
+  - { from: surr_osc.audio, to: surr_gain.audio_in }
+"#;
+    let patch = load_kernel_patch_str(multi_bus_yaml).expect("multi-bus patch loads");
+    let rate = SampleRate::new(48_000.0).unwrap();
+    let settings = RealtimeRenderSettings {
+        sample_rate_hz: rate,
+        block_size_frames: 4,
+        duration_frames: 4,
+    };
+    let buses = HostBuses::new()
+        .with_output("master", 2)
+        .with_output("perc_aux", 2)
+        .with_output("sub_mono", 1)
+        .with_output("surround_aux", 6);
+    let prepared = prepare_kernel_patch_realtime_for_planar_host_with_context(
+        &patch,
+        &settings,
+        &buses,
+        &PreparationContext::new_realtime(".", rate),
+    )
+    .expect("arbitrary and non-stereo buses prepare");
+
+    let rendered =
+        render_kernel_offline_named(&prepared, vec![], &PreparedSamplerAssets::empty())
+            .expect("multi-bus patch renders");
+    let find_bus = |name: &str| {
+        &rendered
+            .iter()
+            .find(|(bus, _)| bus == name)
+            .unwrap_or_else(|| panic!("missing bus {name}"))
+            .1
+    };
+    assert_eq!(find_bus("master"), &vec![vec![0.25; 4]; 2]);
+    assert_eq!(find_bus("perc_aux"), &vec![vec![0.5; 4]; 2]);
+    assert_eq!(find_bus("sub_mono"), &vec![vec![0.75; 4]; 1]);
+    assert_eq!(find_bus("surround_aux"), &vec![vec![0.125; 4]; 6]);
+}
+
+#[test]
+fn capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions() {
+    use crate::kernel::capability::{
+        BusMetadata, DYNAMIC_HOST_SLOT_BASE, LEGACY_ADVANCED_DRUMS_SLOTS, ParameterDomain,
+        ParameterEditScope, ParameterUpdateTiming, ParameterValueType,
+    };
+
+    let patch = load_kernel_patch_file(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/patches/advanced-drum-kit.yaml"),
+    )
+    .expect("advanced drum kit loads");
+
+    let manifest = patch.discover_capabilities();
+    assert!(manifest.features.modulation);
+    assert!(manifest.features.multi_poly);
+    assert!(manifest.features.arbitrary_buses);
+    assert!(!manifest.features.dynamic_host_parameter_rescan);
+
+    assert_eq!(
+        manifest.buses,
+        vec![BusMetadata {
+            id: "bus.master".into(),
+            name: "master".into(),
+            direction: PortDirection::Output,
+            signal_type: SignalType::Audio,
+            channels: 2,
+        }]
+    );
+    assert_eq!(manifest.parameters.len(), LEGACY_ADVANCED_DRUMS_SLOTS.len());
+    for (slot, id) in LEGACY_ADVANCED_DRUMS_SLOTS {
+        let param = manifest
+            .parameters
+            .iter()
+            .find(|p| p.id == id)
+            .unwrap_or_else(|| panic!("missing parameter {id}"));
+        assert_eq!(param.host_slot, slot, "slot mismatch for {id}");
+        assert_eq!(param.name, id);
+        assert_eq!(param.value_type, ParameterValueType::Float);
+        assert!(param.eligibility.automation);
+        assert!(param.eligibility.modulation);
+        assert!(param.eligibility.preset);
+    }
+
+    let start_offset = manifest
+        .parameters
+        .iter()
+        .find(|p| p.id == "drums.start_offset")
+        .unwrap();
+    assert_eq!(start_offset.update_timing, ParameterUpdateTiming::NextEvent);
+    assert_eq!(start_offset.edit_scope, ParameterEditScope::Instrument);
+
+    let kick_start = manifest
+        .parameters
+        .iter()
+        .find(|p| p.id == "drums.kick.start_offset")
+        .unwrap();
+    assert_eq!(kick_start.update_timing, ParameterUpdateTiming::NextEvent);
+    assert_eq!(kick_start.edit_scope, ParameterEditScope::Group);
+
+    let pan = manifest
+        .parameters
+        .iter()
+        .find(|p| p.id == "drums.pan")
+        .unwrap();
+    assert_eq!(pan.domain, ParameterDomain::Pan);
+    assert_eq!(pan.unit, "pan");
+    assert_eq!(pan.update_timing, ParameterUpdateTiming::Live);
+
+    let pitch = manifest
+        .parameters
+        .iter()
+        .find(|p| p.id == "drums.pitch_ratio")
+        .unwrap();
+    assert_eq!(pitch.domain, ParameterDomain::Pitch);
+    assert_eq!(pitch.unit, "ratio");
+
+    // Inline defined modules and arbitrary/non-stereo named buses are discovered without a renderer.
+    let multi_bus_patch = load_kernel_patch_str(
+        r#"
+static_params:
+  - { name: aux_channels, type: int, default: 6 }
+ports:
+  - { name: level, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: voices.level }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: voices.audio }
+  - { name: perc_aux, direction: output, signal: audio, channels: 2, maps_from: voices.audio }
+  - { name: sub_mono, direction: output, signal: audio, channels: 1, maps_from: mono_bus.audio_out }
+  - { name: surround_aux, direction: output, signal: audio, channels: $aux_channels, maps_from: surr_bus.audio_out }
+preset_surface:
+  parameters:
+    - { name: voice.level, maps_to: level }
+module_definitions:
+  - type: custom_voice
+    ports:
+      - { name: level, direction: input, signal: control, channels: 1, default: 1.0, maps_to: amp.gain }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: amp.audio_out }
+    modules:
+      - { id: osc, type: oscillator, static: { waveform: sine, channels: 2 } }
+      - { id: amp, type: gain, static: { channels: 2 } }
+    connections:
+      - { from: osc.audio, to: amp.audio_in }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: voices, type: poly, static: { definition: custom_voice, max_voices: 4, allocation: oldest-steal } }
+  - { id: mono_bus, type: gain, static: { channels: 1 } }
+  - { id: surr_bus, type: gain, static: { channels: $aux_channels } }
+connections:
+  - { from: midi.events, to: voices.notes }
+"#,
+    )
+    .expect("multi-bus inline patch loads");
+
+    let multi_manifest = multi_bus_patch.discover_capabilities();
+    assert!(
+        multi_manifest
+            .module_types
+            .iter()
+            .any(|def| def.name() == "custom_voice")
+    );
+    assert_eq!(
+        multi_manifest.buses,
+        vec![
+            BusMetadata {
+                id: "bus.master".into(),
+                name: "master".into(),
+                direction: PortDirection::Output,
+                signal_type: SignalType::Audio,
+                channels: 2,
+            },
+            BusMetadata {
+                id: "bus.perc_aux".into(),
+                name: "perc_aux".into(),
+                direction: PortDirection::Output,
+                signal_type: SignalType::Audio,
+                channels: 2,
+            },
+            BusMetadata {
+                id: "bus.sub_mono".into(),
+                name: "sub_mono".into(),
+                direction: PortDirection::Output,
+                signal_type: SignalType::Audio,
+                channels: 1,
+            },
+            BusMetadata {
+                id: "bus.surround_aux".into(),
+                name: "surround_aux".into(),
+                direction: PortDirection::Output,
+                signal_type: SignalType::Audio,
+                channels: 6,
+            },
+        ]
+    );
+    assert_eq!(multi_manifest.parameters.len(), 1);
+    assert_eq!(
+        multi_manifest.parameters[0].host_slot,
+        DYNAMIC_HOST_SLOT_BASE
+    );
+    assert_eq!(
+        multi_manifest.parameters[0].edit_scope,
+        ParameterEditScope::PolyRegion
+    );
+}
+
+#[test]
+fn explicit_parameter_metadata_validates_and_preserves_slots_across_edits() {
+    use crate::kernel::capability::{
+        DYNAMIC_HOST_SLOT_BASE, ParameterDomain, ParameterEditScope, ParameterEligibility,
+        ParameterUpdateTiming, ParameterValueType, TemplateProvenance,
+    };
+
+    let patch_v1 = load_kernel_patch_str(
+        r#"
+ports:
+  - { name: p_amp, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }
+  - { name: p_mode, direction: input, signal: control, channels: 1, default: 0.0, min: 0.0, max: 2.0, maps_to: osc.pitch }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+preset_surface:
+  parameters:
+    - name: poly.main.amp.gain
+      maps_to: p_amp
+      host_slot: 24576
+      display_name: Amp Level
+      value_type: float
+      unit: dB
+      domain: decibel
+      step: 0.1
+      edit_scope: module
+      eligibility: { automation: true, modulation: true, preset: false }
+      update_timing: live
+      template_id: trigger.default_amp
+      template_role: voice_amplitude
+    - name: poly.main.osc.mode
+      maps_to: p_mode
+      display_name: Osc Mode
+      value_type: enum
+      enum_values: [saw, sine, square]
+      unit: mode
+      domain: linear
+      step: 1.0
+      edit_scope: poly_region
+      eligibility: { automation: true, modulation: false, preset: true }
+      update_timing: preparation
+modules:
+  - { id: osc, type: oscillator, static: { waveform: saw, channels: 1 } }
+  - { id: amp, type: gain, static: { channels: 1 } }
+connections:
+  - { from: osc.audio, to: amp.audio_in }
+"#,
+    )
+    .expect("explicit parameter metadata loads");
+
+    let params_v1 = patch_v1.discover_parameters();
+    assert_eq!(params_v1.len(), 2);
+    assert_eq!(params_v1[0].host_slot, DYNAMIC_HOST_SLOT_BASE);
+    assert_eq!(params_v1[0].name, "Amp Level");
+    assert_eq!(params_v1[0].value_type, ParameterValueType::Float);
+    assert_eq!(params_v1[0].unit, "dB");
+    assert_eq!(params_v1[0].domain, ParameterDomain::Decibel);
+    assert_eq!(params_v1[0].step, Some(0.1));
+    assert_eq!(params_v1[0].edit_scope, ParameterEditScope::Module);
+    assert_eq!(
+        params_v1[0].eligibility,
+        ParameterEligibility {
+            automation: true,
+            modulation: true,
+            preset: false,
+        }
+    );
+    assert_eq!(params_v1[0].update_timing, ParameterUpdateTiming::Live);
+    assert_eq!(
+        params_v1[0].provenance,
+        Some(TemplateProvenance {
+            template_id: "trigger.default_amp".into(),
+            template_role: "voice_amplitude".into(),
+        })
+    );
+
+    assert_eq!(params_v1[1].host_slot, DYNAMIC_HOST_SLOT_BASE + 1);
+    assert_eq!(params_v1[1].value_type, ParameterValueType::Enum);
+    assert_eq!(params_v1[1].enum_values, vec!["saw", "sine", "square"]);
+    assert_eq!(params_v1[1].update_timing, ParameterUpdateTiming::Preparation);
+
+    // Rename display_name, remove p_mode (slot 0x6001), and add p_new =>
+    // p_amp keeps 0x6000 and p_new gets >= 0x6000 without collision.
+    let patch_v2 = load_kernel_patch_str(
+        r#"
+ports:
+  - { name: p_amp, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }
+  - { name: p_new, direction: input, signal: control, channels: 1, default: 0.5, min: -1.0, max: 1.0, maps_to: osc.pitch }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+preset_surface:
+  parameters:
+    - name: poly.main.amp.gain
+      maps_to: p_amp
+      host_slot: 24576
+      display_name: Renamed Output Trim
+    - name: poly.main.osc.pitch
+      maps_to: p_new
+modules:
+  - { id: osc, type: oscillator, static: { waveform: saw, channels: 1 } }
+  - { id: amp, type: gain, static: { channels: 1 } }
+connections:
+  - { from: osc.audio, to: amp.audio_in }
+"#,
+    )
+    .expect("renamed and structurally modified patch loads");
+
+    let params_v2 = patch_v2.discover_parameters();
+    assert_eq!(params_v2[0].id, "poly.main.amp.gain");
+    assert_eq!(params_v2[0].name, "Renamed Output Trim");
+    assert_eq!(params_v2[0].host_slot, DYNAMIC_HOST_SLOT_BASE);
+    assert_eq!(params_v2[1].host_slot, DYNAMIC_HOST_SLOT_BASE + 1);
+    assert_eq!(params_v2[1].domain, ParameterDomain::Bipolar);
+
+    // Invalid metadata cases must be rejected cleanly.
+    for invalid_alias in [
+        // Duplicate explicit host_slot
+        r#"- { name: a, maps_to: p1, host_slot: 24576 }
+    - { name: b, maps_to: p2, host_slot: 24576 }"#,
+        // Enum type without enum_values
+        r#"- { name: a, maps_to: p1, value_type: enum }
+    - { name: b, maps_to: p2 }"#,
+        // enum_values on non-enum type
+        r#"- { name: a, maps_to: p1, value_type: float, enum_values: [x, y] }
+    - { name: b, maps_to: p2 }"#,
+        // Partial provenance (template_id without template_role)
+        r#"- { name: a, maps_to: p1, template_id: only_id }
+    - { name: b, maps_to: p2 }"#,
+        // Partial provenance (template_role without template_id)
+        r#"- { name: a, maps_to: p1, template_role: only_role }
+    - { name: b, maps_to: p2 }"#,
+    ] {
+        let invalid_yaml = format!(
+            r#"
+ports:
+  - {{ name: p1, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }}
+  - {{ name: p2, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: osc.pitch }}
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }}
+preset_surface:
+  parameters:
+    {invalid_alias}
+modules:
+  - {{ id: osc, type: oscillator, static: {{ waveform: saw, channels: 1 }} }}
+  - {{ id: amp, type: gain, static: {{ channels: 1 }} }}
+connections:
+  - {{ from: osc.audio, to: amp.audio_in }}
+"#
+        );
+        assert!(
+            load_kernel_patch_str(&invalid_yaml).is_err(),
+            "expected invalid preset_surface metadata to fail:\n{invalid_alias}"
+        );
+    }
+}

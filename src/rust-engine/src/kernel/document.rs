@@ -15,10 +15,15 @@ use crate::diagnostics::{Diagnostic, Diagnostics, Severity, error_codes};
 use crate::graph::{PortDirection, SignalType};
 use crate::patch::{InstrumentIdentity, ParameterValue, PresetDocument};
 
+use super::capability::{
+    AdapterCapabilities, BusMetadata, DYNAMIC_HOST_SLOT_BASE, ParameterDomain, ParameterEditScope,
+    ParameterEligibility, ParameterMetadata, ParameterUpdateTiming, ParameterValueType,
+    PatchCapabilityManifest, TemplateProvenance, legacy_host_slot,
+};
 use super::{
     ChannelCount, Connection, ControlDefault, DefinitionImplementation, DefinitionRegistry,
-    GraphDefinition, Multiplicity, Node, NodeId, Port, PortRef, ResourceKind, ResourceOrigin,
-    ResourceRef, StaticArg, StaticParam, StaticType, StaticValue,
+    GraphDefinition, Multiplicity, Node, NodeId, POLY_DEFINITION, Port, PortRef, ResourceKind,
+    ResourceOrigin, ResourceRef, StaticArg, StaticParam, StaticType, StaticValue,
 };
 
 const YAML_EXTENSION: &str = "yaml";
@@ -40,6 +45,7 @@ pub struct KernelPatchMetadata {
     name: Option<String>,
     version: Option<String>,
     author: Option<String>,
+    trigger: Option<serde_json::Value>,
 }
 
 impl KernelPatchMetadata {
@@ -53,6 +59,10 @@ impl KernelPatchMetadata {
 
     pub fn author(&self) -> Option<&str> {
         self.author.as_deref()
+    }
+
+    pub fn trigger(&self) -> Option<&serde_json::Value> {
+        self.trigger.as_ref()
     }
 }
 
@@ -95,6 +105,59 @@ impl KernelPatch {
 
     pub(crate) fn local_definition_names(&self) -> &[String] {
         &self.local_definition_names
+    }
+
+    pub fn discover_buses(&self) -> Vec<BusMetadata> {
+        self.root
+            .ports()
+            .iter()
+            .filter(|port| port.signal_type() == SignalType::Audio)
+            .map(|port| {
+                let channels = match port.channels() {
+                    ChannelCount::Literal(count) => *count,
+                    ChannelCount::Param(param_name) => {
+                        let mut resolved = 0;
+                        for param in self.root.static_params() {
+                            if param.name() == param_name
+                                && let Some(StaticValue::Int(count)) = param.default()
+                                && *count >= 0
+                            {
+                                resolved = *count as u32;
+                            }
+                        }
+                        resolved
+                    }
+                };
+                BusMetadata {
+                    id: format!("bus.{}", port.name()),
+                    name: port.name().to_string(),
+                    direction: port.direction(),
+                    signal_type: SignalType::Audio,
+                    channels,
+                }
+            })
+            .collect()
+    }
+
+    pub fn discover_parameters(&self) -> Vec<ParameterMetadata> {
+        self.preset_surface
+            .parameters()
+            .iter()
+            .map(|alias| alias.metadata().clone())
+            .collect()
+    }
+
+    pub fn discover_capabilities(&self) -> PatchCapabilityManifest {
+        PatchCapabilityManifest {
+            module_types: self
+                .registry
+                .definitions()
+                .map(GraphDefinition::metadata)
+                .collect(),
+            parameters: self.discover_parameters(),
+            buses: self.discover_buses(),
+            features: AdapterCapabilities::kernel_default(),
+        }
     }
 
     /// Resolve a command-line value against the node's declared interface before preparation.
@@ -529,6 +592,7 @@ pub struct KernelPresetValueAlias {
     name: String,
     port_name: String,
     default: ControlDefault,
+    metadata: ParameterMetadata,
 }
 
 impl KernelPresetValueAlias {
@@ -540,6 +604,9 @@ impl KernelPresetValueAlias {
     }
     pub fn control_default(&self) -> &ControlDefault {
         &self.default
+    }
+    pub fn metadata(&self) -> &ParameterMetadata {
+        &self.metadata
     }
 }
 
@@ -572,6 +639,7 @@ struct MetadataDocument {
     name: Option<String>,
     version: Option<String>,
     author: Option<String>,
+    trigger: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -645,7 +713,14 @@ struct PresetSurfaceDocument {
     #[serde(default)]
     parameters: Vec<PresetAliasDocument>,
     #[serde(default)]
-    assets: Vec<PresetAliasDocument>,
+    assets: Vec<PresetAssetAliasDocument>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PresetAssetAliasDocument {
+    name: String,
+    maps_to: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -653,6 +728,19 @@ struct PresetSurfaceDocument {
 struct PresetAliasDocument {
     name: String,
     maps_to: String,
+    host_slot: Option<u32>,
+    display_name: Option<String>,
+    value_type: Option<ParameterValueType>,
+    #[serde(default)]
+    enum_values: Vec<String>,
+    unit: Option<String>,
+    domain: Option<ParameterDomain>,
+    step: Option<f64>,
+    edit_scope: Option<ParameterEditScope>,
+    eligibility: Option<ParameterEligibility>,
+    update_timing: Option<ParameterUpdateTiming>,
+    template_id: Option<String>,
+    template_role: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -854,6 +942,7 @@ fn load_kernel_document_str(
         name: document.metadata.name,
         version: document.metadata.version,
         author: document.metadata.author,
+        trigger: document.metadata.trigger,
     };
     let root_name = definition_name
         .or(metadata.name.as_deref())
@@ -977,7 +1066,22 @@ fn resolve_preset_surface(
 ) -> Result<KernelPresetSurface, Diagnostics> {
     let mut surface = KernelPresetSurface::default();
     let mut names = BTreeSet::new();
+    let mut used_slots = BTreeSet::new();
     let mut diagnostics = Diagnostics::new();
+
+    for alias in &document.parameters {
+        if let Some(slot) = alias.host_slot
+            && !used_slots.insert(slot)
+        {
+            diagnostics.push(Diagnostic::new(
+                error_codes::VALIDATION_INVALID_VALUE,
+                Severity::Error,
+                format!("duplicate host_slot {slot} on preset target {}", alias.name),
+            ));
+        }
+    }
+    let mut next_dynamic_slot = DYNAMIC_HOST_SLOT_BASE;
+
     for alias in &document.parameters {
         if alias.name.trim().is_empty() {
             diagnostics.push(Diagnostic::new(
@@ -1004,11 +1108,30 @@ fn resolve_preset_surface(
                     && port.signal_type() == SignalType::Control
                     && port.control_default().is_some() =>
             {
-                surface.parameters.push(KernelPresetValueAlias {
-                    name: alias.name.clone(),
-                    port_name: alias.maps_to.clone(),
-                    default: port.control_default().expect("checked above").clone(),
-                });
+                let host_slot = if let Some(slot) = alias.host_slot {
+                    slot
+                } else if let Some(legacy) = legacy_host_slot(&alias.name)
+                    && used_slots.insert(legacy)
+                {
+                    legacy
+                } else {
+                    while used_slots.contains(&next_dynamic_slot) {
+                        next_dynamic_slot += 1;
+                    }
+                    let assigned = next_dynamic_slot;
+                    used_slots.insert(assigned);
+                    next_dynamic_slot += 1;
+                    assigned
+                };
+                match resolve_alias_metadata(alias, port, root, host_slot) {
+                    Ok(metadata) => surface.parameters.push(KernelPresetValueAlias {
+                        name: alias.name.clone(),
+                        port_name: alias.maps_to.clone(),
+                        default: port.control_default().expect("checked above").clone(),
+                        metadata,
+                    }),
+                    Err(diagnostic) => diagnostics.push(diagnostic),
+                }
             }
             _ => diagnostics.push(Diagnostic::new(
                 error_codes::VALIDATION_INVALID_VALUE,
@@ -1078,6 +1201,122 @@ fn resolve_preset_surface(
     } else {
         Ok(surface)
     }
+}
+
+fn resolve_alias_metadata(
+    alias: &PresetAliasDocument,
+    port: &Port,
+    root: &GraphDefinition,
+    host_slot: u32,
+) -> Result<ParameterMetadata, Diagnostic> {
+    let value_type = alias.value_type.unwrap_or_default();
+    if value_type == ParameterValueType::Enum && alias.enum_values.is_empty() {
+        return Err(Diagnostic::new(
+            error_codes::VALIDATION_INVALID_VALUE,
+            Severity::Error,
+            format!("enum preset target {} must declare enum_values", alias.name),
+        ));
+    }
+    if value_type != ParameterValueType::Enum && !alias.enum_values.is_empty() {
+        return Err(Diagnostic::new(
+            error_codes::VALIDATION_INVALID_VALUE,
+            Severity::Error,
+            format!(
+                "non-enum preset target {} cannot declare enum_values",
+                alias.name
+            ),
+        ));
+    }
+    let provenance = match (alias.template_id.as_ref(), alias.template_role.as_ref()) {
+        (Some(template_id), Some(template_role)) => Some(TemplateProvenance {
+            template_id: template_id.clone(),
+            template_role: template_role.clone(),
+        }),
+        (None, None) => None,
+        _ => {
+            return Err(Diagnostic::new(
+                error_codes::VALIDATION_MISSING_FIELD,
+                Severity::Error,
+                format!(
+                    "preset target {} must declare both template_id and template_role",
+                    alias.name
+                ),
+            ));
+        }
+    };
+    let control_default = port
+        .control_default()
+        .expect("control alias port has control_default");
+    let target = port.internal_targets().first();
+    let target_node = target.and_then(|port_ref| {
+        root.nodes()
+            .iter()
+            .find(|node| node.id() == port_ref.node())
+    });
+    let leaf = alias.name.rsplit('.').next().unwrap_or(alias.name.as_str());
+    let unit = alias
+        .unit
+        .clone()
+        .or_else(|| control_default.unit().map(str::to_string))
+        .unwrap_or_else(|| match leaf {
+            "pitch_ratio" => "ratio".into(),
+            "pan" => "pan".into(),
+            _ => "normalised".into(),
+        });
+    let domain = alias.domain.unwrap_or_else(|| match leaf {
+        "pan" => ParameterDomain::Pan,
+        "pitch_ratio" => ParameterDomain::Pitch,
+        _ => match (control_default.min(), control_default.max()) {
+            (Some(min), Some(max)) if min < 0.0 && max > 0.0 => ParameterDomain::Bipolar,
+            _ => ParameterDomain::Linear,
+        },
+    });
+    let edit_scope = alias.edit_scope.unwrap_or_else(|| match target_node {
+        Some(node) if node.definition_ref() == POLY_DEFINITION => ParameterEditScope::PolyRegion,
+        Some(node)
+            if node.definition_ref() == crate::builtins::module_types::SAMPLE_MAP_PLAYER
+                && target
+                    .and_then(|port_ref| port_ref.port().strip_prefix("group_"))
+                    .and_then(|suffix| suffix.split_once('_'))
+                    .and_then(|(group, _)| group.parse::<u8>().ok())
+                    .is_some_and(|group| group > 0) =>
+        {
+            ParameterEditScope::Group
+        }
+        _ => ParameterEditScope::Instrument,
+    });
+    let update_timing = alias.update_timing.unwrap_or_else(|| {
+        if leaf == "start_offset"
+            || target.is_some_and(|port_ref| {
+                port_ref.port() == "start_offset" || port_ref.port().ends_with("_start_offset")
+            })
+        {
+            ParameterUpdateTiming::NextEvent
+        } else {
+            ParameterUpdateTiming::Live
+        }
+    });
+    Ok(ParameterMetadata {
+        id: alias.name.clone(),
+        port_name: alias.maps_to.clone(),
+        host_slot,
+        name: alias
+            .display_name
+            .clone()
+            .unwrap_or_else(|| alias.name.clone()),
+        value_type,
+        enum_values: alias.enum_values.clone(),
+        unit,
+        domain,
+        min: control_default.min(),
+        max: control_default.max(),
+        default: control_default.default(),
+        step: alias.step,
+        edit_scope,
+        eligibility: alias.eligibility.unwrap_or_default(),
+        update_timing,
+        provenance,
+    })
 }
 
 fn parse_diagnostic(error: serde_yaml::Error) -> Diagnostics {

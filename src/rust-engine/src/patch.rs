@@ -86,6 +86,7 @@ pub struct PresetDocument {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct PresetMetadata {
     pub author: Option<String>,
     pub category: Option<String>,

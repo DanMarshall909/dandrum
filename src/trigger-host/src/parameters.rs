@@ -12,6 +12,10 @@ use crate::runtime::{
     PreparedRuntime, QuiescentReport, RuntimeAudio, RuntimeControl, RuntimeError, runtime_handoff,
 };
 use crate::{PackagedResources, TriggerHost, TriggerHostConfiguration};
+pub use dandrum_engine::kernel::capability::{
+    LEGACY_ADVANCED_DRUMS_SLOTS, ParameterDomain, ParameterEditScope, ParameterEligibility,
+    ParameterUpdateTiming, ParameterValueType, PatchCapabilityManifest, TemplateProvenance,
+};
 use dandrum_engine::kernel::document::load_kernel_patch_str;
 use std::{collections::VecDeque, num::NonZeroU64, path::Path};
 
@@ -65,6 +69,17 @@ pub struct PublicParameter {
     pub physical_default: f64,
     /// Product grouping remains stable when an accepted graph is silent.
     pub control_group: Option<u8>,
+    pub host_slot: u32,
+    pub name: String,
+    pub value_type: ParameterValueType,
+    pub enum_values: Vec<String>,
+    pub unit: String,
+    pub domain: ParameterDomain,
+    pub step: Option<f64>,
+    pub edit_scope: ParameterEditScope,
+    pub eligibility: ParameterEligibility,
+    pub update_timing: ParameterUpdateTiming,
+    pub provenance: Option<TemplateProvenance>,
 }
 
 impl PublicParameter {
@@ -85,7 +100,7 @@ impl PublicParameter {
     fn project(&self, physical: f64) -> ParameterValue {
         ParameterValue {
             id: self.id.clone(),
-            name: self.id.clone(),
+            name: self.name.clone(),
             value: self.normalized_scalar(physical),
         }
     }
@@ -100,7 +115,20 @@ pub fn public_parameters_from_resources(
         PackagedResources::open(root).map_err(|error| ParameterError::Host(error.to_string()))?;
     public_parameters_from_document(resources.document())
 }
-fn public_parameters_from_document(document: &str) -> Result<Vec<PublicParameter>, ParameterError> {
+
+/// Discover kernel module types, parameters, named buses, and adapter features
+/// from a patch document without constructing an audio renderer.
+pub fn capabilities_from_document(
+    document: &str,
+) -> Result<PatchCapabilityManifest, ParameterError> {
+    let patch =
+        load_kernel_patch_str(document).map_err(|error| ParameterError::Host(error.to_string()))?;
+    Ok(patch.discover_capabilities())
+}
+
+pub fn public_parameters_from_document(
+    document: &str,
+) -> Result<Vec<PublicParameter>, ParameterError> {
     let patch =
         load_kernel_patch_str(document).map_err(|error| ParameterError::Host(error.to_string()))?;
     let mut parameters = Vec::new();
@@ -143,6 +171,7 @@ fn public_parameters_from_document(document: &str) -> Result<Vec<PublicParameter
         .and_then(|suffix| suffix.split_once('_'))
         .and_then(|(group, _)| group.parse::<u8>().ok())
         .filter(|group| *group > 0);
+        let metadata = alias.metadata();
         parameters.push(PublicParameter {
             id: alias.name().into(),
             root_index,
@@ -151,6 +180,17 @@ fn public_parameters_from_document(document: &str) -> Result<Vec<PublicParameter
             physical_max: max,
             physical_default: range.default(),
             control_group,
+            host_slot: metadata.host_slot,
+            name: metadata.name.clone(),
+            value_type: metadata.value_type,
+            enum_values: metadata.enum_values.clone(),
+            unit: metadata.unit.clone(),
+            domain: metadata.domain,
+            step: metadata.step,
+            edit_scope: metadata.edit_scope,
+            eligibility: metadata.eligibility,
+            update_timing: metadata.update_timing,
+            provenance: metadata.provenance.clone(),
         });
     }
     if parameters.len()
@@ -1890,13 +1930,20 @@ impl SamplerProjection<'_> {
         let state = &self.state;
         let parameters = self.parameters.iter().zip(&state.parameters).map(|(parameter, current)| {
             let group = parameter.control_group;
-            let mut value = json!({"id":parameter.id,"name":parameter.id,"normalisedValue":current.value,
+            let mut value = json!({"id":parameter.id,"name":parameter.name,"normalisedValue":current.value,
                 "normalisedDefaultValue":parameter.project(parameter.physical_default).value,
                 "minValue":parameter.physical_min,"maxValue":parameter.physical_max,
-                "scope":if group.is_some() {"sampleGroup"} else {"instrument"}});
+                "scope":if group.is_some() {"sampleGroup"} else {"instrument"},
+                "hostSlot":parameter.host_slot,"valueType":parameter.value_type,"unit":parameter.unit,
+                "domain":parameter.domain,"editScope":parameter.edit_scope,
+                "eligibility":parameter.eligibility,"updateTiming":parameter.update_timing});
             if let Some(group) = group { value["controlGroup"] = group.into(); }
+            if let Some(step) = parameter.step { value["step"] = step.into(); }
+            if !parameter.enum_values.is_empty() { value["enumValues"] = json!(parameter.enum_values); }
+            if let Some(provenance) = &parameter.provenance { value["provenance"] = json!(provenance); }
             value
         }).collect::<Vec<_>>();
+        let buses = patch.discover_buses();
         // Omit absent authored optionals, retaining the comparison DTO's default
         // semantics without manufacturing values or exposing PCM.
         let present = |mut value: Value| {
@@ -1938,7 +1985,7 @@ impl SamplerProjection<'_> {
             "sourcePath":source_path,
             "sampleSelections":self.selections,
             "document":{"generation":state.generation,"instrumentId":patch.instrument().map(|identity| identity.id.as_str()).unwrap_or(""),
-                "parameters":parameters,"sources":sources,"maps":maps},
+                "parameters":parameters,"buses":buses,"sources":sources,"maps":maps},
             "connection":{"version":CONNECTION_CONTRACT_VERSION,"instanceId":self.instance_id,
                 "attachmentId":attachment_id,"revision":snapshot.revision.to_string(),"nextRequestId":self.next_request_id,
                 "limits":{"attachments":ATTACHMENT_LIMIT,"history":HISTORY_LIMIT,"outcomes":OUTCOME_LIMIT,"activeRequests":ACTIVE_REQUEST_LIMIT},

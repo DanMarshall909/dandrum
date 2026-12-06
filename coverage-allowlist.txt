@@ -12,6 +12,7 @@ strict src/rust-engine/src/voice_allocator.rs
 strict src/rust-engine/src/render_settings.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
+strict src/rust-engine/src/kernel/capability.rs
 strict src/rust-engine/src/kernel/document.rs
 strict src/rust-engine/src/kernel/flatten.rs
 strict src/rust-engine/src/kernel/latency.rs
@@ -19,31 +20,31 @@ strict src/rust-engine/src/module_package.rs
 
 # The checked-in schema is compiled into the binary. Its construction failure
 # can occur only if that source asset is corrupted at build time.
-allow src/rust-engine/src/kernel/document.rs:946 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:949 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:948 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:951 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1035 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1037 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1038 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1040 embedded schema validator failure
 
 # The external schema rejects blank preset target names before alias resolution.
-allow src/rust-engine/src/kernel/document.rs:983 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:985 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:988 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:1025 schema rejects blank asset alias
-allow src/rust-engine/src/kernel/document.rs:1027 schema rejects blank asset alias
-allow src/rust-engine/src/kernel/document.rs:1030 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1087 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1089 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1092 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1148 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1150 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1153 schema rejects blank asset alias
 
 # The resource arm is entered only after matching StaticType::Resource.
-allow src/rust-engine/src/kernel/document.rs:1046 resource type was already matched
+allow src/rust-engine/src/kernel/document.rs:1169 resource type was already matched
 
 # Legacy binding syntax is rejected by the earlier YAML-shape pass.
-allow src/rust-engine/src/kernel/document.rs:1365 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1366 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1367 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1368 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1369 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1370 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1371 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1372 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1604 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1605 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1606 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1607 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1608 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1609 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1610 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1611 earlier legacy binding validation
 
 # Declared root inputs always have an interface entry, including empty targets.
 allow src/rust-engine/src/kernel/flatten.rs:400 declared root input has interface entry

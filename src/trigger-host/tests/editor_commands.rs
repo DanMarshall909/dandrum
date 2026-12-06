@@ -619,7 +619,7 @@ fn near_limit_patch_reserves_later_host_values_before_runtime_publication() {
             "        - {{ id: budget_{index}, region: drums.kick, key_range: [0, 0], velocity_range: [1, 127], round_robin_group: *rr, choke_group: *choke }}\n"
         )
     };
-    let zones = (0..300).map(zone).collect::<String>();
+    let zones = (0..298).map(zone).collect::<String>();
     base = base.replacen("ports:\n", &(zones + "ports:\n"), 1);
     let (_probe_package, mut probe, mut probe_audio, probe_attachment) =
         controller_with_document(128, 128, Some(&base));
@@ -770,7 +770,7 @@ fn near_limit_patch_reserves_later_host_values_before_runtime_publication() {
     // A close neighbour with two fewer zones fits the full reservation. It
     // must publish, retain current physical values on its first block, and
     // remain readable after actual later host values have been consumed.
-    let smaller = candidate.replace(&zone(298), "").replace(&zone(299), "");
+    let smaller = candidate.replace(&zone(296), "").replace(&zone(297), "");
     assert!(smaller.len() < candidate.len());
     let frame = json!({"version":2,"attachmentId":attachment,"requestId":"8",
         "method":"prepareInstrumentSessionPatch","args":["19",attachment,"42","0",smaller]})

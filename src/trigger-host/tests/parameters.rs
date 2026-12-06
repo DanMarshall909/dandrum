@@ -2381,3 +2381,115 @@ fn cancelling_detachment_removes_only_that_editors_automation_and_preserves_admi
         ]
     );
 }
+
+#[test]
+fn public_parameters_expose_unified_metadata_and_legacy_slots() {
+    use dandrum_engine::kernel::capability::{
+        LEGACY_ADVANCED_DRUMS_SLOTS, ParameterDomain, ParameterEditScope, ParameterUpdateTiming,
+        ParameterValueType,
+    };
+    use dandrum_trigger_host::parameters::public_parameters_from_resources;
+
+    let (_package, root) = package();
+    let descriptors = public_parameters_from_resources(&root).unwrap();
+    assert_eq!(descriptors.len(), LEGACY_ADVANCED_DRUMS_SLOTS.len());
+    for ((expected_slot, expected_id), param) in
+        LEGACY_ADVANCED_DRUMS_SLOTS.iter().zip(&descriptors)
+    {
+        assert_eq!(param.id, *expected_id);
+        assert_eq!(param.host_slot, *expected_slot);
+        assert_eq!(param.name, *expected_id);
+        assert_eq!(param.value_type, ParameterValueType::Float);
+        assert!(param.eligibility.automation);
+        assert!(param.eligibility.modulation);
+        assert!(param.eligibility.preset);
+    }
+
+    let start = descriptors
+        .iter()
+        .find(|p| p.id == "drums.start_offset")
+        .unwrap();
+    assert_eq!(start.update_timing, ParameterUpdateTiming::NextEvent);
+    assert_eq!(start.edit_scope, ParameterEditScope::Instrument);
+
+    let kick_pan = descriptors
+        .iter()
+        .find(|p| p.id == "drums.kick.pan")
+        .unwrap();
+    assert_eq!(kick_pan.domain, ParameterDomain::Pan);
+    assert_eq!(kick_pan.unit, "pan");
+    assert_eq!(kick_pan.edit_scope, ParameterEditScope::Group);
+    assert_eq!(kick_pan.control_group, Some(1));
+    assert_eq!(kick_pan.update_timing, ParameterUpdateTiming::Live);
+}
+
+#[test]
+fn public_parameters_preserve_host_slots_across_rename_and_addition() {
+    use dandrum_engine::kernel::capability::DYNAMIC_HOST_SLOT_BASE;
+    use dandrum_trigger_host::parameters::public_parameters_from_document;
+
+    let yaml = r#"
+ports:
+  - { name: trim, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 2.0, maps_to: amp.gain }
+  - { name: tone, direction: input, signal: control, channels: 1, default: 0.5, min: 0.0, max: 1.0, maps_to: osc.pitch }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+preset_surface:
+  parameters:
+    - name: poly.main.amp.gain
+      maps_to: trim
+      host_slot: 24576
+      display_name: Renamed Master Trim
+      template_id: trigger.default_amp
+      template_role: voice_amplitude
+    - name: poly.main.osc.pitch
+      maps_to: tone
+modules:
+  - { id: osc, type: oscillator, static: { waveform: sine, channels: 1 } }
+  - { id: amp, type: gain, static: { channels: 1 } }
+connections:
+  - { from: osc.audio, to: amp.audio_in }
+"#;
+    let params = public_parameters_from_document(yaml).expect("document parameters parse");
+    assert_eq!(params.len(), 2);
+    assert_eq!(params[0].id, "poly.main.amp.gain");
+    assert_eq!(params[0].name, "Renamed Master Trim");
+    assert_eq!(params[0].host_slot, DYNAMIC_HOST_SLOT_BASE);
+    assert_eq!(
+        params[0].provenance.as_ref().map(|p| p.template_role.as_str()),
+        Some("voice_amplitude")
+    );
+    assert_eq!(params[1].id, "poly.main.osc.pitch");
+    assert_eq!(params[1].host_slot, DYNAMIC_HOST_SLOT_BASE + 1);
+}
+
+#[test]
+fn capabilities_from_document_discovers_arbitrary_named_buses_without_renderer() {
+    use dandrum_engine::graph::{PortDirection, SignalType};
+    use dandrum_trigger_host::parameters::capabilities_from_document;
+
+    let yaml = r#"
+metadata: { name: multi_bus_discovery }
+ports:
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: mix.audio_out }
+  - { name: perc_aux, direction: output, signal: audio, channels: 2, maps_from: mix.audio_out }
+  - { name: surround_aux, direction: output, signal: audio, channels: 6, maps_from: surr.audio_out }
+modules:
+  - { id: mix, type: gain, static: { channels: 2 } }
+  - { id: surr, type: gain, static: { channels: 6 } }
+"#;
+    let manifest = capabilities_from_document(yaml).expect("capabilities parse without audio");
+    assert!(manifest.features.arbitrary_buses);
+    assert_eq!(manifest.buses.len(), 3);
+    assert_eq!(manifest.buses[1].name, "perc_aux");
+    assert_eq!(manifest.buses[1].direction, PortDirection::Output);
+    assert_eq!(manifest.buses[1].signal_type, SignalType::Audio);
+    assert_eq!(manifest.buses[1].channels, 2);
+    assert_eq!(manifest.buses[2].name, "surround_aux");
+    assert_eq!(manifest.buses[2].channels, 6);
+    assert!(
+        manifest
+            .module_types
+            .iter()
+            .any(|def| def.name() == "sample_map_player")
+    );
+}

@@ -35,6 +35,7 @@ $defs:
       name: { $ref: '#/$defs/name' }
       version: { $ref: '#/$defs/name' }
       author: { $ref: '#/$defs/name' }
+      trigger: { type: object }
   instrumentIdentity:
     type: object
     required: [id, preset_schema_version]
@@ -51,7 +52,14 @@ $defs:
         items: { $ref: '#/$defs/presetAlias' }
       assets:
         type: array
-        items: { $ref: '#/$defs/presetAlias' }
+        items: { $ref: '#/$defs/presetAssetAlias' }
+  presetAssetAlias:
+    type: object
+    required: [name, maps_to]
+    additionalProperties: false
+    properties:
+      name: { $ref: '#/$defs/name' }
+      maps_to: { $ref: '#/$defs/name' }
   presetAlias:
     type: object
     required: [name, maps_to]
@@ -59,6 +67,26 @@ $defs:
     properties:
       name: { $ref: '#/$defs/name' }
       maps_to: { $ref: '#/$defs/name' }
+      host_slot: { type: integer, minimum: 1 }
+      display_name: { $ref: '#/$defs/name' }
+      value_type: { enum: [float, integer, enum, boolean] }
+      enum_values:
+        type: array
+        items: { type: string }
+      unit: { type: string }
+      domain: { enum: [linear, log, bipolar, decibel, pan, pitch] }
+      step: { type: number, exclusiveMinimum: 0 }
+      edit_scope: { enum: [instrument, group, poly_region, layer, module] }
+      eligibility:
+        type: object
+        additionalProperties: false
+        properties:
+          automation: { type: boolean }
+          modulation: { type: boolean }
+          preset: { type: boolean }
+      update_timing: { enum: [live, next_event, preparation] }
+      template_id: { $ref: '#/$defs/name' }
+      template_role: { $ref: '#/$defs/name' }
   sampleAssets:
     type: object
     additionalProperties: false
