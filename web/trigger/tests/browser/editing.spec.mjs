@@ -27,8 +27,8 @@ test('sample handles and playback edit the accepted region and undo follows navi
   await start.focus();await start.press('PageUp');await expect(start).toHaveAttribute('aria-valuenow','0.02238805337910404');
   await page.getByRole('tab',{name:'Mapping',exact:true}).click();await page.keyboard.press('Control+z');
   await page.getByRole('tab',{name:'Sample',exact:true}).click();await expect(start).toHaveAttribute('aria-valuenow','0.012');
-  await page.getByRole('radio',{name:'Sustain loop',exact:true}).click();await expect(page.getByRole('spinbutton',{name:'Loop start',exact:true})).toHaveAttribute('aria-valuenow','2.6510000000000002');
-  await expect(page.getByRole('slider',{name:'Loop end',exact:true})).toHaveAttribute('aria-valuenow','0.82');
+  await page.getByRole('radio',{name:'Sustain loop',exact:true}).click();await expect(page.getByRole('spinbutton',{name:'Loop start',exact:true})).toHaveAttribute('aria-valuenow',String((0.012+0.2*(0.94-0.012))*4.82));
+  await expect(page.getByRole('slider',{name:'Loop end',exact:true})).toHaveAttribute('aria-valuenow',String(0.012+0.8*(0.94-0.012)));
   await page.keyboard.press('Control+z');await expect(page.getByRole('spinbutton',{name:'Loop start',exact:true})).toHaveCount(0);
 });
 

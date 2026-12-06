@@ -1130,7 +1130,7 @@ fn resolve_preset_surface(
                         default: port.control_default().expect("checked above").clone(),
                         metadata,
                     }),
-                    Err(diagnostic) => diagnostics.push(diagnostic),
+                    Err(diagnostic) => diagnostics.push(*diagnostic),
                 }
             }
             _ => diagnostics.push(Diagnostic::new(
@@ -1208,24 +1208,24 @@ fn resolve_alias_metadata(
     port: &Port,
     root: &GraphDefinition,
     host_slot: u32,
-) -> Result<ParameterMetadata, Diagnostic> {
+) -> Result<ParameterMetadata, Box<Diagnostic>> {
     let value_type = alias.value_type.unwrap_or_default();
     if value_type == ParameterValueType::Enum && alias.enum_values.is_empty() {
-        return Err(Diagnostic::new(
+        return Err(Box::new(Diagnostic::new(
             error_codes::VALIDATION_INVALID_VALUE,
             Severity::Error,
             format!("enum preset target {} must declare enum_values", alias.name),
-        ));
+        )));
     }
     if value_type != ParameterValueType::Enum && !alias.enum_values.is_empty() {
-        return Err(Diagnostic::new(
+        return Err(Box::new(Diagnostic::new(
             error_codes::VALIDATION_INVALID_VALUE,
             Severity::Error,
             format!(
                 "non-enum preset target {} cannot declare enum_values",
                 alias.name
             ),
-        ));
+        )));
     }
     let provenance = match (alias.template_id.as_ref(), alias.template_role.as_ref()) {
         (Some(template_id), Some(template_role)) => Some(TemplateProvenance {
@@ -1234,14 +1234,14 @@ fn resolve_alias_metadata(
         }),
         (None, None) => None,
         _ => {
-            return Err(Diagnostic::new(
+            return Err(Box::new(Diagnostic::new(
                 error_codes::VALIDATION_MISSING_FIELD,
                 Severity::Error,
                 format!(
                     "preset target {} must declare both template_id and template_role",
                     alias.name
                 ),
-            ));
+            )));
         }
     };
     let control_default = port

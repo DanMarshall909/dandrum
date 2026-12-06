@@ -1243,6 +1243,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DANDRUM_NATIVE_ONLY)
             dandrum-trigger-native-bridge-test
             dandrum-plugin-live-processor-test
             dandrum-plugin-engine-handoff-test
+            dandrum-plugin-instrument-session-test
             dandrum-plugin-knob-parity-test
             dandrum-plugin-waveform-parity-test
             dandrum-plugin-spectral-parity-test

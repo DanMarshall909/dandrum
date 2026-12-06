@@ -22,5 +22,5 @@
 
 ## 5. Verify and deliver the accepted change
 
-- [ ] 5.1 Map every added or modified scenario to a proving test in `spec-tests.map`, remove any `todo` entries for this change's scenarios, and run focused and affected Rust, JS, C++, CTest, coverage, strict OpenSpec validation, and `scripts/check-spec-coverage` checks plus a covered refactoring review; document any bounded gap.
+- [x] 5.1 Map every added or modified scenario to a proving test in `spec-tests.map`, remove any `todo` entries for this change's scenarios, and run focused and affected Rust, JS, C++, CTest, coverage, strict OpenSpec validation, and `scripts/check-spec-coverage` checks plus a covered refactoring review; document any bounded gap.
 - [ ] 5.2 Obtain independent high-capability completion review on the exact candidate, run any authorized post-session mutation check on the verified snapshot, then publish and update issue #6, Epic #5, and the canonical session handoff under repository gates.
