@@ -1,4 +1,5 @@
 import {initialiseModule,setModuleValue} from '../voice-defaults.mjs';
+import {discoverSendTargets} from '../kernel-projection.mjs';
 import {clone,entity,named,finite,bounded,reorder} from '../validation.mjs';
 export const instrumentOperations={
   setSelector(p,target,delta){const current=p.selectors[target];if(!current)throw new Error('Unknown selector');Object.assign(current,clone(delta));if(!['stack','velocity','rr','alt','random','weighted'].includes(current.policy))throw new Error('Invalid selector mode');},
@@ -19,9 +20,15 @@ export const instrumentOperations={
   learnMidi(p,target){if(target===null){p.midiLearn=null;return;}if(!p.macros.some(m=>m.id===target)&&!p.params[target])throw new Error('Unknown MIDI target');p.midiLearn={target,state:'waiting'};},
   receiveMidi(p,cc,channel=1){if(!p.midiLearn)return;const target=p.macros.find(m=>m.id===p.midiLearn.target)??p.params[p.midiLearn.target];if(!target)throw new Error('Unknown MIDI target');target.midi={cc:bounded(cc,0,127),channel:bounded(channel,1,16)};p.midiLearn=null;},
   setOutput(p,node,bus){if(bus!=='inherit')entity(p.buses,bus);entity(p.nodes,node).output=bus;},
-  setSend(p,node,fx,gain){if(!['rev','dly'].includes(fx))throw new Error('Unknown FX bus');const n=entity(p.nodes,node);n.sends={...n.sends,[fx]:bounded(gain,0,1)};},
+  setSend(p,node,fx,gain){
+    const validTargets=new Set(discoverSendTargets(p).map(target=>target.id));
+    for(const bus of p.buses??[])if(bus.id!=='main')validTargets.add(bus.id);
+    for(const chain of p.chains??[])if(chain.kind==='fx'||['rev','dly'].includes(chain.id))validTargets.add(chain.id);
+    if(!validTargets.has(fx))throw new Error('Unknown FX bus');
+    const n=entity(p.nodes,node);n.sends={...n.sends,[fx]:bounded(gain,0,1)};
+  },
   setBus(p,id,delta){Object.assign(entity(p.buses,id),clone(delta),{id});},
-  addProcessor(p,chain,type,index){const c=entity(p.chains,chain),id=this.id('processor');const defaults={EQ:{Low:0,High:0},Compressor:{Threshold:-18,Ratio:4,Attack:10,Release:120,Makeup:0,Mix:100},Saturate:{Drive:0,Mix:100},Bitcrush:{Bits:12},Convolution:{Predelay:0,Mix:100},Delay:{Time:261,Feedback:35},Filter:{Cutoff:3200}};if(!defaults[type])throw new Error('Unknown processor');c.modules.splice(index??c.modules.length,0,{id,type,params:clone(defaults[type]),bypassed:false});return id;},
+  addProcessor(p,chain,type,index){const c=entity(p.chains,chain),id=this.id('processor');const defaults={EQ:{Low:0,High:0},Compressor:{Threshold:-18,Ratio:4,Attack:10,Release:120,Makeup:0,Mix:100},Saturate:{Drive:0,Mix:100},Bitcrush:{Bits:12},Convolution:{Predelay:0,Mix:100},Delay:{Time:261,Feedback:35},Filter:{Cutoff:3200}};const capDeclared=p.capabilities?.moduleTypes?.some(m=>m.name===type);if(!defaults[type]&&!capDeclared)throw new Error('Unknown processor');c.modules.splice(index??c.modules.length,0,{id,type,params:clone(defaults[type]??{}),bypassed:false});return id;},
   moveProcessor(p,id,chain,index){const from=p.chains.find(c=>c.modules.some(m=>m.id===id));if(!from)throw new Error('Unknown processor');const to=entity(p.chains,chain),processor=entity(from.modules,id);from.modules=from.modules.filter(m=>m.id!==id);to.modules.splice(Math.max(0,Math.min(to.modules.length,index)),0,processor);},
   bypass(p,id,on){const module=p.chains.flatMap(c=>c.modules).find(m=>m.id===id)??p.modules.find(m=>m.id===id);if(!module)throw new Error('Unknown module');module.bypassed=!!on;},
   setProcessorParam(p,id,key,value){const processor=entity(p.chains.flatMap(c=>c.modules),id);processor.params[key]=finite(value);},

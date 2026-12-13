@@ -2,6 +2,16 @@ export type Id = string;
 export type Json = null | boolean | number | string | Json[] | {[key:string]:Json};
 export type Config = {[key:string]:Json};
 export type ParamValue = number | boolean | string;
+export type ParameterValueType = 'float'|'integer'|'enum'|'boolean';
+export type ParameterDomain = 'linear'|'log'|'bipolar'|'decibel'|'pan'|'pitch';
+export type ParameterEditScope = 'instrument'|'group'|'poly_region'|'layer'|'module';
+export type ParameterUpdateTiming = 'live'|'next_event'|'preparation';
+export interface ParameterEligibility {automation:boolean;modulation:boolean;preset:boolean}
+export interface TemplateProvenance {templateId:string;templateRole:string}
+export interface BusDescriptor {id:Id;nativePortName?:string;canonicalId?:Id;name:string;direction:'input'|'output';signalType:'audio';channels:number}
+export interface ModuleTypeDescriptor {name:string;category:'primitive'|'defined';ports?:Json[];staticParams?:Json[]}
+export interface AdapterFeatureFlags {modulation:boolean;fx:boolean;analysis:boolean;multiPoly:boolean;arbitraryBuses:boolean;dynamicHostParameterRescan?:boolean}
+export interface CapabilityManifest {moduleTypes:ModuleTypeDescriptor[];parameters:Parameter[];buses:BusDescriptor[];features:AdapterFeatureFlags;unavailableReasons:Record<string,string>}
 export interface FileRef {name:string;uri?:string;duration?:number;type?:string;instanceId?:Id;selectionId?:Id;resourceId?:Id;contentSha256?:string;encodedBytes?:number;sampleRate?:number;channels?:number;frameCount?:number;bits?:number}
 export interface ImportOptions {policy?:'sequential'|'root-velocity'|'stack'|'rr';startNote?:number;group?:Id;groupName?:string;replace?:Id;target?:Id}
 export interface Node {id:Id;name:string;kind:'instrument'|'group'|'sound';parent:Id|null;output?:Id|'inherit';sends?:Record<Id,number>;note?:number;root?:number;choke?:number}
@@ -10,16 +20,16 @@ export interface Region {id:Id;assetId:Id;name:string;kind:'sample'|'slice';star
 export interface Rule {id?:Id;group:Id;target?:Id;name:string;source:Id|null;noteLo:number;noteHi:number;velLo:number;velHi:number;root:number;nativeMapId?:Id;nativeZoneId?:Id}
 export interface Candidate {id:Id;name:string;nativeZoneId?:Id;weight:number;muted:boolean;solo:boolean;plays?:number;gain?:number;pan?:number;tune?:number;output?:Id;velLo?:number;velHi?:number}
 export interface Selector {policy:'stack'|'velocity'|'rr'|'alt'|'random'|'weighted';reset?:string;softHi?:number;hardLo?:number;curve?:string;candidates:Candidate[]}
-export interface Module {id:Id;type:string;params:Record<string,ParamValue>;paramIds?:Record<string,Id>;bypassed?:boolean}
-export interface Parameter {id:Id;name:string;value:number;default:number;min:number;max:number;unit:string}
-export interface Modulator {id:Id;name:string;kind:string;slot:string|null;shape:string;config:Config;locked?:boolean}
-export interface Route {id?:Id;source:Id;destination:Id;amount:number;polarity:string;curve:string;on:boolean;locked?:boolean}
+export interface Module {id:Id;canonicalId?:Id;type:string;params:Record<string,ParamValue>;paramIds?:Record<string,Id>;bypassed?:boolean;provenance?:TemplateProvenance}
+export interface Parameter {id:Id;canonicalId?:Id;hostSlot?:number;name:string;value:number;default:number;min:number;max:number;physicalMin?:number;physicalMax?:number;unit:string;valueType?:ParameterValueType;enumValues?:string[];domain?:ParameterDomain;step?:number;editScope?:ParameterEditScope;eligibility?:ParameterEligibility;updateTiming?:ParameterUpdateTiming;provenance?:TemplateProvenance;groupLabel?:string;nativeScope?:string;nativeControlGroup?:number}
+export interface Modulator {id:Id;canonicalId?:Id;name:string;kind:string;slot:string|null;shape:string;config:Config;locked?:boolean;provenance?:TemplateProvenance}
+export interface Route {id?:Id;canonicalId?:Id;source:Id;sourceCanonicalId?:Id;destination:Id;destinationCanonicalId?:Id;amount:number;polarity:string;curve:string;on:boolean;locked?:boolean;provenance?:TemplateProvenance}
 export interface Macro {id:Id;name:string;value:number;default:number;host:boolean;midi:{cc:number;channel:number}|null;bindings:{destination:Id;range:[number,number]}[]}
-export interface Bus {id:Id;name:string;channels:number[];level?:number;muted?:boolean}
+export interface Bus {id:Id;canonicalId?:Id;nativePortName?:string;name:string;channels:number[];level?:number;muted?:boolean}
 export interface Chain {id:Id;name:string;output:Id;modules:Module[];level?:number;muted?:boolean}
 export interface HistoryOperation {id:Id;name:string;on:boolean;locked?:boolean;config:Config;regionId?:Id}
 export interface VoicePolicy {mode:'poly'|'mono'|'legato';limit:number;steal:string;sameNote:string;glide:number;exclusiveGroup?:number}
-export interface Patch {id:Id;name:string;nodes:Node[];assets:Asset[];regions:Region[];rules:Rule[];selectors:Record<Id,Selector>;modules:Module[];params:Record<Id,Parameter>;modulators:Modulator[];routes:Route[];macros:Macro[];buses:Bus[];chains:Chain[];history:HistoryOperation[];midiLearn:{target:Id;state:'waiting'}|null;voicePolicy:VoicePolicy}
+export interface Patch {id:Id;name:string;nodes:Node[];assets:Asset[];regions:Region[];rules:Rule[];selectors:Record<Id,Selector>;modules:Module[];params:Record<Id,Parameter>;modulators:Modulator[];routes:Route[];macros:Macro[];buses:Bus[];chains:Chain[];history:HistoryOperation[];midiLearn:{target:Id;state:'waiting'}|null;voicePolicy:VoicePolicy;triggerMetadata?:Record<string,Json>;polyRegions?:Json[];capabilities?:CapabilityManifest}
 export type AnalysisKind = 'transients'|'pitch'|'loops'|'loudness';
 export interface Job {id:Id;assetId:Id;kind:AnalysisKind;state:'running'|'done'|'failed'|'cancelled';progress:number;result?:Json;message?:string}
 export interface Telemetry {voices:{active:number|null;max:number};voiceCountAvailable?:boolean;notes:{note:number;vel:number;layer:Id}[];playheads:{asset:Id;pos:number}[];selectorPos:Record<Id,{last:Id;next:Id;index?:number}>;mod:Record<Id,number>;meters:Record<Id,[number,number]>;host:Record<Id,boolean>;hostValues?:Record<Id,number>}
@@ -43,6 +53,7 @@ export interface MockDiagnostics {getLog():LogEntry[];clearLog():void;setMockSwi
 export interface EngineAdapter {
   /** Recovered native failure; accepted editing remains usable. Cleared by a successful operation. */
   readonly initializationError?:string|null;
+  getCapabilities?():CapabilityManifest;
   applyDelta(operands:UndoOperand[]):Promise<void>;
   getTelemetrySnapshot?():Telemetry;
   getPatch():Patch;newPatch():Promise<void>;loadPreset(id:string):Promise<void>;reload():Promise<void>;

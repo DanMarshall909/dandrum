@@ -18,6 +18,7 @@ import {controlActions,controlMenus} from './control-menus.mjs';
 import {macroModel} from './macro-model.mjs';
 import {entityMenus} from './entity-menus.mjs';
 import {nativeControls} from '../engine/native-controls.mjs';
+import {discoverSendTargets} from '../engine/kernel-projection.mjs';
 import {noteName} from '../engine/presets.mjs';
 
 /** Ephemeral selection, menus and pointer state; the Store owns patch commands. */
@@ -80,13 +81,20 @@ export class ShellPresenter {
     slicesModel(this,model);
     historyModel(this,model);
     layersModel(this,model);
+    const engine=this.props.store.engine,current=this.props.store.getSnapshot().patch;
+    const capabilities=engine.getCapabilities?.()??current.capabilities??null;
+    model.capabilities=capabilities;
+    model.modulationDisabled=capabilities?.features?.modulation===false;
+    model.modulationDisabledReason=capabilities?.unavailableReasons?.modulation??null;
+    model.fxDisabled=capabilities?.features?.fx===false;
+    model.fxDisabledReason=capabilities?.unavailableReasons?.fx??null;
     voiceModel(this,model);
     routingModel(this,model);
     modulationModel(this,model);
-    const current=this.props.store.getSnapshot().patch;
     model.routeSources=current.modulators.map(m=>({id:m.id,label:m.name}));
-    model.routeDestinations=[...new Set(Object.keys(current.params).map(destinationFor).concat(['Send · Reverb','Send · Delay']))].map(id=>({id,label:id}));
-    if(this.props.store.engine.native)nativeControls(this,model);
+    const sendDestinations=discoverSendTargets(current).map(target=>'Send · '+target.label);
+    model.routeDestinations=[...new Set(Object.keys(current.params).map(destinationFor).concat(sendDestinations))].map(id=>({id,label:id}));
+    if(engine.native)nativeControls(this,model);
     controlMenus(this,model);
     entityMenus(this,model);
     macroModel(this,model);
@@ -95,8 +103,7 @@ export class ShellPresenter {
     model.dragging=this.state.dragSrc??this.state.dragMod;
     model.toggleLog=()=>this.setState({logOpen:!this.state.logOpen});
     model.scale=1; model.outW=model.W; model.outH=model.H;
-    model.backend=this.props.store.engine.native?'native':'mock';
-    const engine=this.props.store.engine;
+    model.backend=engine.native?'native':'mock';
     model.meteringAvailable=engine.capabilities?.metering!==false;
     model.waveformAvailable=engine.capabilities?.sourceWaveforms!==false;
     model.hostControlledSize=engine.native&&engine.capabilities?.editorResize===false;

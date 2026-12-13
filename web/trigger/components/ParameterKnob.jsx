@@ -44,6 +44,8 @@ export function ParameterKnob(props){
     else if(e.key==='Delete'||e.key==='Backspace')next=defaultPosition;else return;
     e.preventDefault();e.stopPropagation();nudge(next);
   };
+  const baseAccessible=descriptor?.accessibleText(position)??props.valueText;
+  const accessibleTiming=props.updateTiming&&props.updateTiming!=='live'&&descriptor?.updateTiming==null?`, applies ${props.timingCue??props.updateTiming}`:'';
   return <div ref={root} data-knob={props.parameterId} data-reset={props.parameterId?'knob|'+props.parameterId:undefined} style={{display:'contents'}} onPointerDownCapture={pointerDown} onPointerMoveCapture={pointerMove}
     onPointerUpCapture={end} onPointerCancelCapture={cancel} onLostPointerCapture={cancel}
     onKeyDownCapture={keyDown} onDoubleClickCapture={e=>{if(disabled||e.target.closest('[role=dialog]'))return;e.preventDefault();e.stopPropagation();nudge(defaultPosition);}}
@@ -53,7 +55,7 @@ export function ParameterKnob(props){
     onWheelCapture={e=>{if(disabled||e.target.closest('[role=dialog]'))return;e.stopPropagation();nudge(stepPosition((e.deltaY<0?1:-1)*(e.shiftKey?(descriptor?.fineStep??.002):(descriptor?.step??.02))));}}>
     <SuppliedKnob {...props} value={position} defaultValue={defaultPosition} bipolar={descriptor?.bipolar??props.bipolar}
       marks={descriptor?.marks}
-      valueText={descriptor?.format(position)??props.valueText} accessibleValueText={descriptor?.accessibleText(position)??props.valueText}
+      valueText={descriptor?.format(position)??props.valueText} accessibleValueText={baseAccessible?baseAccessible+accessibleTiming:accessibleTiming||undefined}
       ariaValueMin={descriptor?.min} ariaValueMax={descriptor?.max} ariaValueNow={descriptor?.toNative(position)}
       editText={rational?`${rational.numerator}/${rational.denominator}`:descriptor?.format(position)}
       parseValue={descriptor?text=>descriptor.parseEdit(text):props.parseValue}

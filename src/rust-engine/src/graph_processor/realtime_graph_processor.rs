@@ -2820,6 +2820,11 @@ fn render_plan_supports_root_buses(
                     && step.output_buffers.len() == 1
                     && step.event_inputs.len() == 1
             }
+            ModuleKind::Decay => {
+                step.input_buffers.len() == 1
+                    && step.output_buffers.len() == 1
+                    && step.event_inputs.len() == 1
+            }
             ModuleKind::Script => allow_scripts,
             _ => is_channel_arena_supported(step),
         })

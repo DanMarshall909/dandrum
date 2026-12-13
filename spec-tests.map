@@ -3115,3 +3115,102 @@ AC trigger-native-webview :: Native Trigger playback edits preserve accepted mod
   fp 26e55dc463f5
   test js:tests/js/TriggerNativeAdapterTest.mjs
   test rust:fresh_clap_restores_mapped_forward_loop_and_note_off_from_portable_state
+
+AC capability-discovery :: Shared parameter and bus capability metadata :: Querying parameter and bus capability metadata
+  fp f29251a198bc
+  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
+  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
+  test rust:capabilities_from_document_discovers_arbitrary_named_buses_without_renderer
+
+AC capability-discovery :: Shared parameter and bus capability metadata :: Legacy patch without explicit extended metadata derives safe defaults
+  fp 7086df884c69
+  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
+  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Sample plus oscillator parallel path compiles in one voice definition
+  fp 6b3a477c6e12
+  test rust:poly_voice_renders_parallel_sample_player_and_oscillator_sum
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Two sibling poly regions remain independent
+  fp 8e8a7e8c0880
+  test rust:two_sibling_poly_regions_keep_independent_voice_pools_and_modulators
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Shared and per-voice instances follow poly boundary ownership
+  fp 60819c2275e1
+  test rust:poly_region_isolates_per_voice_modulator_while_sharing_outside_modulator
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Invalid cable or poly boundary violation fails preparation
+  fp d9ee24fdb46f
+  test rust:invalid_port_type_channel_multiplicity_cycle_and_poly_escape_fail_preparation
+
+AC trigger-kernel-projection :: Scoped stable identities and template provenance decouple from display names :: Renaming entities preserves canonical identities and bindings
+  fp 870a4b239c8d
+  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Scoped stable identities and template provenance decouple from display names :: Legacy mock and established native identifiers migrate cleanly
+  fp 69595280a26e
+  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
+  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Additional valid named bus is discovered and routable without UI code edits
+  fp 6e88d0ed17d4
+  test rust:arbitrary_named_bus_and_non_stereo_bus_render_signed_audio
+  test rust:capabilities_from_document_discovers_arbitrary_named_buses_without_renderer
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Non-stereo named bus binds and renders through the same discovery path
+  fp 7509d00e5b06
+  test rust:arbitrary_named_bus_and_non_stereo_bus_render_signed_audio
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Unsupported capabilities are disabled and explained truthfully
+  fp 84a9e269a001
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-kernel-projection :: Parameter metadata governs presentation, timing, and host slot stability :: Controls bind through metadata and expose truthful update timing
+  fp a0912e3cf9c8
+  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-kernel-projection :: Parameter metadata governs presentation, timing, and host slot stability :: Host parameter slots remain stable across structural edits
+  fp 601a0bb13576
+  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
+  test rust:public_parameters_preserve_host_slots_across_rename_and_addition
+  test rust:v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects
+
+AC trigger-kernel-projection :: Structural patches remain separate from presets and recover safely from failures :: Failed structural edit preserves accepted patch and audio
+  fp 54917c3a5055
+  test rust:metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Structural patches remain separate from presets and recover safely from failures :: Patch structure and compatible preset values round-trip cleanly
+  fp 84536ea10d8a
+  test rust:preset_rejects_metadata_trigger_and_preserves_patch_trigger_metadata
+  test rust:metadata_trigger_passes_schema_and_is_ignored_by_dsp_rendering
+  test rust:v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Native projection supports general kernel graphs and discovered capabilities :: Native projection round-trips multi-module and multi-bus kernel documents
+  fp 9074b5629230
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test rust:metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure
+
+AC trigger-native-webview :: Native projection supports general kernel graphs and discovered capabilities :: Unsupported graph mutation fails without simulated publication
+  fp 6fec83147554
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-react-shell :: Curated controls and routing are capability-driven :: Routing panel displays discovered named buses dynamically
+  fp 92085bbe15c7
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Curated controls and routing are capability-driven :: Curated controls render unit, domain, and timing from parameter metadata
+  fp 71d8be7a5a66
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs

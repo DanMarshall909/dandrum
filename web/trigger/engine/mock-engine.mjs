@@ -1,5 +1,6 @@
 import {synchroniseModuleParameters} from './voice-defaults.mjs';
 import {emptyPatch,feltKit} from './presets.mjs';
+import {buildCapabilityManifest,migrateLegacyMockPatch} from './kernel-projection.mjs';
 import {structureOperations} from './domains/structure.mjs';
 import {instrumentOperations} from './domains/instrument.mjs';
 import {applyEntityDelta} from './entity-delta.mjs';
@@ -14,7 +15,7 @@ import {routingOperations} from './domains/routing.mjs';
 
 export class MockEngine {
   constructor({preparationMs=80,preset,loadMs=600,analysisMs=900}={}) {
-    this.patch=preset==='felt-kit'?feltKit():emptyPatch();
+    this.patch=migrateLegacyMockPatch(preset==='felt-kit'?feltKit():emptyPatch());
     this.preparationMs=preparationMs; this.listeners=new Map(); this.log=[]; this.closed=false;this.cancelWaits=new Set();this.preparation=null;this.sequence=0;this.epoch=0;this.loadedPreset=preset??'empty';
     this.switches={failNextAnalysis:false,unsupportedNext:false};
     this.assetsJobs=new AssetsJobs(this,{loadMs,analysisMs});this.telemetry=new TelemetrySim(this);
@@ -40,13 +41,19 @@ export class MockEngine {
     let id;do{id=`${prefix}-${++this.sequence}`;}while(used.has(id));return id;
   }
   edit(name,args){const operation=routingOperations[name]??candidateOperations[name]??sliceOperations[name]??historyOperations[name]??structureOperations[name]??instrumentOperations[name];return this.prepared(name,args,draft=>operation.call(this,draft,...args));}
-  newPatch(){return this.prepared('newPatch',[],draft=>{Object.assign(draft,emptyPatch());this.loadedPreset='empty';this.epoch++;this.assetsJobs.cancelAll();this.telemetry.stop();});}
+  newPatch(){return this.prepared('newPatch',[],draft=>{Object.assign(draft,migrateLegacyMockPatch(emptyPatch()));this.loadedPreset='empty';this.epoch++;this.assetsJobs.cancelAll();this.telemetry.stop();});}
   reload(){return this.loadPreset(this.loadedPreset,'reload');}
 
   getPatch() { return structuredClone(this.patch); }
+  getCapabilities() {
+    return buildCapabilityManifest({
+      patch: this.patch,
+      features: {modulation:true,fx:true,analysis:true,multiPoly:true,arbitraryBuses:true},
+    });
+  }
   async loadPreset(id,operation='loadPreset') {
     if(!['empty','felt-kit'].includes(id)) throw new Error(`Unknown preset: ${id}`);
-    return this.prepared(operation,[id],draft=>{Object.assign(draft,id==='felt-kit'?feltKit():emptyPatch());this.loadedPreset=id;this.epoch++;this.assetsJobs.cancelAll();this.telemetry.stop();});
+    return this.prepared(operation,[id],draft=>{Object.assign(draft,migrateLegacyMockPatch(id==='felt-kit'?feltKit():emptyPatch()));this.loadedPreset=id;this.epoch++;this.assetsJobs.cancelAll();this.telemetry.stop();});
   }
   prepared(name,args,edit) {
     if(this.closed)return Promise.reject(new Error('Engine is closed'));

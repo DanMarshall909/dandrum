@@ -14,9 +14,16 @@ export function VoiceSection({model,section:v}){return <><section style={{"backg
                   <DD.SegmentedControl compact={true} fullWidth={true} value={v.segV} options={v.seg} onChange={v.setSeg}></DD.SegmentedControl>
                 </>}
                 <div style={{"display": "flex","flexWrap": "wrap","gap": "0"}}>
-                  {(v.knobs || []).map((k,index) => <React.Fragment key={k.id ?? k.key ?? index}>
-                    <div data-knob={k.key} data-reset={"knob|" + (k.key)} style={{"borderRadius": "4px","boxShadow": k.ring}}><DD.Knob {...model.kTight} size="sm" value={k.v} defaultValue={k.default} descriptor={k.descriptor} parseValue={k.parse} onCommit={k.commit} onChange={k.set} bipolar={k.bi} label={k.label} valueText={k.t} modulations={k.mods} popupOpen={k.pop} assigning={model.assigning}></DD.Knob></div>
-                  </React.Fragment>)}
+                  {(v.knobs || []).map((k,index) => {
+                    const timing=k.updateTiming??k.descriptor?.updateTiming??'live';
+                    const cue=k.timingCue??(timing==='next_event'?'Next note':timing==='preparation'?'On prepare':'Live');
+                    return <React.Fragment key={k.id ?? k.key ?? index}>
+                      <div data-knob={k.key} data-reset={"knob|" + (k.key)} data-update-timing={timing} title={timing!=='live'?`${k.label} · ${cue}`:undefined} style={{"borderRadius": "4px","boxShadow": k.ring}}>
+                        <DD.Knob {...model.kTight} size="sm" value={k.v} defaultValue={k.default} descriptor={k.descriptor} parseValue={k.parse} onCommit={k.commit} onChange={k.set} bipolar={k.bi} label={k.label} valueText={k.t} modulations={k.mods} popupOpen={k.pop} assigning={model.assigning} updateTiming={timing} timingCue={cue}></DD.Knob>
+                        {timing!=='live'&&<span className="timing-cue" style={{"display":"block","font":"600 9px/12px var(--font-ui)","color":"var(--dd-paper-3)","textTransform":"uppercase","letterSpacing":".04em","textAlign":"center"}}>{cue}</span>}
+                      </div>
+                    </React.Fragment>;
+                  })}
                 </div>
               </div>
             </section></>;}

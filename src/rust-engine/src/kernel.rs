@@ -122,6 +122,7 @@ pub enum Multiplicity {
 }
 
 pub mod builtins;
+pub mod capability;
 pub mod document;
 pub mod flatten;
 pub mod latency;

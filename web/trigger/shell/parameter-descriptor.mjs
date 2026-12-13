@@ -131,3 +131,126 @@ export function stepRational(rational,direction,descriptor){
 }
 
 export const fractionDragSteps=(verticalPixels,shiftKey=false)=>Math.trunc(verticalPixels/(shiftKey?24:6));
+
+export function descriptorFromParameterMetadata(parameter={},options={}){
+  const physMin=Number.isFinite(parameter.physicalMin)?parameter.physicalMin:(parameter.min??0);
+  const rawPhysMax=Number.isFinite(parameter.physicalMax)?parameter.physicalMax:(parameter.max??1);
+  const physMax=rawPhysMax>physMin?rawPhysMax:physMin+1;
+  const valueType=parameter.valueType??'float';
+  const domain=parameter.domain??'linear';
+  const unit=parameter.unit??'';
+  const enumLabels=Array.isArray(parameter.enumValues)?parameter.enumValues:[];
+  const isEnum=valueType==='enum'||domain==='enum'||enumLabels.length>0;
+  const isBool=valueType==='boolean'||valueType==='bool'||domain==='boolean'||domain==='bool';
+  const isInt=valueType==='integer'||valueType==='int';
+  const kind=isEnum?'enum':isBool?'boolean':isInt?'integer':domain;
+  const updateTiming=parameter.updateTiming??'live';
+  const normalized=options.normalized??(Number.isFinite(parameter.physicalMin)&&Number.isFinite(parameter.physicalMax));
+  const plainUnit=!unit||['normalised','gain','ratio','pan'].includes(unit);
+  const escapedUnit=unit?String(unit).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'';
+  const timingSuffix=updateTiming==='next_event'?', applies on next note':updateTiming==='preparation'?', applies on prepare':'';
+
+  const formatScalar=value=>{
+    const compact=Number(Number(value).toFixed(4)).toString();
+    return plainUnit?compact:`${compact} ${unit}`;
+  };
+  const parseScalar=text=>{
+    if(isEnum&&enumLabels.length){
+      const idx=enumLabels.findIndex(label=>String(label).toLowerCase()===normalizedText(text).toLowerCase());
+      return idx>=0?idx:parseUnit(text);
+    }
+    if(isBool){
+      const norm=normalizedText(text).toLowerCase();
+      if(['on','true','1','yes'].includes(norm))return 1;
+      if(['off','false','0','no'].includes(norm))return 0;
+      return parseUnit(text);
+    }
+    return escapedUnit?parsePhysical(escapedUnit)(text):parseUnit(text);
+  };
+  const formatPhysical=value=>{
+    if(isEnum&&enumLabels.length)return String(enumLabels[clamp(Math.round(value),0,enumLabels.length-1)]??value);
+    if(isBool)return value>=0.5?'On':'Off';
+    return formatScalar(value);
+  };
+
+  let base;
+  if(normalized){
+    const physicalOf=pos=>{
+      const p=clamp(Number(pos),0,1);
+      if(isBool)return p>=0.5?1:0;
+      if(isEnum&&enumLabels.length)return enumLabels.length>1?Math.round(p*(enumLabels.length-1)):0;
+      if(domain==='log'&&physMin>0&&physMax>0)return physMin*Math.pow(physMax/physMin,p);
+      const raw=physMin+p*(physMax-physMin);
+      return isInt?clamp(Math.round(raw),physMin,physMax):raw;
+    };
+    const positionOf=phys=>{
+      if(!Number.isFinite(phys))return null;
+      if(isBool)return phys>=0.5?1:0;
+      if(isEnum&&enumLabels.length)return enumLabels.length>1?clamp(Math.round(phys),0,enumLabels.length-1)/(enumLabels.length-1):0;
+      if(domain==='log'&&physMin>0&&physMax>0)return clamp(Math.log(clamp(phys,physMin,physMax)/physMin)/Math.log(physMax/physMin),0,1);
+      return clamp((clamp(phys,physMin,physMax)-physMin)/(physMax-physMin),0,1);
+    };
+    const normStep=isBool?1
+      :isEnum&&enumLabels.length>1?1/(enumLabels.length-1)
+      :parameter.step!=null?clamp(parameter.step/(physMax-physMin),1e-4,1)
+      :isInt?clamp(1/(physMax-physMin),1e-4,1)
+      :0.01;
+    base=createParameterDescriptor({
+      kind,
+      min:0,
+      max:1,
+      defaultValue:clamp(parameter.default??0,0,1),
+      scale:'linear',
+      unit:plainUnit?'':unit,
+      step:normStep,
+      fineStep:isBool||isEnum?normStep:normStep/10,
+      coarseStep:isBool||isEnum?normStep:clamp(normStep*10,normStep,0.5),
+      precision:4,
+      bipolar:physMin<0&&physMax>0,
+      discrete:isBool,
+      formatNative:pos=>formatPhysical(physicalOf(pos)),
+      accessibleNative:pos=>formatPhysical(physicalOf(pos))+timingSuffix,
+      parseNative:text=>{const parsed=parseScalar(text);return parsed==null?null:positionOf(parsed);},
+    });
+  }else{
+    const min=isBool?0:physMin;
+    const max=isBool?1:isEnum&&enumLabels.length>1?enumLabels.length-1:physMax;
+    const step=parameter.step??(isInt||isBool||isEnum?1:Math.max((max-min)/100,1e-4));
+    base=createParameterDescriptor({
+      kind,
+      min,
+      max,
+      defaultValue:clamp(parameter.default??min,min,max),
+      scale:domain==='log'&&min>0&&max>0?'log':'linear',
+      unit:plainUnit?'':unit,
+      step,
+      bipolar:min<0&&max>0,
+      discrete:isEnum||isBool||isInt,
+      ...(isEnum&&enumLabels.length?{
+        values:enumLabels.map((_,index)=>index),
+        formatNative:formatPhysical,
+        accessibleNative:v=>formatPhysical(v)+timingSuffix,
+        parseNative:parseScalar,
+      }:isBool?{
+        values:[0,1],
+        formatNative:formatPhysical,
+        accessibleNative:v=>formatPhysical(v)+timingSuffix,
+        parseNative:parseScalar,
+      }:{
+        formatNative:formatScalar,
+        accessibleNative:v=>formatScalar(v)+timingSuffix,
+        parseNative:parseScalar,
+      }),
+    });
+  }
+  return Object.freeze({
+    ...base,
+    updateTiming,
+    domain,
+    valueType,
+    physicalMin:physMin,
+    physicalMax:physMax,
+    eligibility:{automation:true,modulation:true,preset:true,...parameter.eligibility},
+    enumLabels:[...enumLabels],
+  });
+}

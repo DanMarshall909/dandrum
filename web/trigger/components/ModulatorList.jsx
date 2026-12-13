@@ -5,7 +5,7 @@ export function ModulatorList({model}){return <>
           <span style={{"font": "700 12px var(--font-ui)","letterSpacing": ".1em","textTransform": "uppercase","color": "var(--dd-paper-2)"}}>Modulators</span>
           {model.ann && <><span style={{"font": "500 11px/16px var(--font-value)","color": "var(--dd-warn)","background": "var(--dd-warn-wash)","border": "1px dashed var(--dd-warn)","borderRadius": "2px","padding": "0 5px","whiteSpace": "nowrap"}}>Modulators</span></>}
           <div style={{"flex": "1"}}></div>
-          <DD.IconButton icon="plus" label="Add modulator" size="sm" variant="ghost" onClick={model.addModulator}></DD.IconButton>
+          <DD.IconButton icon="plus" label="Add modulator" size="sm" variant="ghost" disabled={!!model.modulationDisabled} title={model.modulationDisabledReason??undefined} onClick={model.addModulator}></DD.IconButton>
         </div>
         <div style={{"flex": "0 1 auto","maxHeight": "24%","minHeight": "0","overflow": "auto","padding": "4px 0"}}>
                 {(model.modSrcs || []).map((s,index) => <React.Fragment key={s.id ?? s.key ?? index}>
