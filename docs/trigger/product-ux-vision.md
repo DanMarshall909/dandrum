@@ -152,7 +152,7 @@ Trigger achieves UX flexibility without turning into an overwhelming dockable ID
 - **Variation Module:** Layers, Velocity Crossfade & Alternates
 - **Tone & Motion Module:** Voice Strip (pitch, filter, amp, envelopes, voice policy) · Control-Signal Modulation Rack (including `Audio-to-Control` via `envelope_follower` + smoothing from any internal signal or external bus)
 - **Mix Module:** Routing, Sends, Inserts & Bidirectional Named Buses (inputs, internal/external sidechain taps, and outputs—each accepting dropped FX presets/chains alongside individual voices/Sounds)
-- **Header Telemetry Strip:** Voices active/limit, stereo output meter, and live Patch latency readout (`ms` / samples) with per-module attribution breakdown on hover or click
+- **Header Telemetry Strip:** Voices active/limit, stereo output meter, live DSP CPU load & per-module attribution (`D15`), and live Patch latency readout (`ms` / samples) with per-module attribution breakdown on hover or click
 - **Performance Module:** Auto-collapsing Macro Strip
 - **Two-Tier Browsing Modules:** Inline Browser Drawer (light; drag sounds, samples, or FX presets onto voices, buses, or sends) · Modal Library Browser (deep)
 - **Contextual Inspector:** Tracks the single currently focused entity (Sound, zone, control, macro, modulator, or module)
@@ -204,9 +204,17 @@ Switching takes changes the lens over the **same live Patch**—no conversion, e
   - *Audio / DSP hooks (realtime-safe, zero-allocation):* Named signal tap and insert points (`pre/post filter`, `pre/post fader`, `voice/group/send` taps for FX or `envelope_follower`) plus Level 4 primitive lifecycle hooks (`prepare`, `reset`, `process_block`, `handle_event`).
   - *Authoring & session hooks (off-audio):* `on_import` / drop-mapping rules, `on_prepare` / custom validation, `on_save` / packaging (such as preview-clip generation), and `on_fault` / diagnostic listeners (`US-6.2`–`US-6.3`).
   - *UI, controller & MCP hooks (off-audio):* Selection/scope/Take changes, browser filter/metadata providers, custom value formatters/parsers, context-menu actions, controller-profile triggers (`D7`/`D8`), and local MCP event notifications (`D9`) so external agents react without polling. Failing hooks are isolated, logged with structured fault context, and never break audio or corrupt the Patch.
+- **D12 — Container & schema versioning (forward/backward compatibility):** Every text-first container declares an explicit schema version; older containers migrate deterministically without silent sonic drift, and newer containers referencing unknown primitives or fields surface clear, structured diagnostics (`US-6.3`) without corrupting data.
+- **D13 — Large-library memory, disk streaming & deduplicated pack storage:** Small and medium Sounds embed owned assets directly inside their container (`D3`). For multi-gigabyte sampled instruments, Trigger supports bounded RAM budgets and off-audio disk streaming, plus optional local content-addressed pack/cache deduplication across DAW projects with a one-click **"Consolidate all assets"** action when exporting a standalone portable container.
+- **D14 — Deterministic offline & realtime rendering parity:** Reproducible seeded round-robin/random selection and sample-rate-independent preparation ensure live playback, Freeze/Auto-sample (`US-2.9`), DAW offline bounce, and MCP/AI verification renders (`D9`) remain sonically consistent.
+- **D15 — DSP CPU attribution & graceful overload protection:** Alongside live latency attribution (`US-4.4`), Trigger surfaces per-Sound, per-FX, and per-custom-module (script / sandboxed WASM / Rust) CPU load visibility, backed by bounded voice stealing and overload/watchdog protection so a heavy or runaway module degrades safely, logs a structured fault (`US-6.3`), and never freezes the DAW.
+- **D16 — Cross-platform & plugin-format parity:** Containers, Presets, and Global Controller Profiles (`D7`) use OS-independent normalized metadata and relative paths so they travel cleanly across Linux, macOS, and Windows and across CLAP, VST3, AU, and Standalone builds—with consistent middle-C convention, fractional sample-rate precision, and DPI scaling (`US-6.5`).
+- **D17 — Optional GPU / heterogeneous compute acceleration (eventual):** Support optional GPU acceleration where it genuinely pays off—such as long partitioned convolution IR tails (hybrid low-latency CPU head + GPU tail), heavy spectral processing, offline auto-sampling/rendering (`US-2.9`), batch audio analysis, and sound matching—while keeping CPU execution canonical:
+  - *Zero Patch lock-in:* Every Patch prepares and renders cleanly on CPU-only machines; GPU acceleration is a host execution preference, never a Patch requirement.
+  - *Realtime safety & latency honesty:* GPU dispatch never blocks or allocates on the audio callback (using pre-allocated bounded queues), reports any added buffering latency truthfully through `US-4.4`, and falls back cleanly to CPU with a logged fault (`US-6.3`) if the GPU stalls or resets.
 
 ---
 
 ## Open Design Questions to Deepen Next
 
-All initial architectural & UX design questions (D1–D11) are resolved above. Add new open questions here as implementation and prototyping surface them.
+All initial architectural & UX design questions (D1–D17) are resolved above. Add new open questions here as implementation and prototyping surface them.
