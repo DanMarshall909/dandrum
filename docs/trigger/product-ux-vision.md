@@ -6,6 +6,8 @@
 
 Define Trigger from first principles as a musician's everyday front door to the DanDrum engine—organizing around musical workflows (**browse, build, edit, mix, perform, reuse**) rather than mirroring a traditional Kontakt-style sampler layout.
 
+> **North Star:** A musical instrument platform that goes as deep as you want—across both audio (`D5`) and UI (`D8`)—so musicians play immediately at the top and, with AI-assisted development amplifying every altitude, can build, audition, refine, and share the instrument of their dreams inside one self-contained, portable container without ever hitting an artificial ceiling.
+
 ---
 
 ## Core Product Pillars
@@ -56,7 +58,7 @@ Define Trigger from first principles as a musician's everyday front door to the 
 - **US-2.7 — Drag sliced grooves to the DAW as MIDI:** After slicing a break or loop, I can drag or export a MIDI clip that triggers those slices at their original onset timing straight into the DAW arrangement.
 - **US-2.8 — Live audio capture & resampling:** I can record incoming DAW audio (or resample Trigger's own output) directly onto a pad or Sound—with threshold-triggered or bar-synced capture—automatically storing the captured audio inside the Sound's self-contained container.
 - **US-2.9 — Freeze / bounce / auto-sample to cached audio:** I can render a synthesized DanDrum Sound, heavy FX stack, or full Patch into cached audio or a playable multisample inside its container—retaining the originating synth/patch recipe so I can unfreeze, tweak, and re-render later without losing expressive control.
-- **US-2.10 — AI-assisted instrument & sound definition:** I can describe a target sound, drum kit, or FX chain in natural language (or supply a reference audio clip) to generate a previewable DanDrum Patch or defined module—auditioning, inspecting, refining, accepting, or reverting it as an ordinary editable DanDrum graph rather than an opaque black box.
+- **US-2.10 — AI-assisted instrument & sound definition:** I can describe a target sound, drum kit, FX chain, or complete instrument in natural language (or supply a reference audio clip) to generate or refine DanDrum assets at whichever altitude the goal calls for—assembling kits and Patches, wiring signal-flow graphs, authoring defined or script modules, composing modular component UIs (`D8`), or eventually scaffolding container-packaged custom Rust primitives (`D5`)—always validated, auditionable, inspectable, and reversible rather than an opaque black box.
 
 ### 3. Edit, Sculpt & Modulate
 
