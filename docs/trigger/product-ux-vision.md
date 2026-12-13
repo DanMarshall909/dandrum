@@ -58,7 +58,7 @@ Define Trigger from first principles as a musician's everyday front door to the 
 - **US-2.7 — Drag sliced grooves to the DAW as MIDI:** After slicing a break or loop, I can drag or export a MIDI clip that triggers those slices at their original onset timing straight into the DAW arrangement.
 - **US-2.8 — Live audio capture & resampling:** I can record incoming DAW audio (or resample Trigger's own output) directly onto a pad or Sound—with threshold-triggered or bar-synced capture—automatically storing the captured audio inside the Sound's self-contained container.
 - **US-2.9 — Freeze / bounce / auto-sample to cached audio:** I can render a synthesized DanDrum Sound, heavy FX stack, or full Patch into cached audio or a playable multisample inside its container—retaining the originating synth/patch recipe so I can unfreeze, tweak, and re-render later without losing expressive control.
-- **US-2.10 — AI-assisted instrument & sound definition:** I can describe a target sound, drum kit, FX chain, or complete instrument in natural language (or supply a reference audio clip) to generate or refine DanDrum assets at whichever altitude the goal calls for—assembling kits and Patches, wiring signal-flow graphs, authoring defined or script modules, composing modular component UIs (`D8`), or eventually scaffolding container-packaged custom Rust primitives (`D5`)—always validated, auditionable, inspectable, and reversible rather than an opaque black box.
+- **US-2.10 — AI-assisted instrument & sound definition:** From any scope or altitude (`Patch`, `Group`, `Pad/Sound`, `Layer`, `FX Chain`, `Modulator`, `Graph`, `YAML`, or `Component UI`), I can click an unobtrusive **✨** button to open an optional quick inline prompt popover and launch my configured agent of choice (`Codex`, `Claude`, `Antigravity / agy`, or custom CLI/IDE) connected to a session-scoped **DanDrum MCP server** with full human-parity Patch editing, live auditioning, audio analysis, and diagnostics—letting me reach deeper altitudes (`D5` / `D8`) than I am comfortable authoring by hand while keeping every resulting graph, module, script, or UI 100% inspectable, hand-editable, and reversible via normal Undo/Redo and A/B compare.
 
 ### 3. Edit, Sculpt & Modulate
 
@@ -155,7 +155,7 @@ Trigger achieves UX flexibility without turning into an overwhelming dockable ID
 - **Two-Tier Browsing Modules:** Inline Browser Drawer (light; drag sounds, samples, or FX presets onto voices, buses, or sends) · Modal Library Browser (deep)
 - **Contextual Inspector:** Tracks the single currently focused entity (Sound, zone, control, macro, modulator, or module)
 - **Diagnostics & Logging Modules:** Note-Path Diagnostic Inspector ("Why didn't that note play?") · Engine Activity & Fault Log Drawer (opt-in, filterable live engine activity and comprehensive structured fault logs with copy/export)
-- **AI Authoring Drawer (Opt-in):** Natural-language and reference-sound DanDrum Patch / defined-module proposal, audition, refinement, and accept/revert workflow
+- **✨ Agent Launcher & MCP Bridge:** Unobtrusive contextual ✨ trigger available at any scope/altitude with a lightweight inline prompt popover launching the user's configured agent (`Codex`, `Claude`, `Antigravity / agy`, custom) bound to the live instance's local DanDrum MCP server
 
 ### Curated Workflow Takes (Same Live Patch Underneath)
 
@@ -192,9 +192,13 @@ Switching takes changes the lens over the **same live Patch**—no conversion, e
   - *Altitude 2 (High-level domain widgets):* Compose familiar musical sub-panels (`EnvelopeCard`, `FilterStrip`, `WaveformCanvas`, `VoicePolicyStrip`, `MeterBar`, `BypassHeader`) that adapt automatically across compact (Beatmaking / Graph card) and full (Sound Design) densities.
   - *Altitude 3 (Mid-level pre-bound controls):* Place individual pre-bound controls (`Knob`, `Slider`, `Toggle`, `Segmented`, `Numeric`, `TapPicker`) by canonical parameter/port ID, inheriting consistent physics, unit entry, modulation rings, drag-to-modulate targets, timing/scope cues, undo/redo, Macros, MIDI learn, and capability gating for free.
   - *Altitude 4 (Low-level custom code when prudent):* Drop seamlessly into full type-checked UI code (custom SVG/canvas visualizers, bespoke editors, custom interaction) using the same design tokens and strict presentation-only boundary—never importing engine internals.
+- **D9 — Bring-Your-Own-Agent (✨) launcher & full-parity DanDrum MCP server:** Rather than embedding a proprietary chat UI or locking Trigger to one LLM vendor, Trigger exposes an unobtrusive **✨** trigger at any entity or altitude with an optional quick inline prompt popover that launches the user's configured external agent (`Codex`, `Claude`, `Antigravity / agy`, or custom) attached to a local, session-authenticated **DanDrum MCP server**:
+  - *Full human parity over one authority:* Anything a human can do to a Patch, the MCP server can do through the exact same validated, off-audio preparation, atomic Undo/Redo, A/B compare, and fault-logging boundary—so live audio is never broken and every edit is visible and reversible inside the running DAW instance.
+  - *Closed-loop verification & instance scoping:* Alongside editing tools, the MCP exposes offline render/audition, audio analysis (spectral/loudness/onset), latency attribution, note-path diagnostics (`US-6.1`), and structured engine/fault logs (`US-6.2`–`US-6.3`), bound strictly to the triggering DAW instance and entity scope so multi-instance sessions never collide.
+  - *AI bridges altitude without creating a black box:* AI can build at altitudes deeper than a musician is comfortable authoring directly (YAML graphs, defined/script modules, `D8` modular UIs, or eventual `D5` Level 4 Rust primitives inside the container, subject to the `D3` trust gate), while every artifact remains clean, standard, and directly editable by anyone who chooses to build or refine it themselves.
 
 ---
 
 ## Open Design Questions to Deepen Next
 
-All initial architectural & UX design questions (D1–D8) are resolved above. Add new open questions here as implementation and prototyping surface them.
+All initial architectural & UX design questions (D1–D9) are resolved above. Add new open questions here as implementation and prototyping surface them.
