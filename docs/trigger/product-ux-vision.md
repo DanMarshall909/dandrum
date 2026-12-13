@@ -24,6 +24,10 @@ Define Trigger from first principles as a musician's everyday front door to the 
    - **Lightweight inline browser:** Keeps the musician in flow—quick search, filter, preview, and drag-and-drop directly into pads, key zones, layers, voices, buses, or sends.
    - **Modal library / hot-swap browser:** Opens on demand for deeper exploration (tags, categories, collections, favourites, recents, metadata) or context-aware hot-swapping where stepping through items auditions live in place (Enter confirms, Esc reverts).
 
+4. **Opinionated, progressive-altitude UI framework for new components**
+   - Adding a tailored UI for a new DanDrum primitive, defined module, or instrument starts as high-level as possible and drops to lower levels only when prudent—avoiding the "no-code layout DSL" trap while exploiting UI modularity to the fullest.
+   - Every new module gets a usable automatic panel from its declared parameter metadata immediately; tailored UIs compose reusable domain widgets and pre-bound familiar controls in minimal, type-checked code—inheriting control physics, modulation rings, timing/scope cues, undo/redo, Macro binding, MIDI learn, capability gating, and density adaptation automatically—with full custom code always available when bespoke visuals or interactions are warranted.
+
 ---
 
 ## End-to-End User Stories
@@ -94,6 +98,8 @@ Define Trigger from first principles as a musician's everyday front door to the 
   - a reusable **FX / Voice Chain** or **FX Patch** (defined module or audio-in → FX → audio-out patch, preserving any IRs and internal sidechain/modulation wiring).
 - **US-5.2 — Graceful origin-link degradation:** If I open a saved Sound or Patch on another machine where the original `originPath` does not exist, playback works identically with zero warnings; only the optional "browse siblings in original folder" action quietly notes the origin folder is unavailable here and lets me pick a new browsing folder if desired.
 - **US-5.3 — Personal library growth:** I can favourite, tag, rename, and organize saved Sounds, Patches, Presets, and samples so my personal palette becomes faster to reach over time.
+- **US-5.4 — Immediate automatic UI for new modules:** Whenever a new DanDrum primitive or defined module is added to a Patch (authored by hand or via AI), Trigger automatically renders a clean, playable control panel directly from its declared parameter and port metadata so it can be tweaked, modulated, automated, and MIDI-learned immediately with zero UI code.
+- **US-5.5 — Minimal-code tailored UIs at the right level of abstraction:** When building a dedicated UI for a new component, an author can compose it in minimal code from high-level reusable domain widgets (such as envelope cards, filter strips, waveforms, meters, and tap pickers) or pre-bound familiar controls (`Knob`, `Slider`, `Toggle`, `Segmented`, `Numeric`) bound purely by canonical parameter/port ID—dropping down to custom interactive or visual code only where prudent, without ever hand-wiring engine transports or undo stacks.
 
 ### 6. Diagnose, Troubleshoot & Stay Reliable
 
@@ -176,9 +182,14 @@ Switching takes changes the lens over the **same live Patch**—no conversion, e
 - **D7 — MIDI-learn scope & QWERTY collision policy:**
   - *Layered MIDI-learn scope:* A **Global Controller Profile** (persisting across all Patches) owns UI navigation (switch takes, prev/next pad/Sound/preset, browser/hot-swap scroll & confirm, mute/solo/bypass) and focus-following encoder banks (tracking Macros or the selected Sound's primary controls). **Patch-Owned Bindings** (saved inside the Patch) support optional song/patch-specific performance CC mappings, with clear conflict visibility if a Patch CC overlaps a Global mapping.
   - *Explicit QWERTY play toggle + modifier-protected navigation:* Primary keyboard navigation uses modifiers (`Ctrl/Cmd+1..4`, `Ctrl/Cmd+F`, `Ctrl/Cmd+Z`, arrows in lists, `Esc`, `Space` audition) so it never collides with playing notes; single-letter QWERTY note playing (`A W S E D F…`, `Z/X` octave) has a visible toggle that auto-suspends in text fields/modal browser and can be turned off easily in DAWs that already provide QWERTY-to-MIDI.
+- **D8 — Progressive-altitude, code-first component UI framework (avoiding the no-code trap):** Rather than inventing a rigid JSON/YAML layout DSL that breaks down on real musical components, Trigger exposes a four-altitude, code-first modular UI framework mirroring DanDrum's audio ladder (`D5`):
+  - *Altitude 1 (Zero UI code — metadata fallback):* Any primitive or defined module without a registered panel renders automatically from `ParameterMetadata` so nothing is ever uneditable.
+  - *Altitude 2 (High-level domain widgets):* Compose familiar musical sub-panels (`EnvelopeCard`, `FilterStrip`, `WaveformCanvas`, `VoicePolicyStrip`, `MeterBar`, `BypassHeader`) that adapt automatically across compact (Beatmaking / Graph card) and full (Sound Design) densities.
+  - *Altitude 3 (Mid-level pre-bound controls):* Place individual pre-bound controls (`Knob`, `Slider`, `Toggle`, `Segmented`, `Numeric`, `TapPicker`) by canonical parameter/port ID, inheriting consistent physics, unit entry, modulation rings, drag-to-modulate targets, timing/scope cues, undo/redo, Macros, MIDI learn, and capability gating for free.
+  - *Altitude 4 (Low-level custom code when prudent):* Drop seamlessly into full type-checked UI code (custom SVG/canvas visualizers, bespoke editors, custom interaction) using the same design tokens and strict presentation-only boundary—never importing engine internals.
 
 ---
 
 ## Open Design Questions to Deepen Next
 
-All initial architectural & UX design questions (D1–D7) are resolved above. Add new open questions here as implementation and prototyping surface them.
+All initial architectural & UX design questions (D1–D8) are resolved above. Add new open questions here as implementation and prototyping surface them.
