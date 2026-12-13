@@ -1,6 +1,7 @@
 # Trigger — Product & UX Vision
 
 > **Status:** Living document — updated iteratively as product scope, sound-container contracts, and modular UX takes are refined.
+> **Architecture Companion:** See [Component & Extensibility Architecture](component-architecture.md) for the codebase modularity audit, 4-layer target architecture, and standing component-design guardrails.
 
 ## Purpose
 
