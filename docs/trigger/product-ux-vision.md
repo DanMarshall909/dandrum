@@ -48,6 +48,11 @@ Define Trigger from first principles as a musician's everyday front door to the 
   - Slice loops/breaks (transients, tempo grid, or manual) and play slices immediately.
   - Combine samples, sliced loops, and DanDrum synth defined modules as equal, layerable sources inside the same Sound or Patch.
 - **US-2.5 — Expressive variation directly on a Sound:** I can add velocity layers (with smooth crossfades), round-robin/random/weighted alternates, and subtle per-hit variation directly where I am working on that Sound.
+- **US-2.6 — Replace vs. `Shift`-drop layering & batch overwrite preview:** Dropping onto an occupied pad replaces its content by default while preserving pad mapping, choke group, mix level, and routing; holding `Shift` while dropping adds a layer instead—with clear drop-target highlighting and a batch-drop preview showing which occupied pads will be overwritten before committing.
+- **US-2.7 — Drag sliced grooves to the DAW as MIDI:** After slicing a break or loop, I can drag or export a MIDI clip that triggers those slices at their original onset timing straight into the DAW arrangement.
+- **US-2.8 — Live audio capture & resampling:** I can record incoming DAW audio (or resample Trigger's own output) directly onto a pad or Sound—with threshold-triggered or bar-synced capture—automatically storing the captured audio inside the Sound's self-contained container.
+- **US-2.9 — Freeze / bounce / auto-sample to cached audio:** I can render a synthesized DanDrum Sound, heavy FX stack, or full Patch into cached audio or a playable multisample inside its container—retaining the originating synth/patch recipe so I can unfreeze, tweak, and re-render later without losing expressive control.
+- **US-2.10 — AI-assisted instrument & sound definition:** I can describe a target sound, drum kit, or FX chain in natural language (or supply a reference audio clip) to generate a previewable DanDrum Patch or defined module—auditioning, inspecting, refining, accepting, or reverting it as an ordinary editable DanDrum graph rather than an opaque black box.
 
 ### 3. Edit, Sculpt & Modulate
 
@@ -60,6 +65,11 @@ Define Trigger from first principles as a musician's everyday front door to the 
 - **US-3.4 — Multi-selection & batch editing:** I can select multiple pads, slices, or zones and edit shared settings (gain, pan, tune, choke, named bus output, filter) together with clear `Mixed` indicators.
 - **US-3.5 — Seamless switching between UX takes:** While working on a kit in a beatmaking view, I can switch to a sound-design view to deeply sculpt one Sound (e.g., layer a synth sub and modulate its filter), then return—editing the exact same live Patch with zero conversion or lost state.
 - **US-3.6 — Fearless experimentation:** I can bypass any layer, module, effect, or control-signal route, A/B compare, and reliably undo/redo every musical edit across the whole Patch.
+- **US-3.7 — Standard playable expression & key-tracking:** I can use pitch bend (with configurable range), mod wheel, sustain pedal (CC64), release triggers (e.g., piano key-off or hi-hat foot splash), and note/key-tracking modulation scaling (such as keyboard position scaling how strongly velocity drives an EQ or filter) naturally across synthesized and sampled Sounds.
+- **US-3.8 — Host tempo sync & independent time/pitch:** I can sync LFOs, delays/echoes, and sliced loops cleanly to DAW BPM, and choose explicitly between classic repitch playback and independent time-stretch / pitch-shift modes where supported.
+- **US-3.9 — Coherent multi-mic layers & generic blend axes:** I can link round-robin or alternate selection across related layers (such as close, overhead, and room mic layers picking the same take together) and drive layer selection or crossfade blends from any control-signal modulator or Macro, not only keyboard velocity.
+- **US-3.10 — Explicit editing scope & inheritance:** I can always see which scope I am editing (`Instrument → Group → Sound → Layer`), distinguish inherited values from local overrides before making an edit, and reset any override back to its inherited value cleanly.
+- **US-3.11 — Progressive graph & YAML authoring (`D5`):** When I need deeper routing or custom synthesis beyond curated controls, I can opt into Trigger's live Signal Flow / Module Graph (Level 2) to inspect or rewire real DanDrum modules, `poly` regions, named buses, and `feedback_delay` boundaries, or open the YAML escape hatch (Level 3) with live validation—badging hand-authored wiring as **Custom Graph** so curated views never silently overwrite it.
 
 ### 4. Mix, Route & Perform
 
@@ -85,12 +95,20 @@ Define Trigger from first principles as a musician's everyday front door to the 
 - **US-5.2 — Graceful origin-link degradation:** If I open a saved Sound or Patch on another machine where the original `originPath` does not exist, playback works identically with zero warnings; only the optional "browse siblings in original folder" action quietly notes the origin folder is unavailable here and lets me pick a new browsing folder if desired.
 - **US-5.3 — Personal library growth:** I can favourite, tag, rename, and organize saved Sounds, Patches, Presets, and samples so my personal palette becomes faster to reach over time.
 
+### 6. Diagnose, Troubleshoot & Stay Reliable
+
+- **US-6.1 — "Why didn't that note play?" note-path diagnostics:** I can follow or inspect the last played note to see which Sound, layer, and take fired—or the exact evidence-based reason it remained silent (mute/solo, choke group, key/velocity range, voice stealing, missing bus route, or zeroed envelope)—without guessing.
+- **US-6.2 — Detailed technical engine activity log:** I can open an opt-in, filterable technical log drawer displaying what the engine is doing in real time (preparation phases, MIDI/note routing, parameter and host automation events, latency/compensation updates, and session transitions) without disturbing realtime audio playback.
+- **US-6.3 — Comprehensive fault logging for troubleshooting:** Every fault—preparation failures, audio decode/load errors, invalid graph or YAML diagnostics, protocol/host rejections, and plugin lifecycle issues—is recorded with structured context, correlation/generation IDs, and clear human-readable causes, with one-click copy/export so troubleshooting is straightforward.
+- **US-6.4 — DAW project recall, multi-instance isolation & stable automation:** Saving and reopening a DAW project containing multiple independent Trigger and Trigger FX instances restores each instance's self-contained Patch, owned assets, per-item view layout (`D1`), and stable host automation parameter slots so adding or removing Sounds or FX never scrambles existing DAW automation lanes.
+- **US-6.5 — Non-disruptive failure recovery, Panic & clean DPI scaling:** Failed preparations, invalid YAML edits, or unsupported file drops never interrupt live playback or corrupt the accepted Patch; a one-click/shortcut **Panic** action silences stuck notes and runaway feedback/reverb tails; and the interface scales cleanly across compact laptop viewports and high-DPI displays with readable typography.
+
 ---
 
 ## Self-Contained Sound Container & Origin Link Model
 
 ### Inside the Sound Container (Required for Playback)
-- **Owned assets (optional):** Copied audio files (samples, sliced loops, IRs) stored under the container's resource boundary—including any IRs referenced by insert or send FX presets inside that Sound or Patch. Purely synthesized Sounds and fully synthesized Drum Kits hold zero audio files and remain compact, self-contained, and instantly portable.
+- **Owned assets (optional):** Copied audio files (samples, sliced loops, IRs), captured/resampled audio (`US-2.8`), and optional frozen/cached renders alongside their retained originating synth/patch recipe (`US-2.9`) stored under the container's resource boundary—including any IRs referenced by insert or send FX presets inside that Sound or Patch. Purely synthesized Sounds and fully synthesized Drum Kits hold zero audio files and remain compact, self-contained, and instantly portable.
 - **Source & synthesis definition:** Sample playback regions/slices and/or DanDrum defined modules (drum-synth voices, synth layers, filters, amplifiers).
 - **Non-destructive audio prep stack:** Trim, fade, loop, reverse, normalize operations referencing the owned copy (when audio assets are present).
 - **Variation & selection rules:** Layers, velocity crossfades, round-robin/random/weighted candidate policies.
@@ -110,7 +128,7 @@ Trigger achieves UX flexibility without turning into an overwhelming dockable ID
 
 ### Invariant Core Design Principles
 1. **Selection ≠ Navigation:** Selecting a pad, key zone, Sound, macro, or modulator targets that entity without hijacking the active UX take or workspace.
-2. **One interaction grammar & honest engine telemetry:** Consistent control physics (drag, Shift-fine, unit/rational entry, reset), explicit update-timing cues (`Live` / `Next note` / `On prepare`), live reported latency visibility, honest capability gating, and reversible undo across all takes.
+2. **One interaction grammar & honest engine telemetry:** Consistent control physics (drag, Shift-fine, unit/rational entry, reset), explicit editing scope/inheritance and update-timing cues (`Live` / `Next note` / `On prepare`), live reported latency visibility, honest capability gating, comprehensive fault logging, and reversible undo across all takes.
 3. **Always playable:** Auditioning works at any window size via MIDI, visible QWERTY keyboard shortcuts, or a collapsible Playbar.
 4. **Progressive disclosure over permanent clutter:** Primary musical controls stay immediate; deep history stacks, modulation matrices, and module-graph detail unfold on demand.
 5. **Self-contained musical units:** Every Sound and Patch owns everything required for playback.
@@ -126,6 +144,8 @@ Trigger achieves UX flexibility without turning into an overwhelming dockable ID
 - **Performance Module:** Auto-collapsing Macro Strip
 - **Two-Tier Browsing Modules:** Inline Browser Drawer (light; drag sounds, samples, or FX presets onto voices, buses, or sends) · Modal Library Browser (deep)
 - **Contextual Inspector:** Tracks the single currently focused entity (Sound, zone, control, macro, modulator, or module)
+- **Diagnostics & Logging Modules:** Note-Path Diagnostic Inspector ("Why didn't that note play?") · Engine Activity & Fault Log Drawer (opt-in, filterable live engine activity and comprehensive structured fault logs with copy/export)
+- **AI Authoring Drawer (Opt-in):** Natural-language and reference-sound DanDrum Patch / defined-module proposal, audition, refinement, and accept/revert workflow
 
 ### Curated Workflow Takes (Same Live Patch Underneath)
 
