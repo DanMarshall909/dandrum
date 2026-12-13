@@ -19,6 +19,7 @@ Define Trigger from first principles as a musician's everyday front door to the 
 2. **Self-contained Sound and Patch containers**
    - When external audio (samples, loops, impulse responses) or other external assets are added to a Sound, Trigger copies them into that Sound's own container so playback never depends on external disk paths.
    - Everything needed to play back a Sound—owned audio/IR assets, DanDrum defined modules, non-destructive prep operations, layering/selection rules, voice shaping, control-signal routing, and insert FX—lives inside its container.
+   - **Text-first by default:** Everything authored—even at Altitude 1—is stored as clean, human-readable, diffable structured text (YAML and source files); only genuinely binary assets (owned audio/IR files, optional preview clips, and optional compiled sandboxed DSP artifacts paired with their canonical Rust source) are binary.
    - The original source location (`originPath`) is retained purely as a non-critical browsing link for stepping through sibling assets and hot-swapping alternatives in context.
 
 3. **Two-tier, source-agnostic browsing (Bitwig-style)**
@@ -143,6 +144,7 @@ Trigger achieves UX flexibility without turning into an overwhelming dockable ID
 4. **Progressive disclosure & unrestricted altitude:** Primary musical controls stay immediate while deeper history stacks, modulation matrices, module graphs, YAML/script modules, custom Rust primitives (`D5`), and custom component UI code (`D8`) remain cleanly reachable—letting musicians and plugin developers choose whatever altitude they need without feeling locked into an artificial depth.
 5. **Self-contained musical units:** Every Sound and Patch owns everything required for playback.
 6. **Keyboard-first & MIDI-learnable navigation:** Every primary view switch, browser/hot-swap flow, and Sound/pad action is reachable via consistent keyboard shortcuts and learnable MIDI controls (including focus-following parameter banks) across every take.
+7. **Text-first & hookable at every level:** Authored Patches, Presets, manifests, prep stacks, view layouts, defined/script modules, UI components, and Rust source stay clean, diffable structured text (`D10`), with explicit, typed, phase-honest hooks exposed wherever useful across musical, DSP, authoring, UI, and MCP layers (`D11`).
 
 ### Composable Surface Modules
 - **Target / Play Selector:** Pad Grid (drums/hits) · KeyMap (pitched/multisample) · Instrument Tree (hierarchical overview)
@@ -196,9 +198,15 @@ Switching takes changes the lens over the **same live Patch**—no conversion, e
   - *Full human parity over one authority:* Anything a human can do to a Patch, the MCP server can do through the exact same validated, off-audio preparation, atomic Undo/Redo, A/B compare, and fault-logging boundary—so live audio is never broken and every edit is visible and reversible inside the running DAW instance.
   - *Closed-loop verification & instance scoping:* Alongside editing tools, the MCP exposes offline render/audition, audio analysis (spectral/loudness/onset), latency attribution, note-path diagnostics (`US-6.1`), and structured engine/fault logs (`US-6.2`–`US-6.3`), bound strictly to the triggering DAW instance and entity scope so multi-instance sessions never collide.
   - *AI bridges altitude without creating a black box:* AI can build at altitudes deeper than a musician is comfortable authoring directly (YAML graphs, defined/script modules, `D8` modular UIs, or eventual `D5` Level 4 Rust primitives inside the container, subject to the `D3` trust gate), while every artifact remains clean, standard, and directly editable by anyone who chooses to build or refine it themselves.
+- **D10 — Text-first, diffable containers (binary only where data is binary):** Even at the highest authoring altitude, every authored definition inside a Patch or Sound container is stored as clean, human-readable, Git-friendly structured text (YAML for Patches, Presets, container manifests, prep history, modulation/routing, and view layout metadata; readable source for script modules, `D8` UI modules, and `D5` Level 4 Rust primitives). Only genuinely binary data—owned audio files (samples, loops, IRs, captured/frozen renders), optional cached preview audio clips (`D4`), and optional compiled sandboxed DSP artifacts (such as `.wasm` paired with canonical Rust source)—is stored as binary. Dropping between altitudes or collaborating with AI (`D9`) never requires format conversion.
+- **D11 — Typed, phase-honest hooks at every level:** Trigger and DanDrum expose explicit, typed extension hooks wherever useful without forcing forks of core code, while strictly enforcing realtime safety:
+  - *Musical / event hooks (block-scheduled, deterministic):* `on_note_on`, `on_note_off`, `on_cc` / expression, `on_variation_pick` (custom round-robin, articulations, keyswitches, choke, legato), `on_release_trigger`, and `on_transport` / bar cues via DanDrum's script-module boundary.
+  - *Audio / DSP hooks (realtime-safe, zero-allocation):* Named signal tap and insert points (`pre/post filter`, `pre/post fader`, `voice/group/send` taps for FX or `envelope_follower`) plus Level 4 primitive lifecycle hooks (`prepare`, `reset`, `process_block`, `handle_event`).
+  - *Authoring & session hooks (off-audio):* `on_import` / drop-mapping rules, `on_prepare` / custom validation, `on_save` / packaging (such as preview-clip generation), and `on_fault` / diagnostic listeners (`US-6.2`–`US-6.3`).
+  - *UI, controller & MCP hooks (off-audio):* Selection/scope/Take changes, browser filter/metadata providers, custom value formatters/parsers, context-menu actions, controller-profile triggers (`D7`/`D8`), and local MCP event notifications (`D9`) so external agents react without polling. Failing hooks are isolated, logged with structured fault context, and never break audio or corrupt the Patch.
 
 ---
 
 ## Open Design Questions to Deepen Next
 
-All initial architectural & UX design questions (D1–D9) are resolved above. Add new open questions here as implementation and prototyping surface them.
+All initial architectural & UX design questions (D1–D11) are resolved above. Add new open questions here as implementation and prototyping surface them.
