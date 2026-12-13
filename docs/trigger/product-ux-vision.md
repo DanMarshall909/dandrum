@@ -1,0 +1,164 @@
+# Trigger — Product & UX Vision
+
+> **Status:** Living document — updated iteratively as product scope, sound-container contracts, and modular UX takes are refined.
+
+## Purpose
+
+Define Trigger from first principles as a musician's everyday front door to the DanDrum engine—organizing around musical workflows (**browse, build, edit, mix, perform, reuse**) rather than mirroring a traditional Kontakt-style sampler layout.
+
+---
+
+## Core Product Pillars
+
+1. **Everyday access to the DanDrum engine via modular UX takes**
+   - Beatmaking, playable instruments, sound design, audio FX processing, and live performance are not separate tools or incompatible formats; they are different **UX takes** over the same live patch and engine capabilities—handling both generated sounds and incoming DAW audio/sidechain signals.
+   - All takes share one set of core design principles, one interaction grammar, and one unified undo/state model.
+
+2. **Self-contained Sound and Patch containers**
+   - When external audio (samples, loops, impulse responses) or other external assets are added to a Sound, Trigger copies them into that Sound's own container so playback never depends on external disk paths.
+   - Everything needed to play back a Sound—owned audio/IR assets, DanDrum defined modules, non-destructive prep operations, layering/selection rules, voice shaping, control-signal routing, and insert FX—lives inside its container.
+   - The original source location (`originPath`) is retained purely as a non-critical browsing link for stepping through sibling assets and hot-swapping alternatives in context.
+
+3. **Two-tier, source-agnostic browsing (Bitwig-style)**
+   - **Synth sounds, samples, and FX presets are browsed identically:** Musicians browse by musical role and character (`Kick`, `Snare`, `Bass`, `Pad`, `Analog`, `Punchy`, `Sub`, `Reverb`, `Comp`, `Space`) across synthesized drum voices, synth presets, sampled Sounds, hybrid Sounds, raw WAVs, loops, full kits, and FX presets/chains—with optional source-type filters (`All | Synth | Sample | Hybrid | Loop | Kit | FX`), instant click/arrow-key auditioning, and live hot-swap regardless of source type.
+   - **Lightweight inline browser:** Keeps the musician in flow—quick search, filter, preview, and drag-and-drop directly into pads, key zones, layers, voices, buses, or sends.
+   - **Modal library / hot-swap browser:** Opens on demand for deeper exploration (tags, categories, collections, favourites, recents, metadata) or context-aware hot-swapping where stepping through items auditions live in place (Enter confirms, Esc reverts).
+
+---
+
+## End-to-End User Stories
+
+### 1. Browse, Discover & Audition
+
+- **US-1.1 — Source-agnostic inline browsing:** While building or editing, I can use a compact inline browser to search, filter, arrow-key audition, and drag **synthesized sounds, synth presets, sampled Sounds, raw samples, kits, or FX presets/chains** directly into my patch (onto pads, zones, voices, buses, or sends) with identical speed and ergonomics—without losing my workspace context.
+- **US-1.2 — Deep modal library & hot-swap browser:** When exploring larger collections or replacing a sound or effect, I can open a Bitwig-style modal browser to filter across **Patches**, **Presets**, **Sounds (kit pieces)**, **Synth Voices**, **FX Presets & Chains**, **Samples**, **Loops**, and **IRs** by musical role (`Kick`, `Snare`, `Bass`, `Lead`, `Comp`, `Reverb`, `Delay`), character tags, source kind (`Synth | Sample | Hybrid | FX`), collections, favourites, and recents—showing latency impact metadata on FX items before I drop them into a live voice or bus.
+- **US-1.3 — Context-aware hot-swap & sibling stepping:** From any pad, layer, or voice, I can trigger hot-swap to browse compatible alternatives (whether synthesized or sampled), audition each candidate live against my running sequence as I arrow through the list (`Enter` commits, `Esc` reverts), or step prev/next across siblings in the original sample folder (`originPath`) or synth-sound category.
+- **US-1.4 — Instant audition for both synth & audio:** Scrolling through synth presets or synthesized drum voices previews as instantaneously as scrolling through WAV samples—via MIDI, computer keyboard, an always-reachable play strip, or automatic preview-on-select.
+
+### 2. Start & Assemble Content
+
+- **US-2.1 — Intent-first starting points:** I can start from what I am making (**Synthesized Drum Kit**, **Sampled / Hybrid Drum Kit**, **Playable Instrument**, **Sliced Loop**, **Synth / Hybrid Sound**, **Audio FX Chain / Processor**, or **Empty**), or simply drop audio, FX presets, or synth voices onto Trigger and get an immediately working result.
+- **US-2.2 — Instant single-sound playability:** Dropping one sample or picking one DanDrum synth or drum-voice defined module makes it playable immediately with zero mandatory setup dialogs.
+- **US-2.3 — Self-contained sound capture on add:** Whenever I add external audio (sample, loop, IR) to a Sound, Trigger copies it into that Sound's own container and records the original path as a non-critical browsing link—so the Sound always plays back even if the original folder moves or disappears. A purely synthesized Sound requires no audio assets at all.
+- **US-2.4 — Build synthesized kits, sample kits, multisamples, sliced loops, and hybrids on one model:**
+  - Build a **fully synthesized drum kit** with zero audio files by placing drum-synth voices (e.g., kick, snare, hat, clap, perc defined modules) directly onto pads, shaping each voice per pad, and grouping/choking them naturally.
+  - Drag samples or pre-built Sounds onto pads or keys to assemble sampled or hybrid kits with choke groups and submix groups.
+  - Swap or combine source types on any pad (pure synth → hybrid synth + sample → sample) without losing pad mapping, choke group, mix level, or routing.
+  - Drop multi-sample folders with smart pitch, velocity, and round-robin inference and a review/override step before committing.
+  - Slice loops/breaks (transients, tempo grid, or manual) and play slices immediately.
+  - Combine samples, sliced loops, and DanDrum synth defined modules as equal, layerable sources inside the same Sound or Patch.
+- **US-2.5 — Expressive variation directly on a Sound:** I can add velocity layers (with smooth crossfades), round-robin/random/weighted alternates, and subtle per-hit variation directly where I am working on that Sound.
+
+### 3. Edit, Sculpt & Modulate
+
+- **US-3.1 — Non-destructive audio prep:** I can trim, fade, reverse, loop seamlessly (with crossfade and seam view), and normalize audio inside a Sound non-destructively—reordering, bypassing, or undoing steps without altering the owned source audio.
+- **US-3.2 — Continuous sound shaping while playing:** I can shape pitch, playback mode, envelopes, filter, voice policy (poly/mono/legato/glide/choke), and immediate musical synthesis controls (such as pitch sweep, decay, punch, snap, noise, and tone on synthesized drum voices) directly where I am working while continuously playing notes or MIDI—leaving deeper module and graph editing one switch away in Sound Design.
+- **US-3.3 — Accessible motion & modulation (including smoothed audio-to-control):**
+  - I can connect velocity, envelopes, LFOs, macros, aftertouch, or random variation via control signals to any musical control with minimal clicks, see live range/motion on the control itself, and replace or detach default assignments (such as amplitude envelope routing).
+  - I can tap **any internal audio signal** (an individual Sound, pad/voice, layer, group bus, send bus, or output bus) **or** any **external host audio/sidechain named bus** and convert it into a **control signal** via `envelope_follower`—with dedicated **smoothing controls** (attack/release or rise/fall slew, plus gain/threshold/curve/invert) and live feedback of the smoothed signal so it can smoothly drive any parameter across the Patch (e.g., Kick ducking a Break or Bass, Snare opening a Reverb send, or one layer modulating another's filter).
+  - Where an internal tap feeds back into an upstream parameter, Trigger surfaces and enforces DanDrum's explicit `feedback_delay` boundary rather than failing silently.
+- **US-3.4 — Multi-selection & batch editing:** I can select multiple pads, slices, or zones and edit shared settings (gain, pan, tune, choke, named bus output, filter) together with clear `Mixed` indicators.
+- **US-3.5 — Seamless switching between UX takes:** While working on a kit in a beatmaking view, I can switch to a sound-design view to deeply sculpt one Sound (e.g., layer a synth sub and modulate its filter), then return—editing the exact same live Patch with zero conversion or lost state.
+- **US-3.6 — Fearless experimentation:** I can bypass any layer, module, effect, or control-signal route, A/B compare, and reliably undo/redo every musical edit across the whole Patch.
+
+### 4. Mix, Route & Perform
+
+- **US-4.1 — In-place balancing & draggable FX across voices, buses, and sends:** I can balance levels, pan, mute, and solo right where I work, and drag **effect modules or saved FX presets/chains** directly onto **individual voices/Sounds, group/output buses, or send buses** (including a `+ New Send` drop target)—then reorder, bypass, hot-swap presets in place, and tweak sends alongside the FX buses they feed.
+- **US-4.2 — Bidirectional DAW routing (audio in, sidechain & multi-out):**
+  - Everything plays out of a stereo `main` named bus by default; breaking out any Sound or group to a dedicated named output bus takes one click.
+  - I can route live DAW audio into Trigger via an input named bus to use DanDrum as an **insert or send FX processor** (or layer/gate live audio alongside instruments).
+  - Directly on dynamics processors (for sidechain compression/gating) and **audio-to-control modulators** (`envelope_follower` with configurable smoothing), one unified tap picker lets me choose **Self**, **any internal audio signal** (individual Sound, pad/voice, layer, group bus, or send bus), or an **external host audio/sidechain named bus**.
+- **US-4.3 — Curated performance surface:** I can bind key musical parameters to named Macros (with custom ranges, MIDI learn, and DAW automation) and collapse Trigger to a focused **Perform** view for tracking or live play.
+- **US-4.4 — Real-time latency visibility & attribution:** I can always see the Patch's total reported latency (in `ms` and samples) and inspect which modules, chains, or compensation branches contribute to it—updating immediately whenever I add, bypass, or remove expensive processing (such as spectral processors or lookahead dynamics) so I can keep live play and tracking tight.
+- **US-4.5 — Keyboard-first & MIDI-learnable UI navigation:**
+  - I can navigate and operate Trigger without reaching for the mouse—using predictable, discoverable keyboard shortcuts (with an on-demand `?` shortcut overlay and clean separation from QWERTY note playing so keys never collide).
+  - I can MIDI-learn not only sound parameters and Macros, but **UI navigation and workflow actions**: switching UX takes, stepping prev/next through pads, Sounds, slices, or presets, opening/scrolling/confirming the browser or hot-swap, toggling mute/solo/bypass, and mapping focus-following encoder banks to the currently selected Sound.
+  - Controller-level UI navigation mappings persist as user controller profiles across Patches so I do not have to re-learn my hardware surface per song.
+
+### 5. Save, Package & Reuse
+
+- **US-5.1 — Portable, self-contained units at every granularity:** Everything needed to play back a unit is packaged inside its container so I can save, share, and drop:
+  - a full **Patch** (complete kit or instrument definition),
+  - a **Preset** (saved parameter variation applied to a compatible Patch),
+  - a single **Sound / Kit Piece** (all its owned samples/IRs, synth modules, layers, prep history, control-signal routes, and per-sound FX), and
+  - a reusable **FX / Voice Chain** or **FX Patch** (defined module or audio-in → FX → audio-out patch, preserving any IRs and internal sidechain/modulation wiring).
+- **US-5.2 — Graceful origin-link degradation:** If I open a saved Sound or Patch on another machine where the original `originPath` does not exist, playback works identically with zero warnings; only the optional "browse siblings in original folder" action quietly notes the origin folder is unavailable here and lets me pick a new browsing folder if desired.
+- **US-5.3 — Personal library growth:** I can favourite, tag, rename, and organize saved Sounds, Patches, Presets, and samples so my personal palette becomes faster to reach over time.
+
+---
+
+## Self-Contained Sound Container & Origin Link Model
+
+### Inside the Sound Container (Required for Playback)
+- **Owned assets (optional):** Copied audio files (samples, sliced loops, IRs) stored under the container's resource boundary—including any IRs referenced by insert or send FX presets inside that Sound or Patch. Purely synthesized Sounds and fully synthesized Drum Kits hold zero audio files and remain compact, self-contained, and instantly portable.
+- **Source & synthesis definition:** Sample playback regions/slices and/or DanDrum defined modules (drum-synth voices, synth layers, filters, amplifiers).
+- **Non-destructive audio prep stack:** Trim, fade, loop, reverse, normalize operations referencing the owned copy (when audio assets are present).
+- **Variation & selection rules:** Layers, velocity crossfades, round-robin/random/weighted candidate policies.
+- **Modulation & voice state:** Envelopes, LFOs, audio-to-control modulators (`envelope_follower` with smoothing/shaping settings), control-signal cables/amounts, voice policy (poly/mono/legato/glide/choke), and local insert modules.
+- **Metadata & audition info:** Display name, musical role/category (`Kick`, `Snare`, `Bass`, etc.), character tags, source kind (`synth` / `sample` / `hybrid`), root note / key / pad defaults, and instant-audition preview data (default preview note/pattern or optional cached audition clip so scrolling through hundreds of synth sounds is as fast as scrolling through WAVs).
+
+### Origin Link (`originPath`, Non-Critical Metadata)
+- Records the directory and original filename from which an imported external asset was copied (or optional library provenance for browsing related synth voices).
+- **Never read during audio preparation or playback.** Missing or moved origin folders never cause "missing sample" errors on playback.
+- Powers **prev/next sibling hot-swap** and **"Open origin folder in Browser"** when the path is reachable; degrades quietly if offline or on another machine.
+
+---
+
+## Modular UI/UX Architecture
+
+Trigger achieves UX flexibility without turning into an overwhelming dockable IDE or a set of disconnected apps by separating **invariant principles**, **composable surface modules**, and **curated workflow takes**.
+
+### Invariant Core Design Principles
+1. **Selection ≠ Navigation:** Selecting a pad, key zone, Sound, macro, or modulator targets that entity without hijacking the active UX take or workspace.
+2. **One interaction grammar & honest engine telemetry:** Consistent control physics (drag, Shift-fine, unit/rational entry, reset), explicit update-timing cues (`Live` / `Next note` / `On prepare`), live reported latency visibility, honest capability gating, and reversible undo across all takes.
+3. **Always playable:** Auditioning works at any window size via MIDI, visible QWERTY keyboard shortcuts, or a collapsible Playbar.
+4. **Progressive disclosure over permanent clutter:** Primary musical controls stay immediate; deep history stacks, modulation matrices, and module-graph detail unfold on demand.
+5. **Self-contained musical units:** Every Sound and Patch owns everything required for playback.
+6. **Keyboard-first & MIDI-learnable navigation:** Every primary view switch, browser/hot-swap flow, and Sound/pad action is reachable via consistent keyboard shortcuts and learnable MIDI controls (including focus-following parameter banks) across every take.
+
+### Composable Surface Modules
+- **Target / Play Selector:** Pad Grid (drums/hits) · KeyMap (pitched/multisample) · Instrument Tree (hierarchical overview)
+- **Source Module:** Adapts to the selected Sound or input's source(s)—`Waveform / Loop / Slice Editor` for audio, `Synth / Drum-Voice Controls` for DanDrum defined modules, `Live Audio / Sidechain Input` for incoming host buses, or stacked/tabbed source strips for hybrids.
+- **Variation Module:** Layers, Velocity Crossfade & Alternates
+- **Tone & Motion Module:** Voice Strip (pitch, filter, amp, envelopes, voice policy) · Control-Signal Modulation Rack (including `Audio-to-Control` via `envelope_follower` + smoothing from any internal signal or external bus)
+- **Mix Module:** Routing, Sends, Inserts & Bidirectional Named Buses (inputs, internal/external sidechain taps, and outputs—each accepting dropped FX presets/chains alongside individual voices/Sounds)
+- **Header Telemetry Strip:** Voices active/limit, stereo output meter, and live Patch latency readout (`ms` / samples) with per-module attribution breakdown on hover or click
+- **Performance Module:** Auto-collapsing Macro Strip
+- **Two-Tier Browsing Modules:** Inline Browser Drawer (light; drag sounds, samples, or FX presets onto voices, buses, or sends) · Modal Library Browser (deep)
+- **Contextual Inspector:** Tracks the single currently focused entity (Sound, zone, control, macro, modulator, or module)
+
+### Curated Workflow Takes (Same Live Patch Underneath)
+
+| Take | Primary Focus | Composed Surface Modules |
+|---|---|---|
+| **Perform** | Play, automate, tweak presets | Macro Strip + Play Surface (Pads/Keys) + quick Preset/Sound switcher |
+| **Beatmaking** | Fast kit assembly (synthesized, sampled, or hybrid), slicing, groove | Pad Grid (inline level/pan/mute/solo/choke) + adaptive Source strip (Waveform/Slice or Drum-Synth controls) + Tone strip + Inline Browser (samples, drum-synth voices & Sounds, with origin prev/next hot-swap) |
+| **Instrument** | Expressive melodic & multisample building | KeyMap + Layers/Velocity Crossfade + Sample/Loop prep + Voice tone |
+| **Sound Design** | Deep hybrid synthesis, FX processing, modulation & mixing | Full Source (including live audio/sidechain inputs) + Voice/FX Chain + Envelopes + Modulation Matrix + Inserts/Sends/Routing + Inspector (graduating toward the DanDrum module graph) |
+
+Switching takes changes the lens over the **same live Patch**—no conversion, export, or lost edits.
+
+---
+
+## Resolved Design Decisions
+
+- **D1 — Modularity boundaries & per-item layout memory:** Trigger uses **Curated Takes + Toggleable Drawers** (a fixed, predictable center layout per take with consistent toggleable left/right/bottom/detail drawers and bounded divider resizing, never free-form pane reparenting). Editor/view layout state (active take plus drawer visibility and sizes) is remembered **per item** (Patch or Sound) as non-audio view metadata so returning to an item restores the exact layout last used on it—while within an active session, selecting sibling pads or Sounds still obeys Principle 1 (Selection ≠ Navigation) without hijacking the current view.
+- **D2 — Hybrid instruments across takes:** Each Group in a Patch declares a natural playing style (`Pad Bank` for Drums/Slices, `KeyMap` for Pitched instruments). `Beatmaking` focuses the Pad Grid on pad/slice groups with a compact group pill switcher; `Instrument` focuses the KeyMap on pitched groups with an optional **"Show all groups"** overlay so musicians can inspect and avoid MIDI key collisions across the entire Patch.
+- **D3 — Container packaging & deduplication:** Every saved unit (**Patch** or standalone **Sound**) is a self-contained container with an internal `assets/` store indexed by content hash. Inside a Patch, shared audio (e.g., slices of one break or a shared IR) is stored once; saving or dragging out a standalone Sound packages its own copies of every asset it needs so it is 100% portable; dropping that Sound into another Patch deduplicates automatically by hash.
+- **D4 — Browser split, composable filtering & instant synth preview:**
+  - *Two-tier split + composable filtering:* The Inline Browser handles quick search, compact kind pills (`All | Synth | Sample | FX | Kits`), favourites/recents, origin-folder sibling stepping, and direct drag-and-drop; the Bitwig-style Modal / Hot-Swap Browser adds richer metadata, library curation, and context-scoped Hot-Swap (`Enter` commits, `Esc` reverts). Filtering supports combining musical role, character tags, source kind, and technical constraints (e.g., *low-latency + dark + pads*).
+  - *Hybrid preview with latest-wins cancellation:* Saved Sound/Preset containers include an optional short auto-rendered preview clip for zero-latency scrolling; Hot-Swap mode and live MIDI/QWERTY play prepare and audition the real synth through the engine. Rapidly scrolling through items immediately cancels any in-flight preparation or rendering of the previous item so Trigger never builds up a preparation backlog.
+- **D5 — Graduating to the DanDrum graph (3-step progressive ladder):**
+  - *Level 1 (Default Sound Design):* Curated signal chain (`Source → Filter → Amp → Inserts`) + Modulation Matrix + Mix/Routing.
+  - *Level 2 (Opt-in Signal Flow / Module Graph):* Toggleable module/cable view showing real DanDrum modules, `poly` regions, named buses, and `feedback_delay` boundaries for custom module insertion or rewiring, with clean controls projected back to Level 1.
+  - *Level 3 (YAML escape hatch):* Explicit "View / Edit YAML" with live validation; hand-authored wiring beyond curated projections is badged as **Custom Graph** so Trigger never silently overwrites it.
+- **D6 — Instrument vs. Audio FX plugin modes & host sidechain UX:** Ship two thin plugin entrypoints over the same engine, UI, and Patch format—**Trigger** (Instrument) and **Trigger FX** (Audio Effect)—so DAWs allow inserting Trigger naturally on both MIDI/instrument tracks and audio/bus tracks. In Instrument mode, `main_in` stays out of the way unless a `Live Audio Input` source is added, while `Host Sidechain` sits alongside `Self` and `Internal Sound/Group/Send` in one unified tap picker for dynamics and smoothed `Audio-to-Control` (`envelope_follower`). In FX mode, Trigger opens directly in an `Audio In → FX / Mix → Out` view with input/output meters and wet/dry mix while retaining full hybrid/Sound Design capability and mutual Patch compatibility.
+- **D7 — MIDI-learn scope & QWERTY collision policy:**
+  - *Layered MIDI-learn scope:* A **Global Controller Profile** (persisting across all Patches) owns UI navigation (switch takes, prev/next pad/Sound/preset, browser/hot-swap scroll & confirm, mute/solo/bypass) and focus-following encoder banks (tracking Macros or the selected Sound's primary controls). **Patch-Owned Bindings** (saved inside the Patch) support optional song/patch-specific performance CC mappings, with clear conflict visibility if a Patch CC overlaps a Global mapping.
+  - *Explicit QWERTY play toggle + modifier-protected navigation:* Primary keyboard navigation uses modifiers (`Ctrl/Cmd+1..4`, `Ctrl/Cmd+F`, `Ctrl/Cmd+Z`, arrows in lists, `Esc`, `Space` audition) so it never collides with playing notes; single-letter QWERTY note playing (`A W S E D F…`, `Z/X` octave) has a visible toggle that auto-suspends in text fields/modal browser and can be turned off easily in DAWs that already provide QWERTY-to-MIDI.
+
+---
+
+## Open Design Questions to Deepen Next
+
+All initial architectural & UX design questions (D1–D7) are resolved above. Add new open questions here as implementation and prototyping surface them.
