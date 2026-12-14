@@ -1,10 +1,9 @@
 import React, { useRef } from 'react';
 import { Button } from '../primitives/Button.jsx';
 import { StatusBadge } from '../primitives/StatusBadge.jsx';
-import { Toggle } from '../primitives/Toggle.jsx';
 import { WaveformCanvas } from '../primitives/WaveformCanvas.jsx';
 import { BoundKnob } from '../registry/BoundKnob.jsx';
-import { useActions, useParameter, usePatch, useTelemetry } from '../state/hooks.mjs';
+import { useActions, useParameter, usePatch } from '../state/hooks.mjs';
 
 const LOOP_MODES = [
   { key: 'off', label: 'Off', norm: 0, testId: 'loop-mode-off' },
@@ -20,7 +19,6 @@ export function SimpleSamplerPanel() {
   const loopStartParam = useParameter('sampler.loop_start');
   const loopEndParam = useParameter('sampler.loop_end');
   const loopFadeParam = useParameter('sampler.loop_fade');
-  const telemetry = useTelemetry();
   const actions = useActions();
   const fileInputRef = useRef(null);
 
@@ -46,7 +44,6 @@ export function SimpleSamplerPanel() {
   const loopModeIndex = loopModeParam.meta ? Math.round(loopModeParam.value * 2) : 0;
   const activeLoopMode = LOOP_MODES[loopModeIndex]?.key ?? region?.loop?.mode ?? 'off';
   const loopEnabled = activeLoopMode !== 'off';
-  const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
 
   const markerParams = {
     start: startParam,
@@ -90,12 +87,6 @@ export function SimpleSamplerPanel() {
           </p>
         </div>
         <div className="dd-panel-actions">
-          <Toggle
-            label="IR Latency"
-            checked={latencySimulated}
-            onChange={(checked) => actions.toggleLatencySimulation(checked)}
-            data-testid="latency-sim-toggle"
-          />
           <StatusBadge tone="neutral">Altitude 2</StatusBadge>
           <input
             ref={fileInputRef}

@@ -489,6 +489,12 @@ body {
   margin-bottom: 8px;
 }
 
+.dd-popover-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
 .dd-latency-list,
 .dd-fault-list {
   list-style: none;

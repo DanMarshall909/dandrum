@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Button } from '../primitives/Button.jsx';
 import { Meter } from '../primitives/Meter.jsx';
 import { StatusBadge } from '../primitives/StatusBadge.jsx';
+import { Toggle } from '../primitives/Toggle.jsx';
 import { useActions, useFaultLog, usePatch, useTelemetry } from '../state/hooks.mjs';
 
 export function HeaderBar() {
@@ -68,6 +69,16 @@ export function HeaderBar() {
               {latency.compensations?.length > 0 && (
                 <div className="dd-latency-comp">
                   <span>Compensations: {latency.compensations.length} delay branch</span>
+                </div>
+              )}
+              {mode === 'preview' && (
+                <div className="dd-popover-footer">
+                  <Toggle
+                    label="Preview downstream IR (+512 smp)"
+                    checked={hasLatency}
+                    onChange={(checked) => actions.toggleLatencySimulation(checked)}
+                    data-testid="latency-sim-toggle"
+                  />
                 </div>
               )}
             </div>

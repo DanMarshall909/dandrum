@@ -120,10 +120,12 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.mouse.up();
   expect(await pitchKnob.getAttribute('aria-valuetext')).not.toBe('0.0 st');
 
-  // Simulated latency attribution + popover inspection
+  // Sampler owns zero IR UI; preview latency toggle lives inside the host Latency popover
+  await expect(page.getByTestId('simple-sampler-panel').getByTestId('latency-sim-toggle')).toHaveCount(0);
+  await page.getByTestId('latency-badge').click();
+  await expect(page.getByTestId('latency-popover')).toContainText('Zero latency');
   await page.getByTestId('latency-sim-toggle').click();
   await expect(page.getByTestId('latency-badge')).toContainText('512 smp');
-  await page.getByTestId('latency-badge').click();
   await expect(page.getByTestId('latency-popover')).toContainText('conv_ir (convolution)');
 
   // Playbar pad + QWERTY keyboard audition
