@@ -15,6 +15,9 @@ export function SimpleSamplerPanel() {
   const { sources, waveform } = usePatch();
   const startParam = useParameter('sampler.start_offset');
   const endParam = useParameter('sampler.end_offset');
+  const fadeInParam = useParameter('sampler.fade_in_ms');
+  const fadeOutParam = useParameter('sampler.fade_out_ms');
+  const zeroSnapParam = useParameter('sampler.snap_zero_crossing');
   const loopModeParam = useParameter('sampler.loop_mode');
   const loopStartParam = useParameter('sampler.loop_start');
   const loopEndParam = useParameter('sampler.loop_end');
@@ -25,55 +28,48 @@ export function SimpleSamplerPanel() {
   const source = sources[0];
   const region = source?.regions?.[0];
   const totalFrames = Number(source?.frameCount ?? 0) || 1;
-  const baseStart = Number(region?.startFrame ?? 0);
-  const baseEnd = Number(region?.endFrame ?? totalFrames);
-  const startFrame = startParam.meta
+  const snapZeroEnabled = Boolean(zeroSnapParam.meta && zeroSnapParam.value >= 0.5);
+  const rawStart = startParam.meta
     ? Math.min(Math.max(0, totalFrames - 2), Math.round(startParam.value * totalFrames))
-    : baseStart;
-  const endFrame = endParam.meta
-    ? Math.max(startFrame + 1, Math.min(totalFrames, Math.round(endParam.value * totalFrames)))
-    : baseEnd;
+    : Number(region?.startFrame ?? 0);
+  const rawEnd = endParam.meta
+    ? Math.max(rawStart + 1, Math.min(totalFrames, Math.round(endParam.value * totalFrames)))
+    : Number(region?.endFrame ?? totalFrames);
+  const startFrame = snapZeroEnabled ? actions.snapFrame(rawStart, 0, rawEnd - 1) : rawStart;
+  const endFrame = snapZeroEnabled ? actions.snapFrame(rawEnd, startFrame + 1, totalFrames) : rawEnd;
   const spanFrames = Math.max(1, endFrame - startFrame);
-  const loopEndFrame = loopEndParam.meta
+  const rawLoopEnd = loopEndParam.meta
     ? Math.max(startFrame + 1, Math.min(endFrame, Math.round(startFrame + loopEndParam.value * spanFrames)))
     : Number(region?.loop?.endFrame ?? endFrame);
-  const loopStartFrame = loopStartParam.meta
-    ? Math.max(startFrame, Math.min(loopEndFrame - 1, Math.round(startFrame + loopStartParam.value * spanFrames)))
+  const rawLoopStart = loopStartParam.meta
+    ? Math.max(startFrame, Math.min(rawLoopEnd - 1, Math.round(startFrame + loopStartParam.value * spanFrames)))
     : Number(region?.loop?.startFrame ?? startFrame);
+  const loopEndFrame = snapZeroEnabled ? actions.snapFrame(rawLoopEnd, startFrame + 1, endFrame) : rawLoopEnd;
+  const loopStartFrame = snapZeroEnabled
+    ? actions.snapFrame(rawLoopStart, startFrame, Math.max(startFrame, loopEndFrame - 1))
+    : rawLoopStart;
 
   const loopModeIndex = loopModeParam.meta ? Math.round(loopModeParam.value * 2) : 0;
   const activeLoopMode = LOOP_MODES[loopModeIndex]?.key ?? region?.loop?.mode ?? 'off';
   const loopEnabled = activeLoopMode !== 'off';
-
-  const markerParams = {
-    start: startParam,
-    end: endParam,
-    loopStart: loopStartParam,
-    loopEnd: loopEndParam,
-  };
-
-  const handleMarkerDragStart = (handle) => {
-    markerParams[handle]?.beginGesture?.();
-  };
+  const fadeInMs = fadeInParam.meta ? fadeInParam.value * fadeInParam.meta.maxValue : Number(region?.fadeInMs ?? 0);
+  const fadeOutMs = fadeOutParam.meta ? fadeOutParam.value * fadeOutParam.meta.maxValue : Number(region?.fadeOutMs ?? 0);
+  const markerParams = { start: startParam, end: endParam, loopStart: loopStartParam, loopEnd: loopEndParam };
 
   const handleMarkerDrag = (handle, frame) => {
     if (handle === 'start') {
-      const clamped = Math.max(0, Math.min(endFrame - 1, frame));
-      startParam.setValue(clamped / totalFrames);
+      const snapped = actions.snapFrame(frame, 0, Math.max(0, endFrame - 1));
+      startParam.setValue(snapped / totalFrames);
     } else if (handle === 'end') {
-      const clamped = Math.max(startFrame + 1, Math.min(totalFrames, frame));
-      endParam.setValue(clamped / totalFrames);
+      const snapped = actions.snapFrame(frame, startFrame + 1, totalFrames);
+      endParam.setValue(snapped / totalFrames);
     } else if (handle === 'loopStart') {
-      const clamped = Math.max(startFrame, Math.min(loopEndFrame - 1, frame));
-      loopStartParam.setValue((clamped - startFrame) / spanFrames);
+      const snapped = actions.snapFrame(frame, startFrame, Math.max(startFrame, loopEndFrame - 1));
+      loopStartParam.setValue((snapped - startFrame) / spanFrames);
     } else if (handle === 'loopEnd') {
-      const clamped = Math.max(loopStartFrame + 1, Math.min(endFrame, frame));
-      loopEndParam.setValue((clamped - startFrame) / spanFrames);
+      const snapped = actions.snapFrame(frame, Math.min(endFrame, loopStartFrame + 1), endFrame);
+      loopEndParam.setValue((snapped - startFrame) / spanFrames);
     }
-  };
-
-  const handleMarkerDragEnd = (handle) => {
-    markerParams[handle]?.endGesture?.();
   };
 
   return (
@@ -115,18 +111,34 @@ export function SimpleSamplerPanel() {
         loopStartFrame={loopStartFrame}
         loopEndFrame={loopEndFrame}
         loopFade={loopFadeParam.meta ? loopFadeParam.value : 0}
-        onMarkerDragStart={handleMarkerDragStart}
+        fadeInMs={fadeInMs}
+        fadeOutMs={fadeOutMs}
+        onMarkerDragStart={(handle) => markerParams[handle]?.beginGesture?.()}
         onMarkerDrag={handleMarkerDrag}
-        onMarkerDragEnd={handleMarkerDragEnd}
+        onMarkerDragEnd={(handle) => markerParams[handle]?.endGesture?.()}
         onFileDrop={actions.loadSampleFile}
       />
 
       <div className="dd-control-groups">
         <section className="dd-control-group" data-testid="control-group-playback">
-          <h2 className="dd-control-group-title">Playback</h2>
+          <div className="dd-control-group-head">
+            <h2 className="dd-control-group-title">Playback</h2>
+            <button
+              type="button"
+              data-testid="zero-x-toggle"
+              aria-pressed={snapZeroEnabled}
+              title="Snap Start/End and Loop handles to nearest zero-crossing"
+              className={`dd-segmented-btn dd-snap-btn ${snapZeroEnabled ? 'is-active' : ''}`}
+              onClick={() => zeroSnapParam.setValue(snapZeroEnabled ? 0 : 1)}
+            >
+              Zero-X
+            </button>
+          </div>
           <div className="dd-control-group-row">
             <BoundKnob parameterId="sampler.start_offset" />
             <BoundKnob parameterId="sampler.end_offset" />
+            <BoundKnob parameterId="sampler.fade_in_ms" />
+            <BoundKnob parameterId="sampler.fade_out_ms" />
             <BoundKnob parameterId="sampler.pitch_semitones" />
           </div>
         </section>

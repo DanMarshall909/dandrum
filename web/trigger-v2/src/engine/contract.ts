@@ -161,5 +161,6 @@ export interface TriggerClient {
     loopStartFrame?: number;
     loopEndFrame?: number;
   }): Promise<SessionSnapshot>;
+  snapFrame?(targetFrame: number, minFrame: number, maxFrame: number): number;
   toggleLatencySimulation?(enabled: boolean): Promise<SessionSnapshot>;
 }

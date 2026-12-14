@@ -81,6 +81,38 @@ const PARAMETER_SPECS = [
     updateTiming: 'noteOn',
   },
   {
+    id: 'sampler.snap_zero_crossing',
+    name: 'Zero-X',
+    minValue: 0,
+    maxValue: 1,
+    physicalDefault: 0,
+    valueType: 'bool',
+    unit: '',
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.fade_in_ms',
+    name: 'Fade In',
+    minValue: 0,
+    maxValue: 500,
+    physicalDefault: 0,
+    valueType: 'float',
+    unit: 'ms',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.fade_out_ms',
+    name: 'Fade Out',
+    minValue: 0,
+    maxValue: 500,
+    physicalDefault: 0,
+    valueType: 'float',
+    unit: 'ms',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
     id: 'sampler.level',
     name: 'Gain',
     minValue: -60,
@@ -105,6 +137,36 @@ const PARAMETER_SPECS = [
 ];
 
 const LOOP_MODE_KEYS = ['off', 'forward', 'ping_pong'];
+
+/** Find nearest sample index crossing zero within [minFrame, maxFrame] to prevent clicks/clipping. */
+export function findNearestZeroCrossing(samples, targetFrame, minFrame, maxFrame, maxRadius = 2048) {
+  if (!samples || samples.length < 2) return targetFrame;
+  const lo = Math.max(0, Math.min(samples.length - 1, Math.round(minFrame)));
+  const hi = Math.max(lo, Math.min(samples.length - 1, Math.round(maxFrame)));
+  const center = clamp(Math.round(targetFrame), lo, hi);
+  if (Math.abs(samples[center]) <= 1e-4) return center;
+
+  const limit = Math.min(maxRadius, Math.max(center - lo, hi - center));
+  const checkEdge = (idx) => {
+    if (idx < lo || idx >= hi) return null;
+    const a = samples[idx];
+    const b = samples[idx + 1];
+    if ((a <= 0 && b >= 0) || (a >= 0 && b <= 0)) {
+      return Math.abs(a) <= Math.abs(b) ? idx : idx + 1;
+    }
+    return null;
+  };
+
+  for (let d = 0; d <= limit; d += 1) {
+    const right = checkEdge(center + d);
+    if (right !== null) return right;
+    if (d > 0) {
+      const left = checkEdge(center - d);
+      if (left !== null) return left;
+    }
+  }
+  return center;
+}
 
 /** Parse uncompressed PCM16 / PCM24 / IEEE Float32 RIFF WAV bytes cleanly. */
 export function decodeWavArrayBuffer(arrayBuffer) {
@@ -226,20 +288,51 @@ export class PreviewClient {
     };
   }
 
+  snapFrame(targetFrame, minFrame = 0, maxFrame = this.state.sample.samples.length) {
+    const clamped = clamp(Math.round(targetFrame), minFrame, maxFrame);
+    if ((this.state.paramValues['sampler.snap_zero_crossing'] ?? 0) >= 0.5) {
+      return findNearestZeroCrossing(this.state.sample.samples, clamped, minFrame, maxFrame);
+    }
+    return clamped;
+  }
+
   derivedBounds() {
     const pv = this.state.paramValues;
-    const total = this.state.sample.samples.length;
-    const startFrame = clamp(Math.round((pv['sampler.start_offset'] ?? 0) * total), 0, Math.max(0, total - 2));
-    const endFrame = clamp(Math.round((pv['sampler.end_offset'] ?? 1) * total), startFrame + 1, total);
+    const samples = this.state.sample.samples;
+    const total = samples.length;
+    const snap = (pv['sampler.snap_zero_crossing'] ?? 0) >= 0.5;
+    let startFrame = clamp(Math.round((pv['sampler.start_offset'] ?? 0) * total), 0, Math.max(0, total - 2));
+    let endFrame = clamp(Math.round((pv['sampler.end_offset'] ?? 1) * total), startFrame + 1, total);
+    if (snap) {
+      startFrame = findNearestZeroCrossing(samples, startFrame, 0, Math.max(0, endFrame - 1));
+      endFrame = findNearestZeroCrossing(samples, endFrame, startFrame + 1, total);
+    }
     const span = Math.max(1, endFrame - startFrame);
     const rawLoopEnd = Math.round(startFrame + (pv['sampler.loop_end'] ?? 1) * span);
-    const loopEndFrame = clamp(rawLoopEnd, startFrame + 1, endFrame);
+    let loopEndFrame = clamp(rawLoopEnd, startFrame + 1, endFrame);
     const rawLoopStart = Math.round(startFrame + (pv['sampler.loop_start'] ?? 0) * span);
-    const loopStartFrame = clamp(rawLoopStart, startFrame, loopEndFrame - 1);
+    let loopStartFrame = clamp(rawLoopStart, startFrame, loopEndFrame - 1);
+    if (snap) {
+      loopEndFrame = findNearestZeroCrossing(samples, loopEndFrame, startFrame + 1, endFrame);
+      loopStartFrame = findNearestZeroCrossing(samples, loopStartFrame, startFrame, Math.max(startFrame, loopEndFrame - 1));
+    }
     const modeIdx = Math.round(clamp(pv['sampler.loop_mode'] ?? 0, 0, 1) * 2);
     const loopMode = LOOP_MODE_KEYS[modeIdx] ?? 'off';
     const loopFade = clamp(pv['sampler.loop_fade'] ?? 0, 0, 1);
-    return { total, startFrame, endFrame, loopMode, loopStartFrame, loopEndFrame, loopFade };
+    const fadeInMs = normalizedToPhysical(this.specById('sampler.fade_in_ms'), pv['sampler.fade_in_ms'] ?? 0);
+    const fadeOutMs = normalizedToPhysical(this.specById('sampler.fade_out_ms'), pv['sampler.fade_out_ms'] ?? 0);
+    return {
+      total,
+      startFrame,
+      endFrame,
+      loopMode,
+      loopStartFrame,
+      loopEndFrame,
+      loopFade,
+      snapZeroCrossing: snap,
+      fadeInMs,
+      fadeOutMs,
+    };
   }
 
   pushHistory(prev = this.snapshotState()) {
@@ -278,6 +371,8 @@ export class PreviewClient {
       id: 'main',
       startFrame: String(bounds.startFrame),
       endFrame: String(bounds.endFrame),
+      fadeInMs: bounds.fadeInMs,
+      fadeOutMs: bounds.fadeOutMs,
       loop: {
         mode: bounds.loopMode,
         startFrame: String(bounds.loopStartFrame),
@@ -394,7 +489,8 @@ export class PreviewClient {
       }
       const srcData = this.state.sample.samples;
       const sampleRate = this.state.sample.sampleRateHz;
-      const { startFrame, endFrame, loopMode, loopStartFrame, loopEndFrame } = this.derivedBounds();
+      const { startFrame, endFrame, loopMode, loopStartFrame, loopEndFrame, loopFade, fadeInMs, fadeOutMs } =
+        this.derivedBounds();
       const looping = loopMode !== 'off';
       const loopSpan = Math.max(1, loopEndFrame - loopStartFrame);
 
@@ -407,6 +503,20 @@ export class PreviewClient {
           playData[loopEndFrame + i] = srcData[loopEndFrame - 1 - i];
         }
         effectiveLoopEnd = loopEndFrame + loopSpan;
+      } else if (looping) {
+        playData = new Float32Array(srcData);
+      }
+
+      if (looping && loopFade > 0.005) {
+        const xfadeFrames = Math.max(1, Math.min(Math.floor(loopSpan * 0.45), Math.round(loopSpan * loopFade * 0.5)));
+        for (let i = 0; i < xfadeFrames; i += 1) {
+          const w = (i + 0.5) / xfadeFrames;
+          const tailIdx = effectiveLoopEnd - xfadeFrames + i;
+          const headIdx = loopStartFrame + i;
+          const headSample = playData[headIdx] ?? 0;
+          const tailSample = playData[tailIdx] ?? 0;
+          playData[tailIdx] = tailSample * (1 - w) + headSample * w;
+        }
       }
 
       const buffer = ctx.createBuffer(1, playData.length, sampleRate);
@@ -419,9 +529,28 @@ export class PreviewClient {
         source.loopEnd = Math.max((loopStartFrame + 1) / sampleRate, effectiveLoopEnd / sampleRate);
       }
       const semitones = note - 60 + pitchSemis;
-      source.playbackRate.value = Math.pow(2, semitones / 12);
+      const rate = Math.pow(2, semitones / 12);
+      source.playbackRate.value = rate;
       const amp = ctx.createGain();
-      amp.gain.value = clamp(gain, 0, 1.5);
+      const targetGain = clamp(gain, 0, 1.5);
+      const now = ctx.currentTime ?? 0;
+      const playDurationSec = Math.max(1, endFrame - startFrame) / (sampleRate * rate);
+      const fadeInSec = Math.min(playDurationSec * 0.5, fadeInMs / 1000);
+      const fadeOutSec = Math.min(playDurationSec * 0.5, fadeOutMs / 1000);
+
+      if (fadeInSec > 0.0005 && amp.gain.setValueAtTime && amp.gain.linearRampToValueAtTime) {
+        amp.gain.setValueAtTime(0, now);
+        amp.gain.linearRampToValueAtTime(targetGain, now + fadeInSec);
+      } else {
+        amp.gain.value = targetGain;
+        amp.gain.setValueAtTime?.(targetGain, now);
+      }
+      if (!looping && fadeOutSec > 0.0005 && amp.gain.setValueAtTime && amp.gain.linearRampToValueAtTime) {
+        const rampStart = Math.max(now + fadeInSec, now + playDurationSec - fadeOutSec);
+        amp.gain.setValueAtTime(targetGain, rampStart);
+        amp.gain.linearRampToValueAtTime(0, now + playDurationSec);
+      }
+
       const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
       if (panner) {
         panner.pan.value = clamp(pan, -1, 1);
@@ -429,7 +558,7 @@ export class PreviewClient {
       } else {
         source.connect(amp).connect(ctx.destination);
       }
-      const entry = { source, amp, ctx, looped: looping };
+      const entry = { source, amp, ctx, looped: looping, fadeOutSec: Math.max(0.015, fadeOutMs / 1000) };
       const voices = this.activeVoices.get(note) ?? new Set();
       voices.add(entry);
       this.activeVoices.set(note, voices);
@@ -461,9 +590,10 @@ export class PreviewClient {
       if (!entry.looped && loopMode === 'off') continue;
       try {
         const now = entry.ctx.currentTime ?? 0;
+        const releaseSec = entry.fadeOutSec ?? 0.015;
         entry.amp.gain.setValueAtTime?.(entry.amp.gain.value, now);
-        entry.amp.gain.linearRampToValueAtTime?.(0, now + 0.015);
-        entry.source.stop(now + 0.02);
+        entry.amp.gain.linearRampToValueAtTime?.(0, now + releaseSec);
+        entry.source.stop(now + releaseSec + 0.005);
       } catch {
         // Ignore already-stopped AudioBufferSourceNodes cleanly.
       }

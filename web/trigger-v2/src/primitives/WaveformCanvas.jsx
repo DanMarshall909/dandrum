@@ -11,6 +11,8 @@ export function WaveformCanvas({
   loopStartFrame = startFrame,
   loopEndFrame = endFrame,
   loopFade = 0,
+  fadeInMs = 0,
+  fadeOutMs = 0,
   onMarkerDragStart,
   onMarkerDrag,
   onMarkerDragEnd,
@@ -41,6 +43,8 @@ export function WaveformCanvas({
         loopStartFrame,
         loopEndFrame,
         loopFade,
+        fadeInMs,
+        fadeOutMs,
         hoveredHandle,
         activeHandle,
       });
@@ -58,6 +62,8 @@ export function WaveformCanvas({
     loopStartFrame,
     loopEndFrame,
     loopFade,
+    fadeInMs,
+    fadeOutMs,
     hoveredHandle,
     activeHandle,
   ]);
@@ -132,6 +138,8 @@ export function WaveformCanvas({
         data-loop-mode={loopEnabled ? loopMode : 'off'}
         data-loop-start={loopStartFrame}
         data-loop-end={loopEndFrame}
+        data-fade-in-ms={Math.round(fadeInMs)}
+        data-fade-out-ms={Math.round(fadeOutMs)}
         data-active-handle={activeHandle ?? ''}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

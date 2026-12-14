@@ -166,6 +166,10 @@ export function TriggerProvider({ client: injectedClient, children }) {
       const snap = await client.toggleLatencySimulation(enabled);
       await applySessionSnapshot(snap);
     },
+    snapFrame: (targetFrame, minFrame, maxFrame) =>
+      client.snapFrame
+        ? client.snapFrame(targetFrame, minFrame, maxFrame)
+        : Math.max(minFrame, Math.min(maxFrame, Math.round(targetFrame))),
     setQwertyEnabled,
     setFaultDrawerOpen,
     clearFaults: () => setFaultLog([]),

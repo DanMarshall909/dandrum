@@ -111,6 +111,23 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.getByTestId('undo-btn').click();
   await expect(waveCanvas).toHaveAttribute('data-end-frame', '24000');
 
+  // Zero-X snap toggle and Fade In / Fade Out dials update waveform fade overlays and Undo
+  const zeroBtn = page.getByTestId('zero-x-toggle');
+  await expect(zeroBtn).toHaveAttribute('aria-pressed', 'false');
+  await zeroBtn.click();
+  await expect(zeroBtn).toHaveAttribute('aria-pressed', 'true');
+
+  const fadeInKnob = page.getByRole('slider', { name: 'Fade In' });
+  const fadeOutKnob = page.getByRole('slider', { name: 'Fade Out' });
+  await fadeInKnob.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(waveCanvas).toHaveAttribute('data-fade-in-ms', '1');
+  await fadeOutKnob.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(waveCanvas).toHaveAttribute('data-fade-out-ms', '1');
+  await page.getByTestId('undo-btn').click();
+  await expect(waveCanvas).toHaveAttribute('data-fade-out-ms', '0');
+
   // Pointer drag adjustment on Pitch knob
   const pitchKnob = page.getByRole('slider', { name: 'Pitch' });
   const box = await pitchKnob.boundingBox();

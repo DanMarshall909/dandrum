@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PreviewClient, decodeWavArrayBuffer } from '../../src/engine/preview-client.mjs';
+import {
+  PreviewClient,
+  decodeWavArrayBuffer,
+  findNearestZeroCrossing,
+} from '../../src/engine/preview-client.mjs';
 
 function makePcm16Wav(frames = 256, sampleRate = 48_000) {
   const bytes = new ArrayBuffer(44 + frames * 2);
@@ -28,7 +32,7 @@ function makePcm16Wav(frames = 256, sampleRate = 48_000) {
 test('PreviewClient edits parameters, undoes/redoes, decodes WAVs, simulates latency, and emits structured faults', async () => {
   const client = new PreviewClient();
   const initial = await client.getSession();
-  assert.equal(initial.document.parameters.length, 9);
+  assert.equal(initial.document.parameters.length, 12);
   const byId = (snap, id) => snap.document.parameters.find((p) => p.id === id);
   const gainBefore = byId(initial, 'sampler.level').normalisedValue;
 
@@ -150,8 +154,42 @@ test('PreviewClient awaits suspended AudioContext.resume before starting and sto
     await client.noteOff(60);
 
     await client.undo();
+    const gainRamps = [];
+    const createGainOrig = mockCtx.createGain.bind(mockCtx);
+    mockCtx.createGain = () => {
+      const node = createGainOrig();
+      const origSet = node.gain.setValueAtTime.bind(node.gain);
+      const origRamp = node.gain.linearRampToValueAtTime.bind(node.gain);
+      node.gain.setValueAtTime = (v, t) => {
+        gainRamps.push({ op: 'set', v, t });
+        return origSet(v, t);
+      };
+      node.gain.linearRampToValueAtTime = (v, t) => {
+        gainRamps.push({ op: 'ramp', v, t });
+        return origRamp(v, t);
+      };
+      return node;
+    };
+
+    // Zero-crossing snap finds nearest crossing on synthetic sine and updates derived region start
+    const sine = new Float32Array(256);
+    for (let i = 0; i < 256; i += 1) sine[i] = Math.sin((2 * Math.PI * i) / 64);
+    assert.equal(findNearestZeroCrossing(sine, 29, 0, 255), 32);
+
+    await client.setParameter('sampler.fade_in_ms', 0.2);
+    await client.setParameter('sampler.fade_out_ms', 0.3);
+    await client.setParameter('sampler.snap_zero_crossing', 1);
+    await client.setParameter('sampler.start_offset', 0.013);
+    const snappedSession = await client.getSession();
+    const snappedFrame = Number(snappedSession.document.sources[0].regions[0].startFrame);
+    assert(Math.abs(client.state.sample.samples[snappedFrame]) < 0.05);
+
+    await client.noteOn(60, 0.8);
+    assert.equal(gainRamps.some((r) => r.op === 'set' && r.v === 0), true);
+    assert.equal(gainRamps.some((r) => r.op === 'ramp' && r.v > 0), true);
+
     const undone = await client.undo();
-    assert.equal(undone.document.sources[0].regions[0].loop.mode, 'off');
+    assert.notEqual(undone.document.sources[0].regions[0].startFrame, String(snappedFrame));
   } finally {
     if (originalAudioContext === undefined) {
       delete globalThis.AudioContext;

@@ -71,6 +71,8 @@ export function drawWaveformCanvas(
     loopStartFrame,
     loopEndFrame,
     loopFade = 0,
+    fadeInMs = 0,
+    fadeOutMs = 0,
     hoveredHandle = null,
     activeHandle = null,
   },
@@ -160,6 +162,48 @@ export function drawWaveformCanvas(
   ctx.fillStyle = scrim;
   if (startX > 0) ctx.fillRect(0, 0, startX, height);
   if (endX < width) ctx.fillRect(endX, 0, width - endX, height);
+
+  // Fade In / Fade Out envelopes (shaded gain attenuation + curve)
+  const sampleRateHz = Number(waveform?.sampleRateHz ?? 48000) || 48000;
+  const activeSpanPx = Math.max(0, endX - startX);
+  const fadeInPx = Math.min(activeSpanPx * 0.5, ((fadeInMs / 1000) * sampleRateHz / totalFrames) * width);
+  const fadeOutPx = Math.min(activeSpanPx * 0.5, ((fadeOutMs / 1000) * sampleRateHz / totalFrames) * width);
+
+  if (fadeInPx > 1) {
+    ctx.save();
+    ctx.fillStyle = scrim;
+    ctx.beginPath();
+    ctx.moveTo(startX, 0);
+    ctx.lineTo(startX + fadeInPx, 0);
+    ctx.lineTo(startX, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, height);
+    ctx.lineTo(startX + fadeInPx, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (fadeOutPx > 1) {
+    ctx.save();
+    ctx.fillStyle = scrim;
+    ctx.beginPath();
+    ctx.moveTo(endX - fadeOutPx, 0);
+    ctx.lineTo(endX, 0);
+    ctx.lineTo(endX, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(endX - fadeOutPx, 0);
+    ctx.lineTo(endX, height);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   if (playbackStartFrame > startFrame && trimStartX > 0) {
     ctx.save();
