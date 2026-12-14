@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-function drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame, loopEnabled }) {
+function drawWaveformCanvas(canvas, container, { waveform, startFrame, playbackStartFrame, endFrame, loopEnabled }) {
   const rect = container.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
   const height = Math.max(1, Math.round(rect.height));
@@ -26,7 +26,8 @@ function drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame,
   ctx.fillRect(0, 0, width, height);
 
   const totalFrames = Number(waveform?.frameCount ?? 0) || 1;
-  const startRatio = Math.max(0, Math.min(1, startFrame / totalFrames));
+  const trimStartX = Math.max(0, Math.min(1, startFrame / totalFrames)) * width;
+  const startRatio = Math.max(0, Math.min(1, playbackStartFrame / totalFrames));
   const endRatio = Math.max(startRatio, Math.min(1, endFrame / totalFrames));
   const startX = startRatio * width;
   const endX = endRatio * width;
@@ -90,6 +91,17 @@ function drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame,
   if (startX > 0) ctx.fillRect(0, 0, startX, height);
   if (endX < width) ctx.fillRect(endX, 0, width - endX, height);
 
+  if (playbackStartFrame > startFrame && trimStartX > 0) {
+    ctx.save();
+    ctx.strokeStyle = lineColor;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(trimStartX, 0);
+    ctx.lineTo(trimStartX, height);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Start / End vertical markers & flag triangles
   const markerColor = loopEnabled ? loopTint : accent;
   ctx.strokeStyle = markerColor;
@@ -115,6 +127,7 @@ function drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame,
 export function WaveformCanvas({
   waveform,
   startFrame = 0,
+  playbackStartFrame = startFrame,
   endFrame = 0,
   loopEnabled = false,
   onFileDrop,
@@ -131,13 +144,13 @@ export function WaveformCanvas({
     if (!container || !canvas) return undefined;
 
     const redraw = () =>
-      drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame, loopEnabled });
+      drawWaveformCanvas(canvas, container, { waveform, startFrame, playbackStartFrame, endFrame, loopEnabled });
     redraw();
 
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(redraw) : null;
     observer?.observe(container);
     return () => observer?.disconnect();
-  }, [waveform, startFrame, endFrame, loopEnabled]);
+  }, [waveform, startFrame, playbackStartFrame, endFrame, loopEnabled]);
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -163,6 +176,7 @@ export function WaveformCanvas({
         className="dd-waveform-canvas"
         data-testid="waveform-canvas"
         data-buckets={buckets.length}
+        data-start-frame={playbackStartFrame}
       />
       <input
         ref={inputRef}

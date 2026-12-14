@@ -4,10 +4,11 @@ import { StatusBadge } from '../primitives/StatusBadge.jsx';
 import { Toggle } from '../primitives/Toggle.jsx';
 import { WaveformCanvas } from '../primitives/WaveformCanvas.jsx';
 import { BoundKnob } from '../registry/BoundKnob.jsx';
-import { useActions, usePatch, useTelemetry } from '../state/hooks.mjs';
+import { useActions, useParameter, usePatch, useTelemetry } from '../state/hooks.mjs';
 
 export function SimpleSamplerPanel() {
   const { parameters, sources, waveform } = usePatch();
+  const startOffsetParam = useParameter('sampler.start_offset');
   const telemetry = useTelemetry();
   const actions = useActions();
   const fileInputRef = useRef(null);
@@ -17,6 +18,11 @@ export function SimpleSamplerPanel() {
   const totalFrames = Number(source?.frameCount ?? 0);
   const startFrame = Number(region?.startFrame ?? 0);
   const endFrame = Number(region?.endFrame ?? totalFrames);
+  const spanFrames = Math.max(0, endFrame - startFrame);
+  const effectiveStartFrame = Math.min(
+    Math.max(startFrame, endFrame - 1),
+    Math.round(startFrame + (startOffsetParam?.value ?? 0) * spanFrames),
+  );
   const loopEnabled = Boolean(region?.loop && region.loop.mode !== 'off');
   const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
 
@@ -26,7 +32,7 @@ export function SimpleSamplerPanel() {
         <div>
           <h1 className="dd-panel-title">Simple Sampler</h1>
           <p className="dd-panel-subtitle">
-            {source?.name ?? source?.id ?? 'No sample loaded'} · {source?.sampleRateHz ?? 48000} Hz · {totalFrames} frames
+            {source?.name ?? source?.id ?? 'No sample loaded'} · {source?.sampleRateHz ?? 48000} Hz · {totalFrames} frames · play from frame {effectiveStartFrame}
           </p>
         </div>
         <div className="dd-panel-actions">
@@ -51,6 +57,7 @@ export function SimpleSamplerPanel() {
       <WaveformCanvas
         waveform={waveform}
         startFrame={startFrame}
+        playbackStartFrame={effectiveStartFrame}
         endFrame={endFrame}
         loopEnabled={loopEnabled}
         onFileDrop={actions.loadSampleFile}

@@ -45,6 +45,16 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.getByTestId('redo-btn').click();
   await expect(gainKnob).toHaveAttribute('aria-valuetext', '+0.5 dB');
 
+  // Start dial updates live waveform start marker and Undo restores it
+  const startKnob = page.getByRole('slider', { name: 'Start' });
+  await expect(waveCanvas).toHaveAttribute('data-start-frame', '0');
+  await startKnob.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(startKnob).toHaveAttribute('aria-valuetext', '1%');
+  await expect(waveCanvas).not.toHaveAttribute('data-start-frame', '0');
+  await page.getByTestId('undo-btn').click();
+  await expect(waveCanvas).toHaveAttribute('data-start-frame', '0');
+
   // Pointer drag adjustment on Pitch knob
   const pitchKnob = page.getByRole('slider', { name: 'Pitch' });
   const box = await pitchKnob.boundingBox();

@@ -316,7 +316,11 @@ export class PreviewClient {
         await resumePromise;
       }
       const srcData = this.state.sample.samples;
-      const offsetFrames = Math.min(this.state.endFrame - 1, Math.max(this.state.startFrame, Math.floor(srcData.length * startPct)));
+      const spanFrames = Math.max(0, this.state.endFrame - this.state.startFrame);
+      const offsetFrames = Math.min(
+        this.state.endFrame - 1,
+        Math.round(this.state.startFrame + spanFrames * startPct),
+      );
       const length = Math.max(1, this.state.endFrame - offsetFrames);
       const buffer = ctx.createBuffer(1, length, this.state.sample.sampleRateHz);
       buffer.copyToChannel(srcData.subarray(offsetFrames, offsetFrames + length), 0);
