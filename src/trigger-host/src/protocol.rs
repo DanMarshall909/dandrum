@@ -43,6 +43,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const MESSAGE_BYTES_LIMIT: usize = 16 * 1024;
 pub const REPLAY_LIMIT: usize = 128;
 pub const PATCH_PROTOCOL_VERSION: u32 = 2;
+pub const V3_PROTOCOL_VERSION: u32 = 3;
 pub const PATCH_DOCUMENT_BYTES_LIMIT: usize = 65_536;
 pub const PATCH_MESSAGE_BYTES_LIMIT: usize = 524_288;
 pub const PATCH_OUTBOUND_BYTES_LIMIT: usize = 1_048_576;
@@ -81,6 +82,7 @@ struct Connection {
     next_event: u64,
     patch_protocol: bool,
     retained: std::collections::VecDeque<(u64, u32, EditorCommand)>,
+    retained_v3: std::collections::VecDeque<(u64, String, serde_json::Value)>,
 }
 /// Own one protocol per instrument; only the first native session can attach.
 pub struct EditorProtocol {
@@ -122,6 +124,7 @@ impl EditorProtocol {
             next_event: 1,
             patch_protocol: false,
             retained: std::collections::VecDeque::new(),
+            retained_v3: std::collections::VecDeque::new(),
         });
         self.next_attachment = next;
         Ok(EditorConnection {
@@ -208,6 +211,22 @@ pub enum Admission {
     New(AdmittedRequest),
     Duplicate { request_id: u64 },
 }
+
+#[derive(Debug)]
+pub(crate) struct AdmittedV3Request {
+    admission_owner: std::sync::Arc<()>,
+    pub request_id: u64,
+    pub attachment_id: u64,
+    pub method: String,
+    pub params: serde_json::Value,
+}
+
+#[derive(Debug)]
+pub(crate) enum V3Admission {
+    New(AdmittedV3Request),
+    Duplicate,
+}
+
 impl EditorProtocol {
     pub(crate) fn message_fits_limits(
         &self,
@@ -217,7 +236,8 @@ impl EditorProtocol {
     ) -> bool {
         message.len() <= PATCH_MESSAGE_BYTES_LIMIT
             && (message.len() <= MESSAGE_BYTES_LIMIT
-                || self.patch_profile(session, attachment, message).is_some())
+                || self.patch_profile(session, attachment, message).is_some()
+                || self.v3_patch_profile(session, attachment, message).is_some())
     }
 
     pub fn admit(
@@ -251,16 +271,24 @@ impl EditorProtocol {
             return Err(ProtocolError::UnsupportedVersion);
         }
         let command = parse_command(&envelope.method, envelope.args)?;
-        if let Some((_, version, retained)) = connection
-            .retained
-            .iter()
-            .find(|(id, _, _)| *id == request_id)
+        if connection.retained.iter().any(|(id, _, _)| *id == request_id)
+            || connection
+                .retained_v3
+                .iter()
+                .any(|(id, _, _)| *id == request_id)
         {
-            return if *version == envelope.version && *retained == command {
-                Ok(Admission::Duplicate { request_id })
-            } else {
-                Err(ProtocolError::ConflictingRequest)
-            };
+            if let Some((_, version, retained)) = connection
+                .retained
+                .iter()
+                .find(|(id, _, _)| *id == request_id)
+            {
+                return if *version == envelope.version && *retained == command {
+                    Ok(Admission::Duplicate { request_id })
+                } else {
+                    Err(ProtocolError::ConflictingRequest)
+                };
+            }
+            return Err(ProtocolError::ConflictingRequest);
         }
         if request_id <= connection.highest_request {
             return Err(ProtocolError::RetiredRequest);
@@ -321,6 +349,133 @@ impl EditorProtocol {
             .find(|connection| connection.id == id && connection.patch_protocol)?;
         session.snapshot(&connection.attachment).ok()?;
         Some(header)
+    }
+
+    fn v3_patch_profile(
+        &self,
+        session: &InstrumentSession,
+        expected_attachment: Option<&str>,
+        message: &str,
+    ) -> Option<FrameProfile> {
+        let header = serde_json::from_str::<FrameProfile>(message).ok()?;
+        if header.version != V3_PROTOCOL_VERSION
+            || header.method != "session.applyPatch"
+            || expected_attachment.is_some_and(|expected| expected != header.attachment_id)
+        {
+            return None;
+        }
+        let id = decimal(&header.attachment_id, false).ok()?;
+        let connection = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == id)?;
+        session.snapshot(&connection.attachment).ok()?;
+        Some(header)
+    }
+
+    pub(crate) fn admit_v3(
+        &mut self,
+        session: &InstrumentSession,
+        message: &str,
+    ) -> Result<V3Admission, ProtocolError> {
+        if !self.message_fits_limits(session, None, message) {
+            return Err(ProtocolError::Oversized);
+        }
+        let envelope: V3Envelope =
+            serde_json::from_str(message).map_err(|_| ProtocolError::Malformed)?;
+        if envelope.version != V3_PROTOCOL_VERSION {
+            return Err(ProtocolError::UnsupportedVersion);
+        }
+        if envelope.method.is_empty() || envelope.method.len() > 256 {
+            return Err(ProtocolError::InvalidArguments);
+        }
+        let attachment_id = decimal(&envelope.attachment_id, false)?;
+        let request_id = decimal(&envelope.request_id, false)?;
+        let connection = self
+            .connections
+            .iter_mut()
+            .find(|connection| connection.id == attachment_id)
+            .ok_or(ProtocolError::StaleAttachment)?;
+        session
+            .snapshot(&connection.attachment)
+            .map_err(|_| ProtocolError::StaleAttachment)?;
+        if let Some((_, retained_method, retained_params)) = connection
+            .retained_v3
+            .iter()
+            .find(|(id, _, _)| *id == request_id)
+        {
+            return if *retained_method == envelope.method && *retained_params == envelope.params {
+                Ok(V3Admission::Duplicate)
+            } else {
+                Err(ProtocolError::ConflictingRequest)
+            };
+        }
+        if connection.retained.iter().any(|(id, _, _)| *id == request_id) {
+            return Err(ProtocolError::ConflictingRequest);
+        }
+        if request_id <= connection.highest_request {
+            return Err(ProtocolError::RetiredRequest);
+        }
+        let incoming = v3_document_bytes(&envelope.method, &envelope.params);
+        if incoming > PATCH_DOCUMENT_BYTES_LIMIT {
+            return Err(ProtocolError::Oversized);
+        }
+        let mut retained_bytes: usize = connection
+            .retained_v3
+            .iter()
+            .map(|(_, method, params)| v3_document_bytes(method, params))
+            .sum();
+        while retained_bytes + incoming > PATCH_REPLAY_DOCUMENT_BYTES_LIMIT {
+            let index = connection
+                .retained_v3
+                .iter()
+                .position(|(_, method, params)| v3_document_bytes(method, params) != 0)
+                .expect("byte pressure implies a retained v3 patch document");
+            let (_, method, params) = connection
+                .retained_v3
+                .remove(index)
+                .expect("retained v3 document index");
+            retained_bytes -= v3_document_bytes(&method, &params);
+        }
+        if connection.retained_v3.len() == REPLAY_LIMIT {
+            connection.retained_v3.pop_front();
+        }
+        connection.retained_v3.push_back((
+            request_id,
+            envelope.method.clone(),
+            envelope.params.clone(),
+        ));
+        connection.highest_request = request_id;
+        Ok(V3Admission::New(AdmittedV3Request {
+            admission_owner: connection.admission_owner.clone(),
+            request_id,
+            attachment_id,
+            method: envelope.method,
+            params: envelope.params,
+        }))
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct V3Envelope {
+    version: u32,
+    attachment_id: String,
+    request_id: String,
+    method: String,
+    #[serde(default = "default_v3_params")]
+    params: serde_json::Value,
+}
+
+fn default_v3_params() -> serde_json::Value {
+    serde_json::Value::Object(serde_json::Map::new())
+}
+
+fn v3_document_bytes(method: &str, params: &serde_json::Value) -> usize {
+    if method == "session.applyPatch" {
+        params.get("yaml").and_then(|v| v.as_str()).map_or(0, str::len)
+    } else {
+        0
     }
 }
 
@@ -647,6 +802,7 @@ impl EditorProtocol {
 }
 
 pub(crate) struct AdmittedContext {
+    #[allow(dead_code)]
     pub instance_id: u64,
     pub attachment_id: u64,
     pub attachment: Attachment,
@@ -686,6 +842,75 @@ impl EditorProtocol {
             attachment: connection.attachment.clone(),
             snapshot,
         })
+    }
+
+    pub(crate) fn admitted_v3_context(
+        &self,
+        session: &InstrumentSession,
+        request: &AdmittedV3Request,
+    ) -> Result<AdmittedContext, ProtocolError> {
+        let connection = self
+            .connections
+            .iter()
+            .find(|connection| {
+                connection.id == request.attachment_id
+                    && std::sync::Arc::ptr_eq(&connection.admission_owner, &request.admission_owner)
+            })
+            .ok_or(ProtocolError::StaleAttachment)?;
+        if !connection
+            .retained_v3
+            .iter()
+            .any(|(id, method, params)| {
+                *id == request.request_id && *method == request.method && *params == request.params
+            })
+        {
+            return Err(ProtocolError::StaleRequest);
+        }
+        let snapshot = session
+            .snapshot(&connection.attachment)
+            .map_err(|_| ProtocolError::StaleAttachment)?;
+        Ok(AdmittedContext {
+            instance_id: self.instance_id.get(),
+            attachment_id: connection.id,
+            attachment: connection.attachment.clone(),
+            snapshot,
+        })
+    }
+
+    pub(crate) fn encode_v3_reply(
+        &self,
+        session: &InstrumentSession,
+        attachment_id: &str,
+        request_id: &str,
+        result: Result<serde_json::Value, serde_json::Value>,
+    ) -> Result<String, ProtocolError> {
+        let (index, _) = self.connection_snapshot(session, attachment_id)?;
+        let request = decimal(request_id, false)?;
+        let mut envelope = serde_json::json!({
+            "version": V3_PROTOCOL_VERSION,
+            "instanceId": self.instance_id.to_string(),
+            "attachmentId": self.connections[index].id.to_string(),
+            "requestId": request.to_string(),
+        });
+        match result {
+            Ok(value) => {
+                envelope["status"] = "ok".into();
+                envelope["result"] = value;
+            }
+            Err(error) => {
+                envelope["status"] = "error".into();
+                envelope["error"] = error;
+            }
+        }
+        encode_bounded(&envelope, PATCH_OUTBOUND_BYTES_LIMIT)
+    }
+
+    pub(crate) fn instance_id_string(&self) -> String {
+        self.instance_id.to_string()
+    }
+
+    pub(crate) fn parse_decimal_id(text: &str) -> Result<u64, ProtocolError> {
+        decimal(text, false)
     }
     pub fn encode_reply(
         &self,

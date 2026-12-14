@@ -454,6 +454,8 @@ pub struct PreparedKernelInstrument {
     sample_assets: PreparedSampleAssets,
     flattened_graph: FlattenedGraph,
     latency_plan: LatencyPlan,
+    sample_rate_hz: f64,
+    latency_contributors: Vec<PreparedLatencyContributor>,
     compensation_metadata: Vec<PreparedCompensationMetadata>,
     graph: Graph,
     compiled_patch: CompiledPatch,
@@ -570,6 +572,36 @@ pub struct PreparedNodeMetadata {
     ports: Vec<PortMetadata>,
 }
 
+/// A module contributing nonzero latency to a prepared kernel graph.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PreparedLatencyContributor {
+    pub node_id: String,
+    pub definition: String,
+    pub region_path: Option<String>,
+    pub own_samples: u32,
+    pub accumulated_samples: u32,
+    pub on_critical_path: bool,
+}
+
+/// Summary of an inserted latency compensation delay.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PreparedCompensationSummary {
+    pub region_path: Option<String>,
+    pub source: String,
+    pub destination: Option<String>,
+    pub root_port: Option<String>,
+    pub samples: u32,
+}
+
+/// Structured latency attribution report for a prepared instrument.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct PreparedLatencyReport {
+    pub total_samples: u32,
+    pub sample_rate_hz: f64,
+    pub contributors: Vec<PreparedLatencyContributor>,
+    pub compensations: Vec<PreparedCompensationSummary>,
+}
+
 /// A compiler-inserted audio delay exposed for prepared-graph inspection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreparedCompensationMetadata {
@@ -662,6 +694,63 @@ impl PreparedKernelInstrument {
     /// Reports where audio compensation was inserted during preparation.
     pub fn compensation_metadata(&self) -> &[PreparedCompensationMetadata] {
         &self.compensation_metadata
+    }
+
+    /// Returns structured latency attribution and compensation summaries.
+    pub fn latency_report(&self) -> PreparedLatencyReport {
+        let compensations = self
+            .compensation_metadata
+            .iter()
+            .map(|entry| PreparedCompensationSummary {
+                region_path: entry.region_path.clone(),
+                source: format!("{}.{}", entry.source.node().as_str(), entry.source.port()),
+                destination: entry
+                    .destination
+                    .as_ref()
+                    .map(|dest| format!("{}.{}", dest.node().as_str(), dest.port())),
+                root_port: entry.root_port.clone(),
+                samples: entry.samples,
+            })
+            .collect();
+        PreparedLatencyReport {
+            total_samples: self.latency_plan.root_latency(),
+            sample_rate_hz: self.sample_rate_hz,
+            contributors: self.latency_contributors.clone(),
+            compensations,
+        }
+    }
+}
+
+fn append_latency_contributors(
+    flattened: &FlattenedGraph,
+    plan: &LatencyPlan,
+    region_path: Option<&str>,
+    parent_critical: bool,
+    contributors: &mut Vec<PreparedLatencyContributor>,
+) {
+    let nodes = flattened
+        .nodes()
+        .iter()
+        .map(|node| (node.id().as_str(), node))
+        .collect::<BTreeMap<_, _>>();
+    for entry in plan.node_latencies() {
+        if entry.own_samples() == 0 {
+            continue;
+        }
+        let Some(node) = nodes.get(entry.node_id().as_str()) else {
+            continue;
+        };
+        if node.definition() == crate::kernel::POLY_DEFINITION {
+            continue;
+        }
+        contributors.push(PreparedLatencyContributor {
+            node_id: entry.node_id().as_str().to_string(),
+            definition: node.definition().to_string(),
+            region_path: region_path.map(str::to_string),
+            own_samples: entry.own_samples(),
+            accumulated_samples: entry.output_samples(),
+            on_critical_path: parent_critical && entry.on_critical_path(),
+        });
     }
 }
 
@@ -1461,6 +1550,14 @@ fn prepare_kernel_graph_with_buses_realtime_internal(
     )?;
     let mut compensation_metadata = Vec::new();
     append_compensation_metadata(&latency_plan, None, &mut compensation_metadata);
+    let mut latency_contributors = Vec::new();
+    append_latency_contributors(
+        &flattened_graph,
+        &latency_plan,
+        None,
+        true,
+        &mut latency_contributors,
+    );
     let mut resource_resolver = context.map(ResourceResolver::new);
     let resources = match resource_resolver.as_mut() {
         Some(resolver) => resolve_flattened_resources(&flattened_graph, resolver)?,
@@ -1521,7 +1618,9 @@ fn prepare_kernel_graph_with_buses_realtime_internal(
         resource_resolver.as_mut(),
         &compiled_patch,
         &sample_assets,
+        &latency_plan,
         &mut compensation_metadata,
+        &mut latency_contributors,
     )?;
     compiled_patch.set_poly_regions(poly_regions);
 
@@ -1529,6 +1628,8 @@ fn prepare_kernel_graph_with_buses_realtime_internal(
         sample_assets,
         flattened_graph,
         latency_plan,
+        sample_rate_hz: render_settings.sample_rate_hz.hz(),
+        latency_contributors,
         compensation_metadata,
         graph: lowered.graph,
         compiled_patch,
@@ -1727,7 +1828,9 @@ fn compile_poly_regions(
     resource_resolver: Option<&mut ResourceResolver<'_>>,
     parent: &CompiledPatch,
     sample_assets: &PreparedSampleAssets,
+    parent_latency_plan: &LatencyPlan,
     compensation_metadata: &mut Vec<PreparedCompensationMetadata>,
+    latency_contributors: &mut Vec<PreparedLatencyContributor>,
 ) -> Result<Vec<CompiledPolyRegion>, KernelPreparationError> {
     compile_poly_regions_with_path(
         flattened,
@@ -1737,7 +1840,10 @@ fn compile_poly_regions(
             render_settings,
             resource_resolver,
             sample_assets,
+            parent_latency_plan,
+            parent_critical: true,
             compensation_metadata,
+            latency_contributors,
         },
         &mut Vec::new(),
         "",
@@ -1749,7 +1855,10 @@ struct PolyCompilation<'work, 'resources> {
     render_settings: &'work RealtimeRenderSettings,
     resource_resolver: Option<&'work mut ResourceResolver<'resources>>,
     sample_assets: &'work PreparedSampleAssets,
+    parent_latency_plan: &'work LatencyPlan,
+    parent_critical: bool,
     compensation_metadata: &'work mut Vec<PreparedCompensationMetadata>,
+    latency_contributors: &'work mut Vec<PreparedLatencyContributor>,
 }
 
 fn compile_poly_regions_with_path(
@@ -1764,7 +1873,10 @@ fn compile_poly_regions_with_path(
         render_settings,
         mut resource_resolver,
         sample_assets,
+        parent_latency_plan,
+        parent_critical,
         compensation_metadata,
+        latency_contributors,
     } = compilation;
     let mut compiled_regions = Vec::with_capacity(flattened.poly_regions().len());
     for region in flattened.poly_regions() {
@@ -1786,7 +1898,20 @@ fn compile_poly_regions_with_path(
             .map_err(KernelPreparationError::from)?;
         let latency_plan = balance_poly_latencies(&mut child_flattened, registry, path)?;
         let region_path = format!("{location_prefix}{}", region.node_id().as_str());
+        let region_critical = parent_critical
+            && parent_latency_plan
+                .node_latencies()
+                .iter()
+                .find(|entry| entry.node_id() == region.node_id())
+                .is_some_and(|entry| entry.on_critical_path());
         append_compensation_metadata(&latency_plan, Some(&region_path), compensation_metadata);
+        append_latency_contributors(
+            &child_flattened,
+            &latency_plan,
+            Some(&region_path),
+            region_critical,
+            latency_contributors,
+        );
         let resources = match resource_resolver.as_deref_mut() {
             Some(resolver) => resolve_flattened_resources(&child_flattened, resolver)?,
             None => BTreeMap::new(),
@@ -1896,7 +2021,10 @@ fn compile_poly_regions_with_path(
                 render_settings,
                 resource_resolver: resource_resolver.as_deref_mut(),
                 sample_assets,
+                parent_latency_plan: &latency_plan,
+                parent_critical: region_critical,
                 compensation_metadata: &mut *compensation_metadata,
+                latency_contributors: &mut *latency_contributors,
             },
             path,
             &format!("{region_path}::"),
@@ -7152,5 +7280,96 @@ connections:
 
     fn kernel_ref(node: &str, port: &str) -> KernelPortRef {
         KernelPortRef::new(NodeId::new(node), port)
+    }
+
+    #[test]
+    fn prepared_latency_report_attributes_convolution_and_dry_wet_compensation() {
+        let root_dir = resource_test_dir("latency-report-conv");
+        fs::create_dir_all(&root_dir).unwrap();
+        crate::wav::write_wav_stereo_i16(
+            fs::File::create(root_dir.join(UNIT_IR_PATH)).unwrap(),
+            48_000,
+            &[1.0],
+            &[1.0],
+        )
+        .unwrap();
+        let registry = builtin_registry();
+        let root = GraphDefinition::new("conv-report")
+            .with_port(
+                KernelPort::output("master", SignalType::Audio, 1)
+                    .maps_from(kernel_ref("mix", builtin_ports::MIX)),
+            )
+            .with_node(
+                Node::new(NodeId::new("dry"), module_types::CONTROL_TO_AUDIO)
+                    .with_default_override(builtin_ports::IN, 0.25),
+            )
+            .with_node(with_unit_impulse_response(Node::new(
+                NodeId::new("wet_conv"),
+                module_types::CONVOLUTION,
+            )))
+            .with_node(Node::new(NodeId::new("mix"), module_types::AUDIO_MIXER))
+            .with_connection(Connection::new(
+                kernel_ref("dry", builtin_ports::OUT),
+                kernel_ref("wet_conv", builtin_ports::AUDIO_IN),
+            ))
+            .with_connection(Connection::new(
+                kernel_ref("dry", builtin_ports::OUT),
+                kernel_ref("mix", builtin_ports::INPUTS),
+            ))
+            .with_connection(Connection::new(
+                kernel_ref("wet_conv", builtin_ports::AUDIO_OUT),
+                kernel_ref("mix", builtin_ports::INPUTS),
+            ));
+        let context = PreparationContext::new(&root_dir, 48_000);
+        let prepared = prepare_kernel_graph_with_buses_and_context(
+            &root,
+            &registry,
+            &KERNEL_RENDER_SETTINGS,
+            &HostBuses::new().with_output("master", 1),
+            &context,
+        )
+        .expect("convolution graph prepares");
+
+        let report = prepared.latency_report();
+        assert_eq!(report.total_samples, Convolution::BLOCK_SIZE as u32);
+        assert_eq!(report.sample_rate_hz, 48_000.0);
+        assert_eq!(report.contributors.len(), 1);
+        let conv = &report.contributors[0];
+        assert_eq!(conv.node_id, "wet_conv");
+        assert_eq!(conv.definition, module_types::CONVOLUTION);
+        assert_eq!(conv.region_path, None);
+        assert_eq!(conv.own_samples, Convolution::BLOCK_SIZE as u32);
+        assert_eq!(conv.accumulated_samples, Convolution::BLOCK_SIZE as u32);
+        assert!(conv.on_critical_path);
+        assert_eq!(report.compensations.len(), 1);
+        assert_eq!(report.compensations[0].samples, Convolution::BLOCK_SIZE as u32);
+    }
+
+    #[test]
+    fn prepared_latency_report_includes_poly_region_inner_contributor() {
+        let voice = delayed_poly_voice("delayed_voice");
+        let root = GraphDefinition::new("poly-report")
+            .with_port(
+                KernelPort::output("master", SignalType::Audio, 1)
+                    .maps_from(kernel_ref("voices", "audio")),
+            )
+            .with_node(poly_node("voices", voice.name(), 2));
+        let prepared = prepare_kernel_graph_with_buses(
+            &root,
+            &builtin_registry().with_definition(voice),
+            &KERNEL_RENDER_SETTINGS,
+            &HostBuses::new().with_output("master", 1),
+        )
+        .expect("poly graph prepares");
+
+        let report = prepared.latency_report();
+        assert_eq!(report.total_samples, 3);
+        assert_eq!(report.contributors.len(), 1);
+        let entry = &report.contributors[0];
+        assert_eq!(entry.node_id, "delay");
+        assert_eq!(entry.definition, module_types::COMPENSATION_DELAY);
+        assert_eq!(entry.region_path.as_deref(), Some("voices"));
+        assert_eq!(entry.own_samples, 3);
+        assert!(entry.on_critical_path);
     }
 }

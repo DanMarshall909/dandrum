@@ -1,0 +1,7 @@
+# Design: Trigger v2 Walking Skeleton
+
+## Architectural Boundaries
+
+- **Engine & Host Core:** `kernel::latency::LatencyPlan` computes critical-path node latencies strictly during graph preparation. `PreparedKernelInstrument::latency_report()` bundles `sample_rate_hz`, nonzero contributors (root + `poly` region inner nodes), and compensation delays. `RuntimeAudio::process` updates atomic stereo linear peaks lock-free; `RuntimeControl::take_output_peaks_db` reads and resets them off-audio.
+- **Clean `v3` Host Protocol:** `src/trigger-host/src/protocol_v3.rs` shares `EditorProtocol` attachment/replay/revision safety and `ParameterController` admission while accepting named JSON `{ version: 3, attachmentId, requestId, method, params }` frames and emitting `{ version: 3, instanceId, attachmentId, requestId, status: "ok" | "error", result | error }`. Failed edits return structured `{ code, message, details, revision, generation }` faults and never disturb accepted playback.
+- **Trigger v2 Presentation Layer (`web/trigger-v2/`):** Zero `Felt Kit` literals, zero `_ds_bundle.js`, zero direct `engine/` imports inside `src/components/` or `src/primitives/` (enforced by `scripts/check-components.mjs`, `< 200` lines per `.jsx`). `ComponentRegistry` resolves `MetadataAutoPanel` by default (Altitude 1) or specialized panels such as `SimpleSamplerPanel` (Altitude 2), binding controls strictly via `ParameterMetadata` through `useParameter(id)`.

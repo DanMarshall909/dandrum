@@ -274,6 +274,7 @@ pub struct RuntimeControl {
     in_flight: bool,
     configuration: TriggerHostConfiguration,
     layout: Vec<PortMetadata>,
+    output_peaks: Arc<[AtomicU64; 2]>,
 }
 
 /// Values and their actual last-write intervals share one coherent read.
@@ -311,6 +312,7 @@ struct AudioState {
     editor_suppressed: [u64; 128],
     host_held: [bool; 128],
     editor_cursor: usize,
+    output_peaks: Arc<[AtomicU64; 2]>,
 }
 
 /// Reserving this lease does not publish a processor. Dropping it cancels the
@@ -500,6 +502,10 @@ pub fn runtime_handoff(
         })
         .collect();
     let value_origins: Arc<[AtomicU64]> = values.iter().map(|_| AtomicU64::new(0)).collect();
+    let output_peaks = Arc::new([
+        AtomicU64::new(0.0_f64.to_bits()),
+        AtomicU64::new(0.0_f64.to_bits()),
+    ]);
     let (pending_tx, pending_rx) = RingBuffer::new(1);
     let (retired_tx, retired_rx) = RingBuffer::new(1);
     let control = RuntimeControl {
@@ -520,6 +526,7 @@ pub fn runtime_handoff(
         in_flight: false,
         configuration: initial.0.configuration,
         layout: initial.0.layout.clone(),
+        output_peaks: output_peaks.clone(),
     };
     let normalized = vec![(u64::MAX, 0.0); values.len()];
     let audio = RuntimeAudio {
@@ -542,6 +549,7 @@ pub fn runtime_handoff(
             editor_suppressed: [0; 128],
             host_held: [false; 128],
             editor_cursor: 0,
+            output_peaks,
         },
         admission,
         scalar_stamp,
@@ -550,6 +558,20 @@ pub fn runtime_handoff(
 }
 
 impl RuntimeControl {
+    /// Reads and resets stereo peak dBFS meters recorded by audio callbacks.
+    pub fn take_output_peaks_db(&self) -> [f64; 2] {
+        std::array::from_fn(|channel| {
+            let linear = f64::from_bits(
+                self.output_peaks[channel].swap(0.0_f64.to_bits(), Ordering::Relaxed),
+            );
+            if linear <= 0.0 || !linear.is_finite() {
+                -90.0
+            } else {
+                (20.0 * linear.log10()).clamp(-90.0, 6.0)
+            }
+        })
+    }
+
     /// Adopt an accepted pending runtime while audio ownership is returned to
     /// control. Reclaim at most one retired runtime and adopt at most one pending
     /// runtime, destroying predecessors on this calling thread. Both exclusive
@@ -1304,6 +1326,20 @@ impl AudioState {
                 usize::from(self.apply_parameter(curve.index, physical, point.frame_offset, 0));
             self.normalized[curve.index] = (physical.to_bits(), point.value);
         }
+        let mut peak_left = 0.0_f64;
+        for &sample in left.iter() {
+            if sample.is_finite() {
+                peak_left = peak_left.max(f64::from(sample).abs());
+            }
+        }
+        let mut peak_right = 0.0_f64;
+        for &sample in right.iter() {
+            if sample.is_finite() {
+                peak_right = peak_right.max(f64::from(sample).abs());
+            }
+        }
+        self.output_peaks[0].fetch_max(peak_left.to_bits(), Ordering::Relaxed);
+        self.output_peaks[1].fetch_max(peak_right.to_bits(), Ordering::Relaxed);
         Ok(report)
     }
 
@@ -2220,5 +2256,57 @@ mod admission_tests {
         release_tx.send(()).unwrap();
         worker.join().unwrap();
         assert!(CallbackAdmission::enter(&gate).is_some());
+    }
+
+    #[test]
+    fn rendered_stereo_peaks_update_lock_free_and_reset_on_read() {
+        let repository = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = repository.join("examples/patches/advanced-drum-kit.yaml");
+        let yaml = std::fs::read_to_string(&source).unwrap();
+        let patch = dandrum_engine::kernel::document::load_kernel_patch_str(&yaml).unwrap();
+        let buses = patch.root().ports().iter().fold(
+            dandrum_engine::preparation::HostBuses::new(),
+            |buses, port| match port.direction() {
+                PortDirection::Input => buses.with_input(port.name(), 1),
+                PortDirection::Output => buses.with_output(port.name(), 2),
+            },
+        );
+        let session = dandrum_instrument_session::InstrumentSession::new_for_planar_host(
+            &yaml,
+            dandrum_engine::preparation::PreparationContext::new(source.parent().unwrap(), 48_000),
+            dandrum_engine::patch::RenderSettings {
+                sample_rate_hz: 48_000,
+                block_size_frames: 64,
+                duration_frames: 64,
+            },
+            buses,
+        )
+        .unwrap();
+        let prepared = PreparedRuntime::new(
+            session.prepared(),
+            TriggerHostConfiguration {
+                sample_rate_hz: crate::SampleRate::new(48_000.0).unwrap(),
+                max_block_frames: 64,
+            },
+        )
+        .unwrap();
+        let (mut control, mut audio) = runtime_handoff(prepared, 8).unwrap();
+        assert_eq!(control.take_output_peaks_db(), [-90.0, -90.0]);
+        control
+            .try_send(ControlEvent::NoteOn {
+                note: 36,
+                velocity: 127,
+            })
+            .unwrap();
+        let mut left = [0.0_f32; 64];
+        let mut right = [0.0_f32; 64];
+        let audit = allocation_counter::measure(|| {
+            audio.process(&mut left, &mut right).unwrap();
+        });
+        assert_eq!(audit.count_total, 0, "metering on audio callback must not allocate");
+        let peaks = control.take_output_peaks_db();
+        assert!(peaks[0] > -90.0 && peaks[0] <= 6.0, "expected audible dBFS left, got {}", peaks[0]);
+        assert!(peaks[1] > -90.0 && peaks[1] <= 6.0, "expected audible dBFS right, got {}", peaks[1]);
+        assert_eq!(control.take_output_peaks_db(), [-90.0, -90.0]);
     }
 }

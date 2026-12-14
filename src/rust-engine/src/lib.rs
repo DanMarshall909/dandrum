@@ -47,7 +47,7 @@ pub mod module_reference;
 pub mod patch;
 pub mod render_settings;
 pub(crate) mod sample;
-pub use sample::PreparedSamplerAssets;
+pub use sample::{MAX_WAVEFORM_BUCKETS, PreparedSamplerAssets, WaveformBucket};
 pub mod script;
 
 pub mod sound_analysis;

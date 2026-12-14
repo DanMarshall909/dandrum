@@ -573,3 +573,118 @@ fn spectral_dry_and_wet_paths_align_per_resolved_fft_size() {
         );
     }
 }
+
+#[test]
+fn node_latencies_mark_critical_path_and_exclude_non_critical_branch() {
+    let registry = DefinitionRegistry::new()
+        .with_definition(source())
+        .with_definition(gain())
+        .with_definition(delayed("proc", 64))
+        .with_definition(adder());
+    let root = GraphDefinition::new("root")
+        .with_port(root_output("mix", "out"))
+        .with_node(Node::new(NodeId::new("imp"), "source"))
+        .with_node(Node::new(NodeId::new("dry"), "gain"))
+        .with_node(Node::new(NodeId::new("wet"), "proc"))
+        .with_node(Node::new(NodeId::new("dead"), "proc"))
+        .with_node(Node::new(NodeId::new("mix"), "adder"))
+        .with_connection(cable("imp", "audio", "dry", "audio_in"))
+        .with_connection(cable("dry", "audio_out", "mix", "a"))
+        .with_connection(cable("imp", "audio", "wet", "audio_in"))
+        .with_connection(cable("wet", "audio_out", "mix", "b"))
+        .with_connection(cable("imp", "audio", "dead", "audio_in"));
+
+    let plan = root
+        .flatten(&registry)
+        .expect("flattens")
+        .balance_latency()
+        .expect("balances");
+
+    let by_id = |id: &str| {
+        plan.node_latencies()
+            .iter()
+            .find(|entry| entry.node_id().as_str() == id)
+            .expect("node latency entry exists")
+    };
+    let wet = by_id("wet");
+    assert_eq!(wet.own_samples(), 64);
+    assert_eq!(wet.arrival_samples(), 0);
+    assert_eq!(wet.output_samples(), 64);
+    assert!(wet.on_critical_path());
+
+    let dry = by_id("dry");
+    assert_eq!(dry.own_samples(), 0);
+    assert!(!dry.on_critical_path());
+
+    let dead = by_id("dead");
+    assert_eq!(dead.own_samples(), 64);
+    assert!(!dead.on_critical_path());
+}
+
+#[test]
+fn zero_latency_graph_reports_no_critical_path_contributors() {
+    let registry = DefinitionRegistry::new()
+        .with_definition(source())
+        .with_definition(gain());
+    let root = GraphDefinition::new("root")
+        .with_port(root_output("g", "audio_out"))
+        .with_node(Node::new(NodeId::new("osc"), "source"))
+        .with_node(Node::new(NodeId::new("g"), "gain"))
+        .with_connection(cable("osc", "audio", "g", "audio_in"));
+
+    let plan = root
+        .flatten(&registry)
+        .expect("flattens")
+        .balance_latency()
+        .expect("balances");
+
+    assert_eq!(plan.root_latency(), 0);
+    assert!(plan.node_latencies().iter().all(|entry| !entry.on_critical_path()));
+}
+
+#[test]
+fn critical_path_walk_ignores_non_audio_root_outputs_and_stops_at_feedback_delay() {
+    let event_source = GraphDefinition::new("event_source").with_port(Port::output(
+        "events",
+        SignalType::Event,
+        1,
+    ));
+    let registry = DefinitionRegistry::new()
+        .with_definition(source())
+        .with_definition(event_source)
+        .with_definition(feedback_delay())
+        .with_definition(adder())
+        .with_definition(delayed("proc", 64));
+    let root = GraphDefinition::new("root")
+        .with_port(root_output("mix", "audio_out"))
+        .with_port(Port::output("ev_out", SignalType::Event, 1).maps_from(PortRef::new(
+            NodeId::new("ev"),
+            "events",
+        )))
+        .with_node(Node::new(NodeId::new("ev"), "event_source"))
+        .with_node(Node::new(NodeId::new("osc"), "source"))
+        .with_node(Node::new(NodeId::new("fb"), FEEDBACK_DELAY_DEFINITION))
+        .with_node(Node::new(NodeId::new("sum"), "adder"))
+        .with_node(Node::new(NodeId::new("mix"), "proc"))
+        .with_connection(cable("osc", "audio", "sum", "a"))
+        .with_connection(cable("fb", "audio_out", "sum", "b"))
+        .with_connection(cable("sum", "out", "fb", "audio_in"))
+        .with_connection(cable("sum", "out", "mix", "audio_in"));
+
+    let plan = root
+        .flatten(&registry)
+        .expect("flattens")
+        .balance_latency()
+        .expect("feedback cycle through zero-latency delay + output latency is valid");
+
+    let by_id = |id: &str| {
+        plan.node_latencies()
+            .iter()
+            .find(|entry| entry.node_id().as_str() == id)
+            .expect("node latency entry exists")
+    };
+    assert_eq!(plan.root_latency(), 64);
+    assert!(by_id("mix").on_critical_path());
+    assert!(by_id("fb").on_critical_path());
+    assert!(!by_id("ev").on_critical_path());
+}

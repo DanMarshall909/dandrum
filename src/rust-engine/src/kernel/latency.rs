@@ -77,6 +77,38 @@ impl Compensation {
     }
 }
 
+/// Per-node latency attribution computed during graph preparation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeLatencyEntry {
+    node_id: NodeId,
+    own_samples: u32,
+    arrival_samples: u32,
+    output_samples: u32,
+    on_critical_path: bool,
+}
+
+impl NodeLatencyEntry {
+    pub fn node_id(&self) -> &NodeId {
+        &self.node_id
+    }
+
+    pub fn own_samples(&self) -> u32 {
+        self.own_samples
+    }
+
+    pub fn arrival_samples(&self) -> u32 {
+        self.arrival_samples
+    }
+
+    pub fn output_samples(&self) -> u32 {
+        self.output_samples
+    }
+
+    pub fn on_critical_path(&self) -> bool {
+        self.on_critical_path
+    }
+}
+
 /// The outcome of balancing: the compensation delays to preallocate and the
 /// total latency observed at the graph's outputs.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -84,6 +116,7 @@ pub struct LatencyPlan {
     compensations: Vec<Compensation>,
     root_compensations: Vec<RootCompensation>,
     root_latency: u32,
+    node_latencies: Vec<NodeLatencyEntry>,
 }
 
 impl LatencyPlan {
@@ -99,6 +132,10 @@ impl LatencyPlan {
     /// graph output).
     pub fn root_latency(&self) -> u32 {
         self.root_latency
+    }
+
+    pub fn node_latencies(&self) -> &[NodeLatencyEntry] {
+        &self.node_latencies
     }
 }
 
@@ -195,12 +232,76 @@ impl FlattenedGraph {
 
         let root_latency = self.root_latency(&output_latency);
         let root_compensations = self.root_compensations(&output_latency, root_latency);
+        let critical_nodes = self.critical_path_nodes(&arrival, &output_latency, root_latency);
+        let node_latencies = order
+            .iter()
+            .map(|node_id| {
+                let arr = arrival.get(node_id).copied().unwrap_or(0);
+                let out = output_latency.get(node_id).copied().unwrap_or(0);
+                let own = if self.is_feedback_delay(node_id) {
+                    0
+                } else {
+                    self.node(node_id).map(|node| node.latency()).unwrap_or(0)
+                };
+                NodeLatencyEntry {
+                    node_id: node_id.clone(),
+                    own_samples: own,
+                    arrival_samples: arr,
+                    output_samples: out,
+                    on_critical_path: critical_nodes.contains(node_id),
+                }
+            })
+            .collect();
 
         Ok(LatencyPlan {
             compensations,
             root_compensations,
             root_latency,
+            node_latencies,
         })
+    }
+
+    fn critical_path_nodes(
+        &self,
+        arrival: &BTreeMap<NodeId, u32>,
+        output_latency: &BTreeMap<NodeId, u32>,
+        root_latency: u32,
+    ) -> BTreeSet<NodeId> {
+        let mut critical = BTreeSet::new();
+        if root_latency == 0 {
+            return critical;
+        }
+        let mut queue = std::collections::VecDeque::new();
+        for (name, sources) in self.root_output_sources() {
+            if !self.is_audio_root_port(name) {
+                continue;
+            }
+            for source in sources {
+                if output_latency.get(source.node()).copied() == Some(root_latency)
+                    && critical.insert(source.node().clone())
+                {
+                    queue.push_back(source.node().clone());
+                }
+            }
+        }
+        while let Some(node_id) = queue.pop_front() {
+            if self.is_feedback_delay(&node_id) {
+                continue;
+            }
+            let dest_arrival = arrival.get(&node_id).copied().unwrap_or(0);
+            for connection in self.incoming(&node_id) {
+                if !self.is_audio_connection(connection) {
+                    continue;
+                }
+                let src = connection.source().node();
+                if output_latency.get(src).copied() == Some(dest_arrival)
+                    && critical.insert(src.clone())
+                {
+                    queue.push_back(src.clone());
+                }
+            }
+        }
+        critical
     }
 
     /// Total latency the host must report: the max output latency across the

@@ -138,15 +138,33 @@ impl ParameterController {
         if request.command != EditorCommand::ChooseSamplerFiles {
             return Err(ParameterError::UnsupportedCommand);
         }
+        let (permit, value) = self.begin_selection_value(&context, request.request_id)?;
+        let reply = self
+            .protocol
+            .encode_reply(
+                self.host.session(),
+                &context.attachment_id.to_string(),
+                &request.request_id.to_string(),
+                Ok(value),
+            )
+            .map_err(ParameterError::Protocol)?;
+        Ok((permit, reply))
+    }
+
+    pub(crate) fn begin_selection_value(
+        &mut self,
+        context: &AdmittedContext,
+        request_id: u64,
+    ) -> Result<(NativeSelectionPermit, serde_json::Value), ParameterError> {
         let watermark = self
             .selections
             .dispatched
             .entry(context.attachment_id)
             .or_default();
-        if request.request_id <= *watermark {
+        if request_id <= *watermark {
             return Err(ParameterError::Protocol(ProtocolError::DuplicateRequest));
         }
-        *watermark = request.request_id;
+        *watermark = request_id;
         self.check_session_worker()?;
         if !self.worker.as_ref().is_some_and(SessionWorker::available) {
             return Err(ParameterError::SessionWorkerUnavailable);
@@ -159,24 +177,16 @@ impl ParameterController {
             .checked_add(1)
             .ok_or(ParameterError::Protocol(ProtocolError::IdentityExhausted))?;
         let authority = Arc::new(());
-        let reply = self
-            .protocol
-            .encode_reply(
-                self.host.session(),
-                &context.attachment_id.to_string(),
-                &request.request_id.to_string(),
-                Ok(serde_json::json!({"selectionId":id.to_string(),"phase":"choosing"})),
-            )
-            .map_err(ParameterError::Protocol)?;
+        let value = serde_json::json!({"selectionId":id.to_string(),"phase":"choosing"});
         self.selections.records.push_back(Record {
             id,
             attachment_id: context.attachment_id,
-            attachment: context.attachment,
+            attachment: context.attachment.clone(),
             authority: Arc::clone(&authority),
             phase: Phase::Choosing,
         });
         self.selections.next_id = next;
-        Ok((NativeSelectionPermit { id, authority }, reply))
+        Ok((NativeSelectionPermit { id, authority }, value))
     }
     fn selection_permit_index(
         &self,
@@ -284,7 +294,23 @@ impl ParameterController {
             EditorCommand::ReleaseSamplerSelection { selection_id } => (selection_id, true),
             _ => return Err(ParameterError::UnsupportedCommand),
         };
-        let result = match self
+        let result = self.selection_status_result(id, release);
+        self.protocol
+            .encode_reply(
+                self.host.session(),
+                &context.attachment_id.to_string(),
+                &request.request_id.to_string(),
+                result,
+            )
+            .map_err(ParameterError::Protocol)
+    }
+
+    pub(crate) fn selection_status_result(
+        &mut self,
+        id: u64,
+        release: bool,
+    ) -> Result<serde_json::Value, ProtocolError> {
+        match self
             .selections
             .records
             .iter_mut()
@@ -299,25 +325,30 @@ impl ParameterController {
                 let mut value =
                     serde_json::json!({"selectionId":id.to_string(),"phase":record.phase.name()});
                 match &record.phase {
-                    Phase::Ready(files) => value["files"] = files.iter().map(|file| serde_json::json!({
-                        "resourceId":file.sample.resource_id(),"name":file.name,
-                        "contentSha256":file.sample.content_sha256(),"encodedBytes":file.sample.encoded_bytes().len(),
-                        "sampleRateHz":file.sample.sample().sample_rate_hz(),"channelCount":file.sample.sample().source_channel_count(),
-                        "frameCount":file.sample.sample().frame_count(),
-                    })).collect(),
-                    Phase::Failed(error) => value["error"] = serde_json::to_value(error).expect("fieldless error enum serializes"),
-                    _ => {},
+                    Phase::Ready(files) => {
+                        value["files"] = files
+                            .iter()
+                            .map(|file| {
+                                serde_json::json!({
+                                    "resourceId": file.sample.resource_id(),
+                                    "name": file.name,
+                                    "contentSha256": file.sample.content_sha256(),
+                                    "encodedBytes": file.sample.encoded_bytes().len(),
+                                    "sampleRateHz": file.sample.sample().sample_rate_hz(),
+                                    "channelCount": file.sample.sample().source_channel_count(),
+                                    "frameCount": file.sample.sample().frame_count(),
+                                })
+                            })
+                            .collect()
+                    }
+                    Phase::Failed(error) => {
+                        value["error"] =
+                            serde_json::to_value(error).expect("fieldless error enum serializes")
+                    }
+                    _ => {}
                 }
                 Ok(value)
             }
-        };
-        self.protocol
-            .encode_reply(
-                self.host.session(),
-                &context.attachment_id.to_string(),
-                &request.request_id.to_string(),
-                result,
-            )
-            .map_err(ParameterError::Protocol)
+        }
     }
 }

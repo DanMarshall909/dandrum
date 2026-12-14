@@ -42,7 +42,10 @@ pub fn browser_request<'a>(attachment: &str, message: &'a str) -> Option<Browser
     }
     Some(BrowserRequest {
         request_id: request_id.to_owned(),
-        native_selection: frame["method"].as_str() == Some("chooseSamplerFiles"),
+        native_selection: matches!(
+            frame["method"].as_str(),
+            Some("chooseSamplerFiles" | "files.choose")
+        ),
         message,
     })
 }
