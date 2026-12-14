@@ -31,7 +31,18 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   expect(waveBox.width).toBeGreaterThan(200);
   expect(waveBox.height).toBeGreaterThan(80);
 
+  // Control groups and dials render side-by-side horizontally
+  const outputBox = await page.getByTestId('control-group-output').boundingBox();
+  const playbackBox = await page.getByTestId('control-group-playback').boundingBox();
+  expect(Math.abs(outputBox.y - playbackBox.y)).toBeLessThan(10);
+  expect(playbackBox.x).toBeGreaterThan(outputBox.x);
+
   const gainKnob = page.getByRole('slider', { name: 'Gain' });
+  const panKnob = page.getByRole('slider', { name: 'Pan' });
+  const gainPos = await gainKnob.boundingBox();
+  const panPos = await panKnob.boundingBox();
+  expect(Math.abs(gainPos.y - panPos.y)).toBeLessThan(10);
+  expect(panPos.x).toBeGreaterThan(gainPos.x);
   const initialGainText = await gainKnob.getAttribute('aria-valuetext');
   expect(initialGainText).toBe('0.0 dB');
 
