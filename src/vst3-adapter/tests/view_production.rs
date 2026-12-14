@@ -1530,3 +1530,162 @@ fn production_native_selection_retains_decoded_content_after_source_and_view_los
     assert!(clock.handlers.borrow().is_empty());
     held_native_note_cleanup();
 }
+
+#[test]
+#[ignore = "real X11/WebKit boundary lane; run serially with an explicit display"]
+fn trigger_v2_native_v3_editor_boots_controls_parameters_and_renders_audio() {
+    let bundle = Bundle::new();
+    let assets = std::env::var_os("DANDRUM_TRIGGER_EDITOR_BUNDLE_DIR")
+        .expect("set DANDRUM_TRIGGER_EDITOR_BUNDLE_DIR to web/trigger-v2/dist-native");
+    copy_directory(Path::new(&assets), &bundle.resources.join("editor"));
+
+    let parent = Parent::new();
+    let module = bundle.load();
+    let (clock, factory, _host) = runloop::host(&module);
+    let processor = module.class_from::<IComponent>(&factory, &PROCESSOR);
+    let controller = module.class_from::<IEditController>(&factory, &CONTROLLER);
+    assert_eq!(
+        unsafe { processor.initialize(std::ptr::null_mut()) },
+        kResultOk
+    );
+    assert_eq!(
+        unsafe { controller.initialize(std::ptr::null_mut()) },
+        kResultOk
+    );
+    let edits = Rc::new(RefCell::new(Vec::new()));
+    let handler = vst3::ComWrapper::new(Handler(edits.clone()))
+        .to_com_ptr::<IComponentHandler>()
+        .unwrap();
+    assert_eq!(
+        unsafe { controller.setComponentHandler(handler.as_ptr()) },
+        kResultOk
+    );
+    let p = processor.cast::<IConnectionPoint>().unwrap();
+    let c = controller.cast::<IConnectionPoint>().unwrap();
+    assert_eq!(unsafe { p.connect(c.as_ptr()) }, kResultOk);
+    assert_eq!(unsafe { c.connect(p.as_ptr()) }, kResultOk);
+    let audio = processor.cast::<IAudioProcessor>().unwrap();
+    start(&processor, &audio, 48_000.0, 64);
+
+    let view =
+        unsafe { vst3::ComPtr::from_raw(controller.createView(c"editor".as_ptr())) }.unwrap();
+    assert_eq!(
+        unsafe { view.attached(parent.id as usize as *mut _, kPlatformTypeX11EmbedWindowID) },
+        kResultOk
+    );
+    gtk::init().expect("host joins the plugin's GTK UI thread");
+    let browser = weak_browser_in_child(parent.children()[0])
+        .upgrade()
+        .unwrap()
+        .downcast::<webkit2gtk::WebView>()
+        .unwrap();
+
+    wait_dom(
+        &clock,
+        &browser,
+        "document.querySelector('[data-testid=\"simple-sampler-panel\"]') \
+         && document.querySelector('[data-parameter-id=\"drums.level\"]') \
+         && document.querySelector('[data-testid=\"note-pad-36\"]')",
+    );
+    let faults = javascript(
+        &clock,
+        &browser,
+        "document.querySelector('[data-testid=\"fault-log-btn\"]')?.textContent ?? ''",
+    );
+    assert!(faults.contains("Faults (0)"), "unexpected faults: {faults}");
+    assert_eq!(
+        javascript(
+            &clock,
+            &browser,
+            "(() => { const c = document.querySelector('[data-testid=\"waveform-canvas\"]'); \
+             const r = c?.getBoundingClientRect(); \
+             return String(Boolean(c && r && r.width > 0 && Number(c.dataset.buckets) > 0)); })()"
+        ),
+        "true"
+    );
+
+    javascript(
+        &clock,
+        &browser,
+        "document.querySelector('[data-testid=\"note-pad-36\"]').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }))",
+    );
+    let mut rendered_audio = false;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        dispatch_context(&clock);
+        let mut block = Block::new(64);
+        assert_eq!(unsafe { audio.process(&mut block.data()) }, kResultOk);
+        if block
+            .left
+            .iter()
+            .chain(block.right.iter())
+            .any(|sample| sample.abs() > 1e-4)
+        {
+            rendered_audio = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        rendered_audio,
+        "clicking native Playbar pad 36 must trigger non-silent VST3 audio"
+    );
+    javascript(
+        &clock,
+        &browser,
+        "document.querySelector('[data-testid=\"note-pad-36\"]').dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true }))",
+    );
+
+    javascript(
+        &clock,
+        &browser,
+        "document.querySelector('[data-parameter-id=\"drums.level\"] .dd-knob-value').click()",
+    );
+    wait_dom(
+        &clock,
+        &browser,
+        "document.querySelector('[data-parameter-id=\"drums.level\"] input')",
+    );
+    javascript(
+        &clock,
+        &browser,
+        "(() => { const input = document.querySelector('[data-parameter-id=\"drums.level\"] input'); \
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '0.5'); \
+         input.dispatchEvent(new Event('input', { bubbles: true })); \
+         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); \
+         return 'committed'; })()",
+    );
+    wait_dom(
+        &clock,
+        &browser,
+        "!document.querySelector('[data-parameter-id=\"drums.level\"] input')",
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        dispatch_context(&clock);
+        if edits
+            .borrow()
+            .iter()
+            .any(|edit| matches!(edit, HostEdit::Value(_, v) if (*v - 0.125).abs() < 1e-4))
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        edits
+            .borrow()
+            .iter()
+            .any(|edit| matches!(edit, HostEdit::Value(_, v) if (*v - 0.125).abs() < 1e-4)),
+        "expected VST3 IComponentHandler Value(~0.125) after editing drums.level to 0.5; got {:?}",
+        *edits.borrow()
+    );
+
+    assert_eq!(unsafe { view.removed() }, kResultOk);
+    drop(browser);
+    drop(view);
+    assert_eq!(unsafe { audio.setProcessing(0) }, kResultOk);
+    assert_eq!(unsafe { controller.terminate() }, kResultOk);
+    assert_eq!(unsafe { processor.terminate() }, kResultOk);
+    assert!(clock.handlers.borrow().is_empty());
+}

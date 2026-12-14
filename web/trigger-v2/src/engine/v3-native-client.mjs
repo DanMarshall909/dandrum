@@ -27,7 +27,11 @@ export class V3NativeClient {
     this.postMessage =
       postMessage ??
       ((wire) => {
-        if (typeof win.__JUCE__?.backend?.emitEvent === 'function') {
+        if (typeof win.ipc?.postMessage === 'function') {
+          win.ipc.postMessage(wire);
+        } else if (typeof win.webkit?.messageHandlers?.ipc?.postMessage === 'function') {
+          win.webkit.messageHandlers.ipc.postMessage(wire);
+        } else if (typeof win.__JUCE__?.backend?.emitEvent === 'function') {
           win.__JUCE__.backend.emitEvent('triggerRequest', wire);
         } else if (typeof win.webkit?.messageHandlers?.dandrum?.postMessage === 'function') {
           win.webkit.messageHandlers.dandrum.postMessage(wire);

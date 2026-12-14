@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { TriggerContext } from './TriggerContext.jsx';
+import { resolvePlaybarPads, resolveSamplerParameterIds } from './parameter-roles.mjs';
 
 function useTriggerContext() {
   const ctx = useContext(TriggerContext);
@@ -11,12 +12,17 @@ function useTriggerContext() {
 
 export function usePatch() {
   const { session, waveform } = useTriggerContext();
+  const parameters = session?.document?.parameters ?? [];
+  const { roles: samplerRoles, extraParameters } = resolveSamplerParameterIds(parameters);
   return {
     session,
     waveform,
     mode: session?.mode ?? 'preview',
     document: session?.document ?? null,
-    parameters: session?.document?.parameters ?? [],
+    parameters,
+    samplerRoles,
+    extraParameters,
+    playbarPads: resolvePlaybarPads(session?.document),
     sources: session?.document?.sources ?? [],
     history: session?.connection?.history ?? { undoCount: 0, redoCount: 0 },
   };

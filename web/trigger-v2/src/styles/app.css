@@ -645,3 +645,24 @@ body {
   font-size: 11px;
   color: var(--text-tertiary);
 }
+
+.dd-host-params {
+  margin-top: 6px;
+  background: var(--surface-well);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.dd-host-params summary {
+  cursor: pointer;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.dd-host-params[open] summary {
+  margin-bottom: 10px;
+}

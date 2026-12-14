@@ -3,6 +3,7 @@ import { Button } from '../primitives/Button.jsx';
 import { StatusBadge } from '../primitives/StatusBadge.jsx';
 import { WaveformCanvas } from '../primitives/WaveformCanvas.jsx';
 import { BoundKnob } from '../registry/BoundKnob.jsx';
+import { MetadataAutoPanel } from '../registry/MetadataAutoPanel.jsx';
 import { useActions, useParameter, usePatch } from '../state/hooks.mjs';
 
 const LOOP_MODES = [
@@ -12,16 +13,19 @@ const LOOP_MODES = [
 ];
 
 export function SimpleSamplerPanel() {
-  const { sources, waveform } = usePatch();
-  const startParam = useParameter('sampler.start_offset');
-  const endParam = useParameter('sampler.end_offset');
-  const fadeInParam = useParameter('sampler.fade_in_ms');
-  const fadeOutParam = useParameter('sampler.fade_out_ms');
-  const zeroSnapParam = useParameter('sampler.snap_zero_crossing');
-  const loopModeParam = useParameter('sampler.loop_mode');
-  const loopStartParam = useParameter('sampler.loop_start');
-  const loopEndParam = useParameter('sampler.loop_end');
-  const loopFadeParam = useParameter('sampler.loop_fade');
+  const { sources, waveform, samplerRoles, extraParameters } = usePatch();
+  const startParam = useParameter(samplerRoles.start);
+  const endParam = useParameter(samplerRoles.end);
+  const fadeInParam = useParameter(samplerRoles.fadeIn);
+  const fadeOutParam = useParameter(samplerRoles.fadeOut);
+  const zeroSnapParam = useParameter(samplerRoles.zeroSnap);
+  const loopModeParam = useParameter(samplerRoles.loopMode);
+  const loopStartParam = useParameter(samplerRoles.loopStart);
+  const loopEndParam = useParameter(samplerRoles.loopEnd);
+  const loopFadeParam = useParameter(samplerRoles.loopFade);
+  const hasLoopControls = Boolean(
+    samplerRoles.loopMode || samplerRoles.loopStart || samplerRoles.loopEnd || samplerRoles.loopFade,
+  );
   const actions = useActions();
   const fileInputRef = useRef(null);
 
@@ -123,59 +127,70 @@ export function SimpleSamplerPanel() {
         <section className="dd-control-group" data-testid="control-group-playback">
           <div className="dd-control-group-head">
             <h2 className="dd-control-group-title">Playback</h2>
-            <button
-              type="button"
-              data-testid="zero-x-toggle"
-              aria-pressed={snapZeroEnabled}
-              title="Snap Start/End and Loop handles to nearest zero-crossing"
-              className={`dd-segmented-btn dd-snap-btn ${snapZeroEnabled ? 'is-active' : ''}`}
-              onClick={() => zeroSnapParam.setValue(snapZeroEnabled ? 0 : 1)}
-            >
-              Zero-X
-            </button>
+            {samplerRoles.zeroSnap && (
+              <button
+                type="button"
+                data-testid="zero-x-toggle"
+                aria-pressed={snapZeroEnabled}
+                title="Snap Start/End and Loop handles to nearest zero-crossing"
+                className={`dd-segmented-btn dd-snap-btn ${snapZeroEnabled ? 'is-active' : ''}`}
+                onClick={() => zeroSnapParam.setValue(snapZeroEnabled ? 0 : 1)}
+              >
+                Zero-X
+              </button>
+            )}
           </div>
           <div className="dd-control-group-row">
-            <BoundKnob parameterId="sampler.start_offset" />
-            <BoundKnob parameterId="sampler.end_offset" />
-            <BoundKnob parameterId="sampler.fade_in_ms" />
-            <BoundKnob parameterId="sampler.fade_out_ms" />
-            <BoundKnob parameterId="sampler.pitch_semitones" />
+            <BoundKnob parameterId={samplerRoles.start} />
+            <BoundKnob parameterId={samplerRoles.end} />
+            <BoundKnob parameterId={samplerRoles.fadeIn} />
+            <BoundKnob parameterId={samplerRoles.fadeOut} />
+            <BoundKnob parameterId={samplerRoles.pitch} />
           </div>
         </section>
 
-        <section className="dd-control-group" data-testid="control-group-loop">
-          <div className="dd-control-group-head">
-            <h2 className="dd-control-group-title">Loop</h2>
-            <div className="dd-segmented" role="group" aria-label="Loop mode">
-              {LOOP_MODES.map((mode) => (
-                <button
-                  key={mode.key}
-                  type="button"
-                  data-testid={mode.testId}
-                  aria-pressed={activeLoopMode === mode.key}
-                  className={`dd-segmented-btn ${activeLoopMode === mode.key ? 'is-active' : ''}`}
-                  onClick={() => loopModeParam.setValue(mode.norm)}
-                >
-                  {mode.label}
-                </button>
-              ))}
+        {hasLoopControls && (
+          <section className="dd-control-group" data-testid="control-group-loop">
+            <div className="dd-control-group-head">
+              <h2 className="dd-control-group-title">Loop</h2>
+              <div className="dd-segmented" role="group" aria-label="Loop mode">
+                {LOOP_MODES.map((mode) => (
+                  <button
+                    key={mode.key}
+                    type="button"
+                    data-testid={mode.testId}
+                    aria-pressed={activeLoopMode === mode.key}
+                    className={`dd-segmented-btn ${activeLoopMode === mode.key ? 'is-active' : ''}`}
+                    onClick={() => loopModeParam.setValue(mode.norm)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="dd-control-group-row">
-            <BoundKnob parameterId="sampler.loop_start" tone="loop" dimmed={!loopEnabled} />
-            <BoundKnob parameterId="sampler.loop_end" tone="loop" dimmed={!loopEnabled} />
-            <BoundKnob parameterId="sampler.loop_fade" tone="loop" dimmed={!loopEnabled} />
-          </div>
-        </section>
+            <div className="dd-control-group-row">
+              <BoundKnob parameterId={samplerRoles.loopStart} tone="loop" dimmed={!loopEnabled} />
+              <BoundKnob parameterId={samplerRoles.loopEnd} tone="loop" dimmed={!loopEnabled} />
+              <BoundKnob parameterId={samplerRoles.loopFade} tone="loop" dimmed={!loopEnabled} />
+            </div>
+          </section>
+        )}
 
         <section className="dd-control-group" data-testid="control-group-output">
           <h2 className="dd-control-group-title">Output</h2>
           <div className="dd-control-group-row">
-            <BoundKnob parameterId="sampler.level" />
-            <BoundKnob parameterId="sampler.pan" />
+            <BoundKnob parameterId={samplerRoles.level} />
+            <BoundKnob parameterId={samplerRoles.pan} />
           </div>
         </section>
       </div>
+
+      {extraParameters.length > 0 && (
+        <details className="dd-host-params" data-testid="host-extra-parameters">
+          <summary>Host Parameters ({extraParameters.length})</summary>
+          <MetadataAutoPanel parameters={extraParameters} moduleType="host" />
+        </details>
+      )}
     </section>
   );
 }
