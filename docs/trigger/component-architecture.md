@@ -75,13 +75,15 @@ flowchart TB
   2. *Altitude 2 (High-level domain widgets):* Density-adaptive widgets (`EnvelopeCard`, `FilterStrip`, `WaveformCanvas`, `VoicePolicyStrip`, `MeterBar`, `BypassHeader`).
   3. *Altitude 3 (Mid-level pre-bound controls):* Atomic controls (`Knob`, `Slider`, `Toggle`, `Segmented`, `Numeric`, `TapPicker`) bound purely by canonical ID.
   4. *Altitude 4 (Custom code when prudent):* Presentation-only custom React components registered in `ComponentRegistry` by module/entity type.
-- **Progressive decoupling from vendor bundle:** Gradually replace wrapped `_ds_bundle.js` widgets with clean authored React primitives sharing the exact same CSS design tokens.
+- **Clean authored primitives (no compiled vendor lock-in):** Build Trigger's UI primitives directly in clean, authored React sharing the existing CSS design tokens—retiring dependence on the opaque compiled `_ds_bundle.js` export.
 
 ---
 
-## 3. Standing Component-Design Guardrails (Strangler-Fig Rules)
+## 3. Standing Component-Design Guardrails
 
-1. **Strangle incrementally, never big-bang rewrite:** Keep all existing tests green at every commit; replace one choked seam at a time rather than building a parallel second engine or UI.
+1. **Two-track evolution strategy:**
+   - **Rust engine & host core (`rust-engine`, `instrument-session`, `trigger-host`, `clap-adapter`, `vst3-adapter`):** Refactor incrementally via strangler-fig (`#55`, `#56`) while keeping all existing tests, allocation-free audio callbacks, and strict coverage green at every commit—never creating a parallel second engine.
+   - **Trigger UI (`web/trigger`):** Perform a **clean, structured rebuild starting from a minimal, genuinely audible Simple Sampler** built from day one on authored `D8` primitives (`#57`), narrow context hooks + `ComponentRegistry` (`#54`), and zero `Felt Kit` god-object or `_ds_bundle.js` baggage—so each subsequent capability adds cleanly onto a sound foundation (`Felt Kit` remains purely an optional demo Patch/Preset, never UI shell code).
 2. **No god-object prop drilling & zero fixture names in UI/shell:** Never hard-code fixture IDs or display names (`Felt Kit`, `Lush Tune`, `k60`) in shell logic or UI components. Drive labels, units, ranges, domains, timing, and scope purely from `ParameterMetadata` and entity schemas.
 3. **Single registration point for new DSP primitives and UI panels:** Do not add new branches to scattered `match` / `switch` chains; register via the module/component registry contracts.
 4. **One authoring authority for UI and MCP (`D9`):** Every mutation flows through validated session commands with atomic undo/redo and structured fault logging—no shadow state or UI-only backdoors.
