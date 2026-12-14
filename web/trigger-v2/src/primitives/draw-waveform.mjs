@@ -1,14 +1,62 @@
-function drawFlag(ctx, x, yBase, dirX, dirY) {
+export function hitTestWaveformMarker(
+  clientX,
+  clientY,
+  rect,
+  { totalFrames, playbackStartFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame },
+) {
+  if (!rect || !(rect.width > 0) || !(totalFrames > 0)) return null;
+  const relX = clientX - rect.left;
+  const relY = clientY - rect.top;
+  if (relX < -12 || relX > rect.width + 12 || relY < 0 || relY > rect.height) return null;
+
+  const xFor = (frame) => Math.max(0, Math.min(1, frame / totalFrames)) * rect.width;
+  const playbackHandles = [
+    { id: 'start', x: xFor(playbackStartFrame) },
+    { id: 'end', x: Math.max(xFor(playbackStartFrame), xFor(endFrame)) },
+  ];
+  const loopHandles = loopEnabled
+    ? [
+        { id: 'loopStart', x: xFor(loopStartFrame) },
+        { id: 'loopEnd', x: Math.max(xFor(loopStartFrame), xFor(loopEndFrame)) },
+      ]
+    : [];
+
+  const preferLoop = loopEnabled && relY >= rect.height * 0.5;
+  const ordered = preferLoop
+    ? [...loopHandles, ...playbackHandles]
+    : [...playbackHandles, ...loopHandles];
+
+  const tolerance = 12;
+  let best = null;
+  let bestDist = Infinity;
+  for (const handle of ordered) {
+    const dist = Math.abs(relX - handle.x);
+    if (dist <= tolerance && dist < bestDist) {
+      best = handle.id;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function drawFlag(ctx, x, yBase, dirX, dirY, highlighted) {
+  const height = ctx.canvas.height / (window.devicePixelRatio || 1);
+  ctx.save();
+  ctx.lineWidth = highlighted ? 2.5 : 1.5;
   ctx.beginPath();
   ctx.moveTo(x, 0);
-  ctx.lineTo(x, yBase === 0 ? ctx.canvas.height : yBase);
+  ctx.lineTo(x, height);
   ctx.stroke();
+
+  const w = highlighted ? 12 : 10;
+  const h = highlighted ? 14 : 12;
   ctx.beginPath();
   ctx.moveTo(x, yBase);
-  ctx.lineTo(x + dirX * 7, yBase);
-  ctx.lineTo(x, yBase + dirY * 7);
+  ctx.lineTo(x + dirX * w, yBase);
+  ctx.lineTo(x, yBase + dirY * h);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 }
 
 export function drawWaveformCanvas(
@@ -23,6 +71,8 @@ export function drawWaveformCanvas(
     loopStartFrame,
     loopEndFrame,
     loopFade = 0,
+    hoveredHandle = null,
+    activeHandle = null,
   },
 ) {
   const rect = container.getBoundingClientRect();
@@ -41,6 +91,7 @@ export function drawWaveformCanvas(
   const lineColor = styles.getPropertyValue('--border-hairline').trim() || '#2F271F';
   const waveFill = styles.getPropertyValue('--color-waveform-region').trim() || '#E6D6BE';
   const accent = styles.getPropertyValue('--color-action').trim() || '#E08A4E';
+  const accentHi = styles.getPropertyValue('--dd-vermilion-hi').trim() || '#EAA170';
   const loopTint = styles.getPropertyValue('--dd-mod-a').trim() || '#3FD0C9';
   const scrim = styles.getPropertyValue('--dd-scrim').trim() || 'rgba(19, 15, 12, 0.48)';
 
@@ -121,18 +172,22 @@ export function drawWaveformCanvas(
     ctx.restore();
   }
 
-  ctx.strokeStyle = accent;
-  ctx.fillStyle = accent;
-  ctx.lineWidth = 1.5;
-  drawFlag(ctx, startX, 0, 1, 1);
-  drawFlag(ctx, endX, 0, -1, 1);
+  const startHi = activeHandle === 'start' || hoveredHandle === 'start';
+  const endHi = activeHandle === 'end' || hoveredHandle === 'end';
+  ctx.strokeStyle = startHi ? accentHi : accent;
+  ctx.fillStyle = startHi ? accentHi : accent;
+  drawFlag(ctx, startX, 0, 1, 1, startHi);
+  ctx.strokeStyle = endHi ? accentHi : accent;
+  ctx.fillStyle = endHi ? accentHi : accent;
+  drawFlag(ctx, endX, 0, -1, 1, endHi);
 
   if (loopEnabled) {
+    const lsHi = activeHandle === 'loopStart' || hoveredHandle === 'loopStart';
+    const leHi = activeHandle === 'loopEnd' || hoveredHandle === 'loopEnd';
     ctx.strokeStyle = loopTint;
     ctx.fillStyle = loopTint;
-    ctx.lineWidth = 1.5;
-    drawFlag(ctx, loopStartX, height, 1, -1);
-    drawFlag(ctx, loopEndX, height, -1, -1);
+    drawFlag(ctx, loopStartX, height, 1, -1, lsHi);
+    drawFlag(ctx, loopEndX, height, -1, -1, leHi);
     if (loopFade > 0.005) {
       const fadePx = Math.min((loopEndX - loopStartX) * 0.5, (loopEndX - loopStartX) * loopFade * 0.5);
       ctx.save();

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { drawWaveformCanvas } from './draw-waveform.mjs';
+import { drawWaveformCanvas, hitTestWaveformMarker } from './draw-waveform.mjs';
 
 export function WaveformCanvas({
   waveform,
@@ -11,13 +11,20 @@ export function WaveformCanvas({
   loopStartFrame = startFrame,
   loopEndFrame = endFrame,
   loopFade = 0,
+  onMarkerDragStart,
+  onMarkerDrag,
+  onMarkerDragEnd,
   onFileDrop,
 }) {
   const [dragOver, setDragOver] = useState(false);
+  const [hoveredHandle, setHoveredHandle] = useState(null);
+  const [activeHandle, setActiveHandle] = useState(null);
+  const dragHandleRef = useRef(null);
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const inputRef = useRef(null);
   const buckets = waveform?.buckets ?? [];
+  const totalFrames = Number(waveform?.frameCount ?? 0) || 1;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -34,13 +41,66 @@ export function WaveformCanvas({
         loopStartFrame,
         loopEndFrame,
         loopFade,
+        hoveredHandle,
+        activeHandle,
       });
     redraw();
 
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(redraw) : null;
     observer?.observe(container);
     return () => observer?.disconnect();
-  }, [waveform, startFrame, playbackStartFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame, loopFade]);
+  }, [
+    waveform,
+    startFrame,
+    playbackStartFrame,
+    endFrame,
+    loopEnabled,
+    loopStartFrame,
+    loopEndFrame,
+    loopFade,
+    hoveredHandle,
+    activeHandle,
+  ]);
+
+  const hitParams = {
+    totalFrames,
+    playbackStartFrame,
+    endFrame,
+    loopEnabled,
+    loopStartFrame,
+    loopEndFrame,
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const handle = hitTestWaveformMarker(e.clientX, e.clientY, rect, hitParams);
+    if (!handle) return;
+    e.preventDefault();
+    canvasRef.current.setPointerCapture?.(e.pointerId);
+    dragHandleRef.current = handle;
+    setActiveHandle(handle);
+    onMarkerDragStart?.(handle);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    if (!dragHandleRef.current) {
+      setHoveredHandle(hitTestWaveformMarker(e.clientX, e.clientY, rect, hitParams));
+      return;
+    }
+    const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0;
+    onMarkerDrag?.(dragHandleRef.current, Math.round(ratio * totalFrames));
+  };
+
+  const finishDrag = () => {
+    const handle = dragHandleRef.current;
+    if (!handle) return;
+    dragHandleRef.current = null;
+    setActiveHandle(null);
+    onMarkerDragEnd?.(handle);
+  };
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -64,6 +124,7 @@ export function WaveformCanvas({
       <canvas
         ref={canvasRef}
         className="dd-waveform-canvas"
+        style={{ cursor: activeHandle || hoveredHandle ? 'ew-resize' : 'default' }}
         data-testid="waveform-canvas"
         data-buckets={buckets.length}
         data-start-frame={playbackStartFrame}
@@ -71,6 +132,12 @@ export function WaveformCanvas({
         data-loop-mode={loopEnabled ? loopMode : 'off'}
         data-loop-start={loopStartFrame}
         data-loop-end={loopEndFrame}
+        data-active-handle={activeHandle ?? ''}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        onPointerLeave={() => !dragHandleRef.current && setHoveredHandle(null)}
       />
       <input
         ref={inputRef}

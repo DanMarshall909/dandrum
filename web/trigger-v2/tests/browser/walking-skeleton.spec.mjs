@@ -92,6 +92,25 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.getByTestId('loop-mode-pingpong').click();
   await expect(waveCanvas).toHaveAttribute('data-loop-mode', 'ping_pong');
 
+  // Direct canvas dragging updates Start, End, Loop End markers + synced dials + Undo
+  const canvasBox = await waveCanvas.boundingBox();
+  await page.mouse.move(canvasBox.x + 2, canvasBox.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(canvasBox.x + canvasBox.width * 0.25, canvasBox.y + 10);
+  await page.mouse.up();
+  expect(Number(await waveCanvas.getAttribute('data-start-frame'))).toBeGreaterThan(2000);
+  await expect(startKnob).not.toHaveAttribute('aria-valuetext', '0%');
+
+  await page.mouse.move(canvasBox.x + canvasBox.width - 2, canvasBox.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(canvasBox.x + canvasBox.width * 0.75, canvasBox.y + 10);
+  await page.mouse.up();
+  expect(Number(await waveCanvas.getAttribute('data-end-frame'))).toBeLessThan(22000);
+  await expect(endKnob).not.toHaveAttribute('aria-valuetext', '100%');
+
+  await page.getByTestId('undo-btn').click();
+  await expect(waveCanvas).toHaveAttribute('data-end-frame', '24000');
+
   // Pointer drag adjustment on Pitch knob
   const pitchKnob = page.getByRole('slider', { name: 'Pitch' });
   const box = await pitchKnob.boundingBox();

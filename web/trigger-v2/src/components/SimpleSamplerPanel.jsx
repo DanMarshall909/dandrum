@@ -48,6 +48,37 @@ export function SimpleSamplerPanel() {
   const loopEnabled = activeLoopMode !== 'off';
   const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
 
+  const markerParams = {
+    start: startParam,
+    end: endParam,
+    loopStart: loopStartParam,
+    loopEnd: loopEndParam,
+  };
+
+  const handleMarkerDragStart = (handle) => {
+    markerParams[handle]?.beginGesture?.();
+  };
+
+  const handleMarkerDrag = (handle, frame) => {
+    if (handle === 'start') {
+      const clamped = Math.max(0, Math.min(endFrame - 1, frame));
+      startParam.setValue(clamped / totalFrames);
+    } else if (handle === 'end') {
+      const clamped = Math.max(startFrame + 1, Math.min(totalFrames, frame));
+      endParam.setValue(clamped / totalFrames);
+    } else if (handle === 'loopStart') {
+      const clamped = Math.max(startFrame, Math.min(loopEndFrame - 1, frame));
+      loopStartParam.setValue((clamped - startFrame) / spanFrames);
+    } else if (handle === 'loopEnd') {
+      const clamped = Math.max(loopStartFrame + 1, Math.min(endFrame, frame));
+      loopEndParam.setValue((clamped - startFrame) / spanFrames);
+    }
+  };
+
+  const handleMarkerDragEnd = (handle) => {
+    markerParams[handle]?.endGesture?.();
+  };
+
   return (
     <section className="dd-panel dd-sampler-panel" data-testid="simple-sampler-panel">
       <header className="dd-panel-header">
@@ -93,6 +124,9 @@ export function SimpleSamplerPanel() {
         loopStartFrame={loopStartFrame}
         loopEndFrame={loopEndFrame}
         loopFade={loopFadeParam.meta ? loopFadeParam.value : 0}
+        onMarkerDragStart={handleMarkerDragStart}
+        onMarkerDrag={handleMarkerDrag}
+        onMarkerDragEnd={handleMarkerDragEnd}
         onFileDrop={actions.loadSampleFile}
       />
 
