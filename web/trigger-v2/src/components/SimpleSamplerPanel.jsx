@@ -26,6 +26,15 @@ export function SimpleSamplerPanel() {
   const loopEnabled = Boolean(region?.loop && region.loop.mode !== 'off');
   const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
 
+  const isOutputParam = (param) =>
+    param.unit === 'dB' || param.id.endsWith('.level') || param.id.endsWith('.pan');
+  const outputParams = parameters.filter(isOutputParam);
+  const playbackParams = parameters.filter((param) => !isOutputParam(param));
+  const groups = [
+    { id: 'output', title: 'Output', params: outputParams },
+    { id: 'playback', title: 'Playback', params: playbackParams },
+  ].filter((group) => group.params.length > 0);
+
   return (
     <section className="dd-panel dd-sampler-panel" data-testid="simple-sampler-panel">
       <header className="dd-panel-header">
@@ -100,9 +109,16 @@ export function SimpleSamplerPanel() {
         />
       </div>
 
-      <div className="dd-knob-grid">
-        {parameters.map((param) => (
-          <BoundKnob key={param.id} parameterId={param.id} accent />
+      <div className="dd-control-groups">
+        {groups.map((group) => (
+          <section key={group.id} className="dd-control-group" data-testid={`control-group-${group.id}`}>
+            <h2 className="dd-control-group-title">{group.title}</h2>
+            <div className="dd-control-group-row">
+              {group.params.map((param) => (
+                <BoundKnob key={param.id} parameterId={param.id} accent />
+              ))}
+            </div>
+          </section>
         ))}
       </div>
     </section>

@@ -19,7 +19,11 @@ export function BoundKnob({ parameterId, accent }) {
   if (!meta) return null;
 
   return (
-    <div className="dd-bound-control" data-parameter-id={meta.id}>
+    <div
+      className="dd-bound-control"
+      data-parameter-id={meta.id}
+      title={`${meta.name} (${timingBadge})`}
+    >
       <Knob
         label={meta.name}
         value={value}
@@ -34,7 +38,9 @@ export function BoundKnob({ parameterId, accent }) {
         onStep={stepBy}
         onReset={reset}
       />
-      <StatusBadge tone="neutral">{timingBadge}</StatusBadge>
+      {meta.updateTiming !== 'realtime' && (
+        <StatusBadge tone="neutral">{timingBadge}</StatusBadge>
+      )}
     </div>
   );
 }

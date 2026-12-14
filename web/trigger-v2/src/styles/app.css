@@ -233,10 +233,38 @@ body {
   font-family: var(--font-mono, monospace);
 }
 
-.dd-knob-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+.dd-control-groups {
+  display: flex;
+  flex-wrap: wrap;
   gap: 14px;
+}
+
+.dd-control-group {
+  flex: 1 1 260px;
+  background: var(--surface-well);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dd-control-group-title {
+  margin: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.dd-control-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
 }
 
 .dd-bound-control,
@@ -248,10 +276,9 @@ body {
 }
 
 .dd-bound-control {
-  background: var(--surface-well);
-  border: 1px solid var(--border-hairline);
-  border-radius: 6px;
-  padding: 12px 10px;
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
 }
 
 .dd-knob {

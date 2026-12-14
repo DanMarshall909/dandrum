@@ -18,14 +18,19 @@ export function MetadataAutoPanel({ moduleId, moduleType, parameters: explicitPa
         </div>
         <StatusBadge tone="accent">{moduleType ?? 'generic'}</StatusBadge>
       </header>
-      <div className="dd-knob-grid">
-        {params.map((meta) =>
-          meta.valueType === 'bool' ? (
-            <BoundToggle key={meta.id} parameterId={meta.id} />
-          ) : (
-            <BoundKnob key={meta.id} parameterId={meta.id} />
-          ),
-        )}
+      <div className="dd-control-groups">
+        <section className="dd-control-group">
+          <h2 className="dd-control-group-title">Parameters</h2>
+          <div className="dd-control-group-row">
+            {params.map((meta) =>
+              meta.valueType === 'bool' ? (
+                <BoundToggle key={meta.id} parameterId={meta.id} />
+              ) : (
+                <BoundKnob key={meta.id} parameterId={meta.id} />
+              ),
+            )}
+          </div>
+        </section>
       </div>
     </section>
   );
