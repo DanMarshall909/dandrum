@@ -7,12 +7,14 @@ export function BoundKnob({ parameterId, tone = 'accent', dimmed = false }) {
     meta,
     value,
     formattedValue,
+    editableValue,
     timingBadge,
     beginGesture,
     setValue,
     endGesture,
     stepBy,
     reset,
+    commitText,
   } = useParameter(parameterId);
 
   if (!meta) return null;
@@ -28,6 +30,7 @@ export function BoundKnob({ parameterId, tone = 'accent', dimmed = false }) {
         value={value}
         defaultValue={meta.normalisedDefaultValue}
         formattedValue={formattedValue}
+        editableValue={editableValue}
         min={meta.minValue}
         max={meta.maxValue}
         tone={tone}
@@ -36,6 +39,7 @@ export function BoundKnob({ parameterId, tone = 'accent', dimmed = false }) {
         onGestureEnd={endGesture}
         onStep={stepBy}
         onReset={reset}
+        onCommitText={commitText}
       />
     </div>
   );

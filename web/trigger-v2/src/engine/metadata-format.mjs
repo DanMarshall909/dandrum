@@ -79,6 +79,69 @@ export function formatParameterValue(meta, normalizedValue) {
   return `${formattedNumber} ${unit}`;
 }
 
+/** Format physical value without unit suffix for inline numeric editing. */
+export function formatEditableValue(meta, normalizedValue) {
+  const norm = clamp(normalizedValue, 0, 1);
+  if (meta?.valueType === 'bool') {
+    return norm >= 0.5 ? 'On' : 'Off';
+  }
+  if (meta?.valueType === 'enum' && Array.isArray(meta.enumValues) && meta.enumValues.length > 0) {
+    const idx = Math.min(meta.enumValues.length - 1, Math.round(norm * (meta.enumValues.length - 1)));
+    return String(meta.enumValues[idx]);
+  }
+  const physical = normalizedToPhysical(meta, norm);
+  return formatNumber(physical, meta).replace(/^\+/, '');
+}
+
+/** Parse typed text against ParameterMetadata into normalized [0, 1], or null if invalid. */
+export function parseParameterInput(meta, rawText) {
+  if (typeof rawText !== 'string') return null;
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+
+  if (meta?.valueType === 'bool') {
+    if (['on', 'true', '1', 'yes'].includes(lower)) return 1;
+    if (['off', 'false', '0', 'no'].includes(lower)) return 0;
+    return null;
+  }
+
+  if (meta?.valueType === 'enum' && Array.isArray(meta.enumValues) && meta.enumValues.length > 0) {
+    const exact = meta.enumValues.findIndex((item) => String(item).toLowerCase() === lower);
+    if (exact >= 0) return meta.enumValues.length > 1 ? exact / (meta.enumValues.length - 1) : 0;
+    const prefix = meta.enumValues.filter((item) => String(item).toLowerCase().startsWith(lower));
+    if (prefix.length === 1) {
+      const idx = meta.enumValues.indexOf(prefix[0]);
+      return meta.enumValues.length > 1 ? idx / (meta.enumValues.length - 1) : 0;
+    }
+    const num = Number(trimmed);
+    if (Number.isInteger(num) && num >= 0 && num < meta.enumValues.length) {
+      return meta.enumValues.length > 1 ? num / (meta.enumValues.length - 1) : 0;
+    }
+    return null;
+  }
+
+  const unit = (meta?.unit ?? '').trim().toLowerCase();
+  let stripped = lower;
+  if (unit && stripped.endsWith(unit)) {
+    stripped = stripped.slice(0, stripped.length - unit.length).trim();
+  }
+  stripped = stripped.replace(/[%°]$/, '').trim();
+  if (!stripped || !/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(stripped)) return null;
+  const parsed = Number(stripped);
+  if (!Number.isFinite(parsed)) return null;
+
+  const min = Number(meta?.minValue ?? 0);
+  const max = Number(meta?.maxValue ?? 1);
+  let physical = clamp(parsed, min, max);
+  if (meta?.valueType === 'int') {
+    physical = Math.round(physical);
+  } else if (Number.isFinite(meta?.step) && meta.step > 0) {
+    physical = clamp(Math.round((physical - min) / meta.step) * meta.step + min, min, max);
+  }
+  return physicalToNormalized(meta, physical);
+}
+
 function formatNumber(physical, meta) {
   if (meta?.valueType === 'int') {
     return String(Math.round(physical));

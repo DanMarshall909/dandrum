@@ -1,24 +1,18 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createTriggerClient } from '../engine/client-factory.mjs';
-import {
-  formatParameterValue,
-  formatTimingBadge,
-  stepNormalizedValue,
-} from '../engine/metadata-format.mjs';
+import { formatEditableValue, formatParameterValue, formatTimingBadge, parseParameterInput, stepNormalizedValue } from '../engine/metadata-format.mjs';
 
 export const TriggerContext = createContext(null);
 
-function toFaultEntry(error, fallback = {}) {
-  return {
-    id: `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
-    timestamp: new Date().toISOString().slice(11, 19),
-    code: error?.code ?? fallback.code ?? 'commandRejected',
-    message: error?.message ?? String(error),
-    details: error?.details ?? fallback.details ?? null,
-    revision: error?.revision ?? fallback.revision,
-    generation: error?.generation ?? fallback.generation,
-  };
-}
+const toFaultEntry = (error, fallback = {}) => ({
+  id: `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
+  timestamp: new Date().toISOString().slice(11, 19),
+  code: error?.code ?? fallback.code ?? 'commandRejected',
+  message: error?.message ?? String(error),
+  details: error?.details ?? fallback.details ?? null,
+  revision: error?.revision ?? fallback.revision,
+  generation: error?.generation ?? fallback.generation,
+});
 
 export function TriggerProvider({ client: injectedClient, children }) {
   const clientRef = useRef(injectedClient ?? null);
@@ -173,8 +167,18 @@ export function TriggerProvider({ client: injectedClient, children }) {
     setQwertyEnabled,
     setFaultDrawerOpen,
     clearFaults: () => setFaultLog([]),
-    formatValue: (meta, norm) => formatParameterValue(meta, norm),
-    formatTiming: (meta) => formatTimingBadge(meta),
+    formatValue: formatParameterValue,
+    formatEditable: formatEditableValue,
+    formatTiming: formatTimingBadge,
+    async commitParameterText(meta, rawText) {
+      const next = parseParameterInput(meta, rawText);
+      if (next === null) return false;
+      setParamValues((prev) => ({ ...prev, [meta.id]: next }));
+      await client.setParameter(meta.id, next, generation);
+      const snap = await client.getSession();
+      await applySessionSnapshot(snap);
+      return true;
+    },
   }), [applySessionSnapshot, client, generation, paramValues, recordFault]);
 
   const value = useMemo(() => ({

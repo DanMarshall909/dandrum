@@ -128,6 +128,20 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.getByTestId('undo-btn').click();
   await expect(waveCanvas).toHaveAttribute('data-fade-out-ms', '0');
 
+  // Typing a value inline commits clamped unit-tolerant numbers and Escape cancels
+  await page.getByRole('button', { name: /^Fade In value/ }).click();
+  const fadeInput = page.getByRole('textbox', { name: 'Edit Fade In' });
+  await fadeInput.fill('120ms');
+  await fadeInput.press('Enter');
+  await expect(fadeInKnob).toHaveAttribute('aria-valuetext', '120 ms');
+  await expect(waveCanvas).toHaveAttribute('data-fade-in-ms', '120');
+
+  await page.getByRole('button', { name: /^Fade In value/ }).click();
+  const fadeCancelInput = page.getByRole('textbox', { name: 'Edit Fade In' });
+  await fadeCancelInput.fill('450');
+  await fadeCancelInput.press('Escape');
+  await expect(fadeInKnob).toHaveAttribute('aria-valuetext', '120 ms');
+
   // Pointer drag adjustment on Pitch knob
   const pitchKnob = page.getByRole('slider', { name: 'Pitch' });
   const box = await pitchKnob.boundingBox();

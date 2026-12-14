@@ -30,12 +30,14 @@ export function useParameter(parameterId) {
     meta,
     value,
     formattedValue: meta ? actions.formatValue(meta, value) : '',
+    editableValue: meta ? actions.formatEditable(meta, value) : '',
     timingBadge: meta ? actions.formatTiming(meta) : '',
     beginGesture: () => meta && actions.beginGesture(meta.id),
     setValue: (next) => meta && actions.setParameter(meta.id, next),
     endGesture: () => meta && actions.endGesture(meta.id),
     stepBy: (steps) => meta && actions.stepParameter(meta, steps),
     reset: () => meta && actions.resetParameter(meta),
+    commitText: (text) => (meta ? actions.commitParameterText(meta, text) : false),
   };
 }
 
