@@ -233,6 +233,11 @@ body {
   font-family: var(--font-mono, monospace);
 }
 
+.dd-field input[type='number']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .dd-control-groups {
   display: flex;
   flex-wrap: wrap;

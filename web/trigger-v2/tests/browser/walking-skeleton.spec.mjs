@@ -66,6 +66,21 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.getByTestId('undo-btn').click();
   await expect(waveCanvas).toHaveAttribute('data-start-frame', '0');
 
+  // Loop toggle enables Loop Start / Loop End controls and updates waveform loop attributes
+  const loopStart = page.getByTestId('loop-start-input');
+  const loopEnd = page.getByTestId('loop-end-input');
+  await expect(loopStart).toBeDisabled();
+  await expect(loopEnd).toBeDisabled();
+  await page.getByTestId('loop-toggle').click();
+  await expect(loopStart).toBeEnabled();
+  await expect(loopEnd).toBeEnabled();
+  await loopStart.fill('2400');
+  await loopEnd.fill('12000');
+  await expect(waveCanvas).toHaveAttribute('data-loop-start', '2400');
+  await expect(waveCanvas).toHaveAttribute('data-loop-end', '12000');
+  await page.getByTestId('undo-btn').click();
+  await expect(waveCanvas).toHaveAttribute('data-loop-end', '24000');
+
   // Pointer drag adjustment on Pitch knob
   const pitchKnob = page.getByRole('slider', { name: 'Pitch' });
   const box = await pitchKnob.boundingBox();

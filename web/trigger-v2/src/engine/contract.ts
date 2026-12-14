@@ -154,6 +154,12 @@ export interface TriggerClient {
   undo(): Promise<SessionSnapshot>;
   redo(): Promise<SessionSnapshot>;
   loadSampleFile?(file: File): Promise<SessionSnapshot>;
-  updateRegion?(patch: { startFrame?: number; endFrame?: number; loopEnabled?: boolean }): Promise<SessionSnapshot>;
+  updateRegion?(patch: {
+    startFrame?: number;
+    endFrame?: number;
+    loopEnabled?: boolean;
+    loopStartFrame?: number;
+    loopEndFrame?: number;
+  }): Promise<SessionSnapshot>;
   toggleLatencySimulation?(enabled: boolean): Promise<SessionSnapshot>;
 }

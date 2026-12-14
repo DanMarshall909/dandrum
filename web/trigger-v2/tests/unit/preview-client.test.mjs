@@ -87,11 +87,13 @@ test('PreviewClient awaits suspended AudioContext.resume before starting and sto
       const node = {
         buffer: null,
         loop: false,
+        loopStart: 0,
+        loopEnd: 0,
         playbackRate: { value: 1 },
         onended: null,
         connect(dest) { return dest; },
         start() {
-          events.push(`start:${this._stateAtCall ?? 'check'}`);
+          events.push({ type: 'start', state: mockCtx.state, loopStart: node.loopStart, loopEnd: node.loopEnd });
           if (mockCtx.state !== 'running') {
             throw new Error('started before AudioContext resumed');
           }
@@ -124,11 +126,22 @@ test('PreviewClient awaits suspended AudioContext.resume before starting and sto
   };
   try {
     const client = new PreviewClient();
-    await client.updateRegion({ loopEnabled: true });
+    const updated = await client.updateRegion({ loopEnabled: true, loopStartFrame: 4800, loopEndFrame: 12000 });
+    assert.deepEqual(updated.document.sources[0].regions[0].loop, {
+      mode: 'forward',
+      startFrame: '4800',
+      endFrame: '12000',
+    });
     await client.noteOn(60, 0.8);
-    assert.deepEqual(events.slice(0, 2), ['resume', 'start:check']);
+    assert.equal(events[0], 'resume');
+    assert.equal(events[1].type, 'start');
+    assert.equal(events[1].loopStart, 0.1);
+    assert.equal(events[1].loopEnd, 0.25);
     await client.noteOff(60);
-    assert.equal(events.some((e) => e.startsWith('stop:')), true);
+    assert.equal(events.some((e) => typeof e === 'string' && e.startsWith('stop:')), true);
+
+    const undone = await client.undo();
+    assert.equal(undone.document.sources[0].regions[0].loop.mode, 'off');
   } finally {
     if (originalAudioContext === undefined) {
       delete globalThis.AudioContext;

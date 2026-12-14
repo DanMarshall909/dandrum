@@ -24,6 +24,8 @@ export function SimpleSamplerPanel() {
     Math.round(startFrame + (startOffsetParam?.value ?? 0) * spanFrames),
   );
   const loopEnabled = Boolean(region?.loop && region.loop.mode !== 'off');
+  const loopStartFrame = Number(region?.loop?.startFrame ?? startFrame);
+  const loopEndFrame = Number(region?.loop?.endFrame ?? endFrame);
   const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
 
   const isOutputParam = (param) =>
@@ -69,6 +71,8 @@ export function SimpleSamplerPanel() {
         playbackStartFrame={effectiveStartFrame}
         endFrame={endFrame}
         loopEnabled={loopEnabled}
+        loopStartFrame={loopStartFrame}
+        loopEndFrame={loopEndFrame}
         onFileDrop={actions.loadSampleFile}
       />
 
@@ -101,6 +105,30 @@ export function SimpleSamplerPanel() {
           onChange={(checked) => actions.updateRegion({ loopEnabled: checked })}
           data-testid="loop-toggle"
         />
+        <label className="dd-field">
+          <span>Loop start</span>
+          <input
+            type="number"
+            min={startFrame}
+            max={Math.max(startFrame, loopEndFrame - 1)}
+            value={loopStartFrame}
+            disabled={!loopEnabled}
+            onChange={(e) => actions.updateRegion({ loopStartFrame: Number(e.target.value) })}
+            data-testid="loop-start-input"
+          />
+        </label>
+        <label className="dd-field">
+          <span>Loop end</span>
+          <input
+            type="number"
+            min={Math.min(endFrame, loopStartFrame + 1)}
+            max={endFrame}
+            value={loopEndFrame}
+            disabled={!loopEnabled}
+            onChange={(e) => actions.updateRegion({ loopEndFrame: Number(e.target.value) })}
+            data-testid="loop-end-input"
+          />
+        </label>
         <Toggle
           label="Test Convolution IR Latency"
           checked={latencySimulated}

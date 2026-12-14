@@ -154,6 +154,8 @@ export class PreviewClient {
       startFrame: 0,
       endFrame: this.sample.samples.length,
       loopEnabled: false,
+      loopStartFrame: 0,
+      loopEndFrame: this.sample.samples.length,
       latencySimulated: false,
       sample: this.sample,
     };
@@ -169,6 +171,8 @@ export class PreviewClient {
       startFrame: this.state.startFrame,
       endFrame: this.state.endFrame,
       loopEnabled: this.state.loopEnabled,
+      loopStartFrame: this.state.loopStartFrame,
+      loopEndFrame: this.state.loopEndFrame,
       latencySimulated: this.state.latencySimulated,
       sample: this.state.sample,
     };
@@ -209,7 +213,11 @@ export class PreviewClient {
       id: 'main',
       startFrame: String(this.state.startFrame),
       endFrame: String(this.state.endFrame),
-      loop: this.state.loopEnabled ? { mode: 'forward', startFrame: String(this.state.startFrame), endFrame: String(this.state.endFrame) } : undefined,
+      loop: {
+        mode: this.state.loopEnabled ? 'forward' : 'off',
+        startFrame: String(this.state.loopStartFrame),
+        endFrame: String(this.state.loopEndFrame),
+      },
     };
     return {
       mode: 'preview',
@@ -316,17 +324,25 @@ export class PreviewClient {
         await resumePromise;
       }
       const srcData = this.state.sample.samples;
+      const sampleRate = this.state.sample.sampleRateHz;
       const spanFrames = Math.max(0, this.state.endFrame - this.state.startFrame);
       const offsetFrames = Math.min(
         this.state.endFrame - 1,
         Math.round(this.state.startFrame + spanFrames * startPct),
       );
       const length = Math.max(1, this.state.endFrame - offsetFrames);
-      const buffer = ctx.createBuffer(1, length, this.state.sample.sampleRateHz);
-      buffer.copyToChannel(srcData.subarray(offsetFrames, offsetFrames + length), 0);
+      const buffer = ctx.createBuffer(1, srcData.length, sampleRate);
+      buffer.copyToChannel(srcData, 0);
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = this.state.loopEnabled;
+      if (source.loop) {
+        source.loopStart = this.state.loopStartFrame / sampleRate;
+        source.loopEnd = Math.max(
+          (this.state.loopStartFrame + 1) / sampleRate,
+          this.state.loopEndFrame / sampleRate,
+        );
+      }
       const semitones = note - 60 + pitchSemis;
       source.playbackRate.value = Math.pow(2, semitones / 12);
       const amp = ctx.createGain();
@@ -346,7 +362,11 @@ export class PreviewClient {
         voices.delete(entry);
         if (voices.size === 0) this.activeVoices.delete(note);
       };
-      source.start();
+      if (source.loop) {
+        source.start(0, offsetFrames / sampleRate);
+      } else {
+        source.start(0, offsetFrames / sampleRate, length / sampleRate);
+      }
     } catch (err) {
       throw new TriggerFaultError({
         code: 'audioPlaybackError',
@@ -376,12 +396,33 @@ export class PreviewClient {
   }
   async noteHeartbeat() {}
 
-  async updateRegion({ startFrame, endFrame, loopEnabled }) {
+  async updateRegion({ startFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame }) {
     const prev = this.snapshotState();
     const total = this.state.sample.samples.length;
-    if (startFrame !== undefined) this.state.startFrame = clamp(Math.round(startFrame), 0, Math.max(0, this.state.endFrame - 1));
-    if (endFrame !== undefined) this.state.endFrame = clamp(Math.round(endFrame), this.state.startFrame + 1, total);
-    if (loopEnabled !== undefined) this.state.loopEnabled = Boolean(loopEnabled);
+    if (startFrame !== undefined && Number.isFinite(startFrame)) {
+      this.state.startFrame = clamp(Math.round(startFrame), 0, Math.max(0, this.state.endFrame - 1));
+    }
+    if (endFrame !== undefined && Number.isFinite(endFrame)) {
+      this.state.endFrame = clamp(Math.round(endFrame), this.state.startFrame + 1, total);
+    }
+    if (loopEnabled !== undefined) {
+      this.state.loopEnabled = Boolean(loopEnabled);
+    }
+    this.state.loopEndFrame = clamp(
+      Math.round(loopEndFrame !== undefined && Number.isFinite(loopEndFrame) ? loopEndFrame : this.state.loopEndFrame),
+      this.state.startFrame + 1,
+      this.state.endFrame,
+    );
+    this.state.loopStartFrame = clamp(
+      Math.round(loopStartFrame !== undefined && Number.isFinite(loopStartFrame) ? loopStartFrame : this.state.loopStartFrame),
+      this.state.startFrame,
+      this.state.loopEndFrame - 1,
+    );
+    this.state.loopEndFrame = clamp(
+      this.state.loopEndFrame,
+      this.state.loopStartFrame + 1,
+      this.state.endFrame,
+    );
     this.pushHistory(prev);
     return this.getSession();
   }
@@ -401,6 +442,8 @@ export class PreviewClient {
       this.state.sample = { id: 'user_sample', name: file.name || 'Loaded.wav', ...decoded };
       this.state.startFrame = 0;
       this.state.endFrame = decoded.samples.length;
+      this.state.loopStartFrame = 0;
+      this.state.loopEndFrame = decoded.samples.length;
       this.pushHistory(prev);
       return this.getSession();
     } catch (err) {
