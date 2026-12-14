@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+
+function makePcm16WavBuffer(frames = 4096) {
+  const buf = Buffer.alloc(44 + frames * 2);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + frames * 2, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(48000, 24);
+  buf.writeUInt32LE(96000, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(frames * 2, 40);
+  for (let i = 0; i < frames; i += 1) {
+    buf.writeInt16LE(i % 2 === 0 ? 12000 : -12000, 44 + i * 2);
+  }
+  return buf;
+}
+
+test('Simple Sampler walking skeleton edits parameters, inspects latency, auditions notes, and logs invalid file faults', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('simple-sampler-panel')).toBeVisible();
+  await expect(page.getByTestId('waveform-dropzone').locator('svg rect.dd-waveform-bar').first()).toBeVisible();
+
+  const gainKnob = page.getByRole('slider', { name: 'Gain' });
+  const initialGainText = await gainKnob.getAttribute('aria-valuetext');
+  expect(initialGainText).toBe('0.0 dB');
+
+  // Keyboard increment and Undo/Redo cycle
+  await gainKnob.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(gainKnob).toHaveAttribute('aria-valuetext', '+0.5 dB');
+
+  await page.getByTestId('undo-btn').click();
+  await expect(gainKnob).toHaveAttribute('aria-valuetext', '0.0 dB');
+  await page.getByTestId('redo-btn').click();
+  await expect(gainKnob).toHaveAttribute('aria-valuetext', '+0.5 dB');
+
+  // Pointer drag adjustment on Pitch knob
+  const pitchKnob = page.getByRole('slider', { name: 'Pitch' });
+  const box = await pitchKnob.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 40);
+  await page.mouse.up();
+  expect(await pitchKnob.getAttribute('aria-valuetext')).not.toBe('0.0 st');
+
+  // Simulated latency attribution + popover inspection
+  await page.getByTestId('latency-sim-toggle').click();
+  await expect(page.getByTestId('latency-badge')).toContainText('512 smp');
+  await page.getByTestId('latency-badge').click();
+  await expect(page.getByTestId('latency-popover')).toContainText('conv_ir (convolution)');
+
+  // Playbar pad + QWERTY keyboard audition
+  await page.getByTestId('note-pad-60').dispatchEvent('pointerdown');
+  await expect(page.getByTestId('note-pad-60')).toHaveClass(/is-active/);
+  await page.getByTestId('note-pad-60').dispatchEvent('pointerup');
+
+  await page.getByTestId('qwerty-toggle').click();
+  await page.keyboard.down('KeyA');
+  await expect(page.getByTestId('note-pad-60')).toHaveClass(/is-active/);
+  await page.keyboard.up('KeyA');
+
+  // Load valid custom WAV via file input
+  const wavInput = page.locator('input[type="file"]').first();
+  await wavInput.setInputFiles({
+    name: 'kick-custom.wav',
+    mimeType: 'audio/wav',
+    buffer: makePcm16WavBuffer(),
+  });
+  await expect(page.getByTestId('simple-sampler-panel')).toContainText('kick-custom.wav');
+
+  // Load invalid file and verify Fault Log records structured fault without breaking active sampler
+  await wavInput.setInputFiles({
+    name: 'broken.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('definitely not wav'),
+  });
+  await expect(page.getByTestId('fault-log-btn')).toContainText('Faults (1)');
+  await page.getByTestId('fault-log-btn').click();
+  await expect(page.getByTestId('fault-log-drawer')).toBeVisible();
+  await expect(page.getByTestId('fault-entry')).toContainText('unsupportedAudioFile');
+  await expect(page.getByTestId('simple-sampler-panel')).toContainText('kick-custom.wav');
+});
+
+test('Unknown module type falls back cleanly to Altitude 1 MetadataAutoPanel', async ({ page }) => {
+  await page.goto('/?moduleType=custom_experimental_fx');
+  await expect(page.getByTestId('metadata-auto-panel')).toBeVisible();
+  await expect(page.getByTestId('metadata-auto-panel')).toContainText('Altitude 1');
+  await expect(page.getByRole('slider', { name: 'Gain' })).toBeVisible();
+});

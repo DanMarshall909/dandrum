@@ -1,0 +1,25 @@
+{
+  "name": "dandrum-trigger-v2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8324",
+    "build": "vite build",
+    "build:native": "vite build --config vite.native.config.mjs",
+    "check": "npx tsc -p tsconfig.json && node scripts/check-components.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:browser": "npx playwright test"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "6.4.5"
+  }
+}

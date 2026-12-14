@@ -13,5 +13,6 @@
   {"name":"tb303-web","description":"React TB-303 browser preview — requires JUCE host bridge for audio","kind":"web","source":"web/tb303/package.json"},
   {"name":"sampler-web","description":"React sampler browser preview — requires JUCE host bridge for audio","kind":"web","source":"web/sampler/package.json"},
   {"name":"trigger","description":"Trigger React shell — browser preview, silent mock engine","kind":"web","source":"web/trigger/package.json"},
+  {"name":"trigger-v2","description":"Trigger v2 Simple Sampler walking skeleton — browser preview with Web Audio audition","kind":"web","source":"web/trigger-v2/package.json"},
   {"name":"instruments","description":"Instrument design prototype — browser preview, visual mock","kind":"web","source":"web/instrument-prototype/package.json"}
 ]

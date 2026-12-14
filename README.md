@@ -19,6 +19,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
+./demo trigger-v2 -- --port 8324       # Trigger v2 Simple Sampler walking skeleton (browser preview)
 ```
 
 The launcher uses this checkout first, then registered Dandrum Git worktrees in pathname order. It prints the selected checkout, builds only the requested native target, and installs locked npm dependencies when missing or older than the package lock. Demos absent from all those checkouts are listed as unavailable. Native demos need the CMake/Cargo/JUCE prerequisites below; React previews also need a Node version supported by their package and npm.
@@ -27,7 +28,7 @@ Embedded WebView demos also need GTK3 and WebKitGTK development packages on Linu
 
 Native launches preserve the configured CMake build type. With a multi-config generator they choose Release if available, otherwise the first configured type, and run the executable from that configuration.
 
-`react303` and `react-sampler` embed React in JUCE and use the Rust engine. They use an isolated `build/demo-webview/` configuration so an existing native-only build keeps its settings. `react-trigger` embeds the full React sampler shell with real sample playback in `build/trigger-webview/`; supported sample edits prepare through the native engine before publication. `tb303-web` and `sampler-web` are browser panel previews that require the JUCE host bridge for audio. `trigger` uses a silent mock engine; `instruments` is a visual design prototype. Browser demos stay in the foreground and print their URL; open that URL in your browser. Ctrl+C stops the demo. Existing dev servers keep running; pass another `--port` if necessary.
+`react303` and `react-sampler` embed React in JUCE and use the Rust engine. They use an isolated `build/demo-webview/` configuration so an existing native-only build keeps its settings. `react-trigger` embeds the full React sampler shell with real sample playback in `build/trigger-webview/`; supported sample edits prepare through the native engine before publication. `tb303-web` and `sampler-web` are browser panel previews that require the JUCE host bridge for audio. `trigger` uses a silent mock engine; `trigger-v2` is the Simple Sampler walking skeleton browser preview with Web Audio audition; `instruments` is a visual design prototype. Browser demos stay in the foreground and print their URL; open that URL in your browser. Ctrl+C stops the demo. Existing dev servers keep running; pass another `--port` if necessary.
 
 Move the full Trigger standalone by dragging its system title bar. Its title follows the current patch, for example `trigger - Advanced Drum Kit`. The Options menu provides audio/MIDI settings and state save, load and reset actions. The sampler's size choices resize the editor inside the window.
 
