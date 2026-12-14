@@ -57,7 +57,7 @@ export function TriggerProvider({ client: injectedClient, children }) {
     }
     setParamValues(nextValues);
     if ((snap.document?.sources?.length ?? 0) > 0) {
-      const wave = await client.getWaveform(0, 512);
+      const wave = await client.getWaveform(0, 1024);
       setWaveform(wave);
     }
   }, [client]);
@@ -127,9 +127,13 @@ export function TriggerProvider({ client: injectedClient, children }) {
     async noteOn(note, velocity = 0.85) {
       setSelectedNote(note);
       setActiveNotes((prev) => new Set(prev).add(note));
-      await client.noteOn(note, velocity, generation);
-      const t = await client.getTelemetry();
-      setTelemetry(t);
+      try {
+        await client.noteOn(note, velocity, generation);
+        const t = await client.getTelemetry();
+        setTelemetry(t);
+      } catch (err) {
+        recordFault(err);
+      }
     },
     async noteOff(note) {
       setActiveNotes((prev) => {

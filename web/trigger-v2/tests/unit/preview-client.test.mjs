@@ -65,3 +65,75 @@ test('PreviewClient edits parameters, undoes/redoes, decodes WAVs, simulates lat
   const afterFault = await client.getSession();
   assert.equal(afterFault.document.sources[0].name, 'snare.wav');
 });
+
+test('PreviewClient awaits suspended AudioContext.resume before starting and stops looped voices on noteOff', async () => {
+  const events = [];
+  const originalAudioContext = globalThis.AudioContext;
+  class MockAudioContext {
+    constructor() {
+      this.state = 'suspended';
+      this.currentTime = 1.5;
+      this.destination = {};
+    }
+    async resume() {
+      await new Promise((r) => setTimeout(r, 10));
+      this.state = 'running';
+      events.push('resume');
+    }
+    createBuffer(channels, length, sampleRate) {
+      return { channels, length, sampleRate, copyToChannel() {} };
+    }
+    createBufferSource() {
+      const node = {
+        buffer: null,
+        loop: false,
+        playbackRate: { value: 1 },
+        onended: null,
+        connect(dest) { return dest; },
+        start() {
+          events.push(`start:${this._stateAtCall ?? 'check'}`);
+          if (mockCtx.state !== 'running') {
+            throw new Error('started before AudioContext resumed');
+          }
+        },
+        stop(when) {
+          events.push(`stop:${when}`);
+          node.onended?.();
+        },
+      };
+      return node;
+    }
+    createGain() {
+      return {
+        gain: {
+          value: 1,
+          setValueAtTime(v) { this.value = v; },
+          linearRampToValueAtTime() {},
+        },
+        connect(dest) { return dest; },
+      };
+    }
+    createStereoPanner() {
+      return { pan: { value: 0 }, connect(dest) { return dest; } };
+    }
+  }
+  let mockCtx;
+  globalThis.AudioContext = function () {
+    mockCtx = new MockAudioContext();
+    return mockCtx;
+  };
+  try {
+    const client = new PreviewClient();
+    await client.updateRegion({ loopEnabled: true });
+    await client.noteOn(60, 0.8);
+    assert.deepEqual(events.slice(0, 2), ['resume', 'start:check']);
+    await client.noteOff(60);
+    assert.equal(events.some((e) => e.startsWith('stop:')), true);
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});

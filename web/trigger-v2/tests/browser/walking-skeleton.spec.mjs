@@ -24,7 +24,12 @@ function makePcm16WavBuffer(frames = 4096) {
 test('Simple Sampler walking skeleton edits parameters, inspects latency, auditions notes, and logs invalid file faults', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('simple-sampler-panel')).toBeVisible();
-  await expect(page.getByTestId('waveform-dropzone').locator('svg rect.dd-waveform-bar').first()).toBeVisible();
+  const waveCanvas = page.getByTestId('waveform-canvas');
+  await expect(waveCanvas).toBeVisible();
+  await expect(waveCanvas).toHaveAttribute('data-buckets', '1024');
+  const waveBox = await waveCanvas.boundingBox();
+  expect(waveBox.width).toBeGreaterThan(200);
+  expect(waveBox.height).toBeGreaterThan(80);
 
   const gainKnob = page.getByRole('slider', { name: 'Gain' });
   const initialGainText = await gainKnob.getAttribute('aria-valuetext');

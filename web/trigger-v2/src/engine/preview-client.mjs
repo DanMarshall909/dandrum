@@ -160,6 +160,7 @@ export class PreviewClient {
     this.undoStack = [];
     this.redoStack = [];
     this.audioCtx = null;
+    this.activeVoices = new Map();
   }
 
   snapshotState() {
@@ -288,16 +289,32 @@ export class PreviewClient {
     const startPct = normalizedToPhysical(PARAMETER_SPECS[3], this.state.paramValues['sampler.start_offset']) / 100;
     const linearGain = Math.pow(10, gainDb / 20) * clamp(velocity, 0.05, 1);
     this.peakLinear = [clamp(linearGain * (1 - Math.max(0, pan) * 0.5), 0, 1.5), clamp(linearGain * (1 - Math.max(0, -pan) * 0.5), 0, 1.5)];
-    this.playWebAudio(note, linearGain, pan, pitch, startPct);
+    await this.playWebAudio(note, linearGain, pan, pitch, startPct);
   }
 
-  playWebAudio(note, gain, pan, pitchSemis, startPct) {
-    const AudioCtx = typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
+  async playWebAudio(note, gain, pan, pitchSemis, startPct) {
+    const AudioCtx = typeof globalThis !== 'undefined' ? globalThis.AudioContext || globalThis.webkitAudioContext : null;
     if (!AudioCtx) return;
+    let ctx;
+    let resumePromise = null;
     try {
       this.audioCtx = this.audioCtx ?? new AudioCtx();
-      const ctx = this.audioCtx;
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      ctx = this.audioCtx;
+      if (ctx.state === 'suspended') {
+        resumePromise = ctx.resume();
+      }
+    } catch (err) {
+      throw new TriggerFaultError({
+        code: 'audioPlaybackError',
+        message: err?.message || 'Unable to initialize browser AudioContext',
+        revision: String(this.revision),
+        generation: this.generation,
+      });
+    }
+    try {
+      if (resumePromise) {
+        await resumePromise;
+      }
       const srcData = this.state.sample.samples;
       const offsetFrames = Math.min(this.state.endFrame - 1, Math.max(this.state.startFrame, Math.floor(srcData.length * startPct)));
       const length = Math.max(1, this.state.endFrame - offsetFrames);
@@ -317,13 +334,42 @@ export class PreviewClient {
       } else {
         source.connect(amp).connect(ctx.destination);
       }
+      const entry = { source, amp, ctx, looped: Boolean(source.loop) };
+      const voices = this.activeVoices.get(note) ?? new Set();
+      voices.add(entry);
+      this.activeVoices.set(note, voices);
+      source.onended = () => {
+        voices.delete(entry);
+        if (voices.size === 0) this.activeVoices.delete(note);
+      };
       source.start();
-    } catch {
-      // Headless/restricted browsers ignore AudioContext startup errors cleanly.
+    } catch (err) {
+      throw new TriggerFaultError({
+        code: 'audioPlaybackError',
+        message: err?.message || 'Browser AudioContext blocked or failed playback',
+        revision: String(this.revision),
+        generation: this.generation,
+      });
     }
   }
 
-  async noteOff() {}
+  async noteOff(note) {
+    const voices = this.activeVoices.get(note);
+    if (!voices || voices.size === 0) return;
+    for (const entry of voices) {
+      if (!entry.looped && !this.state.loopEnabled) continue;
+      try {
+        const now = entry.ctx.currentTime ?? 0;
+        entry.amp.gain.setValueAtTime?.(entry.amp.gain.value, now);
+        entry.amp.gain.linearRampToValueAtTime?.(0, now + 0.015);
+        entry.source.stop(now + 0.02);
+      } catch {
+        // Ignore already-stopped AudioBufferSourceNodes cleanly.
+      }
+      voices.delete(entry);
+    }
+    if (voices.size === 0) this.activeVoices.delete(note);
+  }
   async noteHeartbeat() {}
 
   async updateRegion({ startFrame, endFrame, loopEnabled }) {

@@ -1,4 +1,116 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+
+function drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame, loopEnabled }) {
+  const rect = container.getBoundingClientRect();
+  const width = Math.max(1, Math.round(rect.width));
+  const height = Math.max(1, Math.round(rect.height));
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const styles = getComputedStyle(container);
+  const wellBg = styles.getPropertyValue('--surface-well').trim() || '#130F0C';
+  const lineColor = styles.getPropertyValue('--border-hairline').trim() || '#2F271F';
+  const waveFill = styles.getPropertyValue('--color-waveform-region').trim() || '#E6D6BE';
+  const accent = styles.getPropertyValue('--color-action').trim() || '#E08A4E';
+  const loopTint = styles.getPropertyValue('--dd-mod-a').trim() || '#3FD0C9';
+  const scrim = styles.getPropertyValue('--dd-scrim').trim() || 'rgba(19, 15, 12, 0.48)';
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = wellBg;
+  ctx.fillRect(0, 0, width, height);
+
+  const totalFrames = Number(waveform?.frameCount ?? 0) || 1;
+  const startRatio = Math.max(0, Math.min(1, startFrame / totalFrames));
+  const endRatio = Math.max(startRatio, Math.min(1, endFrame / totalFrames));
+  const startX = startRatio * width;
+  const endX = endRatio * width;
+
+  // Active region tint & outer scrim
+  ctx.fillStyle = loopEnabled ? 'rgba(63, 208, 201, 0.10)' : 'rgba(224, 138, 78, 0.08)';
+  ctx.fillRect(startX, 0, Math.max(2, endX - startX), height);
+
+  // Subtle horizontal guides (-inf zero crossing + +/- 50%)
+  const midY = height * 0.5;
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, midY);
+  ctx.lineTo(width, midY);
+  ctx.moveTo(0, height * 0.25);
+  ctx.lineTo(width, height * 0.25);
+  ctx.moveTo(0, height * 0.75);
+  ctx.lineTo(width, height * 0.75);
+  ctx.stroke();
+
+  const buckets = waveform?.buckets ?? [];
+  if (buckets.length > 0) {
+    const scaleY = midY - 10;
+    const xAt = (i) => ((i + 0.5) / buckets.length) * width;
+    const yAt = (amp) => midY - Math.max(-1, Math.min(1, amp)) * scaleY;
+
+    ctx.beginPath();
+    ctx.moveTo(xAt(0), yAt(buckets[0].max));
+    for (let i = 1; i < buckets.length; i += 1) {
+      ctx.lineTo(xAt(i), yAt(buckets[i].max));
+    }
+    for (let i = buckets.length - 1; i >= 0; i -= 1) {
+      ctx.lineTo(xAt(i), yAt(buckets[i].min));
+    }
+    ctx.closePath();
+
+    ctx.save();
+    ctx.globalAlpha = 0.26;
+    ctx.fillStyle = waveFill;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = waveFill;
+    ctx.lineWidth = 1.25;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xAt(0), yAt(buckets[0].max));
+    for (let i = 1; i < buckets.length; i += 1) {
+      ctx.lineTo(xAt(i), yAt(buckets[i].max));
+    }
+    ctx.moveTo(xAt(0), yAt(buckets[0].min));
+    for (let i = 1; i < buckets.length; i += 1) {
+      ctx.lineTo(xAt(i), yAt(buckets[i].min));
+    }
+    ctx.stroke();
+  }
+
+  // Dim outside active start..end bounds
+  ctx.fillStyle = scrim;
+  if (startX > 0) ctx.fillRect(0, 0, startX, height);
+  if (endX < width) ctx.fillRect(endX, 0, width - endX, height);
+
+  // Start / End vertical markers & flag triangles
+  const markerColor = loopEnabled ? loopTint : accent;
+  ctx.strokeStyle = markerColor;
+  ctx.fillStyle = markerColor;
+  ctx.lineWidth = 1.5;
+  for (const [x, dir] of [
+    [startX, 1],
+    [endX, -1],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + dir * 7, 0);
+    ctx.lineTo(x, 7);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
 
 export function WaveformCanvas({
   waveform,
@@ -8,12 +120,24 @@ export function WaveformCanvas({
   onFileDrop,
 }) {
   const [dragOver, setDragOver] = useState(false);
+  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const inputRef = useRef(null);
-
-  const totalFrames = Number(waveform?.frameCount ?? 0) || 1;
   const buckets = waveform?.buckets ?? [];
-  const startPct = Math.max(0, Math.min(100, (startFrame / totalFrames) * 100));
-  const endPct = Math.max(startPct, Math.min(100, (endFrame / totalFrames) * 100));
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return undefined;
+
+    const redraw = () =>
+      drawWaveformCanvas(canvas, container, { waveform, startFrame, endFrame, loopEnabled });
+    redraw();
+
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(redraw) : null;
+    observer?.observe(container);
+    return () => observer?.disconnect();
+  }, [waveform, startFrame, endFrame, loopEnabled]);
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -24,6 +148,7 @@ export function WaveformCanvas({
 
   return (
     <div
+      ref={containerRef}
       className={`dd-waveform-drop ${dragOver ? 'is-drag-over' : ''}`}
       data-testid="waveform-dropzone"
       onDragOver={(e) => {
@@ -33,34 +158,12 @@ export function WaveformCanvas({
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
     >
-      <svg viewBox="0 0 1000 180" preserveAspectRatio="none" className="dd-waveform-svg">
-        <rect
-          x={startPct * 10}
-          y="0"
-          width={Math.max(4, (endPct - startPct) * 10)}
-          height="180"
-          className={loopEnabled ? 'dd-waveform-region is-loop' : 'dd-waveform-region'}
-        />
-        <line x1="0" y1="90" x2="1000" y2="90" className="dd-waveform-zero" />
-        {buckets.map((bucket, idx) => {
-          const x = (idx / Math.max(1, buckets.length)) * 1000;
-          const w = Math.max(1, 1000 / Math.max(1, buckets.length) - 0.5);
-          const yTop = 90 - Math.max(-1, Math.min(1, bucket.max)) * 84;
-          const yBot = 90 - Math.max(-1, Math.min(1, bucket.min)) * 84;
-          return (
-            <rect
-              key={idx}
-              x={x}
-              y={Math.min(yTop, yBot)}
-              width={w}
-              height={Math.max(2, Math.abs(yBot - yTop))}
-              className="dd-waveform-bar"
-            />
-          );
-        })}
-        <line x1={startPct * 10} y1="0" x2={startPct * 10} y2="180" className="dd-waveform-marker" />
-        <line x1={endPct * 10} y1="0" x2={endPct * 10} y2="180" className="dd-waveform-marker" />
-      </svg>
+      <canvas
+        ref={canvasRef}
+        className="dd-waveform-canvas"
+        data-testid="waveform-canvas"
+        data-buckets={buckets.length}
+      />
       <input
         ref={inputRef}
         type="file"
