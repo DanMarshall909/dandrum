@@ -3,6 +3,84 @@ import { TriggerFaultError } from './v3-native-client.mjs';
 
 const PARAMETER_SPECS = [
   {
+    id: 'sampler.start_offset',
+    name: 'Start',
+    minValue: 0,
+    maxValue: 100,
+    physicalDefault: 0,
+    valueType: 'float',
+    unit: '%',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.end_offset',
+    name: 'End',
+    minValue: 0,
+    maxValue: 100,
+    physicalDefault: 100,
+    valueType: 'float',
+    unit: '%',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.pitch_semitones',
+    name: 'Pitch',
+    minValue: -24,
+    maxValue: 24,
+    physicalDefault: 0,
+    valueType: 'float',
+    unit: 'st',
+    step: 0.1,
+    updateTiming: 'realtime',
+  },
+  {
+    id: 'sampler.loop_mode',
+    name: 'Loop Mode',
+    minValue: 0,
+    maxValue: 2,
+    physicalDefault: 0,
+    valueType: 'enum',
+    enumValues: ['Off', 'Forward', 'Ping-Pong'],
+    unit: '',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.loop_start',
+    name: 'Loop Start',
+    minValue: 0,
+    maxValue: 100,
+    physicalDefault: 0,
+    valueType: 'float',
+    unit: '%',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.loop_end',
+    name: 'Loop End',
+    minValue: 0,
+    maxValue: 100,
+    physicalDefault: 100,
+    valueType: 'float',
+    unit: '%',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
+    id: 'sampler.loop_fade',
+    name: 'Fade',
+    minValue: 0,
+    maxValue: 100,
+    physicalDefault: 0,
+    valueType: 'float',
+    unit: '%',
+    step: 1,
+    updateTiming: 'noteOn',
+  },
+  {
     id: 'sampler.level',
     name: 'Gain',
     minValue: -60,
@@ -24,29 +102,9 @@ const PARAMETER_SPECS = [
     step: 1,
     updateTiming: 'realtime',
   },
-  {
-    id: 'sampler.pitch_semitones',
-    name: 'Pitch',
-    minValue: -24,
-    maxValue: 24,
-    physicalDefault: 0,
-    valueType: 'float',
-    unit: 'st',
-    step: 0.1,
-    updateTiming: 'realtime',
-  },
-  {
-    id: 'sampler.start_offset',
-    name: 'Start',
-    minValue: 0,
-    maxValue: 100,
-    physicalDefault: 0,
-    valueType: 'float',
-    unit: '%',
-    step: 1,
-    updateTiming: 'noteOn',
-  },
 ];
+
+const LOOP_MODE_KEYS = ['off', 'forward', 'ping_pong'];
 
 /** Parse uncompressed PCM16 / PCM24 / IEEE Float32 RIFF WAV bytes cleanly. */
 export function decodeWavArrayBuffer(arrayBuffer) {
@@ -151,11 +209,6 @@ export class PreviewClient {
     this.latencySimulated = false;
     this.state = {
       paramValues: Object.fromEntries(PARAMETER_SPECS.map((p) => [p.id, physicalToNormalized(p, p.physicalDefault)])),
-      startFrame: 0,
-      endFrame: this.sample.samples.length,
-      loopEnabled: false,
-      loopStartFrame: 0,
-      loopEndFrame: this.sample.samples.length,
       latencySimulated: false,
       sample: this.sample,
     };
@@ -168,14 +221,25 @@ export class PreviewClient {
   snapshotState() {
     return {
       paramValues: { ...this.state.paramValues },
-      startFrame: this.state.startFrame,
-      endFrame: this.state.endFrame,
-      loopEnabled: this.state.loopEnabled,
-      loopStartFrame: this.state.loopStartFrame,
-      loopEndFrame: this.state.loopEndFrame,
       latencySimulated: this.state.latencySimulated,
       sample: this.state.sample,
     };
+  }
+
+  derivedBounds() {
+    const pv = this.state.paramValues;
+    const total = this.state.sample.samples.length;
+    const startFrame = clamp(Math.round((pv['sampler.start_offset'] ?? 0) * total), 0, Math.max(0, total - 2));
+    const endFrame = clamp(Math.round((pv['sampler.end_offset'] ?? 1) * total), startFrame + 1, total);
+    const span = Math.max(1, endFrame - startFrame);
+    const rawLoopEnd = Math.round(startFrame + (pv['sampler.loop_end'] ?? 1) * span);
+    const loopEndFrame = clamp(rawLoopEnd, startFrame + 1, endFrame);
+    const rawLoopStart = Math.round(startFrame + (pv['sampler.loop_start'] ?? 0) * span);
+    const loopStartFrame = clamp(rawLoopStart, startFrame, loopEndFrame - 1);
+    const modeIdx = Math.round(clamp(pv['sampler.loop_mode'] ?? 0, 0, 1) * 2);
+    const loopMode = LOOP_MODE_KEYS[modeIdx] ?? 'off';
+    const loopFade = clamp(pv['sampler.loop_fade'] ?? 0, 0, 1);
+    return { total, startFrame, endFrame, loopMode, loopStartFrame, loopEndFrame, loopFade };
   }
 
   pushHistory(prev = this.snapshotState()) {
@@ -202,6 +266,7 @@ export class PreviewClient {
 
   async getSession() {
     const sample = this.state.sample;
+    const bounds = this.derivedBounds();
     const parameters = PARAMETER_SPECS.map((spec) => ({
       ...spec,
       normalisedValue: this.state.paramValues[spec.id],
@@ -211,17 +276,18 @@ export class PreviewClient {
     }));
     const region = {
       id: 'main',
-      startFrame: String(this.state.startFrame),
-      endFrame: String(this.state.endFrame),
+      startFrame: String(bounds.startFrame),
+      endFrame: String(bounds.endFrame),
       loop: {
-        mode: this.state.loopEnabled ? 'forward' : 'off',
-        startFrame: String(this.state.loopStartFrame),
-        endFrame: String(this.state.loopEndFrame),
+        mode: bounds.loopMode,
+        startFrame: String(bounds.loopStartFrame),
+        endFrame: String(bounds.loopEndFrame),
+        crossfadeMs: Number(((bounds.loopFade * (bounds.loopEndFrame - bounds.loopStartFrame) * 500) / sample.sampleRateHz).toFixed(1)),
       },
     };
     return {
       mode: 'preview',
-      yaml: `metadata:\n  name: Simple Sampler\nsample:\n  name: ${sample.name}\n  start_frame: ${this.state.startFrame}\n  end_frame: ${this.state.endFrame}\n`,
+      yaml: `metadata:\n  name: Simple Sampler\nsample:\n  name: ${sample.name}\n  start_frame: ${bounds.startFrame}\n  end_frame: ${bounds.endFrame}\n`,
       document: {
         generation: this.generation,
         instrumentId: 'dandrum.simple-sampler',
@@ -290,17 +356,20 @@ export class PreviewClient {
     this.preGestureState = null;
   }
 
-  async noteOn(note, velocity = 0.85) {
-    const gainDb = normalizedToPhysical(PARAMETER_SPECS[0], this.state.paramValues['sampler.level']);
-    const pan = normalizedToPhysical(PARAMETER_SPECS[1], this.state.paramValues['sampler.pan']) / 100;
-    const pitch = normalizedToPhysical(PARAMETER_SPECS[2], this.state.paramValues['sampler.pitch_semitones']);
-    const startPct = normalizedToPhysical(PARAMETER_SPECS[3], this.state.paramValues['sampler.start_offset']) / 100;
-    const linearGain = Math.pow(10, gainDb / 20) * clamp(velocity, 0.05, 1);
-    this.peakLinear = [clamp(linearGain * (1 - Math.max(0, pan) * 0.5), 0, 1.5), clamp(linearGain * (1 - Math.max(0, -pan) * 0.5), 0, 1.5)];
-    await this.playWebAudio(note, linearGain, pan, pitch, startPct);
+  specById(id) {
+    return PARAMETER_SPECS.find((p) => p.id === id);
   }
 
-  async playWebAudio(note, gain, pan, pitchSemis, startPct) {
+  async noteOn(note, velocity = 0.85) {
+    const gainDb = normalizedToPhysical(this.specById('sampler.level'), this.state.paramValues['sampler.level']);
+    const pan = normalizedToPhysical(this.specById('sampler.pan'), this.state.paramValues['sampler.pan']) / 100;
+    const pitch = normalizedToPhysical(this.specById('sampler.pitch_semitones'), this.state.paramValues['sampler.pitch_semitones']);
+    const linearGain = Math.pow(10, gainDb / 20) * clamp(velocity, 0.05, 1);
+    this.peakLinear = [clamp(linearGain * (1 - Math.max(0, pan) * 0.5), 0, 1.5), clamp(linearGain * (1 - Math.max(0, -pan) * 0.5), 0, 1.5)];
+    await this.playWebAudio(note, linearGain, pan, pitch);
+  }
+
+  async playWebAudio(note, gain, pan, pitchSemis) {
     const AudioCtx = typeof globalThis !== 'undefined' ? globalThis.AudioContext || globalThis.webkitAudioContext : null;
     if (!AudioCtx) return;
     let ctx;
@@ -325,23 +394,29 @@ export class PreviewClient {
       }
       const srcData = this.state.sample.samples;
       const sampleRate = this.state.sample.sampleRateHz;
-      const spanFrames = Math.max(0, this.state.endFrame - this.state.startFrame);
-      const offsetFrames = Math.min(
-        this.state.endFrame - 1,
-        Math.round(this.state.startFrame + spanFrames * startPct),
-      );
-      const length = Math.max(1, this.state.endFrame - offsetFrames);
-      const buffer = ctx.createBuffer(1, srcData.length, sampleRate);
-      buffer.copyToChannel(srcData, 0);
+      const { startFrame, endFrame, loopMode, loopStartFrame, loopEndFrame } = this.derivedBounds();
+      const looping = loopMode !== 'off';
+      const loopSpan = Math.max(1, loopEndFrame - loopStartFrame);
+
+      let playData = srcData;
+      let effectiveLoopEnd = loopEndFrame;
+      if (loopMode === 'ping_pong') {
+        playData = new Float32Array(loopEndFrame + loopSpan);
+        playData.set(srcData.subarray(0, loopEndFrame), 0);
+        for (let i = 0; i < loopSpan; i += 1) {
+          playData[loopEndFrame + i] = srcData[loopEndFrame - 1 - i];
+        }
+        effectiveLoopEnd = loopEndFrame + loopSpan;
+      }
+
+      const buffer = ctx.createBuffer(1, playData.length, sampleRate);
+      buffer.copyToChannel(playData, 0);
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      source.loop = this.state.loopEnabled;
-      if (source.loop) {
-        source.loopStart = this.state.loopStartFrame / sampleRate;
-        source.loopEnd = Math.max(
-          (this.state.loopStartFrame + 1) / sampleRate,
-          this.state.loopEndFrame / sampleRate,
-        );
+      source.loop = looping;
+      if (looping) {
+        source.loopStart = loopStartFrame / sampleRate;
+        source.loopEnd = Math.max((loopStartFrame + 1) / sampleRate, effectiveLoopEnd / sampleRate);
       }
       const semitones = note - 60 + pitchSemis;
       source.playbackRate.value = Math.pow(2, semitones / 12);
@@ -354,7 +429,7 @@ export class PreviewClient {
       } else {
         source.connect(amp).connect(ctx.destination);
       }
-      const entry = { source, amp, ctx, looped: Boolean(source.loop) };
+      const entry = { source, amp, ctx, looped: looping };
       const voices = this.activeVoices.get(note) ?? new Set();
       voices.add(entry);
       this.activeVoices.set(note, voices);
@@ -362,10 +437,11 @@ export class PreviewClient {
         voices.delete(entry);
         if (voices.size === 0) this.activeVoices.delete(note);
       };
-      if (source.loop) {
-        source.start(0, offsetFrames / sampleRate);
+      const offsetSec = startFrame / sampleRate;
+      if (looping) {
+        source.start(0, offsetSec);
       } else {
-        source.start(0, offsetFrames / sampleRate, length / sampleRate);
+        source.start(0, offsetSec, Math.max(1, endFrame - startFrame) / sampleRate);
       }
     } catch (err) {
       throw new TriggerFaultError({
@@ -380,8 +456,9 @@ export class PreviewClient {
   async noteOff(note) {
     const voices = this.activeVoices.get(note);
     if (!voices || voices.size === 0) return;
+    const { loopMode } = this.derivedBounds();
     for (const entry of voices) {
-      if (!entry.looped && !this.state.loopEnabled) continue;
+      if (!entry.looped && loopMode === 'off') continue;
       try {
         const now = entry.ctx.currentTime ?? 0;
         entry.amp.gain.setValueAtTime?.(entry.amp.gain.value, now);
@@ -396,33 +473,35 @@ export class PreviewClient {
   }
   async noteHeartbeat() {}
 
-  async updateRegion({ startFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame }) {
+  async updateRegion({ startFrame, endFrame, loopEnabled, loopMode, loopStartFrame, loopEndFrame }) {
     const prev = this.snapshotState();
-    const total = this.state.sample.samples.length;
+    const bounds = this.derivedBounds();
+    const total = bounds.total || 1;
+    let nextStart = bounds.startFrame;
+    let nextEnd = bounds.endFrame;
     if (startFrame !== undefined && Number.isFinite(startFrame)) {
-      this.state.startFrame = clamp(Math.round(startFrame), 0, Math.max(0, this.state.endFrame - 1));
+      nextStart = clamp(Math.round(startFrame), 0, Math.max(0, nextEnd - 1));
+      this.state.paramValues['sampler.start_offset'] = nextStart / total;
     }
     if (endFrame !== undefined && Number.isFinite(endFrame)) {
-      this.state.endFrame = clamp(Math.round(endFrame), this.state.startFrame + 1, total);
+      nextEnd = clamp(Math.round(endFrame), nextStart + 1, total);
+      this.state.paramValues['sampler.end_offset'] = nextEnd / total;
     }
-    if (loopEnabled !== undefined) {
-      this.state.loopEnabled = Boolean(loopEnabled);
+    const span = Math.max(1, nextEnd - nextStart);
+    if (loopMode !== undefined) {
+      const idx = Math.max(0, LOOP_MODE_KEYS.indexOf(loopMode));
+      this.state.paramValues['sampler.loop_mode'] = idx / 2;
+    } else if (loopEnabled !== undefined) {
+      this.state.paramValues['sampler.loop_mode'] = loopEnabled ? 0.5 : 0;
     }
-    this.state.loopEndFrame = clamp(
-      Math.round(loopEndFrame !== undefined && Number.isFinite(loopEndFrame) ? loopEndFrame : this.state.loopEndFrame),
-      this.state.startFrame + 1,
-      this.state.endFrame,
-    );
-    this.state.loopStartFrame = clamp(
-      Math.round(loopStartFrame !== undefined && Number.isFinite(loopStartFrame) ? loopStartFrame : this.state.loopStartFrame),
-      this.state.startFrame,
-      this.state.loopEndFrame - 1,
-    );
-    this.state.loopEndFrame = clamp(
-      this.state.loopEndFrame,
-      this.state.loopStartFrame + 1,
-      this.state.endFrame,
-    );
+    if (loopStartFrame !== undefined && Number.isFinite(loopStartFrame)) {
+      const clampedStart = clamp(Math.round(loopStartFrame), nextStart, nextEnd - 1);
+      this.state.paramValues['sampler.loop_start'] = (clampedStart - nextStart) / span;
+    }
+    if (loopEndFrame !== undefined && Number.isFinite(loopEndFrame)) {
+      const clampedEnd = clamp(Math.round(loopEndFrame), nextStart + 1, nextEnd);
+      this.state.paramValues['sampler.loop_end'] = (clampedEnd - nextStart) / span;
+    }
     this.pushHistory(prev);
     return this.getSession();
   }
@@ -440,10 +519,10 @@ export class PreviewClient {
       const decoded = decodeWavArrayBuffer(buffer);
       const prev = this.snapshotState();
       this.state.sample = { id: 'user_sample', name: file.name || 'Loaded.wav', ...decoded };
-      this.state.startFrame = 0;
-      this.state.endFrame = decoded.samples.length;
-      this.state.loopStartFrame = 0;
-      this.state.loopEndFrame = decoded.samples.length;
+      this.state.paramValues['sampler.start_offset'] = 0;
+      this.state.paramValues['sampler.end_offset'] = 1;
+      this.state.paramValues['sampler.loop_start'] = 0;
+      this.state.paramValues['sampler.loop_end'] = 1;
       this.pushHistory(prev);
       return this.getSession();
     } catch (err) {

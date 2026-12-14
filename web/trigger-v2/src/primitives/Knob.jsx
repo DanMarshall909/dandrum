@@ -19,6 +19,7 @@ export function Knob({
   formattedValue,
   min = 0,
   max = 1,
+  tone = 'accent',
   onGestureStart,
   onChange,
   onGestureEnd,
@@ -96,7 +97,10 @@ export function Knob({
         <svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
           <path d={describeArc(32, 32, 24, startDeg, endDeg)} className="dd-knob-track" />
           {clamped > 0.005 && (
-            <path d={describeArc(32, 32, 24, startDeg, sweepDeg)} className="dd-knob-arc" />
+            <path
+              d={describeArc(32, 32, 24, startDeg, sweepDeg)}
+              className={`dd-knob-arc dd-knob-arc--${tone}`}
+            />
           )}
           <circle cx="32" cy="32" r="18" className="dd-knob-cap" />
           <line x1="32" y1="32" x2={pointerEnd.x} y2={pointerEnd.y} className="dd-knob-indicator" />

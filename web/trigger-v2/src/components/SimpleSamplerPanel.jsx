@@ -6,36 +6,47 @@ import { WaveformCanvas } from '../primitives/WaveformCanvas.jsx';
 import { BoundKnob } from '../registry/BoundKnob.jsx';
 import { useActions, useParameter, usePatch, useTelemetry } from '../state/hooks.mjs';
 
+const LOOP_MODES = [
+  { key: 'off', label: 'Off', norm: 0, testId: 'loop-mode-off' },
+  { key: 'forward', label: 'Fwd', norm: 0.5, testId: 'loop-mode-forward' },
+  { key: 'ping_pong', label: 'Ping-Pong', norm: 1, testId: 'loop-mode-pingpong' },
+];
+
 export function SimpleSamplerPanel() {
-  const { parameters, sources, waveform } = usePatch();
-  const startOffsetParam = useParameter('sampler.start_offset');
+  const { sources, waveform } = usePatch();
+  const startParam = useParameter('sampler.start_offset');
+  const endParam = useParameter('sampler.end_offset');
+  const loopModeParam = useParameter('sampler.loop_mode');
+  const loopStartParam = useParameter('sampler.loop_start');
+  const loopEndParam = useParameter('sampler.loop_end');
+  const loopFadeParam = useParameter('sampler.loop_fade');
   const telemetry = useTelemetry();
   const actions = useActions();
   const fileInputRef = useRef(null);
 
   const source = sources[0];
   const region = source?.regions?.[0];
-  const totalFrames = Number(source?.frameCount ?? 0);
-  const startFrame = Number(region?.startFrame ?? 0);
-  const endFrame = Number(region?.endFrame ?? totalFrames);
-  const spanFrames = Math.max(0, endFrame - startFrame);
-  const effectiveStartFrame = Math.min(
-    Math.max(startFrame, endFrame - 1),
-    Math.round(startFrame + (startOffsetParam?.value ?? 0) * spanFrames),
-  );
-  const loopEnabled = Boolean(region?.loop && region.loop.mode !== 'off');
-  const loopStartFrame = Number(region?.loop?.startFrame ?? startFrame);
-  const loopEndFrame = Number(region?.loop?.endFrame ?? endFrame);
-  const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
+  const totalFrames = Number(source?.frameCount ?? 0) || 1;
+  const baseStart = Number(region?.startFrame ?? 0);
+  const baseEnd = Number(region?.endFrame ?? totalFrames);
+  const startFrame = startParam.meta
+    ? Math.min(Math.max(0, totalFrames - 2), Math.round(startParam.value * totalFrames))
+    : baseStart;
+  const endFrame = endParam.meta
+    ? Math.max(startFrame + 1, Math.min(totalFrames, Math.round(endParam.value * totalFrames)))
+    : baseEnd;
+  const spanFrames = Math.max(1, endFrame - startFrame);
+  const loopEndFrame = loopEndParam.meta
+    ? Math.max(startFrame + 1, Math.min(endFrame, Math.round(startFrame + loopEndParam.value * spanFrames)))
+    : Number(region?.loop?.endFrame ?? endFrame);
+  const loopStartFrame = loopStartParam.meta
+    ? Math.max(startFrame, Math.min(loopEndFrame - 1, Math.round(startFrame + loopStartParam.value * spanFrames)))
+    : Number(region?.loop?.startFrame ?? startFrame);
 
-  const isOutputParam = (param) =>
-    param.unit === 'dB' || param.id.endsWith('.level') || param.id.endsWith('.pan');
-  const outputParams = parameters.filter(isOutputParam);
-  const playbackParams = parameters.filter((param) => !isOutputParam(param));
-  const groups = [
-    { id: 'output', title: 'Output', params: outputParams },
-    { id: 'playback', title: 'Playback', params: playbackParams },
-  ].filter((group) => group.params.length > 0);
+  const loopModeIndex = loopModeParam.meta ? Math.round(loopModeParam.value * 2) : 0;
+  const activeLoopMode = LOOP_MODES[loopModeIndex]?.key ?? region?.loop?.mode ?? 'off';
+  const loopEnabled = activeLoopMode !== 'off';
+  const latencySimulated = (telemetry.latency?.totalSamples ?? 0) > 0;
 
   return (
     <section className="dd-panel dd-sampler-panel" data-testid="simple-sampler-panel">
@@ -43,10 +54,17 @@ export function SimpleSamplerPanel() {
         <div>
           <h1 className="dd-panel-title">Simple Sampler</h1>
           <p className="dd-panel-subtitle">
-            {source?.name ?? source?.id ?? 'No sample loaded'} · {source?.sampleRateHz ?? 48000} Hz · {totalFrames} frames · play from frame {effectiveStartFrame}
+            {source?.name ?? source?.id ?? 'No sample loaded'} · {source?.sampleRateHz ?? 48000} Hz ·{' '}
+            {startFrame}–{endFrame} / {totalFrames} frames
           </p>
         </div>
         <div className="dd-panel-actions">
+          <Toggle
+            label="IR Latency"
+            checked={latencySimulated}
+            onChange={(checked) => actions.toggleLatencySimulation(checked)}
+            data-testid="latency-sim-toggle"
+          />
           <StatusBadge tone="neutral">Altitude 2</StatusBadge>
           <input
             ref={fileInputRef}
@@ -68,86 +86,58 @@ export function SimpleSamplerPanel() {
       <WaveformCanvas
         waveform={waveform}
         startFrame={startFrame}
-        playbackStartFrame={effectiveStartFrame}
+        playbackStartFrame={startFrame}
         endFrame={endFrame}
+        loopMode={activeLoopMode}
         loopEnabled={loopEnabled}
         loopStartFrame={loopStartFrame}
         loopEndFrame={loopEndFrame}
+        loopFade={loopFadeParam.meta ? loopFadeParam.value : 0}
         onFileDrop={actions.loadSampleFile}
       />
 
-      <div className="dd-region-bar">
-        <label className="dd-field">
-          <span>Start frame</span>
-          <input
-            type="number"
-            min={0}
-            max={Math.max(0, endFrame - 1)}
-            value={startFrame}
-            onChange={(e) => actions.updateRegion({ startFrame: Number(e.target.value) })}
-            data-testid="region-start-input"
-          />
-        </label>
-        <label className="dd-field">
-          <span>End frame</span>
-          <input
-            type="number"
-            min={startFrame + 1}
-            max={totalFrames}
-            value={endFrame}
-            onChange={(e) => actions.updateRegion({ endFrame: Number(e.target.value) })}
-            data-testid="region-end-input"
-          />
-        </label>
-        <Toggle
-          label="Loop"
-          checked={loopEnabled}
-          onChange={(checked) => actions.updateRegion({ loopEnabled: checked })}
-          data-testid="loop-toggle"
-        />
-        <label className="dd-field">
-          <span>Loop start</span>
-          <input
-            type="number"
-            min={startFrame}
-            max={Math.max(startFrame, loopEndFrame - 1)}
-            value={loopStartFrame}
-            disabled={!loopEnabled}
-            onChange={(e) => actions.updateRegion({ loopStartFrame: Number(e.target.value) })}
-            data-testid="loop-start-input"
-          />
-        </label>
-        <label className="dd-field">
-          <span>Loop end</span>
-          <input
-            type="number"
-            min={Math.min(endFrame, loopStartFrame + 1)}
-            max={endFrame}
-            value={loopEndFrame}
-            disabled={!loopEnabled}
-            onChange={(e) => actions.updateRegion({ loopEndFrame: Number(e.target.value) })}
-            data-testid="loop-end-input"
-          />
-        </label>
-        <Toggle
-          label="Test Convolution IR Latency"
-          checked={latencySimulated}
-          onChange={(checked) => actions.toggleLatencySimulation(checked)}
-          data-testid="latency-sim-toggle"
-        />
-      </div>
-
       <div className="dd-control-groups">
-        {groups.map((group) => (
-          <section key={group.id} className="dd-control-group" data-testid={`control-group-${group.id}`}>
-            <h2 className="dd-control-group-title">{group.title}</h2>
-            <div className="dd-control-group-row">
-              {group.params.map((param) => (
-                <BoundKnob key={param.id} parameterId={param.id} accent />
+        <section className="dd-control-group" data-testid="control-group-playback">
+          <h2 className="dd-control-group-title">Playback</h2>
+          <div className="dd-control-group-row">
+            <BoundKnob parameterId="sampler.start_offset" />
+            <BoundKnob parameterId="sampler.end_offset" />
+            <BoundKnob parameterId="sampler.pitch_semitones" />
+          </div>
+        </section>
+
+        <section className="dd-control-group" data-testid="control-group-loop">
+          <div className="dd-control-group-head">
+            <h2 className="dd-control-group-title">Loop</h2>
+            <div className="dd-segmented" role="group" aria-label="Loop mode">
+              {LOOP_MODES.map((mode) => (
+                <button
+                  key={mode.key}
+                  type="button"
+                  data-testid={mode.testId}
+                  aria-pressed={activeLoopMode === mode.key}
+                  className={`dd-segmented-btn ${activeLoopMode === mode.key ? 'is-active' : ''}`}
+                  onClick={() => loopModeParam.setValue(mode.norm)}
+                >
+                  {mode.label}
+                </button>
               ))}
             </div>
-          </section>
-        ))}
+          </div>
+          <div className="dd-control-group-row">
+            <BoundKnob parameterId="sampler.loop_start" tone="loop" dimmed={!loopEnabled} />
+            <BoundKnob parameterId="sampler.loop_end" tone="loop" dimmed={!loopEnabled} />
+            <BoundKnob parameterId="sampler.loop_fade" tone="loop" dimmed={!loopEnabled} />
+          </div>
+        </section>
+
+        <section className="dd-control-group" data-testid="control-group-output">
+          <h2 className="dd-control-group-title">Output</h2>
+          <div className="dd-control-group-row">
+            <BoundKnob parameterId="sampler.level" />
+            <BoundKnob parameterId="sampler.pan" />
+          </div>
+        </section>
       </div>
     </section>
   );

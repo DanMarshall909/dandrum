@@ -245,7 +245,7 @@ body {
 }
 
 .dd-control-group {
-  flex: 1 1 260px;
+  flex: 1 1 240px;
   background: var(--surface-well);
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
@@ -253,6 +253,42 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.dd-control-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dd-segmented {
+  display: inline-flex;
+  background: var(--surface-control);
+  border: 1px solid var(--border-control);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.dd-segmented-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.dd-segmented-btn.is-active {
+  background: var(--dd-mod-wash);
+  color: var(--dd-mod-a);
+  font-weight: 600;
+}
+
+.dd-bound-control.is-dimmed {
+  opacity: 0.55;
 }
 
 .dd-control-group-title {
@@ -310,6 +346,10 @@ body {
   stroke: var(--color-action);
   stroke-width: 4;
   stroke-linecap: round;
+}
+
+.dd-knob-arc--loop {
+  stroke: var(--dd-mod-a);
 }
 
 .dd-knob-cap {

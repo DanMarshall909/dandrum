@@ -6,9 +6,11 @@ export function WaveformCanvas({
   startFrame = 0,
   playbackStartFrame = startFrame,
   endFrame = 0,
-  loopEnabled = false,
+  loopMode = 'off',
+  loopEnabled = loopMode !== 'off',
   loopStartFrame = startFrame,
   loopEndFrame = endFrame,
+  loopFade = 0,
   onFileDrop,
 }) {
   const [dragOver, setDragOver] = useState(false);
@@ -31,13 +33,14 @@ export function WaveformCanvas({
         loopEnabled,
         loopStartFrame,
         loopEndFrame,
+        loopFade,
       });
     redraw();
 
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(redraw) : null;
     observer?.observe(container);
     return () => observer?.disconnect();
-  }, [waveform, startFrame, playbackStartFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame]);
+  }, [waveform, startFrame, playbackStartFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame, loopFade]);
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -64,8 +67,10 @@ export function WaveformCanvas({
         data-testid="waveform-canvas"
         data-buckets={buckets.length}
         data-start-frame={playbackStartFrame}
-        data-loop-start={loopEnabled ? loopStartFrame : undefined}
-        data-loop-end={loopEnabled ? loopEndFrame : undefined}
+        data-end-frame={endFrame}
+        data-loop-mode={loopEnabled ? loopMode : 'off'}
+        data-loop-start={loopStartFrame}
+        data-loop-end={loopEndFrame}
       />
       <input
         ref={inputRef}

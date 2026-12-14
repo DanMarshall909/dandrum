@@ -31,11 +31,14 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   expect(waveBox.width).toBeGreaterThan(200);
   expect(waveBox.height).toBeGreaterThan(80);
 
-  // Control groups and dials render side-by-side horizontally
-  const outputBox = await page.getByTestId('control-group-output').boundingBox();
+  // All three Bitwig-style control groups render side-by-side horizontally (Playback | Loop | Output)
   const playbackBox = await page.getByTestId('control-group-playback').boundingBox();
-  expect(Math.abs(outputBox.y - playbackBox.y)).toBeLessThan(10);
-  expect(playbackBox.x).toBeGreaterThan(outputBox.x);
+  const loopBox = await page.getByTestId('control-group-loop').boundingBox();
+  const outputBox = await page.getByTestId('control-group-output').boundingBox();
+  expect(Math.abs(playbackBox.y - loopBox.y)).toBeLessThan(10);
+  expect(Math.abs(loopBox.y - outputBox.y)).toBeLessThan(10);
+  expect(loopBox.x).toBeGreaterThan(playbackBox.x);
+  expect(outputBox.x).toBeGreaterThan(loopBox.x);
 
   const gainKnob = page.getByRole('slider', { name: 'Gain' });
   const panKnob = page.getByRole('slider', { name: 'Pan' });
@@ -56,30 +59,38 @@ test('Simple Sampler walking skeleton edits parameters, inspects latency, auditi
   await page.getByTestId('redo-btn').click();
   await expect(gainKnob).toHaveAttribute('aria-valuetext', '+0.5 dB');
 
-  // Start dial updates live waveform start marker and Undo restores it
-  const startKnob = page.getByRole('slider', { name: 'Start' });
+  // Start & End dials update live waveform markers and Undo restores them
+  const startKnob = page.getByRole('slider', { name: 'Start', exact: true });
+  const endKnob = page.getByRole('slider', { name: 'End', exact: true });
   await expect(waveCanvas).toHaveAttribute('data-start-frame', '0');
+  await expect(waveCanvas).toHaveAttribute('data-end-frame', '24000');
   await startKnob.focus();
   await page.keyboard.press('ArrowUp');
   await expect(startKnob).toHaveAttribute('aria-valuetext', '1%');
   await expect(waveCanvas).not.toHaveAttribute('data-start-frame', '0');
+  await endKnob.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(endKnob).toHaveAttribute('aria-valuetext', '99%');
+  await expect(waveCanvas).not.toHaveAttribute('data-end-frame', '24000');
   await page.getByTestId('undo-btn').click();
-  await expect(waveCanvas).toHaveAttribute('data-start-frame', '0');
+  await expect(waveCanvas).toHaveAttribute('data-end-frame', '24000');
 
-  // Loop toggle enables Loop Start / Loop End controls and updates waveform loop attributes
-  const loopStart = page.getByTestId('loop-start-input');
-  const loopEnd = page.getByTestId('loop-end-input');
-  await expect(loopStart).toBeDisabled();
-  await expect(loopEnd).toBeDisabled();
-  await page.getByTestId('loop-toggle').click();
-  await expect(loopStart).toBeEnabled();
-  await expect(loopEnd).toBeEnabled();
-  await loopStart.fill('2400');
-  await loopEnd.fill('12000');
-  await expect(waveCanvas).toHaveAttribute('data-loop-start', '2400');
-  await expect(waveCanvas).toHaveAttribute('data-loop-end', '12000');
-  await page.getByTestId('undo-btn').click();
-  await expect(waveCanvas).toHaveAttribute('data-loop-end', '24000');
+  // Loop mode segmented bar + Loop Start / Loop End / Fade dials update waveform attributes
+  await expect(waveCanvas).toHaveAttribute('data-loop-mode', 'off');
+  await page.getByTestId('loop-mode-forward').click();
+  await expect(waveCanvas).toHaveAttribute('data-loop-mode', 'forward');
+  const loopStartKnob = page.getByRole('slider', { name: 'Loop Start' });
+  const loopEndKnob = page.getByRole('slider', { name: 'Loop End' });
+  await loopStartKnob.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(loopStartKnob).toHaveAttribute('aria-valuetext', '1%');
+  await expect(waveCanvas).not.toHaveAttribute('data-loop-start', '0');
+  await loopEndKnob.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(loopEndKnob).toHaveAttribute('aria-valuetext', '99%');
+  await expect(waveCanvas).not.toHaveAttribute('data-loop-end', '24000');
+  await page.getByTestId('loop-mode-pingpong').click();
+  await expect(waveCanvas).toHaveAttribute('data-loop-mode', 'ping_pong');
 
   // Pointer drag adjustment on Pitch knob
   const pitchKnob = page.getByRole('slider', { name: 'Pitch' });

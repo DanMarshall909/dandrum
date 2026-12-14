@@ -28,18 +28,19 @@ function makePcm16Wav(frames = 256, sampleRate = 48_000) {
 test('PreviewClient edits parameters, undoes/redoes, decodes WAVs, simulates latency, and emits structured faults', async () => {
   const client = new PreviewClient();
   const initial = await client.getSession();
-  assert.equal(initial.document.parameters.length, 4);
-  const gainBefore = initial.document.parameters[0].normalisedValue;
+  assert.equal(initial.document.parameters.length, 9);
+  const byId = (snap, id) => snap.document.parameters.find((p) => p.id === id);
+  const gainBefore = byId(initial, 'sampler.level').normalisedValue;
 
   await client.setParameter('sampler.level', 0.25);
   let snap = await client.getSession();
-  assert.equal(snap.document.parameters[0].normalisedValue, 0.25);
+  assert.equal(byId(snap, 'sampler.level').normalisedValue, 0.25);
   assert.equal(snap.connection.history.undoCount, 1);
 
   snap = await client.undo();
-  assert.equal(snap.document.parameters[0].normalisedValue, gainBefore);
+  assert.equal(byId(snap, 'sampler.level').normalisedValue, gainBefore);
   snap = await client.redo();
-  assert.equal(snap.document.parameters[0].normalisedValue, 0.25);
+  assert.equal(byId(snap, 'sampler.level').normalisedValue, 0.25);
 
   await client.noteOn(60, 0.9);
   const tel = await client.getTelemetry();
@@ -131,6 +132,7 @@ test('PreviewClient awaits suspended AudioContext.resume before starting and sto
       mode: 'forward',
       startFrame: '4800',
       endFrame: '12000',
+      crossfadeMs: 0,
     });
     await client.noteOn(60, 0.8);
     assert.equal(events[0], 'resume');
@@ -140,6 +142,14 @@ test('PreviewClient awaits suspended AudioContext.resume before starting and sto
     await client.noteOff(60);
     assert.equal(events.some((e) => typeof e === 'string' && e.startsWith('stop:')), true);
 
+    await client.updateRegion({ loopMode: 'ping_pong' });
+    await client.noteOn(60, 0.8);
+    assert.equal(events[3].type, 'start');
+    assert.equal(events[3].loopStart, 0.1);
+    assert.equal(events[3].loopEnd, 0.4);
+    await client.noteOff(60);
+
+    await client.undo();
     const undone = await client.undo();
     assert.equal(undone.document.sources[0].regions[0].loop.mode, 'off');
   } finally {

@@ -14,7 +14,16 @@ function drawFlag(ctx, x, yBase, dirX, dirY) {
 export function drawWaveformCanvas(
   canvas,
   container,
-  { waveform, startFrame, playbackStartFrame, endFrame, loopEnabled, loopStartFrame, loopEndFrame },
+  {
+    waveform,
+    startFrame,
+    playbackStartFrame,
+    endFrame,
+    loopEnabled,
+    loopStartFrame,
+    loopEndFrame,
+    loopFade = 0,
+  },
 ) {
   const rect = container.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
@@ -124,5 +133,18 @@ export function drawWaveformCanvas(
     ctx.lineWidth = 1.5;
     drawFlag(ctx, loopStartX, height, 1, -1);
     drawFlag(ctx, loopEndX, height, -1, -1);
+    if (loopFade > 0.005) {
+      const fadePx = Math.min((loopEndX - loopStartX) * 0.5, (loopEndX - loopStartX) * loopFade * 0.5);
+      ctx.save();
+      ctx.globalAlpha = 0.7;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(loopStartX, height);
+      ctx.lineTo(loopStartX + fadePx, 0);
+      ctx.moveTo(loopEndX - fadePx, 0);
+      ctx.lineTo(loopEndX, height);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
