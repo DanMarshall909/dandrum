@@ -3,7 +3,7 @@
   "scope": "Private/local Trigger VST3 Linux proof notice inputs for the current normal+build dependency graph. Metadata and text provenance only; installed-bundle and final product qualification remain pending.",
   "first_party_license_status": "Private/local proof only; no first-party distribution licence selected; plugin binaries remain private.",
   "inputs": {
-    "cargo_lock_sha256": "1d1e5edff5c84557f2b651612cc511e9f405c876a00aff944220b1b22d18666f",
+    "cargo_lock_sha256": "874416683c093c927a74da98fb0e7ef9f6a9654e45ec76d091f7d097ecb69f0f",
     "cargo_manifest_sha256": "60703f3c73a37b678f9f42d76b476fc0739ce9129de7263d4ede4c81ed2c593a",
     "package_lock_sha256": "54204a84325693d12087c7f0764c6cd4fa9e6c41168c61b47dc9ab867723faea",
     "target": "x86_64-unknown-linux-gnu",
@@ -352,7 +352,7 @@
       "version": "0.10.0"
     },
     {
-      "checksum": "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87",
+      "checksum": "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010",
       "license_declaration": "MIT OR Apache-2.0",
       "license_files": [
         {
@@ -366,7 +366,7 @@
       ],
       "name": "cookie",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "version": "0.18.2"
+      "version": "0.18.4"
     },
     {
       "checksum": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280",

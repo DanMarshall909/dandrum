@@ -15,7 +15,7 @@
   ],
   "first_party_license_status": "Private/local beta only, as directed by the project owner on 2026-11-02; no first-party distribution licence selected.",
   "inputs": {
-    "cargo_lock_sha256": "71d348eea3fae3cef53bdfcabc742f3339281dce8e0a4f352c172ced7c45963d",
+    "cargo_lock_sha256": "eeddaf8197f91886046d160a4f653c64426425fdb42fc8df0272e3fc3fa49ee2",
     "clack_revision": "27ca28391b57a61bad4bb5099288a7bf9247350d",
     "feature": "trigger-editor",
     "package_lock_sha256": "54204a84325693d12087c7f0764c6cd4fa9e6c41168c61b47dc9ab867723faea",
@@ -470,7 +470,7 @@
       "version": "0.10.0"
     },
     {
-      "checksum": "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87",
+      "checksum": "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010",
       "license_declaration": "MIT OR Apache-2.0",
       "license_files": [
         {
@@ -484,7 +484,7 @@
       ],
       "name": "cookie",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "version": "0.18.2"
+      "version": "0.18.4"
     },
     {
       "checksum": "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280",

@@ -10,6 +10,7 @@ src/rust-engine/mutants.out/
 src/rust-engine/mutants.out.old/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+.opencode/package-lock.json
 
 # Generated coverage reports (regenerate with scripts/check-rust-coverage)
 coverage-report.txt
