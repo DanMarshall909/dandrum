@@ -5,8 +5,8 @@
 //! controller's protocol/session attachment namespace, never an arbitrary runtime.
 
 use crate::protocol::{
-    Admission, AdmittedRequest, EditorCommand, EditorConnection, EditorProtocol,
-    MAX_SAFE_GENERATION, ProtocolError,
+    Admission, AdmittedContext, AdmittedRequest, AdmittedV3Request, EditorCommand,
+    EditorConnection, EditorProtocol, MAX_SAFE_GENERATION, ProtocolError, V3Admission,
 };
 use crate::runtime::{
     PreparedRuntime, QuiescentReport, RuntimeAudio, RuntimeControl, RuntimeError, runtime_handoff,
@@ -17,7 +17,7 @@ pub use dandrum_engine::kernel::capability::{
     ParameterUpdateTiming, ParameterValueType, PatchCapabilityManifest, TemplateProvenance,
 };
 use dandrum_engine::kernel::document::load_kernel_patch_str;
-use std::{collections::VecDeque, num::NonZeroU64, path::Path};
+use std::{collections::VecDeque, num::NonZeroU64, path::Path, sync::Arc};
 
 mod selection;
 pub use selection::NativeSelectionPermit;
@@ -375,7 +375,7 @@ impl Drop for SessionWorker {
     }
 }
 
-enum EditorNoteCommand {
+pub(crate) enum EditorNoteCommand {
     On {
         note: u8,
         velocity: f64,
@@ -725,6 +725,152 @@ impl ParameterController {
         Ok(())
     }
 
+    pub(crate) fn admit_v3(&mut self, message: &str) -> Result<V3Admission, ParameterError> {
+        self.protocol
+            .admit_v3(self.host.session(), message)
+            .map_err(ParameterError::Protocol)
+    }
+
+    pub(crate) fn v3_context(&self, request: &AdmittedV3Request) -> Result<AdmittedContext, ParameterError> {
+        self.protocol
+            .admitted_v3_context(self.host.session(), request)
+            .map_err(ParameterError::Protocol)
+    }
+
+    pub(crate) fn encode_v3_reply(
+        &self,
+        attachment_id: &str,
+        request_id: &str,
+        result: Result<serde_json::Value, serde_json::Value>,
+    ) -> Result<String, ParameterError> {
+        self.protocol
+            .encode_v3_reply(self.host.session(), attachment_id, request_id, result)
+            .map_err(ParameterError::Protocol)
+    }
+
+    pub(crate) fn v3_error_payload(
+        &self,
+        code: &str,
+        message: impl Into<String>,
+        details: serde_json::Value,
+    ) -> serde_json::Value {
+        let revision = self.host.session().owner_snapshot().revision.to_string();
+        serde_json::json!({
+            "code": code,
+            "message": message.into(),
+            "details": details,
+            "revision": revision,
+            "generation": self.generation,
+        })
+    }
+
+    pub(crate) fn v3_admit_patch(
+        &mut self,
+        context: &AdmittedContext,
+        session_request_id: dandrum_instrument_session::RequestId,
+        expected_revision: u64,
+        document: Arc<str>,
+    ) -> Result<u64, ParameterError> {
+        self.ensure_session_admission_ready(&context.attachment, Some(session_request_id))?;
+        let resource_root = self.host.resource_root().to_path_buf();
+        let catalog = &self.host.sample_catalog;
+        let admission = self.host.session.admit_document_with(
+            &context.attachment,
+            session_request_id,
+            expected_revision,
+            document.clone(),
+            || {
+                Self::patch_v3_samples(&resource_root, &document, catalog).map_err(|error| {
+                    dandrum_instrument_session::SessionError::InvalidDocument(format!("{error:?}"))
+                })
+            },
+        );
+        self.finish_session_admission(session_request_id, admission)?;
+        Ok(session_request_id.0)
+    }
+
+    pub(crate) fn v3_admit_undo_redo(
+        &mut self,
+        context: &AdmittedContext,
+        session_request_id: dandrum_instrument_session::RequestId,
+        expected_revision: u64,
+        undo: bool,
+    ) -> Result<u64, ParameterError> {
+        self.ensure_session_admission_ready(&context.attachment, Some(session_request_id))?;
+        let admission = if undo {
+            self.host.session_mut().admit_undo(
+                &context.attachment,
+                session_request_id,
+                expected_revision,
+            )
+        } else {
+            self.host.session_mut().admit_redo(
+                &context.attachment,
+                session_request_id,
+                expected_revision,
+            )
+        };
+        self.finish_session_admission(session_request_id, admission)?;
+        Ok(session_request_id.0)
+    }
+
+    pub(crate) fn v3_waveform(
+        &self,
+        source_index: usize,
+        channel: u16,
+        start_frame: u64,
+        end_frame: Option<u64>,
+        bucket_count: usize,
+    ) -> Result<serde_json::Value, ParameterError> {
+        let source = self
+            .host
+            .session()
+            .prepared()
+            .sample_assets()
+            .sources()
+            .get(source_index)
+            .ok_or(ParameterError::InvalidSurface)?;
+        let sample = source.sample();
+        let total_frames = sample.frame_count() as u64;
+        let resolved_end = end_frame.unwrap_or(total_frames).min(total_frames);
+        let span = usize::try_from(resolved_end.saturating_sub(start_frame))
+            .map_err(|_| ParameterError::Protocol(ProtocolError::InvalidArguments))?;
+        let buckets = bucket_count
+            .clamp(1, dandrum_engine::MAX_WAVEFORM_BUCKETS)
+            .min(span.max(1));
+        let reduced = sample
+            .reduce_waveform(channel, start_frame, resolved_end, buckets)
+            .ok_or(ParameterError::Protocol(ProtocolError::InvalidArguments))?;
+        Ok(serde_json::json!({
+            "sourceIndex": source_index,
+            "channel": channel,
+            "sampleRateHz": sample.sample_rate_hz(),
+            "channelCount": sample.source_channel_count(),
+            "frameCount": total_frames.to_string(),
+            "startFrame": start_frame.to_string(),
+            "endFrame": resolved_end.to_string(),
+            "buckets": reduced.into_iter().map(|b| serde_json::json!({
+                "startFrame": b.start_frame.to_string(),
+                "endFrame": b.end_frame.to_string(),
+                "min": b.minimum,
+                "max": b.maximum,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    pub(crate) fn v3_telemetry(&self) -> serde_json::Value {
+        let peaks = self.runtime.take_output_peaks_db();
+        let latency = SamplerProjection::latency_json(self.host.session().prepared());
+        let snapshot = self.host.session().owner_snapshot();
+        serde_json::json!({
+            "outputPeaksDb": [peaks[0], peaks[1]],
+            "latency": latency,
+            "generation": self.generation,
+            "revision": snapshot.revision.to_string(),
+            "jobActive": self.session_job.is_some(),
+        })
+    }
+
     fn sync_parameter_metadata_from_document(&mut self) {
         let Ok(discovered) =
             public_parameters_from_document(&self.host.session().owner_snapshot().yaml)
@@ -808,7 +954,6 @@ impl ParameterController {
             .protocol
             .admitted_context(self.host.session(), request)
             .map_err(ParameterError::Protocol)?;
-        let owner = NonZeroU64::new(context.attachment_id).expect("live attachment is nonzero");
         let command = match request.command {
             EditorCommand::NoteOn {
                 note,
@@ -825,18 +970,29 @@ impl ParameterController {
             EditorCommand::NoteHeartbeat => EditorNoteCommand::Heartbeat,
             _ => return Err(ParameterError::UnsupportedCommand),
         };
+        self.apply_editor_note_context(&context, request.request_id, command, now)
+    }
+
+    pub(crate) fn apply_editor_note_context(
+        &mut self,
+        context: &AdmittedContext,
+        request_id: u64,
+        command: EditorNoteCommand,
+        now: std::time::Instant,
+    ) -> Result<(), ParameterError> {
+        let owner = NonZeroU64::new(context.attachment_id).expect("live attachment is nonzero");
         let record = self
             .editor_note_attachments
             .iter_mut()
             .flatten()
             .find(|record| record.owner == owner)
             .expect("live attachment owns note dispatch record");
-        if request.request_id <= record.watermark {
+        if request_id <= record.watermark {
             return Err(ParameterError::ReplayedEditorNote);
         }
         // Terminal even when semantic dispatch fails. Authentication failures
         // above cannot consume a genuine request's dispatch authority.
-        record.watermark = request.request_id;
+        record.watermark = request_id;
         match command {
             EditorNoteCommand::On { generation, .. } if generation != self.generation => {
                 return Err(ParameterError::StaleGeneration);
@@ -890,9 +1046,7 @@ impl ParameterController {
             .flatten()
             .find(|record| record.owner == owner)
             .expect("live dispatch record");
-        if renew
-            || matches!(request.command, EditorCommand::NoteHeartbeat) && record.activity.is_some()
-        {
+        if renew || matches!(command, EditorNoteCommand::Heartbeat) && record.activity.is_some() {
             record.activity = Some(now);
         }
         Ok(())
@@ -1080,6 +1234,22 @@ impl ParameterController {
         )
     }
 
+    pub fn open_with_document_and_root(
+        root: impl AsRef<Path>,
+        document: &str,
+        configuration: TriggerHostConfiguration,
+        instance_id: NonZeroU64,
+        event_capacity: usize,
+        automation_capacity: usize,
+    ) -> Result<(Self, RuntimeAudio), ParameterError> {
+        if !(3..=MAX_AUTOMATION_EVENTS).contains(&automation_capacity) {
+            return Err(ParameterError::InvalidCapacity);
+        }
+        let host = TriggerHost::from_document_and_root(root, document, configuration)
+            .map_err(|error| ParameterError::Host(error.to_string()))?;
+        Self::from_host_impl(host, configuration, instance_id, event_capacity, automation_capacity, false)
+    }
+
     fn open_impl(
         root: &Path,
         configuration: TriggerHostConfiguration,
@@ -1093,6 +1263,24 @@ impl ParameterController {
         }
         let host = TriggerHost::open(root, configuration)
             .map_err(|error| ParameterError::Host(error.to_string()))?;
+        Self::from_host_impl(
+            host,
+            configuration,
+            instance_id,
+            event_capacity,
+            automation_capacity,
+            reserve_events,
+        )
+    }
+
+    fn from_host_impl(
+        host: TriggerHost,
+        configuration: TriggerHostConfiguration,
+        instance_id: NonZeroU64,
+        event_capacity: usize,
+        automation_capacity: usize,
+        reserve_events: bool,
+    ) -> Result<(Self, RuntimeAudio), ParameterError> {
         let prepared = if reserve_events {
             PreparedRuntime::new_for_events(
                 host.session().prepared(),
@@ -1201,6 +1389,16 @@ impl ParameterController {
             .map_err(ParameterError::Protocol)
     }
 
+    /// Encode a bounded `v3` protocol error reply off audio using live editor authority.
+    pub fn encode_v3_protocol_error(
+        &self,
+        attachment_id: &str,
+        request_id: &str,
+        error: ProtocolError,
+    ) -> Result<String, ParameterError> {
+        crate::protocol_v3::encode_protocol_error(self, attachment_id, request_id, error)
+    }
+
     pub fn encode_editor_rejection(
         &self,
         attachment_id: &str,
@@ -1262,14 +1460,27 @@ impl ParameterController {
         if request.command != EditorCommand::GetSamplerSession {
             return Err(ParameterError::UnsupportedCommand);
         }
+        let result = self.sampler_projection_value(&context.snapshot, &request.attachment_id.to_string())?;
+        self.protocol
+            .encode_reply(
+                self.host.session(),
+                &request.attachment_id.to_string(),
+                &request.request_id.to_string(),
+                Ok(result),
+            )
+            .map_err(ParameterError::Protocol)
+    }
+
+    pub(crate) fn sampler_projection_value(
+        &self,
+        snapshot: &dandrum_instrument_session::SessionSnapshot,
+        attachment_id: &str,
+    ) -> Result<serde_json::Value, ParameterError> {
         let projection = SamplerProjection {
-            source_path: self
-                .host
-                .resource_root()
-                .join(crate::ADVANCED_DRUM_KIT_DOCUMENT),
+            source_path: self.host.resources.document_path().to_path_buf(),
             parameters: &self.parameters,
             state: self.parameter_state(),
-            instance_id: context.instance_id.to_string(),
+            instance_id: self.protocol.instance_id_string(),
             selections: self.selections.summaries(),
             active_request_id: self.session_job.as_ref().map(|job| job.request_id.0),
             next_request_id: self
@@ -1281,19 +1492,7 @@ impl ParameterController {
                 .0
                 .to_string(),
         };
-        let result = projection.value(
-            &context.snapshot,
-            self.host.session().prepared(),
-            &request.attachment_id.to_string(),
-        )?;
-        self.protocol
-            .encode_reply(
-                self.host.session(),
-                &request.attachment_id.to_string(),
-                &request.request_id.to_string(),
-                Ok(result),
-            )
-            .map_err(ParameterError::Protocol)
+        projection.value(snapshot, self.host.session().prepared(), attachment_id)
     }
 
     fn patch_samples(
@@ -1445,37 +1644,167 @@ impl ParameterController {
         Ok(samples.into_values().collect())
     }
 
+    fn patch_v3_samples(
+        resource_root: &Path,
+        document: &str,
+        catalog: &crate::samples::SampleCatalog,
+    ) -> Result<Vec<Arc<dandrum_engine::sample_snapshot::SampleSnapshot>>, ParameterError> {
+        super::patch_budget::check(document).map_err(|_| ParameterError::InvalidSurface)?;
+        let patch = load_kernel_patch_str(document).map_err(|_| ParameterError::InvalidSurface)?;
+        let root = patch.root();
+        let assets = patch.sample_assets();
+        let short = |name: &str| name.len() <= 256;
+        if root.nodes().len() > 64
+            || root.connections().len() > 128
+            || root.ports().len() > 64
+            || assets.sample_sources.len() > 256
+            || assets.sample_maps.len() > 64
+            || assets.sample_sources.iter().map(|s| s.regions.len()).sum::<usize>() > 1024
+            || assets.sample_maps.iter().map(|m| m.zones.len()).sum::<usize>() > 1024
+            || patch.metadata().name().is_some_and(|name| !short(name))
+            || patch.instrument().is_some_and(|id| !short(&id.id))
+            || root.nodes().iter().any(|node| !short(node.id().as_str()))
+            || root.ports().iter().any(|port| !short(port.name()))
+        {
+            return Err(ParameterError::InvalidSurface);
+        }
+        let instrument_root = resource_root.join("instrument");
+        let canonical_instrument_root = instrument_root.canonicalize().ok();
+        let mut samples = std::collections::BTreeMap::new();
+        for source in &assets.sample_sources {
+            if !short(&source.id)
+                || source.regions.iter().any(|r| !short(&r.id))
+                || source.slices.iter().any(|slice| !short(&slice.id))
+                || source.cues.iter().any(|cue| !short(&cue.id))
+            {
+                return Err(ParameterError::InvalidSurface);
+            }
+            let rel_path = source.resource.path();
+            if rel_path == std::path::Path::new("assets/advanced-drums.wav") {
+                continue;
+            }
+            let id = rel_path
+                .to_str()
+                .ok_or(ParameterError::InvalidSurface)?;
+            if let Ok(sample) = catalog.acquire(id) {
+                samples.insert(id.to_string(), sample);
+                continue;
+            }
+            let is_packaged_file = canonical_instrument_root.as_ref().is_some_and(|root_canon| {
+                let candidate = instrument_root.join(rel_path);
+                !candidate.is_symlink()
+                    && candidate
+                        .canonicalize()
+                        .is_ok_and(|canon| canon.starts_with(root_canon) && canon.is_file())
+            });
+            if !is_packaged_file {
+                return Err(ParameterError::InvalidSurface);
+            }
+        }
+        for map in &assets.sample_maps {
+            if !short(&map.id)
+                || map.zones.iter().any(|zone| {
+                    [
+                        zone.id.as_deref(),
+                        zone.round_robin_group.as_deref(),
+                        zone.choke_group.as_deref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .any(|id| !short(id))
+                })
+            {
+                return Err(ParameterError::InvalidSurface);
+            }
+        }
+        Ok(samples.into_values().collect())
+    }
+
+    fn ensure_session_admission_ready(
+        &mut self,
+        attachment: &dandrum_instrument_session::Attachment,
+        retained_request: Option<dandrum_instrument_session::RequestId>,
+    ) -> Result<(), ParameterError> {
+        self.check_session_worker()?;
+        if self.selections.busy() {
+            let retained = retained_request
+                .map(|request_id| {
+                    self.host
+                        .session()
+                        .request_outcome(attachment, request_id)
+                        .map_err(ParameterError::Session)
+                        .map(|outcome| outcome.is_some())
+                })
+                .transpose()?
+                .unwrap_or(false);
+            if !retained {
+                return Err(ParameterError::SessionWorkerBusy);
+            }
+        }
+        Ok(())
+    }
+
+    fn finish_session_admission(
+        &mut self,
+        id: dandrum_instrument_session::RequestId,
+        admission: Result<
+            dandrum_instrument_session::MappingAdmission,
+            dandrum_instrument_session::SessionError,
+        >,
+    ) -> Result<(), ParameterError> {
+        match admission.map_err(ParameterError::Session)? {
+            dandrum_instrument_session::MappingAdmission::Admitted(job) => {
+                self.session_job = Some(ActiveSessionJob {
+                    authority: std::sync::Arc::new(()),
+                    request_id: id,
+                    work: SessionWork::Queued(job),
+                });
+            }
+            dandrum_instrument_session::MappingAdmission::Pending
+            | dandrum_instrument_session::MappingAdmission::Completed(_) => {}
+        }
+        if self.worker.is_some()
+            && let Some(work) = self.take_queued_preparation()
+        {
+            let worker = self.worker.as_ref().expect("installed worker");
+            if let Err(
+                std::sync::mpsc::TrySendError::Full(work)
+                | std::sync::mpsc::TrySendError::Disconnected(work),
+            ) = worker
+                .requests
+                .as_ref()
+                .expect("live sender")
+                .try_send(WorkerRequest::Mapping(work))
+            {
+                let WorkerRequest::Mapping(work) = work else {
+                    unreachable!("try_send returns the submitted mapping request")
+                };
+                self.session_job.as_mut().expect("queued job").work = SessionWork::Queued(work.job);
+                return Err(ParameterError::SessionWorkerUnavailable);
+            }
+        }
+        Ok(())
+    }
+
     /// Admit structural work once. Transport correlation is separate from the
     /// native request ID retained by the persistent session.
     pub fn admit_session_command(
         &mut self,
         request: &AdmittedRequest,
     ) -> Result<String, ParameterError> {
-        use dandrum_instrument_session::{MappingAdmission, MappingRequest};
+        use dandrum_instrument_session::MappingRequest;
         let context = self
             .protocol
             .admitted_context(self.host.session(), request)
             .map_err(ParameterError::Protocol)?;
-        self.check_session_worker()?;
-        if self.selections.busy() {
-            let retained = match &request.command {
-                EditorCommand::SetZoneKeyRange { identity, .. }
-                | EditorCommand::PrepareInstrumentSessionPatch { identity, .. }
-                | EditorCommand::UndoInstrumentSession { identity }
-                | EditorCommand::RedoInstrumentSession { identity } => self
-                    .host
-                    .session()
-                    .request_outcome(&context.attachment, identity.request_id)
-                    .map_err(ParameterError::Session)?
-                    .is_some(),
-                _ => false,
-            };
-            if !retained {
-                return Err(ParameterError::SessionWorkerBusy);
-            }
-            // Retention only bypasses chooser backpressure. The native admission
-            // below still compares the complete request and rejects conflicts.
-        }
+        let retained_id = match &request.command {
+            EditorCommand::SetZoneKeyRange { identity, .. }
+            | EditorCommand::PrepareInstrumentSessionPatch { identity, .. }
+            | EditorCommand::UndoInstrumentSession { identity }
+            | EditorCommand::RedoInstrumentSession { identity } => Some(identity.request_id),
+            _ => None,
+        };
+        self.ensure_session_admission_ready(&context.attachment, retained_id)?;
         let (id, admission) = match &request.command {
             EditorCommand::SetZoneKeyRange { identity, intent } => (
                 identity.request_id,
@@ -1530,36 +1859,7 @@ impl ParameterController {
             ),
             _ => return Err(ParameterError::UnsupportedCommand),
         };
-        match admission.map_err(ParameterError::Session)? {
-            MappingAdmission::Admitted(job) => {
-                self.session_job = Some(ActiveSessionJob {
-                    authority: std::sync::Arc::new(()),
-                    request_id: id,
-                    work: SessionWork::Queued(job),
-                });
-            }
-            MappingAdmission::Pending | MappingAdmission::Completed(_) => {}
-        }
-        if self.worker.is_some()
-            && let Some(work) = self.take_queued_preparation()
-        {
-            let worker = self.worker.as_ref().expect("installed worker");
-            if let Err(
-                std::sync::mpsc::TrySendError::Full(work)
-                | std::sync::mpsc::TrySendError::Disconnected(work),
-            ) = worker
-                .requests
-                .as_ref()
-                .expect("live sender")
-                .try_send(WorkerRequest::Mapping(work))
-            {
-                let WorkerRequest::Mapping(work) = work else {
-                    unreachable!("try_send returns the submitted mapping request")
-                };
-                self.session_job.as_mut().expect("queued job").work = SessionWork::Queued(work.job);
-                return Err(ParameterError::SessionWorkerUnavailable);
-            }
-        }
+        self.finish_session_admission(id, admission)?;
         self.protocol
             .encode_reply(
                 self.host.session(),
@@ -1644,7 +1944,7 @@ impl ParameterController {
         let mut state = self.parameter_state();
         state.generation = next_generation;
         let projection = SamplerProjection {
-            source_path: self.host.resource_root().join(crate::ADVANCED_DRUM_KIT_DOCUMENT),
+            source_path: self.host.resources.document_path().to_path_buf(),
             parameters: &self.parameters, state,
             instance_id: "18446744073709551615".into(),
             selections: (0..33).map(|_| serde_json::json!({"selectionId":"18446744073709551615","phase":"preparing"})).collect(),
@@ -1687,29 +1987,7 @@ impl ParameterController {
         let EditorCommand::GetInstrumentSessionJobStatus { request_id } = request.command else {
             return Err(ParameterError::UnsupportedCommand);
         };
-        let result = if self
-            .session_job
-            .as_ref()
-            .is_some_and(|active| active.request_id == request_id)
-        {
-            self.check_session_worker()?;
-            serde_json::json!({"request_id":request_id.0.to_string(),"state":"running","revision":context.snapshot.revision.to_string(),"undoCount":context.snapshot.undo_len,"redoCount":context.snapshot.redo_len,"error":""})
-        } else {
-            let outcome = self
-                .host
-                .session()
-                .request_outcome(&context.attachment, request_id)
-                .map_err(ParameterError::Session)?
-                .ok_or(ParameterError::UnknownJob)?;
-            match &outcome.result {
-                Ok(snapshot) => {
-                    serde_json::json!({"request_id":request_id.0.to_string(),"state":"completed","revision":snapshot.revision.to_string(),"undoCount":snapshot.undo_len,"redoCount":snapshot.redo_len,"error":""})
-                }
-                Err(error) => {
-                    serde_json::json!({"request_id":request_id.0.to_string(),"state":"failed","error":format!("{error:?}")})
-                }
-            }
-        };
+        let result = self.session_job_status_value(&context, request_id)?;
         self.protocol
             .encode_reply(
                 self.host.session(),
@@ -1720,13 +1998,70 @@ impl ParameterController {
             .map_err(ParameterError::Protocol)
     }
 
+    pub(crate) fn session_job_status_value(
+        &self,
+        context: &AdmittedContext,
+        request_id: dandrum_instrument_session::RequestId,
+    ) -> Result<serde_json::Value, ParameterError> {
+        if self
+            .session_job
+            .as_ref()
+            .is_some_and(|active| active.request_id == request_id)
+        {
+            self.check_session_worker()?;
+            Ok(serde_json::json!({
+                "request_id": request_id.0.to_string(),
+                "state": "running",
+                "revision": context.snapshot.revision.to_string(),
+                "undoCount": context.snapshot.undo_len,
+                "redoCount": context.snapshot.redo_len,
+                "error": "",
+            }))
+        } else {
+            let outcome = self
+                .host
+                .session()
+                .request_outcome(&context.attachment, request_id)
+                .map_err(ParameterError::Session)?
+                .ok_or(ParameterError::UnknownJob)?;
+            Ok(match &outcome.result {
+                Ok(snapshot) => {
+                    serde_json::json!({
+                        "request_id": request_id.0.to_string(),
+                        "state": "completed",
+                        "revision": snapshot.revision.to_string(),
+                        "undoCount": snapshot.undo_len,
+                        "redoCount": snapshot.redo_len,
+                        "error": "",
+                    })
+                }
+                Err(error) => {
+                    serde_json::json!({
+                        "request_id": request_id.0.to_string(),
+                        "state": "failed",
+                        "error": format!("{error:?}"),
+                    })
+                }
+            })
+        }
+    }
+
     pub fn apply(&mut self, request: &AdmittedRequest) -> Result<ParameterReply, ParameterError> {
         let context = self
             .protocol
             .admitted_context(self.host.session(), request)
             .map_err(ParameterError::Protocol)?;
-        let generation = document_generation(context.snapshot.revision)?;
-        match &request.command {
+        self.apply_parameter_command(context.attachment_id, &context.snapshot, &request.command)
+    }
+
+    pub(crate) fn apply_parameter_command(
+        &mut self,
+        attachment_id: u64,
+        snapshot: &dandrum_instrument_session::SessionSnapshot,
+        command: &EditorCommand,
+    ) -> Result<ParameterReply, ParameterError> {
+        let generation = document_generation(snapshot.revision)?;
+        match command {
             EditorCommand::GetParameterState => {
                 return Ok(ParameterReply::State(self.parameter_state()));
             }
@@ -1735,7 +2070,7 @@ impl ParameterController {
                 generation: expected,
             } => {
                 let index = self.resolve(parameter_id, *expected, generation)?;
-                if self.gesture_owned(index, context.attachment_id)? {
+                if self.gesture_owned(index, attachment_id)? {
                     return Err(ParameterError::GestureAlreadyActive);
                 }
                 // One slot publishes Begin; the other remains reserved until
@@ -1744,12 +2079,12 @@ impl ParameterController {
                     return Err(ParameterError::QueueFull);
                 }
                 self.automation.push_back(QueuedAutomation {
-                    owner: context.attachment_id,
+                    owner: attachment_id,
                     event: AutomationEvent::Begin {
                         parameter_index: index,
                     },
                 });
-                self.gestures[index] = Some(context.attachment_id);
+                self.gestures[index] = Some(attachment_id);
                 self.reserved_ends += 1;
             }
             EditorCommand::EndGesture {
@@ -1757,11 +2092,11 @@ impl ParameterController {
                 generation: expected,
             } => {
                 let index = self.resolve(parameter_id, *expected, generation)?;
-                if !self.gesture_owned(index, context.attachment_id)? {
+                if !self.gesture_owned(index, attachment_id)? {
                     return Err(ParameterError::GestureNotActive);
                 }
                 self.automation.push_back(QueuedAutomation {
-                    owner: context.attachment_id,
+                    owner: attachment_id,
                     event: AutomationEvent::End {
                         parameter_index: index,
                     },
@@ -1774,10 +2109,11 @@ impl ParameterController {
                 value,
                 generation: expected,
             } => {
+                if !value.is_finite() || !(0.0..=1.0).contains(value) {
+                    return Err(ParameterError::Protocol(ProtocolError::InvalidArguments));
+                }
                 let index = self.resolve(parameter_id, *expected, generation)?;
-                // The sealed context recovered the exact retained command;
-                // normalization bounds were checked before its admission.
-                let active = self.gesture_owned(index, context.attachment_id)?;
+                let active = self.gesture_owned(index, attachment_id)?;
                 let sequence = document_generation(self.admitted_sequence)?;
                 if self.automation_slots() < if active { 1 } else { 3 }
                     || self.runtime.event_slots() == 0
@@ -1785,27 +2121,22 @@ impl ParameterController {
                     return Err(ParameterError::QueueFull);
                 }
                 let parameter = &self.parameters[index];
-                // Rounding can otherwise put normalized endpoints just outside
-                // an accepted nonbinary physical interval (for example -0.1..0.3).
                 let physical = parameter
                     .normalized_to_physical(*value)
-                    .expect("sealed protocol admission validates normalized values");
-                // Both producers are exclusively owned here. The audio consumer
-                // can only free runtime slots, and no caller can fill our main
-                // queue between this check and publication of the complete value.
+                    .ok_or(ParameterError::Protocol(ProtocolError::InvalidArguments))?;
                 self.runtime
                     .send_parameter(parameter.root_index, physical, sequence)
                     .map_err(ParameterError::Runtime)?;
                 if !active {
                     self.automation.push_back(QueuedAutomation {
-                        owner: context.attachment_id,
+                        owner: attachment_id,
                         event: AutomationEvent::Begin {
                             parameter_index: index,
                         },
                     });
                 }
                 self.automation.push_back(QueuedAutomation {
-                    owner: context.attachment_id,
+                    owner: attachment_id,
                     event: AutomationEvent::Value {
                         parameter_index: index,
                         value: physical,
@@ -1813,7 +2144,7 @@ impl ParameterController {
                 });
                 if !active {
                     self.automation.push_back(QueuedAutomation {
-                        owner: context.attachment_id,
+                        owner: attachment_id,
                         event: AutomationEvent::End {
                             parameter_index: index,
                         },
@@ -2011,11 +2342,12 @@ impl SamplerProjection<'_> {
             }).collect::<Vec<_>>();
             json!({"id":map.id,"selectionMode":prepared.selection_mode().unwrap_or("first_match"),"selectionSeed":prepared.selection_seed().to_string(),"zones":zones})
         }).collect::<Vec<_>>();
+        let latency = Self::latency_json(prepared);
         let mut result = json!({"yaml":snapshot.yaml,
             "sourcePath":source_path,
             "sampleSelections":self.selections,
             "document":{"generation":state.generation,"instrumentId":patch.instrument().map(|identity| identity.id.as_str()).unwrap_or(""),
-                "parameters":parameters,"buses":buses,"sources":sources,"maps":maps},
+                "parameters":parameters,"buses":buses,"sources":sources,"maps":maps,"latency":latency},
             "connection":{"version":CONNECTION_CONTRACT_VERSION,"instanceId":self.instance_id,
                 "attachmentId":attachment_id,"revision":snapshot.revision.to_string(),"nextRequestId":self.next_request_id,
                 "limits":{"attachments":ATTACHMENT_LIMIT,"history":HISTORY_LIMIT,"outcomes":OUTCOME_LIMIT,"activeRequests":ACTIVE_REQUEST_LIMIT},
@@ -2024,6 +2356,67 @@ impl SamplerProjection<'_> {
             result["connection"]["activeRequestId"] = id.to_string().into();
         }
         Ok(result)
+    }
+
+    fn latency_json(prepared: &dandrum_engine::preparation::PreparedKernelInstrument) -> serde_json::Value {
+        const LATENCY_SUMMARY_LIMIT: usize = 32;
+        let report = prepared.latency_report();
+        let samples_to_ms = |samples: u32| -> f64 {
+            if report.sample_rate_hz > 0.0 {
+                f64::from(samples) * 1000.0 / report.sample_rate_hz
+            } else {
+                0.0
+            }
+        };
+        let contributors = report
+            .contributors
+            .iter()
+            .take(LATENCY_SUMMARY_LIMIT)
+            .map(|entry| {
+                let mut value = serde_json::json!({
+                    "nodeId": entry.node_id,
+                    "definition": entry.definition,
+                    "ownSamples": entry.own_samples,
+                    "accumulatedSamples": entry.accumulated_samples,
+                    "samples": entry.own_samples,
+                    "ms": samples_to_ms(entry.own_samples),
+                    "criticalPath": entry.on_critical_path,
+                });
+                if let Some(path) = &entry.region_path {
+                    value["regionPath"] = serde_json::Value::String(path.clone());
+                }
+                value
+            })
+            .collect::<Vec<_>>();
+        let compensations = report
+            .compensations
+            .iter()
+            .take(LATENCY_SUMMARY_LIMIT)
+            .map(|entry| {
+                let mut value = serde_json::json!({
+                    "fromNode": entry.source,
+                    "delaySamples": entry.samples,
+                    "ms": samples_to_ms(entry.samples),
+                });
+                if let Some(path) = &entry.region_path {
+                    value["regionPath"] = serde_json::Value::String(path.clone());
+                }
+                if let Some(destination) = &entry.destination {
+                    value["toNode"] = serde_json::Value::String(destination.clone());
+                }
+                if let Some(port) = &entry.root_port {
+                    value["rootPort"] = serde_json::Value::String(port.clone());
+                }
+                value
+            })
+            .collect::<Vec<_>>();
+        serde_json::json!({
+            "totalSamples": report.total_samples,
+            "sampleRateHz": report.sample_rate_hz,
+            "totalMs": samples_to_ms(report.total_samples),
+            "contributors": contributors,
+            "compensations": compensations,
+        })
     }
 }
 struct ProjectedActivation<'a> {
@@ -2067,6 +2460,26 @@ impl dandrum_instrument_session::ActivationHost for ProjectedActivation<'_> {
                 "maxValue",
             ] {
                 parameter[field] = "0".repeat(25).into();
+            }
+        }
+        let sentinel = "0".repeat(25);
+        if let Some(latency) = result["document"]["latency"].as_object_mut() {
+            for field in ["totalSamples", "sampleRateHz", "totalMs"] {
+                latency.insert(field.into(), sentinel.clone().into());
+            }
+            if let Some(contributors) = latency.get_mut("contributors").and_then(|v| v.as_array_mut()) {
+                for entry in contributors {
+                    for field in ["ownSamples", "accumulatedSamples", "samples", "ms"] {
+                        entry[field] = sentinel.clone().into();
+                    }
+                }
+            }
+            if let Some(compensations) = latency.get_mut("compensations").and_then(|v| v.as_array_mut()) {
+                for entry in compensations {
+                    for field in ["delaySamples", "ms"] {
+                        entry[field] = sentinel.clone().into();
+                    }
+                }
             }
         }
         let frame = serde_json::json!({"version":2,"instanceId":self.projection.instance_id,

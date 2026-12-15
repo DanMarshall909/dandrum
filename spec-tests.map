@@ -1224,6 +1224,12 @@ AC latency-compensation :: Nodes report processing latency :: Primitive reports 
   fp 129b595095db
   test rust:primitive_reports_zero_latency
 
+AC latency-compensation :: Prepared instrument exposes latency attribution report :: Prepared latency report attributes convolution and compensation branches
+  fp 1f929c8e4608
+  test rust:prepared_latency_report_attributes_convolution_and_dry_wet_compensation
+  test rust:prepared_latency_report_includes_poly_region_inner_contributor
+  test rust:node_latencies_mark_critical_path_and_exclude_non_critical_branch
+
 AC midi-drum-loop-demo :: Broad drum loop integration verification :: Integration verification covers load schedule and render
   fp 731048817dcc
   test rust:drum_machine_loop_schedule_loads_routes_and_renders_audio
@@ -2873,6 +2879,23 @@ AC trigger-vst3-feasibility :: Signed note processing and public values remain p
   test rust:fractional_clocks_zero_sample_flush_and_two_audio_instances_keep_independent_time
   test rust:rejected_configuration_and_malformed_batches_preserve_the_sounding_cursor
   test rust:controller_projects_all_named_values_without_an_instrument_session
+
+AC trigger-v2-walking-skeleton :: Host exposes named-JSON v3 editor protocol with waveforms, metering, latency, and structured faults :: Host v3 protocol serves session latency, waveforms, meters, parameter edits, and structured faults
+  fp fb7b4f6df7c4
+  test rust:v3_simple_sampler_serves_waveforms_meters_parameters_notes_undo_and_faults
+  test rust:v3_session_reports_real_latency_attribution_for_convolution_graph
+
+AC trigger-v2-walking-skeleton :: Simple Sampler walking skeleton supports end-to-end sample editing, playbar, latency inspection, and fault logging :: Simple Sampler walking skeleton edits parameters, inspects latency, plays notes, and logs invalid file faults
+  fp a3784bfb72da
+  test js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs
+  test rust:trigger_v2_native_v3_editor_boots_controls_parameters_and_renders_audio
+  test js:web/trigger-v2/tests/unit/preview-client.test.mjs
+
+AC trigger-v2-walking-skeleton :: Trigger v2 walking skeleton builds on authored D8 primitives and metadata-driven registry :: ComponentRegistry resolves Simple Sampler and Altitude 1 MetadataAutoPanel without fixture coupling
+  fp 68193a7b6249
+  test js:web/trigger-v2/tests/unit/registry.test.mjs
+  test js:web/trigger-v2/tests/unit/component-guard.test.mjs
+  test js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs
 
 AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Curves retain exact timing across block partitions
   fp 6be17d0e1128

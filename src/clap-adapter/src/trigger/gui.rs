@@ -425,6 +425,8 @@ impl Core {
             }
             Err(_) => return,
         };
+        let request_id = request.request_id().to_owned();
+        let is_v3 = request.is_v3();
         let permit = Rc::new(permit);
         let callback_permit = Rc::clone(&permit);
         let weak = Rc::downgrade(self);
@@ -454,11 +456,19 @@ impl Core {
                     };
                     let _ =
                         controller.fail_sample_selection(&permit, SampleError::NativeUnavailable);
-                    controller.encode_editor_reply(
-                        attachment,
-                        request.request_id(),
-                        Err(ProtocolError::CommandRejected),
-                    )
+                    if is_v3 {
+                        controller.encode_v3_protocol_error(
+                            attachment,
+                            &request_id,
+                            ProtocolError::CommandRejected,
+                        )
+                    } else {
+                        controller.encode_editor_reply(
+                            attachment,
+                            &request_id,
+                            Err(ProtocolError::CommandRejected),
+                        )
+                    }
                 };
                 if let Ok(reply) = reply {
                     self.deliver(child, &reply);

@@ -30,6 +30,14 @@ pub fn dispatch_with_publication(
     request_id: &str,
     message: &str,
 ) -> Result<(String, Option<u64>), ParameterError> {
+    if crate::protocol_v3::is_v3_frame(message) {
+        return crate::protocol_v3::dispatch_with_publication(
+            controller,
+            attachment,
+            request_id,
+            message,
+        );
+    }
     let mut publication = None;
     let result = match controller.admit(message).map_err(input_error) {
         Ok(Admission::New(request)) => match request.command {
@@ -118,6 +126,9 @@ pub fn begin_native_selection(
     attachment: &str,
     request: &BrowserRequest<'_>,
 ) -> Result<NativeSelectionAdmission, ParameterError> {
+    if crate::protocol_v3::is_v3_frame(request.message()) {
+        return crate::protocol_v3::begin_native_selection(controller, attachment, request);
+    }
     let result = match controller.admit(request.message()) {
         Ok(Admission::New(request)) => controller.begin_sample_selection(&request),
         Ok(Admission::Duplicate { .. }) => {

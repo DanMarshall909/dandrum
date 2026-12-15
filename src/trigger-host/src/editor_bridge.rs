@@ -8,6 +8,7 @@ use std::num::NonZeroU64;
 pub struct BrowserRequest<'a> {
     request_id: String,
     native_selection: bool,
+    v3: bool,
     message: &'a str,
 }
 impl BrowserRequest<'_> {
@@ -16,6 +17,9 @@ impl BrowserRequest<'_> {
     }
     pub fn is_native_selection(&self) -> bool {
         self.native_selection
+    }
+    pub fn is_v3(&self) -> bool {
+        self.v3
     }
     pub fn message(&self) -> &str {
         self.message
@@ -42,7 +46,11 @@ pub fn browser_request<'a>(attachment: &str, message: &'a str) -> Option<Browser
     }
     Some(BrowserRequest {
         request_id: request_id.to_owned(),
-        native_selection: frame["method"].as_str() == Some("chooseSamplerFiles"),
+        native_selection: matches!(
+            frame["method"].as_str(),
+            Some("chooseSamplerFiles" | "files.choose")
+        ),
+        v3: frame["version"].as_u64() == Some(u64::from(crate::protocol::V3_PROTOCOL_VERSION)),
         message,
     })
 }

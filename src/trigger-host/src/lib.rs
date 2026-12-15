@@ -11,6 +11,7 @@ pub mod editor_commands;
 pub mod parameters;
 mod patch_budget;
 pub mod protocol;
+pub mod protocol_v3;
 pub mod runtime;
 pub mod samples;
 pub mod state;
@@ -106,12 +107,35 @@ impl From<SessionError> for TriggerHostError {
 
 pub struct PackagedResources {
     root: PathBuf,
+    document_path: PathBuf,
     document: String,
 }
 
 impl PackagedResources {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, PackagedResourceError> {
-        let root = root.as_ref();
+        let canonical = Self::canonical_root(root.as_ref())?;
+        let document = Self::read_current_document_from(&canonical)?;
+        let document_path = Self::regular_file(&canonical, ADVANCED_DRUM_KIT_DOCUMENT)?;
+        Ok(Self {
+            root: canonical,
+            document_path,
+            document,
+        })
+    }
+
+    pub(crate) fn from_document_and_root(
+        root: impl AsRef<Path>,
+        document: impl Into<String>,
+    ) -> Result<Self, PackagedResourceError> {
+        let canonical = Self::canonical_root(root.as_ref())?;
+        Ok(Self {
+            document_path: canonical.join(ADVANCED_DRUM_KIT_DOCUMENT),
+            root: canonical,
+            document: document.into(),
+        })
+    }
+
+    fn canonical_root(root: &Path) -> Result<PathBuf, PackagedResourceError> {
         let canonical = root.canonicalize().map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
                 PackagedResourceError::MissingRoot
@@ -122,15 +146,15 @@ impl PackagedResources {
         if root.is_symlink() || !canonical.is_dir() {
             return Err(PackagedResourceError::InvalidRoot);
         }
-        let document = Self::read_current_document_from(&canonical)?;
-        Ok(Self {
-            root: canonical,
-            document,
-        })
+        Ok(canonical)
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub(crate) fn document_path(&self) -> &Path {
+        &self.document_path
     }
 
     fn instrument_root(&self) -> PathBuf {
@@ -182,6 +206,22 @@ impl TriggerHost {
         configuration: TriggerHostConfiguration,
     ) -> Result<Self, TriggerHostError> {
         let resources = PackagedResources::open(resource_root)?;
+        Self::from_resources(resources, configuration)
+    }
+
+    pub fn from_document_and_root(
+        resource_root: impl AsRef<Path>,
+        document: &str,
+        configuration: TriggerHostConfiguration,
+    ) -> Result<Self, TriggerHostError> {
+        let resources = PackagedResources::from_document_and_root(resource_root, document)?;
+        Self::from_resources(resources, configuration)
+    }
+
+    fn from_resources(
+        resources: PackagedResources,
+        configuration: TriggerHostConfiguration,
+    ) -> Result<Self, TriggerHostError> {
         let settings = RealtimeRenderSettings {
             sample_rate_hz: configuration.sample_rate_hz,
             block_size_frames: configuration.max_block_frames,

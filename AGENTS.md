@@ -120,6 +120,11 @@
   do not run it blindly to silence the gate.
 - Treat each verified material change as a commit boundary. Before committing, inspect `git status`, `git diff`, and
   recent log, stage only the intended files, and commit the focused change separately from unrelated work.
+- Always keep ticket progress current: whenever completing a verified slice, milestone, or push, update the relevant
+  GitHub issue(s) (and epic when applicable) with evidence-backed progress comments or checklist updates—citing
+  branch/commit, verified commands/results, and remaining work—and update OpenSpec `tasks.md` where applicable. Follow
+  `track-github-work`: keep GitHub Issues as the single workflow authority and close issues only when all acceptance
+  criteria and merge/completion rules are met.
 
 ## Current Technical Debt
 
