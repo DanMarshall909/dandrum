@@ -498,3 +498,59 @@ connections:
         latency["totalSamples"]
     );
 }
+
+#[test]
+fn v3_apply_patch_rejects_unknown_or_oversized_params_without_consuming_replay_budget() {
+    let package = tempfile::tempdir().unwrap();
+    let assets_dir = package.path().join("instrument/assets");
+    std::fs::create_dir_all(&assets_dir).unwrap();
+    write_pcm_wav(&assets_dir.join("sample.wav"), 2, 48_000, 4096, 16_000);
+
+    let doc = simple_sampler_yaml(0.0);
+    let (mut host, _audio) = ParameterController::open_with_document_and_root(
+        package.path(),
+        &doc,
+        TriggerHostConfiguration {
+            sample_rate_hz: SampleRate::new(48_000.0).unwrap(),
+            max_block_frames: 64,
+        },
+        NonZeroU64::new(99).unwrap(),
+        16,
+        8,
+    )
+    .unwrap();
+    let attachment = host.attach_editor().unwrap().attachment_id;
+
+    let (bad_unknown, _) = call_v3(
+        &mut host,
+        &attachment,
+        1,
+        "session.applyPatch",
+        json!({
+            "sessionRequestId": "10",
+            "expectedRevision": 1,
+            "yaml": simple_sampler_yaml(0.0),
+            "junk": "x".repeat(100_000),
+        }),
+    );
+    assert_eq!(bad_unknown["status"], "error");
+    assert_eq!(bad_unknown["error"]["code"], "invalidArguments");
+
+    let (oversized_yaml, _) = call_v3(
+        &mut host,
+        &attachment,
+        1,
+        "session.applyPatch",
+        json!({
+            "sessionRequestId": "11",
+            "expectedRevision": 1,
+            "yaml": "x".repeat(dandrum_trigger_host::protocol::PATCH_DOCUMENT_BYTES_LIMIT + 1),
+        }),
+    );
+    assert_eq!(oversized_yaml["status"], "error");
+    assert_eq!(oversized_yaml["error"]["code"], "oversized");
+
+    // Rejected requests must not have consumed request_id 1 or replay budget.
+    let (ok_after, _) = call_v3(&mut host, &attachment, 1, "session.get", json!({}));
+    assert_eq!(ok_after["status"], "ok");
+}

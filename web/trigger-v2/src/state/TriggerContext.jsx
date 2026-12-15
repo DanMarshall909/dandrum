@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createTriggerClient } from '../engine/client-factory.mjs';
-import { formatEditableValue, formatParameterValue, formatTimingBadge, parseParameterInput, stepNormalizedValue } from '../engine/metadata-format.mjs';
+import { createTriggerActions } from './trigger-actions.mjs';
 
 export const TriggerContext = createContext(null);
 
@@ -82,104 +82,24 @@ export function TriggerProvider({ client: injectedClient, children }) {
 
   const generation = session?.document?.generation ?? telemetry.generation ?? 1;
 
-  const actions = useMemo(() => ({
-    async beginGesture(parameterId) {
-      await client.beginGesture(parameterId, generation);
-    },
-    async setParameter(parameterId, normalizedValue) {
-      setParamValues((prev) => ({ ...prev, [parameterId]: normalizedValue }));
-      await client.setParameter(parameterId, normalizedValue, generation);
-    },
-    async endGesture(parameterId) {
-      await client.endGesture(parameterId, generation);
-      const snap = await client.getSession();
-      await applySessionSnapshot(snap);
-    },
-    async stepParameter(meta, deltaSteps) {
-      const current = paramValues[meta.id] ?? meta.normalisedValue ?? 0;
-      const next = stepNormalizedValue(meta, current, deltaSteps);
-      setParamValues((prev) => ({ ...prev, [meta.id]: next }));
-      await client.setParameter(meta.id, next, generation);
-      const snap = await client.getSession();
-      await applySessionSnapshot(snap);
-    },
-    async resetParameter(meta) {
-      const target = meta.normalisedDefaultValue ?? 0;
-      setParamValues((prev) => ({ ...prev, [meta.id]: target }));
-      await client.setParameter(meta.id, target, generation);
-      const snap = await client.getSession();
-      await applySessionSnapshot(snap);
-    },
-    async undo() {
-      const snap = await client.undo();
-      await applySessionSnapshot(snap);
-    },
-    async redo() {
-      const snap = await client.redo();
-      await applySessionSnapshot(snap);
-    },
-    async noteOn(note, velocity = 0.85) {
-      setSelectedNote(note);
-      setActiveNotes((prev) => new Set(prev).add(note));
-      try {
-        await client.noteOn(note, velocity, generation);
-        const t = await client.getTelemetry();
-        setTelemetry(t);
-      } catch (err) {
-        recordFault(err);
-      }
-    },
-    async noteOff(note) {
-      setActiveNotes((prev) => {
-        const next = new Set(prev);
-        next.delete(note);
-        return next;
-      });
-      await client.noteOff(note, generation);
-    },
-    async loadSampleFile(file) {
-      if (!client.loadSampleFile) return;
-      try {
-        const snap = await client.loadSampleFile(file);
-        await applySessionSnapshot(snap);
-      } catch (err) {
-        recordFault(err);
-      }
-    },
-    async updateRegion(patch) {
-      if (!client.updateRegion) return;
-      try {
-        const snap = await client.updateRegion(patch);
-        await applySessionSnapshot(snap);
-      } catch (err) {
-        recordFault(err);
-      }
-    },
-    async toggleLatencySimulation(enabled) {
-      if (!client.toggleLatencySimulation) return;
-      const snap = await client.toggleLatencySimulation(enabled);
-      await applySessionSnapshot(snap);
-    },
-    snapFrame: (targetFrame, minFrame, maxFrame) =>
-      client.snapFrame
-        ? client.snapFrame(targetFrame, minFrame, maxFrame)
-        : Math.max(minFrame, Math.min(maxFrame, Math.round(targetFrame))),
-    setQwertyEnabled,
-    setFaultDrawerOpen,
-    clearFaults: () => setFaultLog([]),
-    formatValue: formatParameterValue,
-    formatEditable: formatEditableValue,
-    formatTiming: formatTimingBadge,
-    async commitParameterText(meta, rawText) {
-      const next = parseParameterInput(meta, rawText);
-      if (next === null) return false;
-      setParamValues((prev) => ({ ...prev, [meta.id]: next }));
-      await client.setParameter(meta.id, next, generation);
-      const snap = await client.getSession();
-      await applySessionSnapshot(snap);
-      return true;
-    },
-  }), [applySessionSnapshot, client, generation, paramValues, recordFault]);
+  const actions = useMemo(
+    () =>
+      createTriggerActions({
+        client,
+        generation,
+        paramValues,
+        setParamValues,
+        applySessionSnapshot,
+        setSelectedNote,
+        setActiveNotes,
+        setTelemetry,
+        setQwertyEnabled,
+        setFaultDrawerOpen,
+        setFaultLog,
+        recordFault,
+      }),
+    [applySessionSnapshot, client, generation, paramValues, recordFault],
+  );
 
   const value = useMemo(() => ({
     session,

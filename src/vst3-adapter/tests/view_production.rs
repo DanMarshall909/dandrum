@@ -1597,6 +1597,15 @@ fn trigger_v2_native_v3_editor_boots_controls_parameters_and_renders_audio() {
         javascript(
             &clock,
             &browser,
+            "String(document.querySelector('[data-testid=\"load-wav-btn\"]') === null)"
+        ),
+        "true",
+        "native mode must not render preview-only Load WAV button"
+    );
+    assert_eq!(
+        javascript(
+            &clock,
+            &browser,
             "(() => { const c = document.querySelector('[data-testid=\"waveform-canvas\"]'); \
              const r = c?.getBoundingClientRect(); \
              return String(Boolean(c && r && r.width > 0 && Number(c.dataset.buckets) > 0)); })()"

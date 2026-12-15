@@ -1346,3 +1346,133 @@ fn native_selection_results_require_the_scoped_permit_and_preserve_once_only_out
     assert_eq!(unsafe { processor.terminate() }, kResultOk);
     assert!(clock.handlers.borrow().is_empty());
 }
+
+#[test]
+fn v3_files_choose_completes_native_selection_status_and_release() {
+    use std::os::unix::ffi::OsStrExt;
+    let bundle = Bundle::new();
+    let module = bundle.load();
+    let (clock, factory, _context) = runloop::host(&module);
+    let processor = module.class_from::<IComponent>(&factory, &PROCESSOR);
+    assert_eq!(
+        unsafe { processor.initialize(std::ptr::null_mut()) },
+        kResultOk
+    );
+    let p = processor.cast::<IConnectionPoint>().unwrap();
+    let frames = Rc::new(RefCell::new(Vec::new()));
+    let host = ComWrapper::new(Host {
+        processor: Rc::new(p.clone()),
+        frames: frames.clone(),
+        faults: Rc::new(Faults::default()),
+    })
+    .to_com_ptr::<IConnectionPoint>()
+    .unwrap();
+    assert_eq!(unsafe { p.connect(host.as_ptr()) }, kResultOk);
+    let control = observed(&frames, None, "projection");
+    assert_eq!(send(&p, &offer(&control, 1)), kResultOk);
+    let view = observed(&frames, Some(1), "projection");
+    let bootstrap: Value =
+        serde_json::from_str(view["body"]["frame"].as_str().unwrap()).unwrap();
+
+    let mut serial = 0u64;
+    let mut send_v3 = |method: &str, params: Value| {
+        serial += 1;
+        let frame = json!({
+            "version": 3,
+            "attachmentId": bootstrap["attachmentId"],
+            "requestId": serial.to_string(),
+            "method": method,
+            "params": params,
+        })
+        .to_string();
+        assert_eq!(
+            send(
+                &p,
+                &packet(
+                    &control,
+                    Some((1, &view)),
+                    serial,
+                    json!({"type": "request", "frame": frame}),
+                )
+            ),
+            kResultOk
+        );
+        let reply = observed(&frames, Some(1), "reply");
+        let parsed: Value = serde_json::from_str(reply["body"]["frame"].as_str().unwrap()).unwrap();
+        assert_eq!(parsed["version"], 3, "{parsed}");
+        assert_eq!(parsed["status"], "ok", "{parsed}");
+        parsed["result"].clone()
+    };
+
+    let choice = send_v3("files.choose", json!({}));
+    assert_eq!(choice["phase"], "choosing");
+
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("v3-selected.wav");
+    let wav: &[u8] = &[
+        82, 73, 70, 70, 52, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 2, 0, 0,
+        125, 0, 0, 0, 244, 1, 0, 4, 0, 16, 0, 100, 97, 116, 97, 16, 0, 0, 0, 0, 160, 0, 64, 0, 32,
+        0, 224, 0, 192, 0, 16, 0, 64, 0, 160,
+    ];
+    std::fs::write(&path, wav).unwrap();
+
+    assert_eq!(
+        send(
+            &p,
+            &packet(
+                &control,
+                Some((1, &view)),
+                0,
+                json!({
+                    "type": "nativeSelection",
+                    "request": 1,
+                    "result": {"status": "selected", "paths": [path.as_os_str().as_bytes()]},
+                }),
+            )
+        ),
+        kResultOk
+    );
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let ready = loop {
+        clock.tick();
+        let status = send_v3("files.status", json!({"selectionId": choice["selectionId"]}));
+        if status["phase"] == "ready" {
+            break status;
+        }
+        assert_eq!(status["phase"], "preparing");
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::yield_now();
+    };
+    assert_eq!(
+        ready["files"][0]["contentSha256"],
+        "2e484972f38876c961b3c23fb4952487dce3e18501c7fb0efd1b8cb7011734d5"
+    );
+    assert_eq!(ready["files"][0]["encodedBytes"], 60);
+
+    let released = send_v3("files.release", json!({"selectionId": choice["selectionId"]}));
+    assert_eq!(released["released"], true);
+
+    let second = send_v3("files.choose", json!({}));
+    assert_eq!(second["phase"], "choosing");
+    assert_eq!(
+        send(
+            &p,
+            &packet(
+                &control,
+                Some((1, &view)),
+                0,
+                json!({
+                    "type": "nativeSelection",
+                    "request": serial,
+                    "result": {"status": "cancelled"},
+                }),
+            )
+        ),
+        kResultOk
+    );
+
+    close(&p, &control, 1, &view);
+    assert_eq!(unsafe { processor.terminate() }, kResultOk);
+    assert!(clock.handlers.borrow().is_empty());
+}

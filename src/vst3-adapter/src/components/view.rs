@@ -406,10 +406,8 @@ impl ViewCore {
         {
             return;
         }
-        let Ok(reply) = serde_json::from_str::<serde_json::Value>(frame) else {
-            return;
-        };
-        if reply["status"] != "accepted" || reply["result"]["phase"] != "choosing" {
+        if !selection_reply_is_choosing(frame) {
+            connection.selection_request.set(None);
             return;
         }
         connection.selection_started.set(sequence);
@@ -806,5 +804,38 @@ impl IPlugViewContentScaleSupportTrait for View {
         }
         self.content_scale.set(factor);
         kResultOk
+    }
+}
+
+fn selection_reply_is_choosing(frame: &str) -> bool {
+    let Ok(reply) = serde_json::from_str::<serde_json::Value>(frame) else {
+        return false;
+    };
+    matches!(reply["status"].as_str(), Some("accepted" | "ok"))
+        && reply["result"]["phase"].as_str() == Some("choosing")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::selection_reply_is_choosing;
+
+    #[test]
+    fn selection_reply_is_choosing_accepts_v1_v2_and_v3_choosing_replies_only() {
+        assert!(selection_reply_is_choosing(
+            r#"{"version":1,"status":"accepted","result":{"phase":"choosing","selectionId":"1"}}"#
+        ));
+        assert!(selection_reply_is_choosing(
+            r#"{"version":3,"status":"ok","result":{"phase":"choosing","selectionId":"1"}}"#
+        ));
+        assert!(!selection_reply_is_choosing(
+            r#"{"version":3,"status":"error","error":{"code":"busy"}}"#
+        ));
+        assert!(!selection_reply_is_choosing(
+            r#"{"version":1,"status":"rejected","error":"busy"}"#
+        ));
+        assert!(!selection_reply_is_choosing(
+            r#"{"version":3,"status":"ok","result":{"phase":"ready"}}"#
+        ));
+        assert!(!selection_reply_is_choosing("not json"));
     }
 }

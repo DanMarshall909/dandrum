@@ -152,6 +152,20 @@ pub fn begin_native_selection(
     }
 }
 
+pub fn encode_protocol_error(
+    controller: &ParameterController,
+    attachment_id: &str,
+    request_id: &str,
+    error: ProtocolError,
+) -> Result<String, ParameterError> {
+    encode_reply(
+        controller,
+        attachment_id,
+        request_id,
+        Err(Fault::from_protocol(error)),
+    )
+}
+
 fn encode_reply(
     controller: &ParameterController,
     attachment: &str,

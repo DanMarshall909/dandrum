@@ -416,7 +416,11 @@ impl EditorProtocol {
         if request_id <= connection.highest_request {
             return Err(ProtocolError::RetiredRequest);
         }
-        let incoming = v3_document_bytes(&envelope.method, &envelope.params);
+        let incoming = if envelope.method == "session.applyPatch" {
+            validate_v3_apply_patch_params(&envelope.params)?
+        } else {
+            v3_document_bytes(&envelope.method, &envelope.params)
+        };
         if incoming > PATCH_DOCUMENT_BYTES_LIMIT {
             return Err(ProtocolError::Oversized);
         }
@@ -469,6 +473,35 @@ struct V3Envelope {
 
 fn default_v3_params() -> serde_json::Value {
     serde_json::Value::Object(serde_json::Map::new())
+}
+
+fn validate_v3_apply_patch_params(params: &serde_json::Value) -> Result<usize, ProtocolError> {
+    let Some(object) = params.as_object() else {
+        return Err(ProtocolError::InvalidArguments);
+    };
+    let mut yaml_bytes = 0usize;
+    for (key, value) in object {
+        match key.as_str() {
+            "sessionRequestId" | "expectedRevision" => {
+                let valid = value.as_u64().is_some()
+                    || value.as_str().is_some_and(|s| s.len() <= 32);
+                if !valid {
+                    return Err(ProtocolError::InvalidArguments);
+                }
+            }
+            "yaml" => {
+                let Some(yaml) = value.as_str() else {
+                    return Err(ProtocolError::InvalidArguments);
+                };
+                if yaml.len() > PATCH_DOCUMENT_BYTES_LIMIT {
+                    return Err(ProtocolError::Oversized);
+                }
+                yaml_bytes = yaml.len();
+            }
+            _ => return Err(ProtocolError::InvalidArguments),
+        }
+    }
+    Ok(yaml_bytes)
 }
 
 fn v3_document_bytes(method: &str, params: &serde_json::Value) -> usize {

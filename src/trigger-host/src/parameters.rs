@@ -1389,6 +1389,16 @@ impl ParameterController {
             .map_err(ParameterError::Protocol)
     }
 
+    /// Encode a bounded `v3` protocol error reply off audio using live editor authority.
+    pub fn encode_v3_protocol_error(
+        &self,
+        attachment_id: &str,
+        request_id: &str,
+        error: ProtocolError,
+    ) -> Result<String, ParameterError> {
+        crate::protocol_v3::encode_protocol_error(self, attachment_id, request_id, error)
+    }
+
     pub fn encode_editor_rejection(
         &self,
         attachment_id: &str,

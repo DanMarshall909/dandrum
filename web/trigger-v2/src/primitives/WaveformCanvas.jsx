@@ -111,8 +111,9 @@ export function WaveformCanvas({
   const handleDrop = (e) => {
     e.preventDefault();
     setDragOver(false);
+    if (!onFileDrop) return;
     const file = e.dataTransfer?.files?.[0];
-    if (file) onFileDrop?.(file);
+    if (file) onFileDrop(file);
   };
 
   return (
@@ -121,6 +122,7 @@ export function WaveformCanvas({
       className={`dd-waveform-drop ${dragOver ? 'is-drag-over' : ''}`}
       data-testid="waveform-dropzone"
       onDragOver={(e) => {
+        if (!onFileDrop) return;
         e.preventDefault();
         setDragOver(true);
       }}
@@ -147,20 +149,24 @@ export function WaveformCanvas({
         onPointerCancel={finishDrag}
         onPointerLeave={() => !dragHandleRef.current && setHoveredHandle(null)}
       />
-      <input
-        ref={inputRef}
-        type="file"
-        accept=".wav,audio/wav"
-        className="dd-sr-only"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFileDrop?.(file);
-          e.target.value = '';
-        }}
-      />
-      <button type="button" className="dd-waveform-hint" onClick={() => inputRef.current?.click()}>
-        Drop WAV here or click to browse
-      </button>
+      {onFileDrop && (
+        <>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".wav,audio/wav"
+            className="dd-sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onFileDrop(file);
+              e.target.value = '';
+            }}
+          />
+          <button type="button" className="dd-waveform-hint" onClick={() => inputRef.current?.click()}>
+            Drop WAV here or click to browse
+          </button>
+        </>
+      )}
     </div>
   );
 }

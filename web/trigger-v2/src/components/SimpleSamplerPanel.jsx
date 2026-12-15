@@ -13,7 +13,8 @@ const LOOP_MODES = [
 ];
 
 export function SimpleSamplerPanel() {
-  const { sources, waveform, samplerRoles, extraParameters } = usePatch();
+  const { mode, sources, waveform, samplerRoles, extraParameters } = usePatch();
+  const canLoadFile = mode === 'preview';
   const startParam = useParameter(samplerRoles.start);
   const endParam = useParameter(samplerRoles.end);
   const fadeInParam = useParameter(samplerRoles.fadeIn);
@@ -88,20 +89,17 @@ export function SimpleSamplerPanel() {
         </div>
         <div className="dd-panel-actions">
           <StatusBadge tone="neutral">Altitude 2</StatusBadge>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".wav,audio/wav"
-            className="dd-sr-only"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) actions.loadSampleFile(file);
-              e.target.value = '';
-            }}
-          />
-          <Button size="sm" variant="primary" onClick={() => fileInputRef.current?.click()} data-testid="load-wav-btn">
-            Load WAV
-          </Button>
+          {canLoadFile && (
+            <>
+              <input ref={fileInputRef} type="file" accept=".wav,audio/wav" className="dd-sr-only" onChange={(e) => {
+                if (e.target.files?.[0]) actions.loadSampleFile(e.target.files[0]);
+                e.target.value = '';
+              }} />
+              <Button size="sm" variant="primary" onClick={() => fileInputRef.current?.click()} data-testid="load-wav-btn">
+                Load WAV
+              </Button>
+            </>
+          )}
         </div>
       </header>
 
@@ -120,7 +118,7 @@ export function SimpleSamplerPanel() {
         onMarkerDragStart={(handle) => markerParams[handle]?.beginGesture?.()}
         onMarkerDrag={handleMarkerDrag}
         onMarkerDragEnd={(handle) => markerParams[handle]?.endGesture?.()}
-        onFileDrop={actions.loadSampleFile}
+        onFileDrop={canLoadFile ? actions.loadSampleFile : undefined}
       />
 
       <div className="dd-control-groups">
