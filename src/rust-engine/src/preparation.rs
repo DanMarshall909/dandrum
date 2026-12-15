@@ -1613,14 +1613,17 @@ fn prepare_kernel_graph_with_buses_realtime_internal(
     ));
     let poly_regions = compile_poly_regions(
         &flattened_graph,
-        &mut resolved_registry,
-        render_settings,
-        resource_resolver.as_mut(),
         &compiled_patch,
-        &sample_assets,
-        &latency_plan,
-        &mut compensation_metadata,
-        &mut latency_contributors,
+        PolyCompilation {
+            registry: &mut resolved_registry,
+            render_settings,
+            resource_resolver: resource_resolver.as_mut(),
+            sample_assets: &sample_assets,
+            parent_latency_plan: &latency_plan,
+            parent_critical: true,
+            compensation_metadata: &mut compensation_metadata,
+            latency_contributors: &mut latency_contributors,
+        },
     )?;
     compiled_patch.set_poly_regions(poly_regions);
 
@@ -1823,31 +1826,10 @@ fn resolve_flattened_resources(
 
 fn compile_poly_regions(
     flattened: &FlattenedGraph,
-    registry: &mut DefinitionRegistry,
-    render_settings: &RealtimeRenderSettings,
-    resource_resolver: Option<&mut ResourceResolver<'_>>,
     parent: &CompiledPatch,
-    sample_assets: &PreparedSampleAssets,
-    parent_latency_plan: &LatencyPlan,
-    compensation_metadata: &mut Vec<PreparedCompensationMetadata>,
-    latency_contributors: &mut Vec<PreparedLatencyContributor>,
+    compilation: PolyCompilation<'_, '_>,
 ) -> Result<Vec<CompiledPolyRegion>, KernelPreparationError> {
-    compile_poly_regions_with_path(
-        flattened,
-        parent,
-        PolyCompilation {
-            registry,
-            render_settings,
-            resource_resolver,
-            sample_assets,
-            parent_latency_plan,
-            parent_critical: true,
-            compensation_metadata,
-            latency_contributors,
-        },
-        &mut Vec::new(),
-        "",
-    )
+    compile_poly_regions_with_path(flattened, parent, compilation, &mut Vec::new(), "")
 }
 
 struct PolyCompilation<'work, 'resources> {
