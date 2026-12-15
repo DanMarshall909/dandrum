@@ -48,6 +48,23 @@ class SpecCoverageMapTest(unittest.TestCase):
         self.assertFalse(checker.test_exists("js:tests/js/does-not-exist.mjs", set()))
         self.assertFalse(checker.test_exists("js:tests/cpp/PluginEditorBridgeTest.cpp", set()))
 
+    def test_web_package_js_tests_are_valid_only_under_tests_dir(self):
+        self.assertTrue(
+            checker.test_exists("js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs", set())
+        )
+        self.assertTrue(
+            checker.test_exists("js:web/trigger-v2/tests/unit/registry.test.mjs", set())
+        )
+        self.assertFalse(
+            checker.test_exists("js:web/trigger-v2/scripts/check-components.mjs", set())
+        )
+        self.assertFalse(
+            checker.test_exists("js:web/trigger-v2/src/engine/preview-client.mjs", set())
+        )
+        self.assertFalse(
+            checker.test_exists("js:web/trigger-v2/tests/../../scripts/demo_launcher.py", set())
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
