@@ -1451,7 +1451,7 @@ fn v3_files_choose_completes_native_selection_status_and_release() {
     assert_eq!(ready["files"][0]["encodedBytes"], 60);
 
     let released = send_v3("files.release", json!({"selectionId": choice["selectionId"]}));
-    assert_eq!(released["released"], true);
+    assert_eq!(released["phase"], "released");
 
     let second = send_v3("files.choose", json!({}));
     assert_eq!(second["phase"], "choosing");
