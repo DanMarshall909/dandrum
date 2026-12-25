@@ -881,3 +881,138 @@ connections:
 
     assert_signal(&outputs[0], &[0.0; 2 * VOICE_PROBE_FRAMES]);
 }
+
+/// Two map zones of one source: `body` from frame 0 and, one variation step
+/// away, `other` from frame [`OTHER_ZONE_START`]. Slice 1 starts at
+/// [`LATE_SLICE_START`].
+const TIMING_ASSETS: &str = "assets:\n  sample_sources:\n    - id: hit\n      path: hit.wav\n      regions: [{ id: body, start_frame: 0, end_frame: 33 }, { id: other, start_frame: 15, end_frame: 48 }]\n      slices: [{ id: whole, start_frame: 0, end_frame: 48 }, { id: late, start_frame: 24, end_frame: 48 }]\n  sample_maps:\n    - id: kit\n      selection_mode: first_match\n      zones: [{ id: first, region: hit.body, key_range: [0, 127], velocity_range: [1, 127] }, { id: second, region: hit.other, key_range: [0, 127], velocity_range: [1, 127] }]\n";
+const OTHER_ZONE_START: usize = 15;
+const LATE_SLICE_START: usize = 24;
+/// Half way into the 33-frame `body` region: `0.5 × (33 - 1)`.
+const HALF_REGION_START: usize = 16;
+/// Half way into the 48-frame source the `sampler` plays.
+const HALF_SOURCE_START: usize = 24;
+
+/// Play `module` for two blocks, changing `control` to `value` between them,
+/// then retrigger and render a third.
+fn blocks_around_a_change(
+    module: &str,
+    event_input: &str,
+    control: &str,
+    value: f32,
+) -> [[f32; BLOCK]; 3] {
+    let (directory, _) = sample_fixture("probe", &long_sample());
+    let mut processor = event_processor(
+        &midi_patch(
+            TIMING_ASSETS,
+            &format!("  - {module}\n"),
+            &["probe.audio"],
+            &format!("  - {{ from: midi.events, to: probe.{event_input} }}\n"),
+        ),
+        BLOCK,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    let slot = processor
+        .parameter_slot_index("probe", control)
+        .expect("the control has a host parameter slot");
+    let mut outputs = block_buses(1, BLOCK);
+    let mut blocks = [[0.0; BLOCK]; 3];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        blocks[0].copy_from_slice(&outputs[0][0]);
+        assert!(processor.set_parameter_slot(slot, value));
+        render_block(&mut processor, &mut outputs);
+        blocks[1].copy_from_slice(&outputs[0][0]);
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        blocks[2].copy_from_slice(&outputs[0][0]);
+    });
+
+    assert_eq!(allocations, 0);
+    blocks
+}
+
+/// One block of [`long_sample`] from `first`, scaled by `level`.
+fn sample_block(first: usize, level: f32) -> [f32; BLOCK] {
+    voice_ramp(first, |frame| level * (-0.75 + frame as f32 / 128.0))
+}
+
+const PLAYER_PROBE: &str =
+    "{ id: probe, type: sample_player, static: { source: hit, region: body, channels: 1 } }";
+const SLICER_PROBE: &str =
+    "{ id: probe, type: sample_slicer, static: { source: hit, slice_table: hit, channels: 1 } }";
+
+#[test]
+fn a_next_event_input_changes_the_next_note_and_not_the_sounding_one() {
+    let sampler = format!(
+        "{{ id: probe, type: sampler, {SAMPLER_STATIC}, defaults: {{ rate: 1.0, start: 0.0 }} }}"
+    );
+    for (module, event_input, control, value, new_start) in [
+        (sampler.as_str(), "trigger", "start", 0.5, HALF_SOURCE_START),
+        (
+            PLAYER_PROBE,
+            "trigger",
+            "start_offset",
+            0.5,
+            HALF_REGION_START,
+        ),
+        (
+            SLICER_PROBE,
+            "trigger",
+            "slice_index",
+            1.0,
+            LATE_SLICE_START,
+        ),
+        (
+            SAMPLE_MAP_PLAYER_MODULE,
+            "note",
+            "start_offset",
+            0.5,
+            HALF_REGION_START,
+        ),
+        (
+            SAMPLE_MAP_PLAYER_MODULE,
+            "note",
+            "variation",
+            1.0,
+            OTHER_ZONE_START,
+        ),
+    ] {
+        let [first, sounding, next] = blocks_around_a_change(module, event_input, control, value);
+
+        assert_signal(&first, &sample_block(0, 1.0));
+        assert_eq!(
+            sounding,
+            sample_block(BLOCK, 1.0),
+            "{module}: {control} is latched, so frames 16..32 of the sounding note are those of \
+             an unchanged note"
+        );
+        assert_eq!(
+            next,
+            sample_block(new_start, 1.0),
+            "{module}: the next note reads {control} = {value} and starts at frame {new_start}"
+        );
+    }
+}
+
+#[test]
+fn a_live_level_change_is_heard_in_the_block_it_arrives_in() {
+    const LEVEL: f32 = 0.5;
+    for (module, event_input) in [
+        (PLAYER_PROBE, "trigger"),
+        (SLICER_PROBE, "trigger"),
+        (SAMPLE_MAP_PLAYER_MODULE, "note"),
+    ] {
+        let [first, sounding, _] = blocks_around_a_change(module, event_input, "level", LEVEL);
+
+        assert_signal(&first, &sample_block(0, 1.0));
+        assert_eq!(
+            sounding,
+            sample_block(BLOCK, LEVEL),
+            "{module}: from frame 16 the sounding note is scaled by 0.5"
+        );
+    }
+}

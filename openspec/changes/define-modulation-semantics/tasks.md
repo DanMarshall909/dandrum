@@ -33,7 +33,7 @@
 
 - [x] 5.1 Write failing tests: built-in definitions expose `next_event` on `start_offset`, `variation`, `slice_index` and any other latched input found in 1.1, and `live` elsewhere; a parameter mapped to one of them with no declared timing reports `next_event`; a parameter named `start_offset` mapped to `gain.gain` reports `live`; a parameter declaring `live` on a `next_event` port fails to load with a diagnostic naming the parameter and both timings.
 - [x] 5.2 Add update timing to control input ports, declare it on the built-ins, derive alias timing from the mapped port, delete the name heuristic in `kernel/document.rs`, and add the ordering check with a named diagnostic code; pass 5.1. (A parameter that fans out takes the least immediate timing of its inputs. Timing is not derived through a `$LIB` package instance, which is unresolved when the document loads; see `inventory.md`.)
-- [ ] 5.3 Write and pass rendered timing tests: changing a `next_event` input mid-note leaves the sounding voice's output unchanged and the next note uses the new value; changing a `live` level input at a block boundary affects that block's samples.
+- [x] 5.3 Write and pass rendered timing tests: changing a `next_event` input mid-note leaves the sounding voice's output unchanged and the next note uses the new value; changing a `live` level input at a block boundary affects that block's samples. (Characterization: the DSP already behaved this way, so no production change; a fault that re-reads `slice_index` mid-note fails the latched test.)
 
 ## 6. Velocity and regression proof
 
