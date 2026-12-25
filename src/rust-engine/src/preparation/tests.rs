@@ -4731,6 +4731,26 @@ fn selected_content_at_another_rate_than_the_render_is_refused() {
 }
 
 #[test]
+fn a_selected_sample_filed_under_another_identity_is_refused() {
+    let snapshot = selected_snapshot();
+    let forged = format!("selected/{}.wav", "f".repeat(64));
+    assert_ne!(
+        forged,
+        snapshot.resource_id(),
+        "the path must name other content than the snapshot, or there is nothing to refuse"
+    );
+    let reference = ResourceRef::new(ResourceKind::Sample, &forged, ResourceOrigin::Document);
+    let context = PreparationContext::new("/unused-root", SELECTED_SAMPLE_RATE_HZ)
+        .with_sample_resources([(PathBuf::from(&forged), snapshot)]);
+
+    assert_load_failure(
+        &context,
+        &reference,
+        "selected content identity does not match its path",
+    );
+}
+
+#[test]
 fn a_missing_authoring_root_is_reported_as_the_resource_load_failure() {
     let reference = ResourceRef::new(ResourceKind::Sample, "any.wav", ResourceOrigin::Document);
     let context = PreparationContext::new(resource_test_dir("absent-root"), 48_000);
