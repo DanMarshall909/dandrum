@@ -183,6 +183,9 @@ maximum to 1.0 as a fault injection changed 16 or more lines, so the comparison 
 Limits of the comparison: 12288 frames per document at fixed notes; public controls only at their
 defaults and at both declared extremes; the 40 frozen `legacy/` documents do not load through the
 kernel path and are recorded only by their load diagnostic.
+Three documents render silence in every variant (`examples/patches/script-drum-event-router.yaml` and
+the standalone `drum_machine` and `drum_voice` library entries), so their hashes prove little. The
+hashes are of exact float bits and may be platform-specific.
 
 ### Declared ranges that disagreed with the DSP
 

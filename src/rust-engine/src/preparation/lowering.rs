@@ -7,17 +7,16 @@ use super::{
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::{
     CompileError, CompiledConstruction, CompiledNodeData, CompiledPatch, CompiledPortSpan,
-    ControlRange,
-    CompiledResourceHandles, CompiledRootPort, CompiledSampleZone, RootBusPlan,
+    CompiledResourceHandles, CompiledRootPort, CompiledSampleZone, ControlRange, RootBusPlan,
     SampleInterpolation, SampleResourceHandle, SampleSelectionMode,
 };
 use crate::diagnostics;
 use crate::diagnostics::{Diagnostic, Severity};
 use crate::graph::{Cable, Graph, ModuleId, ModuleNode, PortDirection, PortRef, SignalType};
 use crate::kernel::POLY_DEFINITION;
+use crate::kernel::StaticValue;
 use crate::kernel::builtins::UNCLAMPED_RANGED_INPUTS;
 use crate::kernel::flatten::AtomicNode;
-use crate::kernel::StaticValue;
 use crate::kernel::flatten::FlattenedGraph;
 use crate::kernel::latency::LatencyPlan;
 use crate::render_settings::SampleRate;

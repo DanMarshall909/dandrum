@@ -22,7 +22,7 @@
 
 ## 4. Units and destination clamping
 
-- [ ] 4.0 Widen `gain.gain`'s declared range to -4.0..4.0 test-first (definition test, and a rendered -1.0 over 0.5 audio giving -0.5); confirm `tests/fixtures/plugin-ui-knob.yaml` and `PluginLiveProcessorTest.cpp` still hold. (Range widened and both tests pass; the fixture's -1..1 `level` now lies inside the port's range, but the C++ test has not been run: needs the CMake build.)
+- [x] 4.0 Widen `gain.gain`'s declared range to -4.0..4.0 test-first (definition test, and a rendered -1.0 over 0.5 audio giving -0.5); confirm `tests/fixtures/plugin-ui-knob.yaml` and `PluginLiveProcessorTest.cpp` still hold. (Range widened and both tests pass; the fixture's -1..1 `level` now lies inside the port's range. CMake build of `5b62cf4c` exited 0 and full CTest passed 102/104; the only failures, `slint-library-inventory` and `trigger-native-ui`, fail identically on `main`.)
 
 - [x] 4.1 Add the unit vocabulary as named constants on the owning kernel type and declare a unit on every ranged built-in control input except the ADSR time inputs, which go on one explicit, named exemption list referencing #62.
 - [x] 4.2 Add a guard test that enumerates the built-in registry and fails naming the definition and port for any ranged control input without a unit that is not on the exemption list; prove it by temporarily removing one unit and reading the diagnostic.
