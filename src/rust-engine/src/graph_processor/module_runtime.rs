@@ -6,69 +6,46 @@
 //! consulted only while preparing; the audio callback calls the bound
 //! [`PreparedStepExecutor`] and never looks at the kind again.
 //!
-//! # Migration recipe
+//! # How to add a primitive
 //!
-//! Moves one primitive, `Foo` (`foo` in snake case), without changing
-//! behaviour. `modules/noise.rs` (state and static arguments) and
-//! `modules/saturator.rs` (stateless) are the worked examples. `RGP` is
-//! `realtime_graph_processor.rs`.
+//! For a primitive `Foo` (`foo` in snake case), touch these places in order:
 //!
-//! 1. **Pin behaviour first.** A test must assert known signed output values
-//!    for `foo` through `RealtimeGraphProcessor::render_root_outputs` or
-//!    `render_root_buses` with zero allocations, plus a stolen poly voice
-//!    restarting if `foo` has state. Add what is missing to
-//!    `realtime_allocation_tests.rs`, see it pass, and commit it on its own.
-//! 2. **Create `modules/foo.rs`** and add `pub(super) mod foo;` to `modules.rs`.
-//! 3. **Move the executor.** Cut `FooStepExecutor` and its impl from RGP into
-//!    `modules/foo.rs` unchanged. A kind bound to `GenericStepExecutor` has none:
-//!    write one whose `execute` is the body of its `execute_foo_step`. Leave the
-//!    DSP function itself in `arena_processing.rs`.
-//! 4. **Write `supports_step`** from the kind's arm in RGP
-//!    `render_plan_supports_root_buses`, or `is_channel_arena_supported` if it
-//!    has no arm there. Compare with `polyphony.rs`
-//!    `is_poly_child_arena_supported`; a kind with no arm in either that function
-//!    or `is_channel_arena_supported` is rejected inside poly. If the rules
-//!    differ, write a second function for `supports_poly_child_step`, or use
-//!    [`rejected_inside_poly`] for a root-only kind. Then
-//!    delete the kind's arms from all three tables.
-//! 5. **Write `bind`** from the kind's arm in `state.rs`
-//!    `PerModuleState::from_kind`, building `FooStepExecutor` directly. Report a
-//!    wrong `CompiledConstruction` with [`ModuleBindContext::construction_mismatch`]
-//!    and add the kind to `CONSTRUCTION_DEPENDENT_KINDS` in
-//!    `module_runtime/tests.rs`. If `bind` needs a value [`ModuleBindContext`]
-//!    lacks, add that field here and fill it in RGP `bind_prepared_step_executors`.
-//! 6. **Register it**: declare `RUNTIME` in `modules/foo.rs`, add the arm to
-//!    [`module_runtime`], and delete the kind from `LEGACY_UNMIGRATED_KINDS` in
-//!    `module_runtime/tests.rs`.
-//! 7. **Fence the legacy leftovers.** The test-only legacy renderer still needs
-//!    these, so mark each `#[cfg(test)]`; they retire with the legacy path:
-//!    - `state.rs`: the `PerModuleState::Foo` variant and its `from_kind` arm
-//!      (and any import only they use);
-//!    - `arena_processing.rs`: `process_foo`, if it takes `PerModuleState`;
-//!    - RGP: `execute_foo_step` and its arm in `resolve_step_processor`.
+//! 1. `builtins/module_types.rs`: a `FOO` name constant.
+//! 2. `builtins/module_kind.rs`: a `ModuleKind::Foo` variant and its `from_str`
+//!    arm.
+//! 3. `kernel/builtins.rs`: the definition, with its ports, static parameters
+//!    and latency; `kernel/builtins/tests.rs` lists every definition name.
+//! 4. `compiled_patch.rs`, only if `foo` has static arguments: a
+//!    [`CompiledConstruction`](crate::compiled_patch::CompiledConstruction)
+//!    variant and its arm in `construction_from_static_values`. Samples and
+//!    impulse responses are resolved in `preparation.rs`.
+//! 5. `graph_processor/modules/foo.rs`, declared in `modules.rs`: the executor
+//!    and a `RUNTIME`. Copy `noise.rs` (state and a static argument),
+//!    `saturator.rs` (stateless) or `impulse.rs` (events, different root and
+//!    poly shapes). Report a wrong construction with
+//!    [`ModuleBindContext::construction_mismatch`].
+//! 6. [`module_runtime`]: the arm for `Foo`, which the compiler demands.
+//! 7. `module_runtime/tests.rs`: `every_kind`, which the compiler demands, and
+//!    `CONSTRUCTION_DEPENDENT_KINDS` if step 4 applied, which a test demands.
+//! 8. The guards: `modules/foo.rs` in `tests/cmake/RealtimeCallbackSafety.cmake`
+//!    and as `strict` in `coverage-allowlist.txt`.
 //!
-//!    Where kinds share an arm, a state variant or a step function, split the arm
-//!    and fence only this kind's part; fence what is shared (including a
-//!    `*_step_processor!` macro) together with its last user. When the last
-//!    unfenced use of a `from_kind` import or parameter goes, fence the import
-//!    or allow the parameter outside tests.
+//! The test-only legacy renderer (`state.rs`, `dispatch.rs`, the step functions
+//! in `realtime_graph_processor.rs`) needs no change: it does not render new
+//! kinds. Test through `RealtimeGraphProcessor::render_root_buses` in
+//! `realtime_allocation_tests.rs`: known signed output, zero allocations, reset,
+//! and a stolen poly voice restarting if `foo` has state.
 //!
-//!    Then add the kind to the registered-kinds arm that ends each of those
-//!    exhaustive matches: `from_kind` and `resolve_step_processor`
-//!    (`#[cfg(not(test))]`), and the state match in
-//!    `bind_prepared_step_executors` (`#[cfg(test)]`, replacing its old arm).
-//! 8. **Update the guards**: list `modules/foo.rs` in
-//!    `tests/cmake/RealtimeCallbackSafety.cmake` and as `strict` in
-//!    `coverage-allowlist.txt`. Lines moved within `polyphony.rs` also move its
-//!    `allow` entries there.
-//! 9. **Format** only the files the move touches; `rustfmt` follows `mod`
-//!    declarations and `arena_processing.rs` is not rustfmt-clean, so never run
-//!    it on `lib.rs` or `mod.rs`, and check `git diff` for unrelated changes.
-//! 10. **Verify** with the full test suite, `clippy --all-targets` (it also
-//!     builds the non-test library, where dead legacy code is an error),
-//!     `scripts/check-rust-coverage` and the realtime safety script.
+//! Rules for the executor:
 //!
-//! Stop and ask rather than improvise if a step does not fit the primitive.
+//! - Allocate only in `bind`. A kind that must allocate while rendering sets
+//!   `offline_only` and the realtime path refuses it, as `script.rs` does.
+//! - Realtime sources may not size or plan transforms. Do that in the compiled
+//!   construction and bind the result, as `spectral_processor.rs` does.
+//! - A kind that cannot render inside a voice uses [`rejected_inside_poly`], and
+//!   preparation then names the child module.
+//! - If `bind` needs a value [`ModuleBindContext`] lacks, add the field there and
+//!   fill it in `bind_prepared_step_executors`.
 
 #[cfg(test)]
 use super::modules::audio_output;

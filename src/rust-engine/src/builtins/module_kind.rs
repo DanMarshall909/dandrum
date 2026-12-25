@@ -92,48 +92,12 @@ impl ModuleKind {
         }
     }
 
+    /// Whether compilation accepts this kind. Only the retired delay kinds,
+    /// which old patches may still name, have no renderer.
     pub fn is_render_supported(self) -> bool {
-        #[cfg(test)]
-        if self == Self::AudioOutput {
-            return true;
-        }
-        matches!(
+        !matches!(
             self,
-            Self::MidiInput
-                | Self::Oscillator
-                | Self::Gain
-                | Self::AudioMixer
-                | Self::ControlMixer
-                | Self::Adsr
-                | Self::Lfo
-                | Self::Filter
-                | Self::Sampler
-                | Self::SamplePlayer
-                | Self::SampleSlicer
-                | Self::SampleMapPlayer
-                | Self::NoteToRate
-                | Self::DynamicsProcessor
-                | Self::Saturator
-                | Self::Convolution
-                | Self::Echo
-                | Self::Reverb
-                | Self::FrequencySplitter
-                | Self::SpectralProcessor
-                | Self::Noise
-                | Self::Impulse
-                | Self::Multiply
-                | Self::NoteToControl
-                | Self::EventFilter
-                | Self::EnvelopeFollower
-                | Self::CurveMapper
-                | Self::Slew
-                | Self::Script
-                | Self::Decay
-                | Self::ControlToAudio
-                | Self::CompensationDelay
-                | Self::FeedbackDelay
-                | Self::Poly
-                | Self::VoiceIntrinsics
+            Self::AudioDelayOneSample | Self::BlockDelay | Self::ControlDelay
         )
     }
 }
