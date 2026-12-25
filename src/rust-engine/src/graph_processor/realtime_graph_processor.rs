@@ -1703,14 +1703,6 @@ impl PreparedStepExecutor for NoteToControlStepExecutor {
     }
 }
 
-struct DecayStepExecutor {
-    level: f32,
-    triggered: bool,
-    elapsed_frames: u64,
-    sample_rate: f32,
-    curve: crate::decay::DecayCurve,
-}
-
 struct ScriptStepExecutor {
     runtime: crate::script::RhaiScriptRuntime,
     state: crate::script::ScriptModuleState,
@@ -1731,36 +1723,6 @@ impl PreparedStepExecutor for ScriptStepExecutor {
 
     fn reset_voice(&mut self) {
         self.state = crate::script::ScriptModuleState::default();
-    }
-}
-
-impl PreparedStepExecutor for DecayStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_decay_state(
-            &mut self.level,
-            &mut self.triggered,
-            &mut self.elapsed_frames,
-            self.sample_rate,
-            self.curve,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.level = 0.0;
-        self.triggered = false;
-        self.elapsed_frames = 0;
     }
 }
 
@@ -1904,19 +1866,6 @@ pub(super) fn bind_prepared_step_executors(
                     current_pitch_ratio,
                     current_slide,
                 }),
-                PerModuleState::Decay {
-                    level,
-                    triggered,
-                    elapsed_frames,
-                    sample_rate,
-                    curve,
-                } => Box::new(DecayStepExecutor {
-                    level,
-                    triggered,
-                    elapsed_frames,
-                    sample_rate,
-                    curve,
-                }),
                 PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
                     runtime: *runtime,
                     state,
@@ -1946,6 +1895,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Echo { .. }
                 | PerModuleState::EventFilter { .. }
                 | PerModuleState::Adsr { .. }
+                | PerModuleState::Decay { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -2034,6 +1984,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::SampleMapPlayer => execute_sample_map_player_step,
         ModuleKind::NoteToRate => execute_note_to_rate_step,
         ModuleKind::Impulse => execute_impulse_step,
+        #[cfg(test)]
         ModuleKind::Decay => execute_decay_step,
         ModuleKind::Script => execute_script_step,
         ModuleKind::Poly => execute_poly_step,
@@ -2061,6 +2012,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Echo
         | ModuleKind::EventFilter
         | ModuleKind::Adsr
+        | ModuleKind::Decay
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2327,6 +2279,7 @@ fn execute_impulse_step(context: &mut PreparedStepContext<'_>, step: &RenderStep
     arena_processing::process_impulse(&mut process_context, events);
 }
 
+#[cfg(test)]
 fn execute_decay_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2462,11 +2415,6 @@ fn render_plan_supports_root_buses(
             }
             ModuleKind::Impulse => {
                 step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::Decay => {
-                step.input_buffers.len() == 1
                     && step.output_buffers.len() == 1
                     && step.event_inputs.len() == 1
             }

@@ -11,6 +11,7 @@ use crate::convolution::Convolution;
 use crate::crossover::LinkwitzRiley4;
 #[cfg(test)]
 use crate::curve_mapper::CurveMapper;
+#[cfg(test)]
 use crate::decay::DecayCurve;
 #[cfg(test)]
 use crate::dynamics_processor::DynamicsProcessor;
@@ -187,6 +188,7 @@ pub(super) enum PerModuleState {
     CurveMapper {
         mapper: CurveMapper,
     },
+    #[cfg(test)]
     Decay {
         level: f32,
         triggered: bool,
@@ -412,7 +414,8 @@ impl PerModuleState {
         module_id: &str,
         construction: &CompiledConstruction,
         resources: &CompiledResourceHandles,
-        sample_rate: f32,
+        // Only test-only legacy state reads the clock.
+        #[cfg_attr(not(test), allow(unused_variables))] sample_rate: f32,
         sampler_assets: &PreparedSamplerAssets,
         channels: usize,
     ) -> Self {
@@ -754,6 +757,7 @@ impl PerModuleState {
                     mapper: CurveMapper::new(*curve, *steps),
                 }
             }
+            #[cfg(test)]
             ModuleKind::Decay => {
                 let CompiledConstruction::Decay { curve } = construction else {
                     panic!("decay module {module_id} has mismatched construction data")
@@ -789,6 +793,7 @@ impl PerModuleState {
             | ModuleKind::Echo
             | ModuleKind::EventFilter
             | ModuleKind::Adsr
+            | ModuleKind::Decay
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

@@ -1031,6 +1031,7 @@ pub(super) fn process_impulse(context: &mut ProcessContext<'_>, events: &[BlockE
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_decay(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
