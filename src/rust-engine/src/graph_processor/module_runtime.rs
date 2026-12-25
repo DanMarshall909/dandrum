@@ -34,7 +34,8 @@
 //!    has no arm there. Compare with `polyphony.rs`
 //!    `is_poly_child_arena_supported`; a kind with no arm in either that function
 //!    or `is_channel_arena_supported` is rejected inside poly. If the rules
-//!    differ, write a second function for `supports_poly_child_step`. Then
+//!    differ, write a second function for `supports_poly_child_step`, or use
+//!    [`rejected_inside_poly`] for a root-only kind. Then
 //!    delete the kind's arms from all three tables.
 //! 5. **Write `bind`** from the kind's arm in `state.rs`
 //!    `PerModuleState::from_kind`, building `FooStepExecutor` directly. Report a
@@ -54,7 +55,9 @@
 //!
 //!    Where kinds share an arm, a state variant or a step function, split the arm
 //!    and fence only this kind's part; fence what is shared (including a
-//!    `*_step_processor!` macro) together with its last user.
+//!    `*_step_processor!` macro) together with its last user. When the last
+//!    unfenced use of a `from_kind` import or parameter goes, fence the import
+//!    or allow the parameter outside tests.
 //!
 //!    Then add the kind to the registered-kinds arm that ends each of those
 //!    exhaustive matches: `from_kind` and `resolve_step_processor`
