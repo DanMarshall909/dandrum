@@ -26,6 +26,7 @@ use crate::graph::SignalType;
 use crate::kernel::document::{SampleRegion, SampleSlice};
 #[cfg(test)]
 use crate::oscillator::Waveform;
+#[cfg(test)]
 use crate::reverb::Reverb;
 use crate::sample::PreparedSamplerAssets;
 #[cfg(test)]
@@ -142,6 +143,7 @@ pub(super) enum PerModuleState {
         #[cfg(test)]
         sample_rate: f64,
     },
+    #[cfg(test)]
     Reverb {
         processor: Box<Reverb>,
         #[cfg(test)]
@@ -669,6 +671,7 @@ impl PerModuleState {
                     sample_rate: sample_rate as f64,
                 }
             }
+            #[cfg(test)]
             ModuleKind::Reverb => {
                 let CompiledConstruction::Reverb { interpolation } = construction else {
                     panic!("reverb module {module_id} has mismatched construction data")
@@ -779,7 +782,8 @@ impl PerModuleState {
             | ModuleKind::DynamicsProcessor
             | ModuleKind::EnvelopeFollower
             | ModuleKind::FrequencySplitter
-            | ModuleKind::Echo => {
+            | ModuleKind::Echo
+            | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

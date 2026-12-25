@@ -1682,6 +1682,7 @@ pub(super) fn process_echo_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_reverb(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Reverb { processor, .. } = state else {
         unreachable!()
