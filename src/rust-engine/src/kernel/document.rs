@@ -1276,7 +1276,7 @@ fn resolve_alias_metadata(
         .clone()
         .or_else(|| control_default.unit().map(str::to_string))
         .unwrap_or_else(|| match leaf {
-            "pitch_ratio" => "ratio".into(),
+            "pitch_ratio" => ControlDefault::UNIT_RATIO.into(),
             "pan" => "pan".into(),
             _ => ControlDefault::UNIT_NORMALIZED.into(),
         });
