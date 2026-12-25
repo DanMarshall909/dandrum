@@ -2618,3 +2618,294 @@ fn root_only_event_kinds_are_rejected_inside_a_poly_voice() {
         );
     }
 }
+
+/// Audio is stereo and the control path is mono, so the delay needs one ring
+/// per output channel over both ports, not one per channel of the widest port.
+#[test]
+fn feedback_delay_delays_its_audio_and_control_paths_separately_without_realtime_allocation() {
+    let patch = load_kernel_patch_str(&format!(
+        r#"
+ports:
+  - {{ name: source, direction: input, signal: audio, channels: 2, maps_to: probe.audio_in }}
+  - {{ name: amount, direction: input, signal: control, channels: 1, maps_to: probe.value }}
+  - {{ name: master, direction: output, signal: audio, channels: 2, maps_from: probe.audio_out }}
+  - {{ name: value, direction: output, signal: control, channels: 1, maps_from: probe.value }}
+modules:
+  - {{ id: probe, type: feedback_delay, static: {{ channels: 2, delay_samples: {CHARACTERIZATION_BLOCK_FRAMES} }} }}
+connections: []
+"#
+    ))
+    .expect("feedback delay patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: CHARACTERIZATION_BLOCK_FRAMES as u32,
+        duration_frames: CHARACTERIZATION_BLOCK_FRAMES as u64,
+    };
+    let prepared = prepare_kernel_graph_with_buses(
+        patch.root(),
+        patch.registry(),
+        &settings,
+        &HostBuses::new()
+            .with_input("source", 2)
+            .with_input("amount", 1)
+            .with_output("master", 2)
+            .with_output("value", 1),
+    )
+    .expect("feedback delay patch prepares");
+    let mut processor = RealtimeGraphProcessor::from_compiled_patch(
+        prepared.compiled_patch().clone(),
+        48_000.0,
+        &PreparedSamplerAssets::empty(),
+        CHARACTERIZATION_BLOCK_FRAMES,
+    );
+    const AMOUNT: [f32; CHARACTERIZATION_BLOCK_FRAMES] = [-0.75, 0.625, -0.5, 0.375];
+    let inputs = vec![
+        vec![PROBE_LEFT.to_vec(), PROBE_RIGHT.to_vec()],
+        vec![AMOUNT.to_vec()],
+    ];
+    let mut outputs = vec![
+        vec![vec![0.0; CHARACTERIZATION_BLOCK_FRAMES]; 2],
+        vec![vec![0.0; CHARACTERIZATION_BLOCK_FRAMES]],
+    ];
+    const SILENCE: [f32; CHARACTERIZATION_BLOCK_FRAMES] = [0.0; CHARACTERIZATION_BLOCK_FRAMES];
+
+    let allocations = count_current_thread_allocations(|| {
+        for _ in 0..2 {
+            processor.render_root_buses(&inputs, &mut outputs);
+            assert_eq!(outputs[0][0], SILENCE);
+            assert_eq!(outputs[0][1], SILENCE);
+            assert_eq!(outputs[1][0], SILENCE);
+            processor.render_root_buses(&inputs, &mut outputs);
+            assert_eq!(outputs[0][0], PROBE_LEFT);
+            assert_eq!(outputs[0][1], PROBE_RIGHT);
+            assert_eq!(outputs[1][0], AMOUNT);
+            processor.reset();
+        }
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn stolen_poly_feedback_delay_voice_restarts_empty_without_realtime_allocation() {
+    let [first, held, stolen] = held_then_stolen_voice(
+        48_000,
+        "probe.audio_out",
+        &audio_voice(&format!(
+            "{{ id: probe, type: feedback_delay, static: {{ delay_samples: {VOICE_PROBE_FRAMES} }} }}"
+        )),
+    );
+    assert_eq!(first, [0.0; VOICE_PROBE_FRAMES]);
+    assert_eq!(held, [-0.25; VOICE_PROBE_FRAMES]);
+    assert_eq!(stolen, first);
+}
+
+/// One zone over the whole keyboard that plays `region` of the sample source.
+fn sample_map_declaration(source: &str, region: &str) -> String {
+    format!(
+        "{source}  sample_maps:\n    - id: kit\n      zones: [{{ id: whole, region: hit.{region}, key_range: [0, 127], velocity_range: [1, 127] }}]\n"
+    )
+}
+
+const SAMPLE_MAP_PLAYER_MODULE: &str = "{ id: probe, type: sample_map_player, static: { sample_map: kit, channels: 1, max_voices: 1 } }";
+
+#[test]
+fn sample_map_player_plays_its_zone_without_realtime_allocation() {
+    let (directory, _) = sample_fixture("probe", &EVENT_SAMPLE);
+    let mut processor = event_processor(
+        &midi_patch(
+            &sample_map_declaration(SOURCE_DECLARATION, "body"),
+            &format!("  - {SAMPLE_MAP_PLAYER_MODULE}\n"),
+            &["probe.audio"],
+            "  - { from: midi.events, to: probe.note }\n",
+        ),
+        EVENT_BLOCK_FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    assert_sample_playback(&mut processor, &EVENT_SAMPLE[..4], &EVENT_SAMPLE[4..]);
+}
+
+#[test]
+fn stolen_poly_sample_map_voice_restarts_and_retires_without_realtime_allocation() {
+    let sample = long_sample();
+    let (directory, _) = sample_fixture("probe", &sample);
+    let mut processor = event_processor(
+        &event_voice_patch(
+            &sample_map_declaration(LONG_SOURCE_DECLARATION, "body"),
+            "audio",
+            "probe.audio",
+            &format!(
+                "    modules:\n      - {SAMPLE_MAP_PLAYER_MODULE}\n    connections:\n      - {{ from: voice.gate, to: probe.note }}\n"
+            ),
+        ),
+        VOICE_PROBE_FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    let [first, held, stolen] = held_then_stolen_event_voice(&mut processor, 64);
+    assert_eq!(first, sample[..VOICE_PROBE_FRAMES]);
+    assert_eq!(held, sample[VOICE_PROBE_FRAMES..2 * VOICE_PROBE_FRAMES]);
+    assert_eq!(stolen, first);
+
+    let mut outputs = block_buses(1, VOICE_PROBE_FRAMES);
+    for _ in 0..3 {
+        render_block(&mut processor, &mut outputs);
+    }
+    assert_eq!(
+        processor.prepared_poly_runtime_regions()[0].active_voice_count(),
+        0,
+        "a finished one-shot voice retires without a note off"
+    );
+}
+
+const SPECTRAL_PROBE_LEVEL: f32 = -0.25;
+
+/// Frames `VOICE_PROBE_FRAMES..` of a constant through one analysis window of
+/// that length: the Hann fade-in of the first window, then overlap-add unity.
+fn spectral_fade_in() -> [f32; VOICE_PROBE_FRAMES] {
+    voice_ramp(1, |frame| {
+        let window = if frame < VOICE_PROBE_FRAMES / 2 {
+            let turn = std::f32::consts::TAU * frame as f32 / VOICE_PROBE_FRAMES as f32;
+            0.5 * (1.0 - turn.cos())
+        } else {
+            1.0
+        };
+        SPECTRAL_PROBE_LEVEL * window
+    })
+}
+
+fn spectral_module() -> String {
+    format!(
+        "{{ id: probe, type: spectral_processor, static: {{ fft_size: {VOICE_PROBE_FRAMES}, mode: passthrough }} }}"
+    )
+}
+
+#[test]
+fn spectral_processor_resynthesizes_signed_audio_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        &format!(
+            r#"
+ports:
+  - {{ name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }}
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }}
+modules:
+  - {}
+connections: []
+"#,
+            spectral_module()
+        ),
+        48_000,
+        VOICE_PROBE_FRAMES,
+        Some(("source", &[SPECTRAL_PROBE_LEVEL; 2 * VOICE_PROBE_FRAMES])),
+        &["master"],
+    );
+    let (latent, sounding) = outputs[0].split_at(VOICE_PROBE_FRAMES);
+    assert_signal(latent, &[0.0; VOICE_PROBE_FRAMES]);
+    assert_signal(sounding, &spectral_fade_in());
+}
+
+#[test]
+fn stolen_poly_spectral_voice_restarts_empty_without_realtime_allocation() {
+    let [first, held, stolen] =
+        held_then_stolen_voice(48_000, "probe.audio_out", &audio_voice(&spectral_module()));
+    assert_signal(&first, &[0.0; VOICE_PROBE_FRAMES]);
+    assert_signal(&held, &spectral_fade_in());
+    assert_eq!(stolen, first);
+}
+
+/// Emits its input events, scales one control and counts blocks downwards.
+const SCRIPT_PROBE_PATCH: &str = r#"
+ports:
+  - { name: count, direction: output, signal: control, channels: 1, maps_from: probe.count }
+  - { name: untouched, direction: output, signal: control, channels: 1, maps_from: probe.untouched }
+  - { name: hit, direction: output, signal: audio, channels: 1, maps_from: hit.audio }
+module_definitions:
+  - type: counter
+    implementation: script
+    static_params:
+      - { name: language, type: enum, default: rhai, allowed_values: [rhai] }
+      - { name: source, type: string }
+    ports:
+      - { name: events, direction: input, signal: event, channels: 1 }
+      - { name: step, direction: input, signal: control, channels: 1, default: 1 }
+      - { name: count, direction: output, signal: control, channels: 1 }
+      - { name: untouched, direction: output, signal: control, channels: 1 }
+      - { name: fired, direction: output, signal: event, channels: 1 }
+modules:
+  - { id: midi, type: midi_input }
+  - id: probe
+    type: counter
+    static:
+      source: |
+        fn process(ctx) {
+          let count = ctx.state_get("count") - ctx.controls.step;
+          ctx.state_set("count", count);
+          ctx.control("count", count);
+          for event in ctx.events { ctx.emit("fired", event); }
+        }
+    defaults: { step: 0.25 }
+  - { id: hit, type: impulse }
+connections:
+  - { from: midi.events, to: probe.events }
+  - { from: probe.fired, to: hit.trigger }
+"#;
+
+#[test]
+fn script_renders_offline_and_is_refused_in_realtime() {
+    let mut processor = simple_event_processor(SCRIPT_PROBE_PATCH);
+    let mut outputs = block_buses(3, EVENT_BLOCK_FRAMES);
+
+    assert!(!processor.can_render_root_buses());
+    assert_eq!(
+        processor.render_root_outputs(&mut outputs),
+        0,
+        "scripts allocate, so the realtime path never runs them"
+    );
+    assert!(processor.can_render_root_buses_offline());
+
+    processor.note_on(60, 100);
+    processor.render_root_buses_offline(&[], &mut outputs);
+    assert_eq!(outputs[0][0], [-0.25; EVENT_BLOCK_FRAMES]);
+    assert_eq!(outputs[1][0], [0.0; EVENT_BLOCK_FRAMES]);
+    assert_eq!(outputs[2][0], [1.0, 0.0, 0.0, 0.0]);
+    processor.render_root_buses_offline(&[], &mut outputs);
+    assert_eq!(outputs[0][0], [-0.5; EVENT_BLOCK_FRAMES]);
+    assert_eq!(outputs[2][0], [0.0; EVENT_BLOCK_FRAMES]);
+    processor.reset();
+    processor.render_root_buses_offline(&[], &mut outputs);
+    assert_eq!(
+        outputs[0][0], [-0.25; EVENT_BLOCK_FRAMES],
+        "reset clears script state"
+    );
+}
+
+#[test]
+fn voice_intrinsics_carry_each_notes_pitch_ratio_and_velocity() {
+    let render = |intrinsic: &str| {
+        let mut processor = event_processor(
+            &event_voice_patch(
+                "",
+                "control",
+                "probe.sum",
+                &format!(
+                    "    modules:\n      - {{ id: probe, type: control_mixer }}\n    connections:\n      - {{ from: voice.{intrinsic}, to: probe.inputs }}\n"
+                ),
+            ),
+            VOICE_PROBE_FRAMES,
+            std::path::Path::new("."),
+            &PreparedSamplerAssets::empty(),
+        );
+        held_then_stolen_event_voice(&mut processor, 48)
+    };
+    let [first, held, stolen] = render(crate::kernel::VOICE_NOTE_OUTPUT);
+    assert_eq!(first, [1.0; VOICE_PROBE_FRAMES]);
+    assert_eq!(held, first);
+    assert_eq!(
+        stolen, [0.5; VOICE_PROBE_FRAMES],
+        "an octave below middle C"
+    );
+    for block in render(crate::kernel::VOICE_VELOCITY_OUTPUT) {
+        assert_eq!(block, [100.0 / 127.0; VOICE_PROBE_FRAMES]);
+    }
+}
