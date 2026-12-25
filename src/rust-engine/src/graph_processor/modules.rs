@@ -6,6 +6,7 @@ pub(super) mod audio_mixer;
 pub(super) mod audio_output;
 pub(super) mod compensation_delay;
 pub(super) mod control_mixer;
+pub(super) mod control_multiply;
 pub(super) mod control_to_audio;
 pub(super) mod convolution;
 pub(super) mod curve_mapper;

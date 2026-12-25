@@ -4,6 +4,7 @@ pub const OSCILLATOR: &str = "oscillator";
 pub const GAIN: &str = "gain";
 pub const AUDIO_MIXER: &str = "audio_mixer";
 pub const CONTROL_MIXER: &str = "control_mixer";
+pub const CONTROL_MULTIPLY: &str = "control_multiply";
 pub const ADSR: &str = "adsr";
 pub const LFO: &str = "lfo";
 pub const FILTER: &str = "filter";

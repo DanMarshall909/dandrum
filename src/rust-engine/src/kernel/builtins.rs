@@ -54,6 +54,9 @@ use super::{
 
 const MONO: u32 = 1;
 
+/// Default of both `control_multiply` operands: the identity of a product.
+pub const CONTROL_MULTIPLY_DEFAULT_OPERAND: f64 = 1.0;
+
 /// Static parameter that drives the spectral processor's FFT frame size.
 pub const SPECTRAL_FFT_SIZE_PARAM: &str = SPECTRAL_FFT_SIZE_PARAMETER;
 pub const DELAY_SAMPLES_PARAM: &str = DELAY_SAMPLES_PARAMETER;
@@ -177,6 +180,10 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
         channel_primitive(names::CONTROL_MIXER)
             .with_port(poly_control_in(ports::INPUTS).with_multiplicity(Multiplicity::Summing))
             .with_port(poly_control_out(ports::SUM)),
+        primitive(names::CONTROL_MULTIPLY)
+            .with_port(defaulted(ports::BASE, CONTROL_MULTIPLY_DEFAULT_OPERAND))
+            .with_port(defaulted(ports::FACTOR, CONTROL_MULTIPLY_DEFAULT_OPERAND))
+            .with_port(control_out(ports::VALUE)),
         primitive(names::ADSR)
             .with_port(event_in(ports::GATE))
             .with_port(tunable(ports::ATTACK, 5.0, 0.0, 500.0))

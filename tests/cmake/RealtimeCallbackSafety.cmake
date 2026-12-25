@@ -128,6 +128,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules/multiply.rs"
         "src/rust-engine/src/graph_processor/modules/audio_mixer.rs"
         "src/rust-engine/src/graph_processor/modules/control_mixer.rs"
+        "src/rust-engine/src/graph_processor/modules/control_multiply.rs"
         "src/rust-engine/src/graph_processor/modules/curve_mapper.rs"
         "src/rust-engine/src/graph_processor/modules/compensation_delay.rs"
         "src/rust-engine/src/graph_processor/modules/oscillator.rs"

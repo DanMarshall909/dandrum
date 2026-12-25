@@ -4,6 +4,7 @@
 //! Every probe runs at 1 kHz, so one millisecond is one frame.
 
 use super::*;
+use crate::diagnostics::error_codes;
 
 /// Frames in one probe block.
 const BLOCK: usize = VOICE_PROBE_FRAMES;
@@ -181,4 +182,93 @@ fn a_shared_lfo_keeps_its_phase_when_a_new_note_starts() {
         })
         .collect();
     assert_signal(&rendered, &expected);
+}
+
+/// Root patch of one `control_multiply` whose operands are host controls.
+fn multiply_patch(operands: &[&str]) -> String {
+    let inputs: String = operands
+        .iter()
+        .map(|port| {
+            format!(
+                "  - {{ name: {port}, direction: input, signal: control, channels: 1, maps_to: product.{port} }}\n"
+            )
+        })
+        .collect();
+    format!(
+        "ports:\n{inputs}  - {{ name: master, direction: output, signal: control, channels: 1, maps_from: product.{} }}\nmodules:\n  - {{ id: product, type: {} }}\nconnections: []\n",
+        builtin_ports::VALUE,
+        module_types::CONTROL_MULTIPLY
+    )
+}
+
+#[test]
+fn control_multiply_renders_the_signed_product_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        &multiply_patch(&[builtin_ports::BASE, builtin_ports::FACTOR]),
+        &[
+            (builtin_ports::BASE, &[[0.5, -0.5, 2.0, -4.0]]),
+            (builtin_ports::FACTOR, &[[-0.25, 0.5, 1.5, -0.5]]),
+        ],
+        1,
+    );
+
+    assert_eq!(
+        outputs[0],
+        [-0.125, -0.25, 3.0, 2.0],
+        "0.5*-0.25, -0.5*0.5, 2*1.5, -4*-0.5"
+    );
+}
+
+#[test]
+fn an_unconnected_factor_leaves_the_base_unchanged() {
+    let outputs = render_characterization_buses(
+        &multiply_patch(&[builtin_ports::BASE]),
+        &[(
+            builtin_ports::BASE,
+            &[[-0.25; CHARACTERIZATION_BLOCK_FRAMES]],
+        )],
+        1,
+    );
+
+    assert_eq!(
+        outputs[0], [-0.25; CHARACTERIZATION_BLOCK_FRAMES],
+        "-0.25 * the default factor 1"
+    );
+}
+
+#[test]
+fn an_audio_cable_into_control_multiply_fails_preparation() {
+    let patch = load_kernel_patch_str(&format!(
+        "ports:\n  - {{ name: master, direction: output, signal: control, channels: 1, maps_from: product.value }}\nmodules:\n  - {{ id: osc, type: {} }}\n  - {{ id: product, type: {} }}\nconnections:\n  - {{ from: osc.audio, to: product.factor }}\n",
+        module_types::OSCILLATOR,
+        module_types::CONTROL_MULTIPLY
+    ))
+    .expect("mistyped patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: EVENT_PROBE_RATE_HZ,
+        block_size_frames: BLOCK as u32,
+        duration_frames: BLOCK as u64,
+    };
+
+    let error = prepare_kernel_patch(&patch, &settings).expect_err("audio is not a control");
+
+    let codes: Vec<&str> = error
+        .diagnostics()
+        .errors()
+        .map(|diagnostic| diagnostic.error_code())
+        .collect();
+    assert_eq!(codes, [error_codes::KERNEL_INCOMPATIBLE_SIGNAL_TYPES]);
+}
+
+#[test]
+fn control_multiply_multiplies_inside_a_poly_voice() {
+    let [first, held, stolen] = event_voice(
+        "product.value",
+        "    modules:\n      - { id: product, type: control_multiply, defaults: { base: -2.0 } }\n    connections:\n      - { from: voice.velocity, to: product.factor }\n",
+    );
+
+    let expected = [-2.0 * (100.0 / 127.0); BLOCK];
+    assert_signal(&first, &expected);
+    assert_signal(&held, &expected);
+    assert_signal(&stolen, &expected);
 }

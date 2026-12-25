@@ -25,12 +25,13 @@ use crate::kernel::{
 };
 
 /// Every builtin the kernel registry must declare.
-const EXPECTED: [&str; 39] = [
+const EXPECTED: [&str; 40] = [
     names::MIDI_INPUT,
     names::OSCILLATOR,
     names::GAIN,
     names::AUDIO_MIXER,
     names::CONTROL_MIXER,
+    names::CONTROL_MULTIPLY,
     names::ADSR,
     names::SLEW,
     names::LFO,
@@ -1071,4 +1072,23 @@ fn generic_builtins_resolve_mono_stereo_and_six_channel_signal_ports() {
             );
         }
     }
+}
+
+#[test]
+fn control_multiply_declares_two_unranged_unity_operands_and_one_control_output() {
+    let registry = builtin_registry();
+    let multiply = registry
+        .get(names::CONTROL_MULTIPLY)
+        .expect("control_multiply builtin declared");
+    for name in [ports::BASE, ports::FACTOR] {
+        let input = port_of(multiply, name, PortDirection::Input);
+        assert_eq!(input.signal_type(), SignalType::Control);
+        let default = input.control_default().expect("operand has a default");
+        assert_eq!(default.default(), CONTROL_MULTIPLY_DEFAULT_OPERAND);
+        assert_eq!((default.min(), default.max()), (None, None));
+    }
+    let output = port_of(multiply, ports::VALUE, PortDirection::Output);
+    assert_eq!(output.signal_type(), SignalType::Control);
+    assert_eq!(multiply.ports().len(), 3);
+    assert!(multiply.static_params().is_empty());
 }

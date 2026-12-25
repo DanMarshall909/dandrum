@@ -122,6 +122,7 @@ fn every_kind() -> impl Iterator<Item = ModuleKind> {
         Gain,
         AudioMixer,
         ControlMixer,
+        ControlMultiply,
         Adsr,
         Lfo,
         Filter,
