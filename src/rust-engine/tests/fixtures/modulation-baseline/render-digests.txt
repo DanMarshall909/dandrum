@@ -88,6 +88,9 @@ examples/patches/minimal-sampler.yaml	controls-max	left[0] hash=55df02be83af89f0
 examples/patches/minimal-tune.yaml	defaults	master[0] hash=7a877cfac7ee2759 min=-0.993648 max=0.982975 sum=6.686150
 examples/patches/minimal-tune.yaml	controls-min	master[0] hash=7a877cfac7ee2759 min=-0.993648 max=0.982975 sum=6.686150
 examples/patches/minimal-tune.yaml	controls-max	master[0] hash=7a877cfac7ee2759 min=-0.993648 max=0.982975 sum=6.686150
+examples/patches/modulation-base-and-depth.yaml	defaults	master[0] hash=10905326ad6bb227 min=-0.492823 max=0.485094 sum=-6.832119
+examples/patches/modulation-base-and-depth.yaml	controls-min	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
+examples/patches/modulation-base-and-depth.yaml	controls-max	master[0] hash=787acece2b2bd879 min=-2.802018 max=2.590104 sum=-11.670429
 examples/patches/module-drum-voice-duo.yaml	defaults	left[0] hash=a7a9254c1135f2b5 min=-1.981511 max=1.979657 sum=-18.292448; right[0] hash=a7a9254c1135f2b5 min=-1.981511 max=1.979657 sum=-18.292448
 examples/patches/module-drum-voice-duo.yaml	controls-min	left[0] hash=a7a9254c1135f2b5 min=-1.981511 max=1.979657 sum=-18.292448; right[0] hash=a7a9254c1135f2b5 min=-1.981511 max=1.979657 sum=-18.292448
 examples/patches/module-drum-voice-duo.yaml	controls-max	left[0] hash=a7a9254c1135f2b5 min=-1.981511 max=1.979657 sum=-18.292448; right[0] hash=a7a9254c1135f2b5 min=-1.981511 max=1.979657 sum=-18.292448

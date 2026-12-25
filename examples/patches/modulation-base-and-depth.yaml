@@ -1,0 +1,61 @@
+# Base values and modulation, expressed with ordinary modules and cables.
+#
+# A cable into a control port replaces that port's default, so every
+# combination is a module you can see in the patch:
+#
+#   gain    level x envelope x velocity, two chained control_multiply modules
+#   pitch   note pitch ratio x semitones_to_ratio(transpose)
+#   macro   sustain + swell x depth, control_multiply then control_mixer
+#
+# `swell` is a macro control: one public value that moves a parameter by a
+# depth. It adds to the `sustain` parameter and never overrides it. The envelope
+# clamps the sum to the range of its sustain port, 0 to 1.
+metadata:
+  name: Modulation Base and Depth
+ports:
+  - { name: level, direction: input, signal: control, channels: 1, default: 0.5, min: 0, max: 1, maps_to: voices.level }
+  - { name: transpose, direction: input, signal: control, channels: 1, default: 7, min: -24, max: 24, maps_to: voices.transpose }
+  - { name: sustain, direction: input, signal: control, channels: 1, default: 0.5, min: 0, max: 1, maps_to: sustain_total.inputs }
+  - { name: swell, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: swell_amount.base }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }
+preset_surface:
+  parameters:
+    - { name: level, maps_to: level }
+    - { name: transpose, maps_to: transpose, unit: semitones }
+    - { name: sustain, maps_to: sustain }
+    - { name: swell, maps_to: swell, display_name: Swell }
+module_definitions:
+  - type: modulated_voice
+    ports:
+      - { name: level, direction: input, signal: control, channels: 1, default: 0.5, maps_to: enveloped_level.base }
+      - { name: transpose, direction: input, signal: control, channels: 1, default: 0, maps_to: transpose_ratio.semitones }
+      - { name: sustain, direction: input, signal: control, channels: 1, default: 0.5, maps_to: envelope.sustain }
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: vca.audio_out }
+    modules:
+      - { id: transpose_ratio, type: semitones_to_ratio }
+      - { id: pitch, type: control_multiply }
+      - { id: osc, type: oscillator }
+      - { id: envelope, type: adsr }
+      - { id: enveloped_level, type: control_multiply }
+      - { id: played_level, type: control_multiply }
+      - { id: vca, type: gain }
+    connections:
+      - { from: voice.note, to: pitch.base }
+      - { from: transpose_ratio.ratio, to: pitch.factor }
+      - { from: pitch.value, to: osc.pitch }
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: enveloped_level.factor }
+      - { from: enveloped_level.value, to: played_level.base }
+      - { from: voice.velocity, to: played_level.factor }
+      - { from: played_level.value, to: vca.gain }
+      - { from: osc.audio, to: vca.audio_in }
+modules:
+  - { id: midi, type: midi_input }
+  # The depth of `swell` on sustain is the factor default.
+  - { id: swell_amount, type: control_multiply, defaults: { factor: 0.4 } }
+  - { id: sustain_total, type: control_mixer }
+  - { id: voices, type: poly, static: { definition: modulated_voice, max_voices: 8, allocation: oldest-steal } }
+connections:
+  - { from: midi.events, to: voices.notes }
+  - { from: swell_amount.value, to: sustain_total.inputs }
+  - { from: sustain_total.sum, to: voices.sustain }
