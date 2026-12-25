@@ -43,6 +43,7 @@ pub(super) enum PerModuleState {
         release_start_level: f32,
         sample_rate: f32,
     },
+    #[cfg(test)]
     Vca,
     Slew {
         current: f32,
@@ -433,6 +434,7 @@ impl PerModuleState {
                 phase: 0.0,
                 sample_rate,
             },
+            #[cfg(test)]
             ModuleKind::Gain => PerModuleState::Vca,
             ModuleKind::Slew => PerModuleState::Slew {
                 current: 0.0,
@@ -731,7 +733,7 @@ impl PerModuleState {
             }
             // Only the test-only legacy path keeps enum state for these.
             #[cfg(not(test))]
-            ModuleKind::Noise | ModuleKind::Saturator => {
+            ModuleKind::Noise | ModuleKind::Saturator | ModuleKind::Gain => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

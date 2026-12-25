@@ -49,7 +49,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::MidiInput,
     ModuleKind::AudioOutput,
     ModuleKind::Oscillator,
-    ModuleKind::Gain,
     ModuleKind::AudioMixer,
     ModuleKind::ControlMixer,
     ModuleKind::Adsr,
