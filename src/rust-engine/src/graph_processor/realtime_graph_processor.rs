@@ -1659,50 +1659,6 @@ impl PreparedStepExecutor for ConvolutionStepExecutor {
     }
 }
 
-struct NoteToControlStepExecutor {
-    gate_active: bool,
-    current_note: Option<u8>,
-    current_velocity: f32,
-    current_frequency: f32,
-    current_pitch_ratio: f32,
-    current_slide: bool,
-}
-
-impl PreparedStepExecutor for NoteToControlStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let (input, output) = context
-            .event_queues
-            .queue_pair(step.event_inputs[0], step.event_outputs[0])
-            .expect("compiled note_to_control queues are distinct and valid");
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_note_to_control_state(
-            &mut self.gate_active,
-            &mut self.current_note,
-            &mut self.current_velocity,
-            &mut self.current_frequency,
-            &mut self.current_pitch_ratio,
-            &mut self.current_slide,
-            &mut process_context,
-            input.events(),
-            output,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.gate_active = false;
-        self.current_note = None;
-        self.current_velocity = 0.0;
-        self.current_frequency = 0.0;
-        self.current_pitch_ratio = 0.0;
-        self.current_slide = false;
-    }
-}
-
 struct ScriptStepExecutor {
     runtime: crate::script::RhaiScriptRuntime,
     state: crate::script::ScriptModuleState,
@@ -1851,21 +1807,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
-                PerModuleState::NoteToControl {
-                    gate_active,
-                    current_note,
-                    current_velocity,
-                    current_frequency,
-                    current_pitch_ratio,
-                    current_slide,
-                } => Box::new(NoteToControlStepExecutor {
-                    gate_active,
-                    current_note,
-                    current_velocity,
-                    current_frequency,
-                    current_pitch_ratio,
-                    current_slide,
-                }),
                 PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
                     runtime: *runtime,
                     state,
@@ -1896,6 +1837,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Adsr { .. }
                 | PerModuleState::Decay { .. }
                 | PerModuleState::Impulse
+                | PerModuleState::NoteToControl { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1977,6 +1919,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::EventFilter => execute_event_filter_step,
         #[cfg(test)]
         ModuleKind::Adsr => execute_adsr_step,
+        #[cfg(test)]
         ModuleKind::NoteToControl => execute_note_to_control_step,
         ModuleKind::Sampler => execute_sampler_step,
         ModuleKind::SamplePlayer => execute_sample_player_step,
@@ -2015,6 +1958,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Adsr
         | ModuleKind::Decay
         | ModuleKind::Impulse
+        | ModuleKind::NoteToControl
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2153,6 +2097,7 @@ fn execute_adsr_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     );
 }
 
+#[cfg(test)]
 fn execute_note_to_control_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let (input, output) = context
         .event_queues
@@ -2383,12 +2328,6 @@ fn render_plan_supports_root_buses(
             ModuleKind::MidiInput => {
                 step.input_buffers.is_empty()
                     && step.output_buffers.is_empty()
-                    && step.event_outputs.len() == 1
-            }
-            ModuleKind::NoteToControl => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 4
-                    && step.event_inputs.len() == 1
                     && step.event_outputs.len() == 1
             }
             ModuleKind::Sampler => {

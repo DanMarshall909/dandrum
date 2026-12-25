@@ -1021,12 +1021,6 @@ fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
                 && !step.output_buffers.is_empty()
                 && step.event_inputs.len() == 1
         }
-        ModuleKind::NoteToControl => {
-            step.input_buffers.is_empty()
-                && step.output_buffers.len() == 4
-                && step.event_inputs.len() == 1
-                && step.event_outputs.len() == 1
-        }
         _ => super::realtime_graph_processor::is_channel_arena_supported(step),
     }
 }

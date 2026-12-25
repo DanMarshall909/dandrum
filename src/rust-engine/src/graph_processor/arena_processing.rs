@@ -929,6 +929,7 @@ pub(super) fn process_note_to_rate_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_note_to_control(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

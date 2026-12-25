@@ -168,6 +168,7 @@ pub(super) enum PerModuleState {
     Impulse,
     #[cfg(test)]
     Multiply,
+    #[cfg(test)]
     NoteToControl {
         gate_active: bool,
         current_note: Option<u8>,
@@ -725,6 +726,7 @@ impl PerModuleState {
             ModuleKind::Impulse => PerModuleState::Impulse,
             #[cfg(test)]
             ModuleKind::Multiply => PerModuleState::Multiply,
+            #[cfg(test)]
             ModuleKind::NoteToControl => PerModuleState::NoteToControl {
                 gate_active: false,
                 current_note: None,
@@ -797,6 +799,7 @@ impl PerModuleState {
             | ModuleKind::Adsr
             | ModuleKind::Decay
             | ModuleKind::Impulse
+            | ModuleKind::NoteToControl
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

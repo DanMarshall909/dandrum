@@ -73,7 +73,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::NoteToRate,
     ModuleKind::Convolution,
     ModuleKind::SpectralProcessor,
-    ModuleKind::NoteToControl,
     ModuleKind::ControlToAudio,
     ModuleKind::FeedbackDelay,
     ModuleKind::Poly,
