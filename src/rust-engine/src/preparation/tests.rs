@@ -4650,3 +4650,90 @@ fn preparation_refuses_each_retired_delay_kind_inside_a_poly_region() {
         assert_refused_as_unsupported(&root, &builtin_registry().with_definition(voice), kind);
     }
 }
+
+const SELECTED_SAMPLE_RATE_HZ: u32 = 32_000;
+
+fn selected_snapshot() -> Arc<crate::sample_snapshot::SampleSnapshot> {
+    let mut bytes = Vec::new();
+    crate::wav::write_wav_stereo_i16(&mut bytes, SELECTED_SAMPLE_RATE_HZ, &[0.25], &[-0.5])
+        .unwrap();
+    Arc::new(crate::sample_snapshot::SampleSnapshot::decode(bytes).unwrap())
+}
+
+fn assert_load_failure(
+    context: &PreparationContext,
+    reference: &ResourceRef,
+    expected_reason: &str,
+) {
+    let failure = ResourceResolver::new(context)
+        .resolve(reference)
+        .expect_err("the resource must be refused");
+    let diagnostic = failure.errors().next().unwrap();
+
+    assert_eq!(
+        diagnostic.error_code(),
+        diagnostics::error_codes::KERNEL_RESOURCE_LOAD_FAILED
+    );
+    assert!(
+        diagnostic.message().contains(expected_reason),
+        "{}",
+        diagnostic.message()
+    );
+}
+
+#[test]
+fn a_selected_reference_without_its_selected_content_is_refused() {
+    let snapshot = selected_snapshot();
+    let reference = ResourceRef::new(
+        ResourceKind::Sample,
+        snapshot.resource_id(),
+        ResourceOrigin::Document,
+    );
+    let context = PreparationContext::new("/unused-root", SELECTED_SAMPLE_RATE_HZ);
+
+    assert_load_failure(
+        &context,
+        &reference,
+        "selected sample authority is unavailable",
+    );
+}
+
+#[test]
+fn selected_content_cannot_stand_in_for_another_resource_kind() {
+    let snapshot = selected_snapshot();
+    let reference = ResourceRef::new(
+        ResourceKind::ImpulseResponse,
+        snapshot.resource_id(),
+        ResourceOrigin::Document,
+    );
+    let context = PreparationContext::new("/unused-root", SELECTED_SAMPLE_RATE_HZ)
+        .with_selected_samples([snapshot]);
+
+    assert_load_failure(&context, &reference, "selected content is a sample");
+}
+
+#[test]
+fn selected_content_at_another_rate_than_the_render_is_refused() {
+    let snapshot = selected_snapshot();
+    let reference = ResourceRef::new(
+        ResourceKind::Sample,
+        snapshot.resource_id(),
+        ResourceOrigin::Document,
+    );
+    let context = PreparationContext::new("/unused-root", SELECTED_SAMPLE_RATE_HZ * 2)
+        .with_selected_samples([snapshot]);
+
+    assert_load_failure(
+        &context,
+        &reference,
+        "selected sample rate does not match render rate",
+    );
+}
+
+#[test]
+fn a_missing_authoring_root_is_reported_as_the_resource_load_failure() {
+    let reference = ResourceRef::new(ResourceKind::Sample, "any.wav", ResourceOrigin::Document);
+    let context = PreparationContext::new(resource_test_dir("absent-root"), 48_000);
+
+    assert_load_failure(&context, &reference, "failed to resolve resource root");
+}

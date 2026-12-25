@@ -117,3 +117,9 @@ allow src/rust-engine/src/graph_processor/polyphony.rs:811 active voice owns a p
 allow src/rust-engine/src/graph_processor/polyphony.rs:830 synthesized gate output is bound
 allow src/rust-engine/src/graph_processor/polyphony.rs:837 gate queue exists for prepared voice
 allow src/rust-engine/src/graph_processor/polyphony.rs:999 test-only fallback without intrinsics
+strict src/rust-engine/src/preparation/resources.rs
+allow src/rust-engine/src/preparation/resources.rs:99 selected samples are keyed by their own resource id, so a found entry always matches
+allow src/rust-engine/src/preparation/resources.rs:100 selected samples are keyed by their own resource id, so a found entry always matches
+allow src/rust-engine/src/preparation/resources.rs:101 selected samples are keyed by their own resource id, so a found entry always matches
+allow src/rust-engine/src/preparation/resources.rs:102 selected samples are keyed by their own resource id, so a found entry always matches
+allow src/rust-engine/src/preparation/resources.rs:103 selected samples are keyed by their own resource id, so a found entry always matches
