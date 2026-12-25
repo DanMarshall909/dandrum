@@ -1161,6 +1161,7 @@ fn stereo_control_mixer_sums_its_cables_per_channel_without_realtime_allocation(
         r#"
 ports:
   - { name: first, direction: input, signal: control, channels: 2, maps_to: sum.inputs }
+  - { name: second, direction: input, signal: control, channels: 2, maps_to: offset.inputs }
   - { name: master, direction: output, signal: control, channels: 2, maps_from: sum.sum }
 modules:
   - { id: offset, type: control_mixer, static: { channels: 2 } }
@@ -1168,12 +1169,26 @@ modules:
 connections:
   - { from: offset.sum, to: sum.inputs }
 "#,
-        &[("first", &[PROBE_LEFT, PROBE_RIGHT])],
+        &[
+            ("first", &[PROBE_LEFT, PROBE_RIGHT]),
+            (
+                "second",
+                &[[0.25, 0.25, -0.5, 0.125], [0.5, -0.25, -0.25, 0.75]],
+            ),
+        ],
         2,
     );
 
-    assert_eq!(outputs[0], PROBE_LEFT);
-    assert_eq!(outputs[1], PROBE_RIGHT);
+    assert_eq!(
+        outputs[0],
+        [0.75, 0.0, 0.5, -0.875],
+        "left is the sample-wise signed sum of both cables' left channels"
+    );
+    assert_eq!(
+        outputs[1],
+        [0.375, 0.5, -0.75, 1.0],
+        "right is the sample-wise signed sum of both cables' right channels"
+    );
 }
 
 #[test]
