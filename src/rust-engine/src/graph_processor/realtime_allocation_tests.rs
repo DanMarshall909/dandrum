@@ -1032,3 +1032,269 @@ connections:
         );
     }
 }
+
+/// Two blocks of exactly representable samples shared by the pass-through
+/// characterization tests below.
+const PROBE_LEFT: [f32; CHARACTERIZATION_BLOCK_FRAMES] = [0.5, -0.25, 1.0, -1.0];
+const PROBE_RIGHT: [f32; CHARACTERIZATION_BLOCK_FRAMES] = [-0.125, 0.75, -0.5, 0.25];
+
+/// Render one block through the root buses, asserting it allocates nothing.
+fn render_characterization_buses(
+    yaml: &str,
+    inputs: &[(&str, &[[f32; CHARACTERIZATION_BLOCK_FRAMES]])],
+    output_channels: usize,
+) -> Vec<Vec<f32>> {
+    let patch = load_kernel_patch_str(yaml).expect("characterization patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: CHARACTERIZATION_BLOCK_FRAMES as u32,
+        duration_frames: CHARACTERIZATION_BLOCK_FRAMES as u64,
+    };
+    let buses = inputs.iter().fold(
+        HostBuses::new().with_output("master", output_channels),
+        |buses, (name, channels)| buses.with_input(*name, channels.len()),
+    );
+    let prepared =
+        prepare_kernel_graph_with_buses(patch.root(), patch.registry(), &settings, &buses)
+            .expect("characterization patch prepares");
+    let mut processor = RealtimeGraphProcessor::polyphonic_with_compiled_patch_and_sampler_assets_and_max_block_size(
+        prepared.graph().clone(),
+        prepared.compiled_patch().clone(),
+        48_000.0,
+        &PreparedSamplerAssets::empty(),
+        &VoiceAllocation::default(),
+        CHARACTERIZATION_BLOCK_FRAMES,
+    );
+    let inputs: Vec<Vec<Vec<f32>>> = inputs
+        .iter()
+        .map(|(_, channels)| channels.iter().map(|channel| channel.to_vec()).collect())
+        .collect();
+    let mut outputs = vec![vec![
+        vec![0.0; CHARACTERIZATION_BLOCK_FRAMES];
+        output_channels
+    ]];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.render_root_buses(&inputs, &mut outputs);
+    });
+
+    assert_eq!(allocations, 0);
+    outputs.remove(0)
+}
+
+#[test]
+fn stereo_gain_scales_every_channel_by_its_one_control_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 2, maps_to: vca.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: vca.audio_out }
+modules:
+  - { id: vca, type: gain, static: { channels: 2 }, defaults: { gain: 0.5 } }
+connections: []
+"#,
+        &[("source", &[PROBE_LEFT, PROBE_RIGHT])],
+        2,
+    );
+
+    assert_eq!(outputs[0], [0.25, -0.125, 0.5, -0.5]);
+    assert_eq!(outputs[1], [-0.0625, 0.375, -0.25, 0.125]);
+}
+
+#[test]
+fn stereo_multiply_pairs_each_channel_with_its_own_gain_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 2, maps_to: ring.audio_in }
+  - { name: modulator, direction: input, signal: audio, channels: 2, maps_to: ring.gain }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: ring.audio_out }
+modules:
+  - { id: ring, type: multiply, static: { channels: 2 } }
+connections: []
+"#,
+        &[
+            ("source", &[PROBE_LEFT, PROBE_RIGHT]),
+            ("modulator", &[[-2.0; 4], [4.0; 4]]),
+        ],
+        2,
+    );
+
+    assert_eq!(outputs[0], [-1.0, 0.5, -2.0, 2.0]);
+    assert_eq!(outputs[1], [-0.5, 3.0, -2.0, 1.0]);
+}
+
+#[test]
+fn stereo_audio_mixer_sums_its_cables_per_channel_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: first, direction: input, signal: audio, channels: 2, maps_to: first_vca.audio_in }
+  - { name: second, direction: input, signal: audio, channels: 2, maps_to: second_vca.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: sum.mix }
+modules:
+  - { id: first_vca, type: gain, static: { channels: 2 } }
+  - { id: second_vca, type: gain, static: { channels: 2 } }
+  - { id: sum, type: audio_mixer, static: { channels: 2 } }
+connections:
+  - { from: first_vca.audio_out, to: sum.inputs }
+  - { from: second_vca.audio_out, to: sum.inputs }
+"#,
+        &[
+            ("first", &[PROBE_LEFT, PROBE_RIGHT]),
+            ("second", &[[-0.5; 4], [0.25; 4]]),
+        ],
+        2,
+    );
+
+    assert_eq!(outputs[0], [0.0, -0.75, 0.5, -1.5]);
+    assert_eq!(outputs[1], [0.125, 1.0, -0.25, 0.5]);
+}
+
+#[test]
+fn stereo_control_mixer_sums_its_cables_per_channel_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: first, direction: input, signal: control, channels: 2, maps_to: sum.inputs }
+  - { name: master, direction: output, signal: control, channels: 2, maps_from: sum.sum }
+modules:
+  - { id: offset, type: control_mixer, static: { channels: 2 } }
+  - { id: sum, type: control_mixer, static: { channels: 2 } }
+connections:
+  - { from: offset.sum, to: sum.inputs }
+"#,
+        &[("first", &[PROBE_LEFT, PROBE_RIGHT])],
+        2,
+    );
+
+    assert_eq!(outputs[0], PROBE_LEFT);
+    assert_eq!(outputs[1], PROBE_RIGHT);
+}
+
+#[test]
+fn stereo_control_to_audio_promotes_each_signed_channel_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: control, channels: 2, maps_to: promote.in }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: promote.out }
+modules:
+  - { id: promote, type: control_to_audio, static: { channels: 2 } }
+connections: []
+"#,
+        &[("source", &[PROBE_LEFT, PROBE_RIGHT])],
+        2,
+    );
+
+    assert_eq!(outputs[0], PROBE_LEFT);
+    assert_eq!(outputs[1], PROBE_RIGHT);
+}
+
+#[test]
+fn curve_mapper_shapes_scales_and_offsets_without_realtime_allocation() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: control, channels: 1, maps_to: shape.value }
+  - { name: master, direction: output, signal: control, channels: 1, maps_from: shape.value }
+modules:
+  - { id: shape, type: curve_mapper, static: { curve: exponential }, defaults: { scale: -2.0, offset: 0.25 } }
+connections: []
+"#,
+        &[("source", &[[0.5, 1.0, 0.0, 0.25]])],
+        1,
+    );
+
+    assert_eq!(outputs[0], [-0.25, -1.75, 0.25, 0.125]);
+}
+
+#[test]
+fn stereo_compensation_delay_delays_and_resets_without_realtime_allocation() {
+    let patch = load_kernel_patch_str(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 2, maps_to: delay.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: delay.audio_out }
+modules:
+  - { id: delay, type: compensation_delay, static: { channels: 2, delay_samples: 6 } }
+connections: []
+"#,
+    )
+    .expect("compensation delay patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: CHARACTERIZATION_BLOCK_FRAMES as u32,
+        duration_frames: CHARACTERIZATION_BLOCK_FRAMES as u64,
+    };
+    let buses = HostBuses::new()
+        .with_input("source", 2)
+        .with_output("master", 2);
+    let prepared =
+        prepare_kernel_graph_with_buses(patch.root(), patch.registry(), &settings, &buses)
+            .expect("compensation delay patch prepares");
+    let mut processor = RealtimeGraphProcessor::polyphonic_with_compiled_patch_and_sampler_assets_and_max_block_size(
+        prepared.graph().clone(),
+        prepared.compiled_patch().clone(),
+        48_000.0,
+        &PreparedSamplerAssets::empty(),
+        &VoiceAllocation::default(),
+        CHARACTERIZATION_BLOCK_FRAMES,
+    );
+    let inputs = vec![vec![PROBE_LEFT.to_vec(), PROBE_RIGHT.to_vec()]];
+    let mut outputs = vec![vec![vec![1.0; CHARACTERIZATION_BLOCK_FRAMES]; 2]];
+    let silent = [0.0; CHARACTERIZATION_BLOCK_FRAMES];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.render_root_buses(&inputs, &mut outputs);
+        assert_eq!(outputs[0], [silent, silent]);
+        processor.render_root_buses(&inputs, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0, 0.0, 0.5, -0.25]);
+        assert_eq!(outputs[0][1], [0.0, 0.0, -0.125, 0.75]);
+        processor.reset();
+        processor.render_root_buses(&inputs, &mut outputs);
+        assert_eq!(outputs[0], [silent, silent], "reset clears the delay line");
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn stolen_poly_compensation_delay_voice_restarts_empty_without_realtime_allocation() {
+    let mut processor = characterization_processor(&format!(
+        r#"
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }}
+module_definitions:
+  - type: delayed_voice
+    ports:
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: delay.audio_out }}
+    modules:
+      - {{ id: source, type: control_to_audio, defaults: {{ in: -0.25 }} }}
+      - {{ id: delay, type: compensation_delay, static: {{ delay_samples: 2 }} }}
+    connections:
+      - {{ from: source.out, to: delay.audio_in }}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: delayed_voice, max_voices: 1, allocation: {} }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#,
+        crate::kernel::POLY_ALLOCATION_OLDEST_STEAL
+    ));
+    let mut outputs = vec![vec![vec![0.0; CHARACTERIZATION_BLOCK_FRAMES]]];
+    let arriving = [0.0, 0.0, -0.25, -0.25];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], arriving);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], [-0.25; 4], "a held voice keeps its delay");
+        processor.note_on(64, 100);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], arriving, "a stolen voice restarts empty");
+    });
+
+    assert_eq!(allocations, 0);
+}
