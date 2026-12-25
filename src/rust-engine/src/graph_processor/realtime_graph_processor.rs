@@ -15,6 +15,7 @@ use crate::script::ScriptEvent;
 #[cfg(test)]
 use crate::voice_allocator::VoiceAllocator;
 
+#[cfg(test)]
 use super::arena_processing;
 use super::audio_arena::AudioArena;
 #[cfg(test)]
@@ -1363,10 +1364,6 @@ impl PreparedStepExecutor for GenericStepExecutor {
     }
 }
 
-struct SpectralStepExecutor {
-    processor: crate::spectral::SpectralProcessor,
-}
-
 struct ScriptStepExecutor {
     runtime: crate::script::RhaiScriptRuntime,
     state: crate::script::ScriptModuleState,
@@ -1387,25 +1384,6 @@ impl PreparedStepExecutor for ScriptStepExecutor {
 
     fn reset_voice(&mut self) {
         self.state = crate::script::ScriptModuleState::default();
-    }
-}
-
-impl PreparedStepExecutor for SpectralStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_spectral_processor_state(
-            &mut self.processor,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.processor.reset();
     }
 }
 
@@ -1441,9 +1419,6 @@ pub(super) fn bind_prepared_step_executors(
             // inspect the state enum.
             let state = PerModuleState::new_compiled(node, sample_rate, sampler_assets);
             let executor: Box<dyn PreparedStepExecutor> = match state {
-                PerModuleState::SpectralProcessor { processor } => {
-                    Box::new(SpectralStepExecutor { processor })
-                }
                 PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
                     runtime: *runtime,
                     state,
@@ -1483,6 +1458,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::ControlToAudio
                 | PerModuleState::FeedbackDelay { .. }
                 | PerModuleState::SampleMapPlayer { .. }
+                | PerModuleState::SpectralProcessor { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1550,6 +1526,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::FeedbackDelay => execute_feedback_delay_step,
         #[cfg(test)]
         ModuleKind::Convolution => execute_convolution_step,
+        #[cfg(test)]
         ModuleKind::SpectralProcessor => execute_spectral_step,
         #[cfg(test)]
         ModuleKind::FrequencySplitter => execute_splitter_step,
@@ -1623,10 +1600,12 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::ControlToAudio
         | ModuleKind::FeedbackDelay
         | ModuleKind::SampleMapPlayer
+        | ModuleKind::SpectralProcessor
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
 
+#[cfg(test)]
 macro_rules! stateful_step_processor {
     ($name:ident, $processor:path) => {
         fn $name(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
@@ -1679,6 +1658,7 @@ stateful_step_processor!(
     execute_convolution_step,
     arena_processing::process_convolution
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_spectral_step,
     arena_processing::process_spectral_processor
@@ -2024,9 +2004,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::Poly => true,
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
-        }
-        ModuleKind::SpectralProcessor => {
-            step.input_buffers.len() == 3 && step.output_buffers.len() == 1
         }
         _ => false,
     }

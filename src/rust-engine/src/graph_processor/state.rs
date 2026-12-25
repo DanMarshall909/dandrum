@@ -36,6 +36,7 @@ use crate::sample::PreparedSamplerAssets;
 #[cfg(test)]
 use crate::saturator::Saturator;
 use crate::script::{RhaiScriptRuntime, ScriptModuleState, ScriptRuntimeLimits};
+#[cfg(test)]
 use crate::spectral::SpectralProcessor;
 
 pub(super) enum PerModuleState {
@@ -46,10 +47,7 @@ pub(super) enum PerModuleState {
         waveform: Waveform,
     },
     #[cfg(test)]
-    Lfo {
-        phase: f32,
-        sample_rate: f32,
-    },
+    Lfo { phase: f32, sample_rate: f32 },
     #[cfg(test)]
     Adsr {
         level: f32,
@@ -61,10 +59,7 @@ pub(super) enum PerModuleState {
     #[cfg(test)]
     Vca,
     #[cfg(test)]
-    Slew {
-        current: f32,
-        sample_rate: f32,
-    },
+    Slew { current: f32, sample_rate: f32 },
     /// Stateless control→audio promotion (see `unify-graph-kernel` §2.5).
     #[cfg(test)]
     ControlToAudio,
@@ -88,9 +83,7 @@ pub(super) enum PerModuleState {
     #[cfg(test)]
     MidiInput,
     #[cfg(test)]
-    NoteToRate {
-        rate: f32,
-    },
+    NoteToRate { rate: f32 },
     #[cfg(test)]
     AudioMixer,
     // Intentionally monophonic until the engine has generic per-voice bus support.
@@ -139,13 +132,9 @@ pub(super) enum PerModuleState {
         processors: Box<[DynamicsProcessor]>,
     },
     #[cfg(test)]
-    Saturator {
-        processor: Saturator,
-    },
+    Saturator { processor: Saturator },
     #[cfg(test)]
-    Convolution {
-        processors: Box<[Convolution]>,
-    },
+    Convolution { processors: Box<[Convolution]> },
     #[cfg(test)]
     Filter {
         filters: Box<[Box<dyn FilterAlgorithm>]>,
@@ -168,9 +157,8 @@ pub(super) enum PerModuleState {
         filters: Box<[(LinkwitzRiley4, LinkwitzRiley4)]>,
         sample_rate: f64,
     },
-    SpectralProcessor {
-        processor: SpectralProcessor,
-    },
+    #[cfg(test)]
+    SpectralProcessor { processor: SpectralProcessor },
     #[cfg(test)]
     Noise {
         states: Box<[u32]>,
@@ -190,18 +178,14 @@ pub(super) enum PerModuleState {
         current_slide: bool,
     },
     #[cfg(test)]
-    EventFilter {
-        note: Option<u8>,
-    },
+    EventFilter { note: Option<u8> },
     #[cfg(test)]
     EnvelopeFollower {
         detector: EnvelopeFollower,
         mode: DetectionMode,
     },
     #[cfg(test)]
-    CurveMapper {
-        mapper: CurveMapper,
-    },
+    CurveMapper { mapper: CurveMapper },
     #[cfg(test)]
     Decay {
         level: f32,
@@ -720,6 +704,7 @@ impl PerModuleState {
                     .into_boxed_slice(),
                 sample_rate: sample_rate as f64,
             },
+            #[cfg(test)]
             ModuleKind::SpectralProcessor => {
                 let CompiledConstruction::SpectralProcessor { fft_size, mode } = construction
                 else {
@@ -829,6 +814,7 @@ impl PerModuleState {
             | ModuleKind::ControlToAudio
             | ModuleKind::FeedbackDelay
             | ModuleKind::SampleMapPlayer
+            | ModuleKind::SpectralProcessor
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

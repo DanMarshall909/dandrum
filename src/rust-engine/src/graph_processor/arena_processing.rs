@@ -2,6 +2,7 @@ use super::event_queue::BoundedEventQueue;
 use super::helpers::{normalized_end_position, normalized_position};
 use super::outputs::BlockEvent;
 use super::process_context::ProcessContext;
+#[cfg(test)]
 use super::state::PerModuleState;
 use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
@@ -1103,6 +1104,7 @@ pub(super) fn process_decay_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_spectral_processor(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

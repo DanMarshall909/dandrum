@@ -39,7 +39,7 @@ use crate::render_settings::RealtimeRenderSettings;
 use crate::sample::LoadedSample;
 #[cfg(test)]
 use crate::sample::PreparedSamplerAssets;
-use crate::spectral::SpectralMode;
+use crate::spectral::{SpectralMode, SpectralProcessor};
 
 pub type ExecutionStep = usize;
 
@@ -336,6 +336,20 @@ pub enum CompiledConstruction {
     Decay {
         curve: DecayCurve,
     },
+}
+
+impl CompiledConstruction {
+    /// Plan the transforms and allocate the buffers of a spectral node, or
+    /// `None` for any other kind. Realtime sources call this while binding so
+    /// that transform sizing stays out of them.
+    pub(crate) fn prepare_spectral_processor(&self) -> Option<SpectralProcessor> {
+        match self {
+            Self::SpectralProcessor { fft_size, mode } => {
+                Some(SpectralProcessor::new(*fft_size, *mode))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
