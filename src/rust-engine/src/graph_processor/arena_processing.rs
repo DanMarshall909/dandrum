@@ -1581,6 +1581,7 @@ pub(super) fn process_convolution_processors(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_frequency_splitter(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

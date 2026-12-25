@@ -1673,39 +1673,6 @@ impl PreparedStepExecutor for ConvolutionStepExecutor {
     }
 }
 
-struct FrequencySplitterStepExecutor {
-    filters: Box<
-        [(
-            crate::crossover::LinkwitzRiley4,
-            crate::crossover::LinkwitzRiley4,
-        )],
-    >,
-    sample_rate: f64,
-}
-
-impl PreparedStepExecutor for FrequencySplitterStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_frequency_splitter_states(
-            &mut self.filters,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for (low, high) in self.filters.iter_mut() {
-            low.reset();
-            high.reset();
-        }
-    }
-}
-
 struct EchoStepExecutor {
     processor: crate::echo::Echo,
 }
@@ -2021,13 +1988,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
-                PerModuleState::FrequencySplitter {
-                    filters,
-                    sample_rate,
-                } => Box::new(FrequencySplitterStepExecutor {
-                    filters,
-                    sample_rate,
-                }),
                 PerModuleState::Echo { processor, .. } => Box::new(EchoStepExecutor { processor }),
                 PerModuleState::Reverb { processor, .. } => Box::new(ReverbStepExecutor {
                     processor: *processor,
@@ -2097,7 +2057,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Slew { .. }
                 | PerModuleState::Filter { .. }
                 | PerModuleState::DynamicsProcessor { .. }
-                | PerModuleState::EnvelopeFollower { .. } => {
+                | PerModuleState::EnvelopeFollower { .. }
+                | PerModuleState::FrequencySplitter { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2160,6 +2121,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::FeedbackDelay => execute_feedback_delay_step,
         ModuleKind::Convolution => execute_convolution_step,
         ModuleKind::SpectralProcessor => execute_spectral_step,
+        #[cfg(test)]
         ModuleKind::FrequencySplitter => execute_splitter_step,
         #[cfg(test)]
         ModuleKind::EnvelopeFollower => execute_envelope_follower_step,
@@ -2202,7 +2164,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Slew
         | ModuleKind::Filter
         | ModuleKind::DynamicsProcessor
-        | ModuleKind::EnvelopeFollower => execute_unsupported_step,
+        | ModuleKind::EnvelopeFollower
+        | ModuleKind::FrequencySplitter => execute_unsupported_step,
     }
 }
 
@@ -2260,6 +2223,7 @@ stateful_step_processor!(
     execute_spectral_step,
     arena_processing::process_spectral_processor
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_splitter_step,
     arena_processing::process_frequency_splitter
@@ -2651,10 +2615,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::Convolution => step.input_buffers.len() == step.output_buffers.len() + 1,
         ModuleKind::SpectralProcessor => {
             step.input_buffers.len() == 3 && step.output_buffers.len() == 1
-        }
-        ModuleKind::FrequencySplitter => {
-            step.output_buffers.len().is_multiple_of(3)
-                && step.input_buffers.len() == step.output_buffers.len() / 3 + 1
         }
         ModuleKind::Echo => {
             matches!(step.output_buffers.len(), 1 | 2)

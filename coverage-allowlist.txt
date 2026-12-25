@@ -25,6 +25,7 @@ strict src/rust-engine/src/graph_processor/modules/slew.rs
 strict src/rust-engine/src/graph_processor/modules/filter.rs
 strict src/rust-engine/src/graph_processor/modules/dynamics_processor.rs
 strict src/rust-engine/src/graph_processor/modules/envelope_follower.rs
+strict src/rust-engine/src/graph_processor/modules/frequency_splitter.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs

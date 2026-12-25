@@ -7,6 +7,7 @@ pub(super) mod curve_mapper;
 pub(super) mod dynamics_processor;
 pub(super) mod envelope_follower;
 pub(super) mod filter;
+pub(super) mod frequency_splitter;
 pub(super) mod gain;
 pub(super) mod lfo;
 pub(super) mod multiply;

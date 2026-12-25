@@ -71,7 +71,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::Convolution,
     ModuleKind::Echo,
     ModuleKind::Reverb,
-    ModuleKind::FrequencySplitter,
     ModuleKind::SpectralProcessor,
     ModuleKind::Impulse,
     ModuleKind::NoteToControl,

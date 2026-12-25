@@ -7,6 +7,7 @@ use crate::compiled_patch::{
 #[cfg(test)]
 use crate::compiled_patch::{CompiledFilterAlgorithm, CompiledNodeData};
 use crate::convolution::Convolution;
+#[cfg(test)]
 use crate::crossover::LinkwitzRiley4;
 #[cfg(test)]
 use crate::curve_mapper::CurveMapper;
@@ -144,6 +145,7 @@ pub(super) enum PerModuleState {
         #[cfg(test)]
         sample_rate: f64,
     },
+    #[cfg(test)]
     FrequencySplitter {
         filters: Box<[(LinkwitzRiley4, LinkwitzRiley4)]>,
         sample_rate: f64,
@@ -676,6 +678,7 @@ impl PerModuleState {
                     sample_rate: sample_rate as f64,
                 }
             }
+            #[cfg(test)]
             ModuleKind::FrequencySplitter => PerModuleState::FrequencySplitter {
                 filters: (0..channels)
                     .map(|_| (LinkwitzRiley4::new(0.02), LinkwitzRiley4::new(0.08)))
@@ -771,7 +774,8 @@ impl PerModuleState {
             | ModuleKind::Slew
             | ModuleKind::Filter
             | ModuleKind::DynamicsProcessor
-            | ModuleKind::EnvelopeFollower => {
+            | ModuleKind::EnvelopeFollower
+            | ModuleKind::FrequencySplitter => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
