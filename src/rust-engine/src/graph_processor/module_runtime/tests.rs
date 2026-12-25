@@ -67,7 +67,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::FrequencySplitter,
     ModuleKind::SpectralProcessor,
     ModuleKind::Impulse,
-    ModuleKind::Multiply,
     ModuleKind::NoteToControl,
     ModuleKind::EventFilter,
     ModuleKind::EnvelopeFollower,

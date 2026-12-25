@@ -145,6 +145,7 @@ pub(super) enum PerModuleState {
         initial_seed: u32,
     },
     Impulse,
+    #[cfg(test)]
     Multiply,
     NoteToControl {
         gate_active: bool,
@@ -684,6 +685,7 @@ impl PerModuleState {
                 }
             }
             ModuleKind::Impulse => PerModuleState::Impulse,
+            #[cfg(test)]
             ModuleKind::Multiply => PerModuleState::Multiply,
             ModuleKind::NoteToControl => PerModuleState::NoteToControl {
                 gate_active: false,
@@ -733,7 +735,7 @@ impl PerModuleState {
             }
             // Only the test-only legacy path keeps enum state for these.
             #[cfg(not(test))]
-            ModuleKind::Noise | ModuleKind::Saturator | ModuleKind::Gain => {
+            ModuleKind::Noise | ModuleKind::Saturator | ModuleKind::Gain | ModuleKind::Multiply => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
