@@ -110,8 +110,13 @@ destination's type instead of the patch.
 - Clamping is applied once, where a control input's buffer is finalised for a step (after cables
   are routed and defaults filled), using the range captured in the render plan at preparation. It
   is a branch-free `clamp` over the block: no allocation, no per-kind dispatch.
-- Inputs with no declared range are not clamped, so `control_multiply` and `curve_mapper` chains
-  can carry any value between themselves.
+- Inputs with no declared range are not clamped by this rule, so `control_multiply` chains can
+  carry any value between themselves. `curve_mapper` is different: its own DSP clamps
+  `value + bias` to `0.0`–`1.0` before the curve, `scale` and `offset`, so it accepts only a
+  unipolar modulator. That is existing behaviour and stays. The consequence is that a signal
+  already made bipolar cannot take a second depth stage through another `curve_mapper`; if that
+  is needed, an unclamped scale-and-offset primitive is a follow-up proposal, not part of this
+  change.
 
 Considered: typed domains checked at preparation (the stronger fix, deferred: it needs a unit
 algebra and a migration for every patch), or leaving clamps to each DSP function (the current

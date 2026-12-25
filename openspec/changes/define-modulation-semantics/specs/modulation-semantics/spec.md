@@ -16,7 +16,9 @@ voice that reads it. The engine SHALL NOT provide a separate scope attribute.
 
 #### Scenario: A stolen voice starts its modulators from reset state
 
-- **WHEN** a voice whose in-region `adsr`, `slew` and `lfo` have advanced is stolen for a new note
+- **WHEN** a voice whose in-region `adsr`, `slew` and `lfo` have each advanced to a state that
+  differs from their reset state is stolen for a new note, and the voice contains no free-running
+  audio source
 - **THEN** the new note's rendered output SHALL equal the output of the same note played on a
   never-used voice
 
@@ -79,7 +81,15 @@ implicitly add or multiply a modulation signal with a destination's base value. 
 a base value combined with a modulator SHALL express the base as a port of a combining module: the
 `base` input of `control_multiply` for multiplicative destinations, or the `offset` input of
 `curve_mapper` for additive destinations, with modulation depth and polarity carried by
-`curve_mapper`'s `scale` input.
+`curve_mapper`'s `scale` input. `curve_mapper` clamps the sum of its `value` and `bias` inputs to
+`0.0`–`1.0` before applying the curve, `scale` and `offset`, so the modulator feeding it SHALL be
+unipolar; a bipolar result is produced by `scale` and `offset`, not accepted as input.
+
+#### Scenario: A modulator outside the unipolar domain is clamped before depth is applied
+
+- **WHEN** a linear `curve_mapper` receives a modulator value of `-0.5`, a `scale` of `0.4` and an
+  `offset` of `0.3`
+- **THEN** its output SHALL equal `0.3`
 
 #### Scenario: A cable replaces the destination default
 
