@@ -66,6 +66,7 @@ pub(super) enum PerModuleState {
         sample_rate: f32,
     },
     /// Stateless control→audio promotion (see `unify-graph-kernel` §2.5).
+    #[cfg(test)]
     ControlToAudio,
     /// Structural boundary; child processing starts in task 4.3.
     Poly,
@@ -482,6 +483,7 @@ impl PerModuleState {
                 current: 0.0,
                 sample_rate,
             },
+            #[cfg(test)]
             ModuleKind::ControlToAudio => PerModuleState::ControlToAudio,
             ModuleKind::Poly => PerModuleState::Poly,
             ModuleKind::VoiceIntrinsics => PerModuleState::VoiceIntrinsics,
@@ -822,6 +824,7 @@ impl PerModuleState {
             | ModuleKind::Sampler
             | ModuleKind::SamplePlayer
             | ModuleKind::SampleSlicer
+            | ModuleKind::ControlToAudio
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

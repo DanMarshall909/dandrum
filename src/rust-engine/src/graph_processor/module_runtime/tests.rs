@@ -71,7 +71,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::Script,
     ModuleKind::SampleMapPlayer,
     ModuleKind::SpectralProcessor,
-    ModuleKind::ControlToAudio,
     ModuleKind::FeedbackDelay,
     ModuleKind::Poly,
     ModuleKind::VoiceIntrinsics,

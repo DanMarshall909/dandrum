@@ -39,6 +39,7 @@ strict src/rust-engine/src/graph_processor/modules/convolution.rs
 strict src/rust-engine/src/graph_processor/modules/sampler.rs
 strict src/rust-engine/src/graph_processor/modules/sample_player.rs
 strict src/rust-engine/src/graph_processor/modules/sample_slicer.rs
+strict src/rust-engine/src/graph_processor/modules/control_to_audio.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs
@@ -105,4 +106,4 @@ allow src/rust-engine/src/graph_processor/polyphony.rs:810 synthesized voice int
 allow src/rust-engine/src/graph_processor/polyphony.rs:813 active voice owns a prepared arena
 allow src/rust-engine/src/graph_processor/polyphony.rs:832 synthesized gate output is bound
 allow src/rust-engine/src/graph_processor/polyphony.rs:839 gate queue exists for prepared voice
-allow src/rust-engine/src/graph_processor/polyphony.rs:990 test-only fallback without intrinsics
+allow src/rust-engine/src/graph_processor/polyphony.rs:1001 test-only fallback without intrinsics

@@ -25,10 +25,6 @@
 //!    `modules/foo.rs` unchanged. A kind bound to `GenericStepExecutor` has none:
 //!    write one whose `execute` is the body of its `execute_foo_step`. Leave the
 //!    DSP function itself in `arena_processing.rs`.
-//!    A unit-struct executor has no heap allocation, so
-//!    `state_instance_address` cannot tell two voices' instances apart. The
-//!    nested poly test probes a `control_to_audio` node that way, which is why
-//!    that kind is still legacy.
 //! 4. **Write `supports_step`** from the kind's arm in RGP
 //!    `render_plan_supports_root_buses`, or `is_channel_arena_supported` if it
 //!    has no arm there. Compare with `polyphony.rs`
@@ -77,10 +73,10 @@
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
 use super::modules::{
-    adsr, audio_mixer, compensation_delay, control_mixer, convolution, curve_mapper, decay,
-    dynamics_processor, echo, envelope_follower, event_filter, filter, frequency_splitter, gain,
-    impulse, lfo, midi_input, multiply, noise, note_to_control, note_to_rate, oscillator, reverb,
-    sample_player, sample_slicer, sampler, saturator, slew,
+    adsr, audio_mixer, compensation_delay, control_mixer, control_to_audio, convolution,
+    curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter, filter,
+    frequency_splitter, gain, impulse, lfo, midi_input, multiply, noise, note_to_control,
+    note_to_rate, oscillator, reverb, sample_player, sample_slicer, sampler, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -153,6 +149,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::Sampler => Some(&sampler::RUNTIME),
         ModuleKind::SamplePlayer => Some(&sample_player::RUNTIME),
         ModuleKind::SampleSlicer => Some(&sample_slicer::RUNTIME),
+        ModuleKind::ControlToAudio => Some(&control_to_audio::RUNTIME),
         _ => None,
     }
 }

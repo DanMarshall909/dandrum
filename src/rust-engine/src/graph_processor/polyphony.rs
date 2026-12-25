@@ -859,6 +859,11 @@ impl PreparedPolyRuntimeRegion {
         &self.child_module_kinds
     }
 
+    /// An address owned by one voice's instance of a child module.
+    ///
+    /// Stateful executors answer with their heap state. A stateless executor
+    /// is zero-sized, so its box never allocates; its owning slot in the
+    /// voice's executor table identifies that instance instead.
     pub fn state_instance_address(&self, voice: usize, child_node: usize) -> Option<usize> {
         let step_index = self
             .child_render_plan
@@ -868,7 +873,13 @@ impl PreparedPolyRuntimeRegion {
         self.prepared_step_executors
             .get(voice)?
             .get(step_index)
-            .map(|executor| std::ptr::from_ref(executor.as_ref()).cast::<()>().addr())
+            .map(|executor| {
+                if std::mem::size_of_val(executor.as_ref()) == 0 {
+                    std::ptr::from_ref(executor).addr()
+                } else {
+                    std::ptr::from_ref(executor.as_ref()).cast::<()>().addr()
+                }
+            })
     }
 
     pub fn voice_arena_count(&self) -> usize {

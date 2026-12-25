@@ -1590,9 +1590,9 @@ pub(super) fn bind_prepared_step_executors(
                     runtime: *runtime,
                     state,
                 }),
-                PerModuleState::ControlToAudio
-                | PerModuleState::Poly
-                | PerModuleState::VoiceIntrinsics => Box::new(GenericStepExecutor(step.processor)),
+                PerModuleState::Poly | PerModuleState::VoiceIntrinsics => {
+                    Box::new(GenericStepExecutor(step.processor))
+                }
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
@@ -1622,6 +1622,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Sampler { .. }
                 | PerModuleState::SamplePlayer { .. }
                 | PerModuleState::SampleSlicer { .. }
+                | PerModuleState::ControlToAudio
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1681,6 +1682,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::DynamicsProcessor => execute_dynamics_step,
         #[cfg(test)]
         ModuleKind::Gain | ModuleKind::Multiply => execute_gain_step,
+        #[cfg(test)]
         ModuleKind::ControlToAudio => execute_control_to_audio_step,
         #[cfg(test)]
         ModuleKind::CompensationDelay => execute_compensation_delay_step,
@@ -1756,6 +1758,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Sampler
         | ModuleKind::SamplePlayer
         | ModuleKind::SampleSlicer
+        | ModuleKind::ControlToAudio
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1774,6 +1777,7 @@ macro_rules! stateful_step_processor {
     };
 }
 
+#[cfg(test)]
 macro_rules! stateless_step_processor {
     ($name:ident, $processor:path) => {
         fn $name(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
@@ -1840,6 +1844,7 @@ stateful_step_processor!(execute_reverb_step, arena_processing::process_reverb);
 stateless_step_processor!(execute_mixer_step, arena_processing::process_audio_mixer);
 #[cfg(test)]
 stateless_step_processor!(execute_gain_step, arena_processing::process_gain);
+#[cfg(test)]
 stateless_step_processor!(
     execute_control_to_audio_step,
     arena_processing::process_control_to_audio
@@ -2159,7 +2164,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
         }
-        ModuleKind::ControlToAudio => step.input_buffers.len() == step.output_buffers.len(),
         ModuleKind::FeedbackDelay => {
             step.input_buffers.len() == step.output_buffers.len() && step.output_buffers.len() >= 2
         }
