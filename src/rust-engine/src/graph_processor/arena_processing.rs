@@ -1358,6 +1358,7 @@ pub(super) fn process_adsr_state(
     *level = final_level;
 }
 
+#[cfg(test)]
 pub(super) fn process_envelope_follower(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

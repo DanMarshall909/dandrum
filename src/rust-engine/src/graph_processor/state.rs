@@ -14,6 +14,7 @@ use crate::decay::DecayCurve;
 #[cfg(test)]
 use crate::dynamics_processor::DynamicsProcessor;
 use crate::echo::Echo;
+#[cfg(test)]
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
 #[cfg(test)]
 use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
@@ -169,6 +170,7 @@ pub(super) enum PerModuleState {
     EventFilter {
         note: Option<u8>,
     },
+    #[cfg(test)]
     EnvelopeFollower {
         detector: EnvelopeFollower,
         mode: DetectionMode,
@@ -720,6 +722,7 @@ impl PerModuleState {
                 };
                 PerModuleState::EventFilter { note: *note }
             }
+            #[cfg(test)]
             ModuleKind::EnvelopeFollower => {
                 let CompiledConstruction::EnvelopeFollower { mode } = construction else {
                     panic!("envelope follower module {module_id} has mismatched construction data")
@@ -767,7 +770,8 @@ impl PerModuleState {
             | ModuleKind::Lfo
             | ModuleKind::Slew
             | ModuleKind::Filter
-            | ModuleKind::DynamicsProcessor => {
+            | ModuleKind::DynamicsProcessor
+            | ModuleKind::EnvelopeFollower => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
