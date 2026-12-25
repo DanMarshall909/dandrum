@@ -1,54 +1,39 @@
+//! Enum state of the test-only legacy renderer. Kernel executors own theirs.
+
 use crate::builtins::module_kind::ModuleKind;
-use crate::compiled_patch::{CompiledConstruction, CompiledNode, CompiledResourceHandles};
-#[cfg(test)]
 use crate::compiled_patch::{
-    CompiledFilterAlgorithm, CompiledNodeData, CompiledSampleZone, CompiledScriptLanguage,
-    SampleInterpolation, SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
+    CompiledConstruction, CompiledFilterAlgorithm, CompiledNode, CompiledNodeData,
+    CompiledResourceHandles, CompiledSampleZone, CompiledScriptLanguage, SampleInterpolation,
+    SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
 };
-#[cfg(test)]
 use crate::convolution::Convolution;
-#[cfg(test)]
 use crate::crossover::LinkwitzRiley4;
-#[cfg(test)]
 use crate::curve_mapper::CurveMapper;
-#[cfg(test)]
 use crate::decay::DecayCurve;
-#[cfg(test)]
 use crate::dynamics_processor::DynamicsProcessor;
-#[cfg(test)]
 use crate::echo::Echo;
-#[cfg(test)]
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
-#[cfg(test)]
 use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
-#[cfg(test)]
 use crate::graph::ModuleNode;
-#[cfg(test)]
 use crate::graph::SignalType;
-#[cfg(test)]
 use crate::kernel::document::{SampleRegion, SampleSlice};
-#[cfg(test)]
 use crate::oscillator::Waveform;
-#[cfg(test)]
 use crate::reverb::Reverb;
 use crate::sample::PreparedSamplerAssets;
-#[cfg(test)]
 use crate::saturator::Saturator;
-#[cfg(test)]
 use crate::script::{RhaiScriptRuntime, ScriptModuleState, ScriptRuntimeLimits};
-#[cfg(test)]
 use crate::spectral::SpectralProcessor;
 
 pub(super) enum PerModuleState {
-    #[cfg(test)]
     Oscillator {
         phase: f32,
         sample_rate: f32,
         waveform: Waveform,
     },
-    #[cfg(test)]
-    Lfo { phase: f32, sample_rate: f32 },
-    #[cfg(test)]
+    Lfo {
+        phase: f32,
+        sample_rate: f32,
+    },
     Adsr {
         level: f32,
         gate_active: bool,
@@ -56,46 +41,35 @@ pub(super) enum PerModuleState {
         release_start_level: f32,
         sample_rate: f32,
     },
-    #[cfg(test)]
     Vca,
-    #[cfg(test)]
-    Slew { current: f32, sample_rate: f32 },
+    Slew {
+        current: f32,
+        sample_rate: f32,
+    },
     /// Stateless control→audio promotion (see `unify-graph-kernel` §2.5).
-    #[cfg(test)]
     ControlToAudio,
-    /// Structural boundary; child processing starts in task 4.3.
-    #[cfg(test)]
-    Poly,
-    /// Compiler-injected source whose prepared output buffers/queue are filled
-    /// directly by its owning poly runtime region.
-    #[cfg(test)]
-    VoiceIntrinsics,
-    #[cfg(test)]
+    /// A kind that only the kernel path renders; its executor owns any state.
+    KernelOnly,
     CompensationDelay {
         samples: Box<[Box<[f32]>]>,
         positions: Box<[usize]>,
     },
-    #[cfg(test)]
     FeedbackDelay {
         samples: Box<[Box<[f32]>]>,
         position: usize,
     },
-    #[cfg(test)]
     AudioOutput,
-    #[cfg(test)]
     MidiInput,
-    #[cfg(test)]
-    NoteToRate { rate: f32 },
-    #[cfg(test)]
+    NoteToRate {
+        rate: f32,
+    },
     AudioMixer,
     // Intentionally monophonic until the engine has generic per-voice bus support.
-    #[cfg(test)]
     Sampler {
         sample: Option<SampleResourceHandle>,
         position: f32,
         active: bool,
     },
-    #[cfg(test)]
     SamplePlayer {
         sample: Option<SampleResourceHandle>,
         region: SampleRegion,
@@ -105,7 +79,6 @@ pub(super) enum PerModuleState {
         position: f64,
         active: bool,
     },
-    #[cfg(test)]
     SampleSlicer {
         sample: Option<SampleResourceHandle>,
         slices: Box<[SampleSlice]>,
@@ -114,7 +87,6 @@ pub(super) enum PerModuleState {
         position: f64,
         active: bool,
     },
-    #[cfg(test)]
     SampleMapPlayer {
         zones: Box<[CompiledSampleZone]>,
         key_candidates: SampleMapKeyLookup,
@@ -129,48 +101,40 @@ pub(super) enum PerModuleState {
         position: f64,
         active: bool,
     },
-    #[cfg(test)]
     DynamicsProcessor {
         processors: Box<[DynamicsProcessor]>,
     },
-    #[cfg(test)]
-    Saturator { processor: Saturator },
-    #[cfg(test)]
-    Convolution { processors: Box<[Convolution]> },
-    #[cfg(test)]
+    Saturator {
+        processor: Saturator,
+    },
+    Convolution {
+        processors: Box<[Convolution]>,
+    },
     Filter {
         filters: Box<[Box<dyn FilterAlgorithm>]>,
         sample_rate: f64,
     },
-    #[cfg(test)]
     Echo {
         processor: Echo,
-        #[cfg(test)]
         sample_rate: f64,
     },
-    #[cfg(test)]
     Reverb {
         processor: Box<Reverb>,
-        #[cfg(test)]
         sample_rate: f64,
     },
-    #[cfg(test)]
     FrequencySplitter {
         filters: Box<[(LinkwitzRiley4, LinkwitzRiley4)]>,
         sample_rate: f64,
     },
-    #[cfg(test)]
-    SpectralProcessor { processor: SpectralProcessor },
-    #[cfg(test)]
+    SpectralProcessor {
+        processor: SpectralProcessor,
+    },
     Noise {
         states: Box<[u32]>,
         initial_seed: u32,
     },
-    #[cfg(test)]
     Impulse,
-    #[cfg(test)]
     Multiply,
-    #[cfg(test)]
     NoteToControl {
         gate_active: bool,
         current_note: Option<u8>,
@@ -179,16 +143,16 @@ pub(super) enum PerModuleState {
         current_pitch_ratio: f32,
         current_slide: bool,
     },
-    #[cfg(test)]
-    EventFilter { note: Option<u8> },
-    #[cfg(test)]
+    EventFilter {
+        note: Option<u8>,
+    },
     EnvelopeFollower {
         detector: EnvelopeFollower,
         mode: DetectionMode,
     },
-    #[cfg(test)]
-    CurveMapper { mapper: CurveMapper },
-    #[cfg(test)]
+    CurveMapper {
+        mapper: CurveMapper,
+    },
     Decay {
         level: f32,
         triggered: bool,
@@ -196,17 +160,14 @@ pub(super) enum PerModuleState {
         sample_rate: f32,
         curve: DecayCurve,
     },
-    #[cfg(test)]
     Script {
         runtime: Box<RhaiScriptRuntime>,
         state: ScriptModuleState,
-        #[cfg(test)]
         control_inputs: Vec<String>,
     },
 }
 
 impl PerModuleState {
-    #[cfg(test)]
     pub(super) fn reset_voice(&mut self) {
         match self {
             Self::Adsr {
@@ -339,8 +300,7 @@ impl PerModuleState {
             Self::Oscillator { .. }
             | Self::Vca
             | Self::ControlToAudio
-            | Self::Poly
-            | Self::VoiceIntrinsics
+            | Self::KernelOnly
             | Self::MidiInput
             | Self::AudioMixer
             | Self::Saturator { .. }
@@ -348,12 +308,10 @@ impl PerModuleState {
             | Self::Multiply
             | Self::EventFilter { .. }
             | Self::CurveMapper { .. } => {}
-            #[cfg(test)]
             Self::AudioOutput => {}
         }
     }
 
-    #[cfg(test)]
     pub(super) fn reset_all(&mut self) {
         self.reset_voice();
         if let Self::Oscillator { phase, .. } = self {
@@ -361,7 +319,6 @@ impl PerModuleState {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn new(
         module: &ModuleNode,
         sample_rate: f32,
@@ -388,7 +345,6 @@ impl PerModuleState {
         sample_rate: f32,
         sampler_assets: &PreparedSamplerAssets,
     ) -> Self {
-        #[cfg(test)]
         if node.module_kind == ModuleKind::Script {
             return Self::new_script_compiled(node);
         }
@@ -410,18 +366,14 @@ impl PerModuleState {
 
     fn from_kind(
         kind: ModuleKind,
-        #[cfg_attr(not(test), allow(unused_variables))] module_id: &str,
-        #[cfg_attr(not(test), allow(unused_variables))] construction: &CompiledConstruction,
-        #[cfg_attr(not(test), allow(unused_variables))] resources: &CompiledResourceHandles,
-        // Only test-only legacy state reads the clock.
-        #[cfg_attr(not(test), allow(unused_variables))] sample_rate: f32,
-        // Only test-only legacy state looks assets up here.
-        #[cfg_attr(not(test), allow(unused_variables))] sampler_assets: &PreparedSamplerAssets,
-        // Only test-only legacy state is sized per channel.
-        #[cfg_attr(not(test), allow(unused_variables))] channels: usize,
+        module_id: &str,
+        construction: &CompiledConstruction,
+        resources: &CompiledResourceHandles,
+        sample_rate: f32,
+        sampler_assets: &PreparedSamplerAssets,
+        channels: usize,
     ) -> Self {
         match kind {
-            #[cfg(test)]
             ModuleKind::Script => {
                 let CompiledConstruction::Script { language, source } = construction else {
                     panic!("script module {module_id} has mismatched construction data")
@@ -437,11 +389,9 @@ impl PerModuleState {
                 PerModuleState::Script {
                     runtime: Box::new(runtime),
                     state: ScriptModuleState::default(),
-                    #[cfg(test)]
                     control_inputs: Vec::new(),
                 }
             }
-            #[cfg(test)]
             ModuleKind::Oscillator => {
                 let CompiledConstruction::Oscillator { waveform } = construction else {
                     panic!("oscillator module {module_id} has mismatched construction data")
@@ -452,7 +402,6 @@ impl PerModuleState {
                     waveform: *waveform,
                 }
             }
-            #[cfg(test)]
             ModuleKind::Adsr => PerModuleState::Adsr {
                 level: 0.0,
                 gate_active: false,
@@ -460,25 +409,16 @@ impl PerModuleState {
                 release_start_level: 0.0,
                 sample_rate,
             },
-            #[cfg(test)]
             ModuleKind::Lfo => PerModuleState::Lfo {
                 phase: 0.0,
                 sample_rate,
             },
-            #[cfg(test)]
             ModuleKind::Gain => PerModuleState::Vca,
-            #[cfg(test)]
             ModuleKind::Slew => PerModuleState::Slew {
                 current: 0.0,
                 sample_rate,
             },
-            #[cfg(test)]
             ModuleKind::ControlToAudio => PerModuleState::ControlToAudio,
-            #[cfg(test)]
-            ModuleKind::Poly => PerModuleState::Poly,
-            #[cfg(test)]
-            ModuleKind::VoiceIntrinsics => PerModuleState::VoiceIntrinsics,
-            #[cfg(test)]
             ModuleKind::CompensationDelay => {
                 let CompiledConstruction::CompensationDelay { samples } = construction else {
                     panic!("compensation delay module {module_id} has mismatched construction data")
@@ -491,7 +431,6 @@ impl PerModuleState {
                     positions: vec![0; channels].into_boxed_slice(),
                 }
             }
-            #[cfg(test)]
             ModuleKind::FeedbackDelay => {
                 let CompiledConstruction::FeedbackDelay { samples } = construction else {
                     panic!("feedback delay module {module_id} has mismatched construction data")
@@ -504,15 +443,10 @@ impl PerModuleState {
                     position: 0,
                 }
             }
-            #[cfg(test)]
             ModuleKind::AudioOutput => PerModuleState::AudioOutput,
-            #[cfg(test)]
             ModuleKind::MidiInput => PerModuleState::MidiInput,
-            #[cfg(test)]
             ModuleKind::NoteToRate => PerModuleState::NoteToRate { rate: 1.0 },
-            #[cfg(test)]
             ModuleKind::AudioMixer | ModuleKind::ControlMixer => PerModuleState::AudioMixer,
-            #[cfg(test)]
             ModuleKind::Sampler => PerModuleState::Sampler {
                 sample: resources.sample.clone().or_else(|| {
                     sampler_assets
@@ -523,7 +457,6 @@ impl PerModuleState {
                 position: 0.0,
                 active: false,
             },
-            #[cfg(test)]
             ModuleKind::SamplePlayer => {
                 let CompiledConstruction::SamplePlayer {
                     region,
@@ -544,7 +477,6 @@ impl PerModuleState {
                     active: false,
                 }
             }
-            #[cfg(test)]
             ModuleKind::SampleSlicer => {
                 let CompiledConstruction::SampleSlicer {
                     slices,
@@ -562,7 +494,6 @@ impl PerModuleState {
                     active: false,
                 }
             }
-            #[cfg(test)]
             ModuleKind::SampleMapPlayer => {
                 let CompiledConstruction::SampleMapPlayer {
                     zones,
@@ -590,7 +521,6 @@ impl PerModuleState {
                     active: false,
                 }
             }
-            #[cfg(test)]
             ModuleKind::DynamicsProcessor => {
                 let CompiledConstruction::Dynamics {
                     mode,
@@ -611,11 +541,9 @@ impl PerModuleState {
                     .collect();
                 PerModuleState::DynamicsProcessor { processors }
             }
-            #[cfg(test)]
             ModuleKind::Saturator => PerModuleState::Saturator {
                 processor: Saturator::new(),
             },
-            #[cfg(test)]
             ModuleKind::Convolution => {
                 let ir = resources
                     .impulse_response
@@ -638,7 +566,6 @@ impl PerModuleState {
                     .into_boxed_slice();
                 PerModuleState::Convolution { processors }
             }
-            #[cfg(test)]
             ModuleKind::Filter => {
                 let CompiledConstruction::Filter { algorithm } = construction else {
                     panic!("filter module {module_id} has mismatched construction data")
@@ -677,7 +604,6 @@ impl PerModuleState {
                     sample_rate: sample_rate_f64,
                 }
             }
-            #[cfg(test)]
             ModuleKind::Echo => {
                 let CompiledConstruction::Echo { interpolation } = construction else {
                     panic!("echo module {module_id} has mismatched construction data")
@@ -686,11 +612,9 @@ impl PerModuleState {
                 processor.set_interpolation(*interpolation);
                 PerModuleState::Echo {
                     processor,
-                    #[cfg(test)]
                     sample_rate: sample_rate as f64,
                 }
             }
-            #[cfg(test)]
             ModuleKind::Reverb => {
                 let CompiledConstruction::Reverb { interpolation } = construction else {
                     panic!("reverb module {module_id} has mismatched construction data")
@@ -699,11 +623,9 @@ impl PerModuleState {
                 processor.set_interpolation(*interpolation);
                 PerModuleState::Reverb {
                     processor: Box::new(processor),
-                    #[cfg(test)]
                     sample_rate: sample_rate as f64,
                 }
             }
-            #[cfg(test)]
             ModuleKind::FrequencySplitter => PerModuleState::FrequencySplitter {
                 filters: (0..channels)
                     .map(|_| (LinkwitzRiley4::new(0.02), LinkwitzRiley4::new(0.08)))
@@ -711,7 +633,6 @@ impl PerModuleState {
                     .into_boxed_slice(),
                 sample_rate: sample_rate as f64,
             },
-            #[cfg(test)]
             ModuleKind::SpectralProcessor => {
                 let CompiledConstruction::SpectralProcessor { fft_size, mode } = construction
                 else {
@@ -721,7 +642,6 @@ impl PerModuleState {
                     processor: SpectralProcessor::new(*fft_size, *mode),
                 }
             }
-            #[cfg(test)]
             ModuleKind::Noise => {
                 let CompiledConstruction::Noise { seed } = construction else {
                     panic!("noise module {module_id} has mismatched construction data")
@@ -734,11 +654,8 @@ impl PerModuleState {
                     initial_seed: *seed,
                 }
             }
-            #[cfg(test)]
             ModuleKind::Impulse => PerModuleState::Impulse,
-            #[cfg(test)]
             ModuleKind::Multiply => PerModuleState::Multiply,
-            #[cfg(test)]
             ModuleKind::NoteToControl => PerModuleState::NoteToControl {
                 gate_active: false,
                 current_note: None,
@@ -747,14 +664,12 @@ impl PerModuleState {
                 current_pitch_ratio: 0.0,
                 current_slide: false,
             },
-            #[cfg(test)]
             ModuleKind::EventFilter => {
                 let CompiledConstruction::EventFilter { note } = construction else {
                     panic!("event filter module {module_id} has mismatched construction data")
                 };
                 PerModuleState::EventFilter { note: *note }
             }
-            #[cfg(test)]
             ModuleKind::EnvelopeFollower => {
                 let CompiledConstruction::EnvelopeFollower { mode } = construction else {
                     panic!("envelope follower module {module_id} has mismatched construction data")
@@ -764,7 +679,6 @@ impl PerModuleState {
                     mode: *mode,
                 }
             }
-            #[cfg(test)]
             ModuleKind::CurveMapper => {
                 let CompiledConstruction::CurveMapper { curve, steps } = construction else {
                     panic!("curve mapper module {module_id} has mismatched construction data")
@@ -773,7 +687,6 @@ impl PerModuleState {
                     mapper: CurveMapper::new(*curve, *steps),
                 }
             }
-            #[cfg(test)]
             ModuleKind::Decay => {
                 let CompiledConstruction::Decay { curve } = construction else {
                     panic!("decay module {module_id} has mismatched construction data")
@@ -789,49 +702,10 @@ impl PerModuleState {
             ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
                 panic!("module kind {kind:?} does not have a per-module state variant")
             }
-            // Only the test-only legacy path keeps enum state for these.
-            #[cfg(not(test))]
-            ModuleKind::Noise
-            | ModuleKind::Saturator
-            | ModuleKind::Gain
-            | ModuleKind::Multiply
-            | ModuleKind::AudioMixer
-            | ModuleKind::ControlMixer
-            | ModuleKind::CurveMapper
-            | ModuleKind::CompensationDelay
-            | ModuleKind::Oscillator
-            | ModuleKind::Lfo
-            | ModuleKind::Slew
-            | ModuleKind::Filter
-            | ModuleKind::DynamicsProcessor
-            | ModuleKind::EnvelopeFollower
-            | ModuleKind::FrequencySplitter
-            | ModuleKind::Echo
-            | ModuleKind::EventFilter
-            | ModuleKind::Adsr
-            | ModuleKind::Decay
-            | ModuleKind::Impulse
-            | ModuleKind::NoteToControl
-            | ModuleKind::NoteToRate
-            | ModuleKind::MidiInput
-            | ModuleKind::Convolution
-            | ModuleKind::Sampler
-            | ModuleKind::SamplePlayer
-            | ModuleKind::SampleSlicer
-            | ModuleKind::ControlToAudio
-            | ModuleKind::FeedbackDelay
-            | ModuleKind::SampleMapPlayer
-            | ModuleKind::SpectralProcessor
-            | ModuleKind::Script
-            | ModuleKind::VoiceIntrinsics
-            | ModuleKind::Poly
-            | ModuleKind::Reverb => {
-                unreachable!("registered module kind {kind:?} binds through module_runtime")
-            }
+            _ => PerModuleState::KernelOnly,
         }
     }
 
-    #[cfg(test)]
     pub(super) fn new_script_compiled(node: &CompiledNode) -> Self {
         let CompiledConstruction::Script { language, source } = &node.construction else {
             panic!(
@@ -839,7 +713,6 @@ impl PerModuleState {
                 node.id.as_str()
             )
         };
-        #[cfg(test)]
         let control_inputs: Vec<String> = node
             .input_port_names
             .iter()
@@ -853,7 +726,6 @@ impl PerModuleState {
         PerModuleState::Script {
             runtime: Box::new(runtime),
             state: ScriptModuleState::default(),
-            #[cfg(test)]
             control_inputs,
         }
     }

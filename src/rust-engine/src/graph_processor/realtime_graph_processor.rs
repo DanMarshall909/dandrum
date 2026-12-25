@@ -1340,9 +1340,9 @@ pub(super) fn capture_bound_feedback_delays(
 #[cfg(test)]
 pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor {
     match kind {
-        ModuleKind::VoiceIntrinsics => execute_noop_step,
-        ModuleKind::MidiInput => execute_noop_step,
-        ModuleKind::AudioOutput => execute_noop_step,
+        ModuleKind::VoiceIntrinsics | ModuleKind::MidiInput | ModuleKind::AudioOutput => {
+            execute_noop_step
+        }
         ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
         ModuleKind::Noise => execute_noise_step,
         ModuleKind::Oscillator => execute_oscillator_step,
@@ -1374,9 +1374,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Decay => execute_decay_step,
         ModuleKind::Script => execute_script_step,
         ModuleKind::Poly => super::modules::poly::execute_poly_step,
-        ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
-            execute_unsupported_step
-        }
+        // Retired kinds, and any kind that only the kernel path renders.
+        _ => execute_unsupported_step,
     }
 }
 
