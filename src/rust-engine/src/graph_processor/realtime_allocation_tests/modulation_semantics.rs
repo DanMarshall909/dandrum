@@ -12,9 +12,9 @@ const BLOCK: usize = VOICE_PROBE_FRAMES;
 const ATTACK_FRAMES: f32 = 32.0;
 /// An LFO at this rate repeats every eight frames at 1 kHz.
 const FAST_LFO_HZ: f32 = 125.0;
-/// An LFO at this rate repeats every two probe blocks at 1 kHz, so a restart at
-/// a block boundary would be visible.
-const SLOW_LFO_HZ: f32 = 31.25;
+/// An LFO at this rate repeats every 25 frames at 1 kHz, so it is part-way
+/// through a cycle at frames 20 and 32 and a restart at either would be visible.
+const SLOW_LFO_HZ: f32 = 40.0;
 
 /// Frame `frame` of the unipolar sine an LFO at `rate_hz` renders from reset.
 fn lfo_at(rate_hz: f32, frame: usize) -> f32 {
@@ -91,55 +91,104 @@ fn held_voices_keep_their_own_envelopes_and_read_one_shared_lfo() {
     assert_signal(&rendered, &expected);
 }
 
+/// The stolen-voice probe's attack outlasts the two blocks the voice is held,
+/// so the steal interrupts it.
+const STOLEN_ATTACK_FRAMES: f32 = 64.0;
+/// The slew's glide time, one frame per millisecond.
+const GLIDE_FRAMES: f32 = 32.0;
 /// A constant -1 audio signal scaled by an in-voice ADSR, slew and LFO.
-const STATEFUL_VOICE: &str = r#"    modules:
-      - { id: level, type: curve_mapper, defaults: { scale: 0.0, offset: -1.0 } }
-      - { id: source, type: control_to_audio }
-      - { id: env, type: adsr, defaults: { attack: 32.0 } }
-      - { id: target, type: curve_mapper, defaults: { scale: 0.0, offset: 1.0 } }
-      - { id: glide, type: slew, defaults: { glide: 1.0, time_ms: 32.0 } }
-      - { id: lfo, type: lfo, defaults: { rate: 125.0 } }
-      - { id: by_env, type: gain }
-      - { id: by_slew, type: gain }
-      - { id: by_lfo, type: gain }
+fn stateful_voice() -> String {
+    format!(
+        r#"    modules:
+      - {{ id: level, type: curve_mapper, defaults: {{ scale: 0.0, offset: -1.0 }} }}
+      - {{ id: source, type: control_to_audio }}
+      - {{ id: env, type: adsr, defaults: {{ attack: {STOLEN_ATTACK_FRAMES} }} }}
+      - {{ id: target, type: curve_mapper, defaults: {{ scale: 0.0, offset: 1.0 }} }}
+      - {{ id: glide, type: slew, defaults: {{ glide: 1.0, time_ms: {GLIDE_FRAMES} }} }}
+      - {{ id: lfo, type: lfo, defaults: {{ rate: {SLOW_LFO_HZ} }} }}
+      - {{ id: by_env, type: gain }}
+      - {{ id: by_slew, type: gain }}
+      - {{ id: by_lfo, type: gain }}
     connections:
-      - { from: level.value, to: source.in }
-      - { from: source.out, to: by_env.audio_in }
-      - { from: voice.gate, to: env.gate }
-      - { from: env.value, to: by_env.gain }
-      - { from: by_env.audio_out, to: by_slew.audio_in }
-      - { from: target.value, to: glide.value }
-      - { from: glide.value, to: by_slew.gain }
-      - { from: by_slew.audio_out, to: by_lfo.audio_in }
-      - { from: lfo.value, to: by_lfo.gain }"#;
+      - {{ from: level.value, to: source.in }}
+      - {{ from: source.out, to: by_env.audio_in }}
+      - {{ from: voice.gate, to: env.gate }}
+      - {{ from: env.value, to: by_env.gain }}
+      - {{ from: by_env.audio_out, to: by_slew.audio_in }}
+      - {{ from: target.value, to: glide.value }}
+      - {{ from: glide.value, to: by_slew.gain }}
+      - {{ from: by_slew.audio_out, to: by_lfo.audio_in }}
+      - {{ from: lfo.value, to: by_lfo.gain }}"#
+    )
+}
+
+/// A one-voice processor around [`stateful_voice`].
+fn stateful_voice_processor() -> RealtimeGraphProcessor {
+    event_processor(
+        &event_voice_patch("", "audio", "by_lfo.audio_out", &stateful_voice()),
+        BLOCK,
+        std::path::Path::new("."),
+        &PreparedSamplerAssets::empty(),
+    )
+}
 
 #[test]
 fn a_stolen_voice_renders_like_a_never_used_voice() {
-    let processor = || {
-        event_processor(
-            &event_voice_patch("", "audio", "by_lfo.audio_out", STATEFUL_VOICE),
-            BLOCK,
-            std::path::Path::new("."),
-            &PreparedSamplerAssets::empty(),
-        )
-    };
-    let [first, held, stolen] = held_then_stolen_event_voice(&mut processor(), 64);
-    let mut never_used = processor();
+    let [first, held, stolen] = held_then_stolen_event_voice(&mut stateful_voice_processor(), 64);
+    let mut never_used = stateful_voice_processor();
     let mut fresh = block_buses(1, BLOCK);
     never_used.note_on(64, 100);
     render_block(&mut never_used, &mut fresh);
 
     let expected: Vec<f32> = (0..BLOCK)
         .map(|frame| {
-            let envelope = frame as f32 / ATTACK_FRAMES;
-            let slewed = 1.0 - (31.0_f32 / 32.0).powi(frame as i32 + 1);
-            -envelope * slewed * lfo_at(FAST_LFO_HZ, frame)
+            let envelope = frame as f32 / STOLEN_ATTACK_FRAMES;
+            let slewed = 1.0 - (1.0 - 1.0 / GLIDE_FRAMES).powi(frame as i32 + 1);
+            -envelope * slewed * lfo_at(SLOW_LFO_HZ, frame)
         })
         .collect();
     assert_signal(&fresh[0][0], &expected);
-    assert_eq!(stolen.as_slice(), fresh[0][0].as_slice());
+    assert_eq!(
+        stolen.as_slice(),
+        fresh[0][0].as_slice(),
+        "at the steal, 32 frames in, the slew is at 1 - (31/32)^32 = 0.64, not 0, and the LFO \
+         32 * 40 / 1000 = 1.28 cycles round, not at phase 0; both restart"
+    );
     assert_eq!(first, stolen);
     assert_ne!(held, first, "the voice must have advanced before the steal");
+}
+
+/// A note-on restarts an envelope whether or not it was reset, so only a note
+/// released on its note-on frame, which releases from the level the envelope
+/// holds, shows that the steal cleared it.
+#[test]
+fn a_stolen_voice_released_on_its_note_on_frame_is_as_silent_as_a_never_used_voice() {
+    let mut reused = stateful_voice_processor();
+    let mut never_used = stateful_voice_processor();
+    let mut outputs = block_buses(1, BLOCK);
+    let [mut held, mut stolen, mut fresh] = [[0.0; BLOCK]; 3];
+
+    let allocations = count_current_thread_allocations(|| {
+        reused.note_on(60, 100);
+        for _ in 0..2 {
+            render_block(&mut reused, &mut outputs);
+        }
+        held.copy_from_slice(&outputs[0][0]);
+        for (processor, block) in [(&mut reused, &mut stolen), (&mut never_used, &mut fresh)] {
+            processor.note_on(64, 100);
+            processor.note_off(64);
+            render_block(processor, &mut outputs);
+            block.copy_from_slice(&outputs[0][0]);
+        }
+    });
+
+    assert_eq!(allocations, 0);
+    assert_ne!(held, [0.0; BLOCK], "the held note was sounding");
+    assert_eq!(fresh, [0.0; BLOCK], "a release from level 0 stays at 0");
+    assert_eq!(
+        stolen, fresh,
+        "the held envelope reached 31/64 of its attack; releasing from it would be audible"
+    );
 }
 
 #[test]
