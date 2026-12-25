@@ -42,3 +42,119 @@ fn registered_kinds_reject_mismatched_construction_data() {
         );
     }
 }
+
+/// Renderable kinds that still use the legacy matches. This list only shrinks:
+/// a new primitive belongs in [`module_runtime`] from the start.
+const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
+    ModuleKind::MidiInput,
+    ModuleKind::AudioOutput,
+    ModuleKind::Oscillator,
+    ModuleKind::Gain,
+    ModuleKind::AudioMixer,
+    ModuleKind::ControlMixer,
+    ModuleKind::Adsr,
+    ModuleKind::Lfo,
+    ModuleKind::Filter,
+    ModuleKind::Script,
+    ModuleKind::Sampler,
+    ModuleKind::SamplePlayer,
+    ModuleKind::SampleSlicer,
+    ModuleKind::SampleMapPlayer,
+    ModuleKind::NoteToRate,
+    ModuleKind::DynamicsProcessor,
+    ModuleKind::Convolution,
+    ModuleKind::Echo,
+    ModuleKind::Reverb,
+    ModuleKind::FrequencySplitter,
+    ModuleKind::SpectralProcessor,
+    ModuleKind::Impulse,
+    ModuleKind::Multiply,
+    ModuleKind::NoteToControl,
+    ModuleKind::EventFilter,
+    ModuleKind::EnvelopeFollower,
+    ModuleKind::CurveMapper,
+    ModuleKind::Slew,
+    ModuleKind::Decay,
+    ModuleKind::ControlToAudio,
+    ModuleKind::CompensationDelay,
+    ModuleKind::FeedbackDelay,
+    ModuleKind::Poly,
+    ModuleKind::VoiceIntrinsics,
+];
+
+/// Lists every kind once; the wildcard-free match makes an omitted variant a
+/// compile error, so a new kind cannot escape the ratchet below.
+macro_rules! every_module_kind {
+    ($($kind:ident),+ $(,)?) => {{
+        const _: fn(ModuleKind) = |kind| match kind {
+            $(ModuleKind::$kind => {})+
+        };
+        [$(ModuleKind::$kind),+]
+    }};
+}
+
+#[test]
+fn every_renderable_kind_is_registered_or_explicitly_legacy() {
+    let kinds = every_module_kind![
+        MidiInput,
+        AudioOutput,
+        Oscillator,
+        Gain,
+        AudioMixer,
+        ControlMixer,
+        Adsr,
+        Lfo,
+        Filter,
+        AudioDelayOneSample,
+        BlockDelay,
+        ControlDelay,
+        Script,
+        Sampler,
+        SamplePlayer,
+        SampleSlicer,
+        SampleMapPlayer,
+        NoteToRate,
+        DynamicsProcessor,
+        Saturator,
+        Convolution,
+        Echo,
+        Reverb,
+        FrequencySplitter,
+        SpectralProcessor,
+        Noise,
+        Impulse,
+        Multiply,
+        NoteToControl,
+        EventFilter,
+        EnvelopeFollower,
+        CurveMapper,
+        Slew,
+        Decay,
+        ControlToAudio,
+        CompensationDelay,
+        FeedbackDelay,
+        Poly,
+        VoiceIntrinsics,
+    ];
+    let violations: Vec<String> = kinds
+        .into_iter()
+        .filter_map(|kind| {
+            let registered = module_runtime(kind).is_some();
+            let legacy = LEGACY_UNMIGRATED_KINDS.contains(&kind);
+            match (registered, legacy) {
+                (true, true) => Some(format!(
+                    "{kind:?} is registered in module_runtime, so remove it from LEGACY_UNMIGRATED_KINDS"
+                )),
+                (false, false) if kind.is_render_supported() => Some(format!(
+                    "{kind:?} is renderable but has no module_runtime entry; register it (see the recipe in module_runtime.rs)"
+                )),
+                _ => None,
+            }
+        })
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "module runtime registry rule broken:\n{}",
+        violations.join("\n")
+    );
+}
