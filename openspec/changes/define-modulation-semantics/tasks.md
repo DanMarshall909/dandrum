@@ -39,7 +39,7 @@
 
 - [x] 6.1 Write and pass velocity tests: unrouted velocity 32 versus 127 renders identically; routed velocity 100 into `gain.gain` renders 100/127; velocity 64 through an exponential `curve_mapper` renders (64/127)²; the intrinsic holds its value through the release until the voice is freed.
 - [ ] 6.2 Add a documented example patch showing base gain × envelope × velocity, pitch with a semitone offset, and a macro modulating a parameter in the base + source × depth form, loadable by the CLI and covered by the example-loading test.
-- [ ] 6.3 Re-render every patch and example from 1.3 and compare with the baseline; list each difference in this change with its cause and resolution (patch corrected or declared range widened), and update fixtures only for differences resolved that way.
+- [x] 6.3 Re-render every patch and example from 1.3 and compare with the baseline; list each difference in this change with its cause and resolution (patch corrected or declared range widened), and update fixtures only for differences resolved that way. (No differences; see `inventory.md`.)
 
 ## 7. Verify and deliver
 
