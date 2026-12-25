@@ -144,7 +144,8 @@
 - Use the repo-local OpenCode shortcuts/skills when they match the user's intent: `/opsx-propose` for new changes,
   `/opsx-explore` for investigation/requirements discussion, `/opsx-apply` for implementation, `/opsx-sync` for syncing
   accepted delta specs, and `/opsx-archive` after a completed change is verified.
-- Repo-local OpenCode shortcuts live in `.opencode/commands/`; matching skills live in `.opencode/skills/`.
+- OpenSpec 2.x installs its skills in `.agents/skills/`, linked from `.claude/skills/`; refresh them with `openspec update`.
+  The repo-local OpenCode shortcuts in `.opencode/commands/` are hand-edited and kept.
 - Run OpenSpec validation before finalizing or archiving a change, and document any unavoidable verification gaps in the
   response.
 - Before archiving a change, run `scripts/check-spec-coverage`: every AC synced into the main specs by that change must
