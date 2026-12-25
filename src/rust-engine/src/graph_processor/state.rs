@@ -472,7 +472,9 @@ impl PerModuleState {
             ModuleKind::AudioOutput => PerModuleState::AudioOutput,
             ModuleKind::MidiInput => PerModuleState::MidiInput,
             ModuleKind::NoteToRate => PerModuleState::NoteToRate { rate: 1.0 },
-            ModuleKind::AudioMixer | ModuleKind::ControlMixer => PerModuleState::AudioMixer,
+            #[cfg(test)]
+            ModuleKind::AudioMixer => PerModuleState::AudioMixer,
+            ModuleKind::ControlMixer => PerModuleState::AudioMixer,
             ModuleKind::Sampler => PerModuleState::Sampler {
                 sample: resources.sample.clone().or_else(|| {
                     sampler_assets
@@ -735,7 +737,11 @@ impl PerModuleState {
             }
             // Only the test-only legacy path keeps enum state for these.
             #[cfg(not(test))]
-            ModuleKind::Noise | ModuleKind::Saturator | ModuleKind::Gain | ModuleKind::Multiply => {
+            ModuleKind::Noise
+            | ModuleKind::Saturator
+            | ModuleKind::Gain
+            | ModuleKind::Multiply
+            | ModuleKind::AudioMixer => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

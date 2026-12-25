@@ -2365,7 +2365,9 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::MidiInput | ModuleKind::VoiceIntrinsics => execute_noop_step,
         #[cfg(test)]
         ModuleKind::AudioOutput => execute_noop_step,
-        ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
+        #[cfg(test)]
+        ModuleKind::AudioMixer => execute_mixer_step,
+        ModuleKind::ControlMixer => execute_mixer_step,
         #[cfg(test)]
         ModuleKind::Noise => execute_noise_step,
         ModuleKind::Oscillator => execute_oscillator_step,
@@ -2405,9 +2407,11 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         // Registered kinds render through their bound executor; only the
         // test-only legacy path calls a step processor for them.
         #[cfg(not(test))]
-        ModuleKind::Noise | ModuleKind::Saturator | ModuleKind::Gain | ModuleKind::Multiply => {
-            execute_unsupported_step
-        }
+        ModuleKind::Noise
+        | ModuleKind::Saturator
+        | ModuleKind::Gain
+        | ModuleKind::Multiply
+        | ModuleKind::AudioMixer => execute_unsupported_step,
     }
 }
 
@@ -2840,9 +2844,7 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
         }
-        ModuleKind::AudioMixer | ModuleKind::ControlMixer => {
-            step.input_buffers.len() == step.output_buffers.len()
-        }
+        ModuleKind::ControlMixer => step.input_buffers.len() == step.output_buffers.len(),
         ModuleKind::Oscillator => step.input_buffers.len() <= 1 && !step.output_buffers.is_empty(),
         ModuleKind::Lfo => step.input_buffers.len() == 1 && step.output_buffers.len() == 1,
         ModuleKind::Slew => step.input_buffers.len() == 3 && step.output_buffers.len() == 1,
