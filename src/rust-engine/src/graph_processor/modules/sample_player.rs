@@ -8,6 +8,11 @@ use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, Prep
 use crate::graph_processor::render_plan::RenderStep;
 use crate::kernel::document::SampleRegion;
 
+/// `pitch_ratio`, `start_offset`, `level` and `pan`.
+const CONTROL_INPUTS: usize = 4;
+/// The `trigger` and `gate` event ports.
+const EVENT_INPUTS: usize = 2;
+
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
     supports_poly_child_step: supports_step,
@@ -16,7 +21,9 @@ pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
 };
 
 fn supports_step(step: &RenderStep) -> bool {
-    step.input_buffers.len() == 4 && !step.output_buffers.is_empty() && step.event_inputs.len() == 2
+    step.input_buffers.len() == CONTROL_INPUTS
+        && !step.output_buffers.is_empty()
+        && step.event_inputs.len() == EVENT_INPUTS
 }
 
 fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {

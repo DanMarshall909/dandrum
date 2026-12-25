@@ -10,6 +10,11 @@ use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, Prep
 use crate::graph_processor::render_plan::RenderStep;
 use crate::spectral::SpectralProcessor;
 
+/// Mono `audio_in` plus the `threshold` and `mix` controls.
+const INPUTS: usize = 3;
+/// Mono `audio_out`.
+const OUTPUTS: usize = 1;
+
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
     supports_poly_child_step: supports_step,
@@ -17,9 +22,8 @@ pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     bind,
 };
 
-/// Mono audio with a threshold and a mix control.
 fn supports_step(step: &RenderStep) -> bool {
-    step.input_buffers.len() == 3 && step.output_buffers.len() == 1
+    step.input_buffers.len() == INPUTS && step.output_buffers.len() == OUTPUTS
 }
 
 fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {

@@ -16,6 +16,9 @@ use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
 use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
 use crate::graph::ModuleNode;
 use crate::graph::SignalType;
+use crate::graph_processor::modules::{
+    dynamics_processor, envelope_follower, filter, frequency_splitter,
+};
 use crate::kernel::document::{SampleRegion, SampleSlice};
 use crate::oscillator::Waveform;
 use crate::reverb::Reverb;
@@ -532,7 +535,11 @@ impl PerModuleState {
                 };
                 let processors = (0..channels)
                     .map(|_| {
-                        let mut processor = DynamicsProcessor::new(sample_rate as f64, 5.0, 50.0);
+                        let mut processor = DynamicsProcessor::new(
+                            sample_rate as f64,
+                            dynamics_processor::INITIAL_ATTACK_MS,
+                            dynamics_processor::INITIAL_RELEASE_MS,
+                        );
                         processor.set_mode(*mode);
                         processor.set_detection(*detection);
                         processor.set_topology(*topology);
@@ -576,22 +583,26 @@ impl PerModuleState {
                     match algorithm {
                         CompiledFilterAlgorithm::Moog => Box::new(MoogLadder::new(sample_rate_f64)),
                         CompiledFilterAlgorithm::Biquad(bq_mode) => {
-                            let norm = 1000.0 / sample_rate_f64;
+                            let norm = filter::INITIAL_BIQUAD_HZ / sample_rate_f64;
                             match bq_mode {
-                                BiquadMode::Peaking => {
-                                    Box::new(BiquadFilter::new_peaking(norm, 0.707, 0.0))
-                                }
-                                BiquadMode::Highpass => {
-                                    Box::new(BiquadFilter::new_highpass(norm, 0.707))
-                                }
-                                BiquadMode::Lowpass => {
-                                    Box::new(BiquadFilter::new_lowpass(norm, 0.707))
-                                }
+                                BiquadMode::Peaking => Box::new(BiquadFilter::new_peaking(
+                                    norm,
+                                    filter::INITIAL_BIQUAD_Q,
+                                    filter::INITIAL_PEAKING_GAIN_DB,
+                                )),
+                                BiquadMode::Highpass => Box::new(BiquadFilter::new_highpass(
+                                    norm,
+                                    filter::INITIAL_BIQUAD_Q,
+                                )),
+                                BiquadMode::Lowpass => Box::new(BiquadFilter::new_lowpass(
+                                    norm,
+                                    filter::INITIAL_BIQUAD_Q,
+                                )),
                             }
                         }
                         CompiledFilterAlgorithm::Comb(comb_type) => Box::new(CombFilter::new(
-                            (sample_rate_f64 / 440.0) as usize,
-                            0.5,
+                            (sample_rate_f64 / filter::INITIAL_COMB_HZ) as usize,
+                            filter::INITIAL_COMB_GAIN,
                             *comb_type,
                         )),
                     }
@@ -628,7 +639,12 @@ impl PerModuleState {
             }
             ModuleKind::FrequencySplitter => PerModuleState::FrequencySplitter {
                 filters: (0..channels)
-                    .map(|_| (LinkwitzRiley4::new(0.02), LinkwitzRiley4::new(0.08)))
+                    .map(|_| {
+                        (
+                            LinkwitzRiley4::new(frequency_splitter::INITIAL_LOW_CROSSOVER),
+                            LinkwitzRiley4::new(frequency_splitter::INITIAL_HIGH_CROSSOVER),
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
                 sample_rate: sample_rate as f64,
@@ -675,7 +691,12 @@ impl PerModuleState {
                     panic!("envelope follower module {module_id} has mismatched construction data")
                 };
                 PerModuleState::EnvelopeFollower {
-                    detector: EnvelopeFollower::new(sample_rate as f64, 5.0, 50.0, *mode),
+                    detector: EnvelopeFollower::new(
+                        sample_rate as f64,
+                        envelope_follower::INITIAL_ATTACK_MS,
+                        envelope_follower::INITIAL_RELEASE_MS,
+                        *mode,
+                    ),
                     mode: *mode,
                 }
             }

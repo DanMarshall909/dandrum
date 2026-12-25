@@ -11,8 +11,8 @@ use crate::graph_processor::render_plan::RenderStep;
 /// Sidechain and nine shaping controls, after the audio channels.
 const CONTROL_INPUTS: usize = 10;
 /// Time constants before the first control sample replaces them.
-const INITIAL_ATTACK_MS: f64 = 5.0;
-const INITIAL_RELEASE_MS: f64 = 50.0;
+pub(in crate::graph_processor) const INITIAL_ATTACK_MS: f64 = 5.0;
+pub(in crate::graph_processor) const INITIAL_RELEASE_MS: f64 = 50.0;
 
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,

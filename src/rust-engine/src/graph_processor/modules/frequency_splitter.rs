@@ -12,8 +12,8 @@ const BANDS: usize = 3;
 /// `crossover_hz`, after the audio channels.
 const CONTROL_INPUTS: usize = 1;
 /// Normalised crossovers before the first control sample retunes them.
-const INITIAL_LOW_CROSSOVER: f64 = 0.02;
-const INITIAL_HIGH_CROSSOVER: f64 = 0.08;
+pub(in crate::graph_processor) const INITIAL_LOW_CROSSOVER: f64 = 0.02;
+pub(in crate::graph_processor) const INITIAL_HIGH_CROSSOVER: f64 = 0.08;
 
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,

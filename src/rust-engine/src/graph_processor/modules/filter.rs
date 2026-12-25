@@ -11,12 +11,12 @@ use crate::graph_processor::render_plan::RenderStep;
 /// `cutoff`, `resonance` and `gain`, after the audio channels.
 const CONTROL_INPUTS: usize = 3;
 /// Biquad corner and Q before the first control sample retunes it.
-const INITIAL_BIQUAD_HZ: f64 = 1000.0;
-const INITIAL_BIQUAD_Q: f64 = 0.707;
-const INITIAL_PEAKING_GAIN_DB: f64 = 0.0;
+pub(in crate::graph_processor) const INITIAL_BIQUAD_HZ: f64 = 1000.0;
+pub(in crate::graph_processor) const INITIAL_BIQUAD_Q: f64 = 0.707;
+pub(in crate::graph_processor) const INITIAL_PEAKING_GAIN_DB: f64 = 0.0;
 /// Comb pitch and feedback that size the prepared delay line.
-const INITIAL_COMB_HZ: f64 = 440.0;
-const INITIAL_COMB_GAIN: f64 = 0.5;
+pub(in crate::graph_processor) const INITIAL_COMB_HZ: f64 = 440.0;
+pub(in crate::graph_processor) const INITIAL_COMB_GAIN: f64 = 0.5;
 
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
