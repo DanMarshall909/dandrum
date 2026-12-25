@@ -54,6 +54,13 @@ use super::{
 
 const MONO: u32 = 1;
 
+/// Default of both `control_multiply` operands: the identity of a product.
+pub const CONTROL_MULTIPLY_DEFAULT_OPERAND: f64 = 1.0;
+/// Default and declared range of `semitones_to_ratio.semitones`.
+pub const SEMITONES_TO_RATIO_DEFAULT: f64 = 0.0;
+pub const SEMITONES_TO_RATIO_MIN: f64 = -128.0;
+pub const SEMITONES_TO_RATIO_MAX: f64 = 128.0;
+
 /// Static parameter that drives the spectral processor's FFT frame size.
 pub const SPECTRAL_FFT_SIZE_PARAM: &str = SPECTRAL_FFT_SIZE_PARAMETER;
 pub const DELAY_SAMPLES_PARAM: &str = DELAY_SAMPLES_PARAMETER;
@@ -177,6 +184,10 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
         channel_primitive(names::CONTROL_MIXER)
             .with_port(poly_control_in(ports::INPUTS).with_multiplicity(Multiplicity::Summing))
             .with_port(poly_control_out(ports::SUM)),
+        primitive(names::CONTROL_MULTIPLY)
+            .with_port(defaulted(ports::BASE, CONTROL_MULTIPLY_DEFAULT_OPERAND))
+            .with_port(defaulted(ports::FACTOR, CONTROL_MULTIPLY_DEFAULT_OPERAND))
+            .with_port(control_out(ports::VALUE)),
         primitive(names::ADSR)
             .with_port(event_in(ports::GATE))
             .with_port(tunable(ports::ATTACK, 5.0, 0.0, 500.0))
@@ -390,6 +401,14 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             .with_port(control_in(ports::BIAS))
             .with_port(control_in(ports::CURVE_SELECT))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
+        primitive(names::SEMITONES_TO_RATIO)
+            .with_port(tunable(
+                ports::SEMITONES,
+                SEMITONES_TO_RATIO_DEFAULT,
+                SEMITONES_TO_RATIO_MIN,
+                SEMITONES_TO_RATIO_MAX,
+            ))
+            .with_port(control_out(ports::RATIO)),
         convolution(),
         channel_primitive(names::FREQUENCY_SPLITTER)
             .with_port(poly_audio_in(ports::AUDIO_IN))

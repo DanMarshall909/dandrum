@@ -1,22 +1,22 @@
 ## 1. Inventory and reference capture
 
-- [ ] 1.1 List every built-in control input with its declared default, range, the clamp its DSP function applies, and where the function samples it (per sample, per block, at note or trigger start); record disagreements between declared range and DSP clamp in this change.
-- [ ] 1.2 Grep every checked-in patch, example and fixture for explicit `update_timing` on public parameters and for cables into ranged control inputs; list any document the new alias-timing rule or clamping could affect.
+- [x] 1.1 List every built-in control input with its declared default, range, the clamp its DSP function applies, and where the function samples it (per sample, per block, at note or trigger start); record disagreements between declared range and DSP clamp in this change.
+- [x] 1.2 Grep every checked-in patch, example and fixture for explicit `update_timing` on public parameters and for cables into ranged control inputs; list any document the new alias-timing rule or clamping could affect.
 - [ ] 1.3 Render every checked-in patch and example through the kernel path and store signed reference hashes as the pre-change baseline for task 6.3.
 
 ## 2. Modulator scope and reset
 
-- [ ] 2.1 Write failing prepared-graph tests for: two held voices with independent in-region `adsr` and one shared outside `lfo` (known signed level per voice); a stolen voice with advanced `adsr`, `slew` and `lfo` rendering identically to a fresh voice; a shared `lfo` continuing its phase across a new note.
-- [ ] 2.2 Make them pass; change production code only if a test exposes a gap (the audit expects the behaviour to exist already), and record which tests passed without change.
+- [x] 2.1 Write failing prepared-graph tests for: two held voices with independent in-region `adsr` and one shared outside `lfo` (known signed level per voice); a stolen voice with advanced `adsr`, `slew` and `lfo` rendering identically to a fresh voice; a shared `lfo` continuing its phase across a new note.
+- [x] 2.2 Make them pass; change production code only if a test exposes a gap (the audit expects the behaviour to exist already), and record which tests passed without change. (All three 2.1 tests passed with no production change.)
 
 ## 3. Combining primitives
 
-- [ ] 3.1 Write failing tests for `control_multiply`: definition exposes control inputs `base` and `factor` (default 1.0) and control output `value`; signed product through the kernel path with zero allocations; unconnected `factor` leaves `base` unchanged; an audio cable into `factor` fails preparation with the port type diagnostic; renders inside a `poly` region.
-- [ ] 3.2 Add `control_multiply` following the "adding a primitive" guide in `graph_processor/module_runtime.rs`; pass 3.1 and add the new file to the realtime guard and strict coverage lists.
-- [ ] 3.3 Write failing tests for `semitones_to_ratio`: definition and unit; 12, -12, 7 and 0 semitones give 2.0, 0.5, 1.498307 and 1.0; zero allocations; a voice whose pitch is note ratio × ratio(7 + 5 semitones summed in a `control_mixer`) renders at twice the unmodulated frequency (assert by period in samples).
-- [ ] 3.4 Add `semitones_to_ratio` the same way; pass 3.3.
-- [ ] 3.5 Write and pass the base-and-depth tests on existing primitives: a cable replaces a destination default; `curve_mapper` linear with value 0.5, scale 0.4, offset 0.3 gives 0.5; scale -0.4 gives 0.1; a unipolar `lfo` through scale 2.0 and offset -1.0 spans -1.0 to 1.0.
-- [ ] 3.6 Write and pass the chained product test: base 0.5 × envelope 0.8 × velocity 100/127 into `gain.gain` over a constant 1.0 signal.
+- [x] 3.1 Write failing tests for `control_multiply`: definition exposes control inputs `base` and `factor` (default 1.0) and control output `value`; signed product through the kernel path with zero allocations; unconnected `factor` leaves `base` unchanged; an audio cable into `factor` fails preparation with the port type diagnostic; renders inside a `poly` region.
+- [x] 3.2 Add `control_multiply` following the "adding a primitive" guide in `graph_processor/module_runtime.rs`; pass 3.1 and add the new file to the realtime guard and strict coverage lists.
+- [ ] 3.3 Write failing tests for `semitones_to_ratio`: definition and unit; 12, -12, 7 and 0 semitones give 2.0, 0.5, 1.498307 and 1.0; zero allocations; a voice whose pitch is note ratio × ratio(7 + 5 semitones summed in a `control_mixer`) renders at twice the unmodulated frequency (assert by period in samples). (All but the unit assertion is in place; what remains is asserting the semitone unit on `semitones_to_ratio.semitones`, done with 4.1.)
+- [x] 3.4 Add `semitones_to_ratio` the same way; pass 3.3.
+- [x] 3.5 Write and pass the base-and-depth tests on existing primitives: a cable replaces a destination default; `curve_mapper` linear with value 0.5, scale 0.4, offset 0.3 gives 0.5; scale -0.4 gives 0.1; a unipolar `lfo` through scale 2.0 and offset -1.0 spans -1.0 to 1.0.
+- [x] 3.6 Write and pass the chained product test: base 0.5 × envelope 0.8 × velocity 100/127 into `gain.gain` over a constant 1.0 signal.
 
 ## 4. Units and destination clamping
 
@@ -33,7 +33,7 @@
 
 ## 6. Velocity and regression proof
 
-- [ ] 6.1 Write and pass velocity tests: unrouted velocity 32 versus 127 renders identically; routed velocity 100 into `gain.gain` renders 100/127; velocity 64 through an exponential `curve_mapper` renders (64/127)²; the intrinsic holds its value through the release until the voice is freed.
+- [x] 6.1 Write and pass velocity tests: unrouted velocity 32 versus 127 renders identically; routed velocity 100 into `gain.gain` renders 100/127; velocity 64 through an exponential `curve_mapper` renders (64/127)²; the intrinsic holds its value through the release until the voice is freed.
 - [ ] 6.2 Add a documented example patch showing base gain × envelope × velocity and pitch with a semitone offset, loadable by the CLI and covered by the example-loading test.
 - [ ] 6.3 Re-render every patch and example from 1.3 and compare with the baseline; list each difference in this change with its cause and resolution (patch corrected or declared range widened), and update fixtures only for differences resolved that way.
 
