@@ -374,6 +374,28 @@ pub struct ControlDefault {
 }
 
 impl ControlDefault {
+    pub const UNIT_HZ: &'static str = "hz";
+    pub const UNIT_MS: &'static str = "ms";
+    pub const UNIT_S: &'static str = "s";
+    pub const UNIT_DB: &'static str = "db";
+    pub const UNIT_RATIO: &'static str = "ratio";
+    pub const UNIT_SEMITONES: &'static str = "semitones";
+    pub const UNIT_NORMALIZED: &'static str = "normalized";
+    pub const UNIT_GAIN: &'static str = "gain";
+    pub const UNIT_SAMPLES: &'static str = "samples";
+    /// Every unit a built-in control input may declare.
+    pub const UNITS: [&'static str; 9] = [
+        Self::UNIT_HZ,
+        Self::UNIT_MS,
+        Self::UNIT_S,
+        Self::UNIT_DB,
+        Self::UNIT_RATIO,
+        Self::UNIT_SEMITONES,
+        Self::UNIT_NORMALIZED,
+        Self::UNIT_GAIN,
+        Self::UNIT_SAMPLES,
+    ];
+
     pub fn new(default: f64) -> Self {
         Self {
             default,

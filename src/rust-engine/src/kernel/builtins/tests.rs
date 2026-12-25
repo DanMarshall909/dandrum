@@ -1117,8 +1117,88 @@ fn semitones_to_ratio_declares_a_ranged_semitone_input_and_a_ratio_output() {
         (default.min(), default.max()),
         (Some(SEMITONES_TO_RATIO_MIN), Some(SEMITONES_TO_RATIO_MAX))
     );
+    assert_eq!(
+        [SEMITONES_TO_RATIO_MIN, SEMITONES_TO_RATIO_MAX],
+        [-128.0, 128.0],
+        "the whole MIDI note span in either direction"
+    );
+    assert_eq!(default.unit(), Some(ControlDefault::UNIT_SEMITONES));
     let output = port_of(converter, ports::RATIO, PortDirection::Output);
     assert_eq!(output.signal_type(), SignalType::Control);
     assert_eq!(converter.ports().len(), 2);
     assert!(converter.static_params().is_empty());
+}
+
+/// The ranged control inputs of `registry`, as `(definition, port, default)`.
+fn ranged_control_inputs(
+    registry: &DefinitionRegistry,
+) -> impl Iterator<Item = (&str, &str, &ControlDefault)> {
+    registry.definitions().flat_map(|definition| {
+        definition.ports().iter().filter_map(move |port| {
+            let default = port.control_default()?;
+            (port.direction() == PortDirection::Input
+                && port.signal_type() == SignalType::Control
+                && (default.min().is_some() || default.max().is_some()))
+            .then(|| (definition.name(), port.name(), default))
+        })
+    })
+}
+
+#[test]
+fn every_ranged_builtin_control_input_declares_a_unit() {
+    let registry = builtin_registry();
+
+    let lacking: Vec<String> = ranged_control_inputs(&registry)
+        .filter(|(definition, port, _)| !UNITLESS_RANGED_INPUTS.contains(&(*definition, *port)))
+        .filter(|(_, _, default)| {
+            !default
+                .unit()
+                .is_some_and(|unit| ControlDefault::UNITS.contains(&unit))
+        })
+        .map(|(definition, port, default)| format!("{definition}.{port} ({:?})", default.unit()))
+        .collect();
+
+    assert!(
+        lacking.is_empty(),
+        "a ranged control input must declare a unit from {:?}, or a host cannot tell what its \
+         range measures; lacking: {lacking:?}",
+        ControlDefault::UNITS
+    );
+}
+
+#[test]
+fn every_unit_exemption_names_a_ranged_input_that_has_no_unit() {
+    let registry = builtin_registry();
+
+    for exemption in UNITLESS_RANGED_INPUTS {
+        assert!(
+            ranged_control_inputs(&registry).any(|(definition, port, default)| (definition, port)
+                == exemption
+                && default.unit().is_none()),
+            "{exemption:?} is exempt only while it is ranged and has no unit"
+        );
+    }
+}
+
+#[test]
+fn capability_discovery_exposes_the_unit_of_a_builtin_control_input() {
+    let patch = crate::kernel::document::load_kernel_patch_str(
+        "ports:\n  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }\nmodules:\n  - { id: amp, type: gain }\nconnections: []\n",
+    )
+    .expect("gain patch loads");
+
+    let manifest = patch.discover_capabilities();
+
+    let gain = manifest
+        .module_types
+        .iter()
+        .find(|definition| definition.name() == names::GAIN)
+        .expect("discovery lists gain");
+    let unit = gain
+        .ports()
+        .iter()
+        .find(|port| port.name() == ports::GAIN)
+        .and_then(|port| port.control_default())
+        .and_then(ControlDefault::unit);
+    assert_eq!(unit, Some(ControlDefault::UNIT_GAIN));
 }

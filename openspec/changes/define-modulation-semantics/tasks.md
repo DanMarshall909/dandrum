@@ -13,7 +13,7 @@
 
 - [x] 3.1 Write failing tests for `control_multiply`: definition exposes control inputs `base` and `factor` (default 1.0) and control output `value`; signed product through the kernel path with zero allocations; unconnected `factor` leaves `base` unchanged; an audio cable into `factor` fails preparation with the port type diagnostic; renders inside a `poly` region.
 - [x] 3.2 Add `control_multiply` following the "adding a primitive" guide in `graph_processor/module_runtime.rs`; pass 3.1 and add the new file to the realtime guard and strict coverage lists.
-- [ ] 3.3 Write failing tests for `semitones_to_ratio`: definition and unit; 12, -12, 7 and 0 semitones give 2.0, 0.5, 1.498307 and 1.0; zero allocations; a voice whose pitch is note ratio × ratio(7 + 5 semitones summed in a `control_mixer`) renders at twice the unmodulated frequency (assert by period in samples). (All but the unit assertion is in place; what remains is asserting the semitone unit on `semitones_to_ratio.semitones`, done with 4.1.)
+- [x] 3.3 Write failing tests for `semitones_to_ratio`: definition and unit; 12, -12, 7 and 0 semitones give 2.0, 0.5, 1.498307 and 1.0; zero allocations; a voice whose pitch is note ratio × ratio(7 + 5 semitones summed in a `control_mixer`) renders at twice the unmodulated frequency (assert by period in samples).
 - [x] 3.4 Add `semitones_to_ratio` the same way; pass 3.3.
 - [x] 3.5 Write and pass the base-and-depth tests on existing primitives: a cable replaces a destination default; `curve_mapper` linear with value 0.5, scale 0.4, offset 0.3 gives 0.5; scale -0.4 gives 0.1; a unipolar `lfo` through scale 2.0 and offset -1.0 spans -1.0 to 1.0.
 - [x] 3.6 Write and pass the chained product test: base 0.5 × envelope 0.8 × velocity 100/127 into `gain.gain` over a constant 1.0 signal.
@@ -24,8 +24,8 @@
 
 - [ ] 4.0 Widen `gain.gain`'s declared range to -4.0..4.0 test-first (definition test, and a rendered -1.0 over 0.5 audio giving -0.5); confirm `tests/fixtures/plugin-ui-knob.yaml` and `PluginLiveProcessorTest.cpp` still hold. (Range widened and both tests pass; the fixture's -1..1 `level` now lies inside the port's range, but the C++ test has not been run: needs the CMake build.)
 
-- [ ] 4.1 Add the unit vocabulary as named constants on the owning kernel type and declare a unit on every ranged built-in control input except the ADSR time inputs, which go on one explicit, named exemption list referencing #62.
-- [ ] 4.2 Add a guard test that enumerates the built-in registry and fails naming the definition and port for any ranged control input without a unit that is not on the exemption list; prove it by temporarily removing one unit and reading the diagnostic.
+- [x] 4.1 Add the unit vocabulary as named constants on the owning kernel type and declare a unit on every ranged built-in control input except the ADSR time inputs, which go on one explicit, named exemption list referencing #62.
+- [x] 4.2 Add a guard test that enumerates the built-in registry and fails naming the definition and port for any ranged control input without a unit that is not on the exemption list; prove it by temporarily removing one unit and reading the diagnostic.
 - [ ] 4.3 Write failing tests for clamping: `gain.gain` (-4.0 to 4.0) fed 9.0 over 0.5 audio renders 2.0; fed -9.0 renders -2.0; fed -1.0 renders -0.5; base 0.9 + source 1.0 × depth 0.4 into a 0.0..1.0 input reads 1.0; unranged `control_multiply.base` fed -250.0 reads -250.0; zero allocations with out-of-range cables.
 - [ ] 4.4 Capture each control input's declared range in the render plan at preparation and clamp the finalised input buffer once per step; pass 4.3 without changing any DSP function's own clamp.
 
