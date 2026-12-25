@@ -150,6 +150,13 @@
 - Before archiving a change, run `scripts/check-spec-coverage`: every AC synced into the main specs by that change must
   be mapped to a real test in `spec-tests.map` (no lingering `todo` for the change's own scenarios).
 
+## Guiding Principle
+
+- The engine and plugin behave as a plugin developer would expect unless there is an excellent reason not to. For any
+  choice about parameters, automation, modulation, MIDI, presets or host behaviour, find the convention shared by
+  VST3, AU, CLAP and mainstream synths first and adopt it by default. Record any deviation with its reason in the
+  owning spec or design, and raise it with the owner instead of deciding silently.
+
 ## Architecture Constraints From Specs
 
 - The headless engine core stays independent of CLI, GUI, plugin, and realtime audio driver/front-end code.

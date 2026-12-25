@@ -37,7 +37,6 @@ registered in `module_runtime.rs`); DSP tests assert known signed values.
 
 **Non-Goals:**
 
-- Macro versus host-automation precedence. Undecided by the owner; #9 inherits the answer.
 - An engine read-out of effective (post-modulation) values, and any Trigger UI for base versus
   effective display.
 - Typed unit domains with preparation-time compatibility checks. A Hz-into-ratio mismatch is still
@@ -101,6 +100,37 @@ Considered: a hidden modulation input on every destination, or a combiner the co
 Both hide structure the user cannot inspect and make "what is the base?" a property of the
 destination's type instead of the patch.
 
+### 3a. The documented form is the plugin convention: base + source × depth, clamped
+
+Owner principle (2026-12-25): the engine behaves as a plugin developer would expect unless there
+is an excellent reason not to. The convention shared by VST3, AU, CLAP and mainstream synth
+modulation matrices is `destination = clamp(base + source × depth)`, where host automation sets
+the base, a macro is one more source with a depth, and modulation never writes back to the
+parameter. That is expressed with primitives that already exist:
+
+```
+source ──► control_multiply.base
+depth  ──► control_multiply.factor ──► control_mixer ──► destination (clamps to its range)
+base   ────────────────────────────► control_mixer
+```
+
+`control_mixer` sums without clamping and `control_multiply` multiplies without clamping, so
+bipolar sources and negative depths work. No `control_add` primitive is added: `control_mixer`
+already is one, and a duplicate would fail the project's rule for new primitives.
+
+**Macro versus host automation (decided):** they combine. Both are public values; a parameter
+supplies the base and a macro is a source with a per-destination depth. Neither overrides the
+other, and the engine never chooses a winner, because a destination has one driver and the
+combination is in the graph. The takeover model (a mapped macro disables the target's own control)
+was rejected as the less expected behaviour for a synth plugin.
+
+`curve_mapper` remains the response-curve module (velocity curves, shaping a 0..1 source), not the
+general depth stage.
+
+**`gain.gain` range:** widened from `0.0..4.0` to `-4.0..4.0`. Negative gain is ordinary polarity
+inversion in a modular graph and an existing fixture relies on it. A host-facing gain parameter
+can still declare a non-negative range of its own.
+
 ### 4. Units are declared; ranged inputs clamp at the destination
 
 - Unit vocabulary, as constants on the owning kernel type: `hz`, `ms`, `s`, `db`, `ratio`,
@@ -114,10 +144,8 @@ destination's type instead of the patch.
   carry any value between themselves. `curve_mapper` is different: its own DSP clamps
   `value + bias` to `0.0`–`1.0` before the curve, `scale` and `offset` (at the default `amount`
   of `1.0`; a lower `amount` mixes the unclamped `value` back in), so it accepts only a unipolar
-  modulator. That is existing behaviour and stays. The consequence is that a signal
-  already made bipolar cannot take a second depth stage through another `curve_mapper`; if that
-  is needed, an unclamped scale-and-offset primitive is a follow-up proposal, not part of this
-  change.
+  modulator. That is existing behaviour and stays; depth on a bipolar signal uses the
+  base-plus-depth form in decision 3a instead.
 
 Considered: typed domains checked at preparation (the stronger fix, deferred: it needs a unit
 algebra and a migration for every patch), or leaving clamps to each DSP function (the current
@@ -181,8 +209,6 @@ Each step is a separate commit and can be reverted independently. No stored patc
 
 ## Open Questions
 
-- **Macro versus host automation:** which wins on the same base value, or do they combine? Owner
-  decision; out of scope here and blocking for #9's precedence scenarios.
 - **ADSR time units (#62):** milliseconds only, or keep the dual interpretation? Until decided,
   ADSR time inputs carry no unit and are exempt from the guard test by an explicit, named list.
 - **`note_to_control` zeroing velocity on note-off (#62):** outside a `poly` region this differs

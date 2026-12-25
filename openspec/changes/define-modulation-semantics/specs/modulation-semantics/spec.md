@@ -85,7 +85,8 @@ a base value combined with a modulator SHALL express the base as a port of a com
 clamps the sum of its `value` and `bias` inputs to `0.0`–`1.0` before applying the curve, `scale`
 and `offset`, so the modulator feeding it SHALL be unipolar; a bipolar result is produced by
 `scale` and `offset`, not accepted as input. An `amount` below `1.0` mixes the unclamped `value`
-back in and is outside this requirement.
+back in and is outside this requirement. `curve_mapper` is the response-curve module; the general
+form for modulation depth, including bipolar sources, is the base-plus-depth convention below.
 
 #### Scenario: A modulator outside the unipolar domain is clamped before depth is applied
 
@@ -117,6 +118,38 @@ back in and is outside this requirement.
 - **THEN** the mapped output SHALL be `-1.0` when the LFO is at `0.0` and `1.0` when the LFO is at
   `1.0`
 
+### Requirement: Modulation follows the base-plus-depth convention
+
+The documented form for modulating a destination SHALL be the plugin convention
+`destination = clamp(base + source × depth)`: the source and depth multiply in `control_multiply`,
+the product and the base sum in `control_mixer`, and the destination clamps the sum to its declared
+range. Source and depth MAY each be negative; neither `control_multiply` nor `control_mixer` SHALL
+clamp. A host-automated public parameter and a macro are both public values: when both affect one
+destination they SHALL combine through this form, the parameter as the base and the macro as a
+source with a depth, and neither SHALL override the other. Modulation SHALL NOT change the value
+of the public parameter that supplies the base.
+
+#### Scenario: A bipolar source with depth moves the destination around its base
+
+- **WHEN** a base of `0.5` and the product of a source of `-0.5` and a depth of `0.4` are summed
+  in a `control_mixer`
+- **THEN** the destination SHALL read `0.3`
+
+#### Scenario: A macro and an automated parameter combine
+
+- **WHEN** a public parameter supplies a base of `0.5`, a second public value acting as a macro
+  is `0.5`, and the macro's depth is `0.4`
+- **THEN** the destination SHALL read `0.7`
+- **AND** when only the macro changes to `0.0`, the destination SHALL read `0.5`
+- **AND** when only the parameter changes to `0.2` with the macro at `0.5`, the destination SHALL
+  read `0.4`
+
+#### Scenario: The modulated sum is clamped at the destination
+
+- **WHEN** a base of `0.9` plus a source of `1.0` times a depth of `0.4` drives a control input
+  that declares a range of `0.0` to `1.0`
+- **THEN** the module SHALL read `1.0`
+
 ### Requirement: Built-in control inputs declare units and clamp to their range
 
 Every built-in control input that declares a minimum or maximum SHALL also declare a unit drawn
@@ -135,14 +168,19 @@ capability.
 
 #### Scenario: A cable value above the declared maximum is clamped
 
-- **WHEN** a `gain` module whose `gain` input declares a range of `0.0` to `4.0` receives a cable
+- **WHEN** a `gain` module whose `gain` input declares a range of `-4.0` to `4.0` receives a cable
   carrying `9.0` over a constant `0.5` audio signal
 - **THEN** the rendered sample SHALL equal `2.0`
 
 #### Scenario: A cable value below the declared minimum is clamped
 
+- **WHEN** the same `gain` input receives a cable carrying `-9.0`
+- **THEN** the rendered sample SHALL equal `-2.0`
+
+#### Scenario: Negative gain inverts polarity
+
 - **WHEN** the same `gain` input receives a cable carrying `-1.0`
-- **THEN** the rendered sample SHALL equal `0.0`
+- **THEN** the rendered sample SHALL equal `-0.5`
 
 #### Scenario: An unranged control input passes values through
 
