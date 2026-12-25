@@ -1001,11 +1001,6 @@ fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
         return (runtime.supports_poly_child_step)(step);
     }
     match step.module_kind {
-        ModuleKind::SampleSlicer => {
-            step.input_buffers.len() == 3
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-        }
         ModuleKind::SampleMapPlayer => {
             step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
                 && !step.output_buffers.is_empty()

@@ -873,6 +873,7 @@ pub(super) fn process_sample_player(
     );
 }
 
+#[cfg(test)]
 pub(super) fn process_sample_slicer(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

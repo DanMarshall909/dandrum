@@ -1403,50 +1403,6 @@ struct SpectralStepExecutor {
     processor: crate::spectral::SpectralProcessor,
 }
 
-struct SampleSlicerStepExecutor {
-    sample: Option<crate::compiled_patch::SampleResourceHandle>,
-    slices: Box<[crate::kernel::document::SampleSlice]>,
-    playback_rate_scale: f64,
-    selected_slice: usize,
-    position: f64,
-    active: bool,
-}
-
-impl PreparedStepExecutor for SampleSlicerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sample_slicer_state(
-            &self.sample,
-            &self.slices,
-            self.playback_rate_scale,
-            &mut self.selected_slice,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.selected_slice = 0;
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-}
-
 struct SampleMapPlayerStepExecutor {
     zones: Box<[crate::compiled_patch::CompiledSampleZone]>,
     key_candidates: crate::compiled_patch::SampleMapKeyLookup,
@@ -1602,21 +1558,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::SpectralProcessor { processor } => {
                     Box::new(SpectralStepExecutor { processor })
                 }
-                PerModuleState::SampleSlicer {
-                    sample,
-                    slices,
-                    playback_rate_scale,
-                    selected_slice,
-                    position,
-                    active,
-                } => Box::new(SampleSlicerStepExecutor {
-                    sample,
-                    slices,
-                    playback_rate_scale,
-                    selected_slice,
-                    position,
-                    active,
-                }),
                 PerModuleState::SampleMapPlayer {
                     zones,
                     key_candidates,
@@ -1680,6 +1621,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Convolution { .. }
                 | PerModuleState::Sampler { .. }
                 | PerModuleState::SamplePlayer { .. }
+                | PerModuleState::SampleSlicer { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1770,6 +1712,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Sampler => execute_sampler_step,
         #[cfg(test)]
         ModuleKind::SamplePlayer => execute_sample_player_step,
+        #[cfg(test)]
         ModuleKind::SampleSlicer => execute_sample_slicer_step,
         ModuleKind::SampleMapPlayer => execute_sample_map_player_step,
         #[cfg(test)]
@@ -1812,6 +1755,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Convolution
         | ModuleKind::Sampler
         | ModuleKind::SamplePlayer
+        | ModuleKind::SampleSlicer
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2014,6 +1958,7 @@ fn execute_sample_player_step(context: &mut PreparedStepContext<'_>, step: &Rend
     );
 }
 
+#[cfg(test)]
 fn execute_sample_slicer_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2182,11 +2127,6 @@ fn render_plan_supports_root_buses(
             return (runtime.supports_root_step)(step);
         }
         match step.module_kind {
-            ModuleKind::SampleSlicer => {
-                step.input_buffers.len() == 3
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
             ModuleKind::SampleMapPlayer => {
                 step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
                     && !step.output_buffers.is_empty()

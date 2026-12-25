@@ -1,10 +1,12 @@
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::{
     CompiledConstruction, CompiledNode, CompiledResourceHandles, CompiledSampleZone,
-    CompiledScriptLanguage, SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
+    CompiledScriptLanguage, SampleMapKeyLookup, SampleSelectionMode,
 };
 #[cfg(test)]
-use crate::compiled_patch::{CompiledFilterAlgorithm, CompiledNodeData, SampleInterpolation};
+use crate::compiled_patch::{
+    CompiledFilterAlgorithm, CompiledNodeData, SampleInterpolation, SampleResourceHandle,
+};
 #[cfg(test)]
 use crate::convolution::Convolution;
 #[cfg(test)]
@@ -25,8 +27,7 @@ use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogL
 use crate::graph::ModuleNode;
 use crate::graph::SignalType;
 #[cfg(test)]
-use crate::kernel::document::SampleRegion;
-use crate::kernel::document::SampleSlice;
+use crate::kernel::document::{SampleRegion, SampleSlice};
 #[cfg(test)]
 use crate::oscillator::Waveform;
 #[cfg(test)]
@@ -107,6 +108,7 @@ pub(super) enum PerModuleState {
         position: f64,
         active: bool,
     },
+    #[cfg(test)]
     SampleSlicer {
         sample: Option<SampleResourceHandle>,
         slices: Box<[SampleSlice]>,
@@ -422,7 +424,7 @@ impl PerModuleState {
         kind: ModuleKind,
         module_id: &str,
         construction: &CompiledConstruction,
-        resources: &CompiledResourceHandles,
+        #[cfg_attr(not(test), allow(unused_variables))] resources: &CompiledResourceHandles,
         // Only test-only legacy state reads the clock.
         #[cfg_attr(not(test), allow(unused_variables))] sample_rate: f32,
         // Only test-only legacy state looks assets up here.
@@ -548,6 +550,7 @@ impl PerModuleState {
                     active: false,
                 }
             }
+            #[cfg(test)]
             ModuleKind::SampleSlicer => {
                 let CompiledConstruction::SampleSlicer {
                     slices,
@@ -818,6 +821,7 @@ impl PerModuleState {
             | ModuleKind::Convolution
             | ModuleKind::Sampler
             | ModuleKind::SamplePlayer
+            | ModuleKind::SampleSlicer
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
