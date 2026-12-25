@@ -74,7 +74,7 @@
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
 use super::modules::{
-    audio_mixer, compensation_delay, control_mixer, curve_mapper, dynamics_processor,
+    audio_mixer, compensation_delay, control_mixer, curve_mapper, dynamics_processor, echo,
     envelope_follower, filter, frequency_splitter, gain, lfo, multiply, noise, oscillator,
     saturator, slew,
 };
@@ -128,6 +128,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::DynamicsProcessor => Some(&dynamics_processor::RUNTIME),
         ModuleKind::EnvelopeFollower => Some(&envelope_follower::RUNTIME),
         ModuleKind::FrequencySplitter => Some(&frequency_splitter::RUNTIME),
+        ModuleKind::Echo => Some(&echo::RUNTIME),
         _ => None,
     }
 }

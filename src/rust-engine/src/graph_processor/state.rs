@@ -14,6 +14,7 @@ use crate::curve_mapper::CurveMapper;
 use crate::decay::DecayCurve;
 #[cfg(test)]
 use crate::dynamics_processor::DynamicsProcessor;
+#[cfg(test)]
 use crate::echo::Echo;
 #[cfg(test)]
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
@@ -135,6 +136,7 @@ pub(super) enum PerModuleState {
         filters: Box<[Box<dyn FilterAlgorithm>]>,
         sample_rate: f64,
     },
+    #[cfg(test)]
     Echo {
         processor: Echo,
         #[cfg(test)]
@@ -654,6 +656,7 @@ impl PerModuleState {
                     sample_rate: sample_rate_f64,
                 }
             }
+            #[cfg(test)]
             ModuleKind::Echo => {
                 let CompiledConstruction::Echo { interpolation } = construction else {
                     panic!("echo module {module_id} has mismatched construction data")
@@ -775,7 +778,8 @@ impl PerModuleState {
             | ModuleKind::Filter
             | ModuleKind::DynamicsProcessor
             | ModuleKind::EnvelopeFollower
-            | ModuleKind::FrequencySplitter => {
+            | ModuleKind::FrequencySplitter
+            | ModuleKind::Echo => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

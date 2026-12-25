@@ -137,6 +137,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules/dynamics_processor.rs"
         "src/rust-engine/src/graph_processor/modules/envelope_follower.rs"
         "src/rust-engine/src/graph_processor/modules/frequency_splitter.rs"
+        "src/rust-engine/src/graph_processor/modules/echo.rs"
         "src/rust-engine/src/graph_processor/processing.rs"
         "src/rust-engine/src/graph_processor/block.rs"
         "src/rust-engine/src/graph_processor/audio_arena.rs"

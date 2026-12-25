@@ -1673,26 +1673,6 @@ impl PreparedStepExecutor for ConvolutionStepExecutor {
     }
 }
 
-struct EchoStepExecutor {
-    processor: crate::echo::Echo,
-}
-
-impl PreparedStepExecutor for EchoStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_echo_state(&mut self.processor, &mut process_context);
-    }
-
-    fn reset_voice(&mut self) {
-        self.processor.reset();
-    }
-}
-
 struct ReverbStepExecutor {
     processor: crate::reverb::Reverb,
 }
@@ -1988,7 +1968,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
-                PerModuleState::Echo { processor, .. } => Box::new(EchoStepExecutor { processor }),
                 PerModuleState::Reverb { processor, .. } => Box::new(ReverbStepExecutor {
                     processor: *processor,
                 }),
@@ -2058,7 +2037,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Filter { .. }
                 | PerModuleState::DynamicsProcessor { .. }
                 | PerModuleState::EnvelopeFollower { .. }
-                | PerModuleState::FrequencySplitter { .. } => {
+                | PerModuleState::FrequencySplitter { .. }
+                | PerModuleState::Echo { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2131,6 +2111,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Filter => execute_filter_step,
         #[cfg(test)]
         ModuleKind::Saturator => execute_saturator_step,
+        #[cfg(test)]
         ModuleKind::Echo => execute_echo_step,
         ModuleKind::Reverb => execute_reverb_step,
         ModuleKind::EventFilter => execute_event_filter_step,
@@ -2165,7 +2146,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Filter
         | ModuleKind::DynamicsProcessor
         | ModuleKind::EnvelopeFollower
-        | ModuleKind::FrequencySplitter => execute_unsupported_step,
+        | ModuleKind::FrequencySplitter
+        | ModuleKind::Echo => execute_unsupported_step,
     }
 }
 
@@ -2240,6 +2222,7 @@ stateful_step_processor!(
 );
 #[cfg(test)]
 stateful_step_processor!(execute_filter_step, arena_processing::process_filter);
+#[cfg(test)]
 stateful_step_processor!(execute_echo_step, arena_processing::process_echo);
 stateful_step_processor!(execute_reverb_step, arena_processing::process_reverb);
 #[cfg(test)]
@@ -2615,10 +2598,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::Convolution => step.input_buffers.len() == step.output_buffers.len() + 1,
         ModuleKind::SpectralProcessor => {
             step.input_buffers.len() == 3 && step.output_buffers.len() == 1
-        }
-        ModuleKind::Echo => {
-            matches!(step.output_buffers.len(), 1 | 2)
-                && step.input_buffers.len() == step.output_buffers.len() + 8
         }
         ModuleKind::Reverb => {
             matches!(step.output_buffers.len(), 1 | 2)

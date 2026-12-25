@@ -1625,6 +1625,7 @@ pub(super) fn process_frequency_splitter_states(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_echo(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Echo { processor, .. } = state else {
         unreachable!()
