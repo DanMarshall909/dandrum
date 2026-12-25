@@ -2924,3 +2924,5 @@ fn voice_intrinsics_carry_each_notes_pitch_ratio_and_velocity() {
         assert_eq!(block, [100.0 / 127.0; VOICE_PROBE_FRAMES]);
     }
 }
+
+mod modulation_semantics;

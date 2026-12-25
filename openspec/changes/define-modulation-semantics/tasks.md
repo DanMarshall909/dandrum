@@ -6,8 +6,8 @@
 
 ## 2. Modulator scope and reset
 
-- [ ] 2.1 Write failing prepared-graph tests for: two held voices with independent in-region `adsr` and one shared outside `lfo` (known signed level per voice); a stolen voice with advanced `adsr`, `slew` and `lfo` rendering identically to a fresh voice; a shared `lfo` continuing its phase across a new note.
-- [ ] 2.2 Make them pass; change production code only if a test exposes a gap (the audit expects the behaviour to exist already), and record which tests passed without change.
+- [x] 2.1 Write failing prepared-graph tests for: two held voices with independent in-region `adsr` and one shared outside `lfo` (known signed level per voice); a stolen voice with advanced `adsr`, `slew` and `lfo` rendering identically to a fresh voice; a shared `lfo` continuing its phase across a new note.
+- [x] 2.2 Make them pass; change production code only if a test exposes a gap (the audit expects the behaviour to exist already), and record which tests passed without change. (All three 2.1 tests passed with no production change.)
 
 ## 3. Combining primitives
 
