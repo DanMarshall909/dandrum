@@ -516,6 +516,14 @@ fn a_negative_scale_inverts_the_modulation_depth() {
 }
 
 #[test]
+fn a_modulator_outside_the_unipolar_domain_is_clamped_before_depth() {
+    assert_signal(
+        &modulate_around_base(-0.5, 0.4, 0.3),
+        &[0.3; CHARACTERIZATION_BLOCK_FRAMES], // clamp(-0.5, 0, 1) * 0.4 + 0.3
+    );
+}
+
+#[test]
 fn a_unipolar_lfo_becomes_bipolar_through_scale_and_offset() {
     let mut processor = simple_event_processor(&midi_patch(
         "",
