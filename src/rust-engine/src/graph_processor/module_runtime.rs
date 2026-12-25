@@ -65,7 +65,7 @@
 //!
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
-use super::modules::noise;
+use super::modules::{noise, saturator};
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
 use crate::builtins::module_kind::ModuleKind;
@@ -101,6 +101,7 @@ pub(super) struct ModuleRuntime {
 pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime> {
     match kind {
         ModuleKind::Noise => Some(&noise::RUNTIME),
+        ModuleKind::Saturator => Some(&saturator::RUNTIME),
         _ => None,
     }
 }

@@ -110,8 +110,8 @@ pub(super) enum PerModuleState {
     DynamicsProcessor {
         processors: Box<[DynamicsProcessor]>,
     },
+    #[cfg(test)]
     Saturator {
-        #[cfg(test)]
         processor: Saturator,
     },
     Convolution {
@@ -564,8 +564,8 @@ impl PerModuleState {
                     .collect();
                 PerModuleState::DynamicsProcessor { processors }
             }
+            #[cfg(test)]
             ModuleKind::Saturator => PerModuleState::Saturator {
-                #[cfg(test)]
                 processor: Saturator::new(),
             },
             ModuleKind::Convolution => {
@@ -731,7 +731,7 @@ impl PerModuleState {
             }
             // Only the test-only legacy path keeps enum state for these.
             #[cfg(not(test))]
-            ModuleKind::Noise => {
+            ModuleKind::Noise | ModuleKind::Saturator => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

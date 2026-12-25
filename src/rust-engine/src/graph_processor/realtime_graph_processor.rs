@@ -2316,13 +2316,12 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::VoiceIntrinsics
                 | PerModuleState::MidiInput
                 | PerModuleState::AudioMixer
-                | PerModuleState::Saturator { .. }
                 | PerModuleState::Impulse
                 | PerModuleState::Multiply => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
-                PerModuleState::Noise { .. } => {
+                PerModuleState::Noise { .. } | PerModuleState::Saturator { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2382,6 +2381,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::EnvelopeFollower => execute_envelope_follower_step,
         ModuleKind::CurveMapper => execute_curve_mapper_step,
         ModuleKind::Filter => execute_filter_step,
+        #[cfg(test)]
         ModuleKind::Saturator => execute_saturator_step,
         ModuleKind::Echo => execute_echo_step,
         ModuleKind::Reverb => execute_reverb_step,
@@ -2403,7 +2403,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         // Registered kinds render through their bound executor; only the
         // test-only legacy path calls a step processor for them.
         #[cfg(not(test))]
-        ModuleKind::Noise => execute_unsupported_step,
+        ModuleKind::Noise | ModuleKind::Saturator => execute_unsupported_step,
     }
 }
 
@@ -2477,6 +2477,7 @@ stateless_step_processor!(
     execute_control_to_audio_step,
     arena_processing::process_control_to_audio
 );
+#[cfg(test)]
 stateless_step_processor!(execute_saturator_step, arena_processing::process_saturator);
 
 fn execute_noop_step(_: &mut PreparedStepContext<'_>, _: &RenderStep) {}
@@ -2848,7 +2849,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         }
         ModuleKind::CurveMapper => step.input_buffers.len() == 5 && step.output_buffers.len() == 1,
         ModuleKind::Filter => step.input_buffers.len() == step.output_buffers.len() + 3,
-        ModuleKind::Saturator => step.input_buffers.len() == step.output_buffers.len() + 3,
         ModuleKind::ControlToAudio | ModuleKind::CompensationDelay => {
             step.input_buffers.len() == step.output_buffers.len()
         }
