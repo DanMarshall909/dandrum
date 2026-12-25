@@ -35,6 +35,7 @@ use super::process_context::ProcessContext;
 #[cfg(test)]
 use super::render_plan::CompiledEventEdge;
 use super::render_plan::{RenderPlan, RenderStep};
+#[cfg(test)]
 use super::state::PerModuleState;
 
 pub struct RealtimeGraphProcessor {
@@ -1313,59 +1314,7 @@ pub(super) fn bind_prepared_step_executors(
             }
             // Legacy delay kinds are rejected by preparation. Keep their
             // diagnostic callable available to tests that construct a plan.
-            if matches!(
-                step.module_kind,
-                ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay
-            ) {
-                return Box::new(GenericStepExecutor(step.processor))
-                    as Box<dyn PreparedStepExecutor>;
-            }
-            // This exhaustive state match runs during preparation. Each arm
-            // moves concrete state into one executor, so render blocks never
-            // inspect the state enum.
-            let state = PerModuleState::new_compiled(node, sample_rate, sampler_assets);
-            let executor: Box<dyn PreparedStepExecutor> = match state {
-                PerModuleState::Poly => Box::new(GenericStepExecutor(step.processor)),
-                #[cfg(test)]
-                PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
-                #[cfg(test)]
-                PerModuleState::Noise { .. }
-                | PerModuleState::Saturator { .. }
-                | PerModuleState::Vca
-                | PerModuleState::Multiply
-                | PerModuleState::AudioMixer
-                | PerModuleState::CurveMapper { .. }
-                | PerModuleState::CompensationDelay { .. }
-                | PerModuleState::Oscillator { .. }
-                | PerModuleState::Lfo { .. }
-                | PerModuleState::Slew { .. }
-                | PerModuleState::Filter { .. }
-                | PerModuleState::DynamicsProcessor { .. }
-                | PerModuleState::EnvelopeFollower { .. }
-                | PerModuleState::FrequencySplitter { .. }
-                | PerModuleState::Echo { .. }
-                | PerModuleState::EventFilter { .. }
-                | PerModuleState::Adsr { .. }
-                | PerModuleState::Decay { .. }
-                | PerModuleState::Impulse
-                | PerModuleState::NoteToControl { .. }
-                | PerModuleState::NoteToRate { .. }
-                | PerModuleState::MidiInput
-                | PerModuleState::Convolution { .. }
-                | PerModuleState::Sampler { .. }
-                | PerModuleState::SamplePlayer { .. }
-                | PerModuleState::SampleSlicer { .. }
-                | PerModuleState::ControlToAudio
-                | PerModuleState::FeedbackDelay { .. }
-                | PerModuleState::SampleMapPlayer { .. }
-                | PerModuleState::SpectralProcessor { .. }
-                | PerModuleState::Script { .. }
-                | PerModuleState::VoiceIntrinsics
-                | PerModuleState::Reverb { .. } => {
-                    unreachable!("registered module kinds bind through module_runtime")
-                }
-            };
-            executor
+            Box::new(GenericStepExecutor(step.processor)) as Box<dyn PreparedStepExecutor>
         })
         .collect::<Vec<_>>()
         .into_boxed_slice()
@@ -1467,7 +1416,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Decay => execute_decay_step,
         #[cfg(test)]
         ModuleKind::Script => execute_script_step,
-        ModuleKind::Poly => execute_poly_step,
+        #[cfg(test)]
+        ModuleKind::Poly => super::modules::poly::execute_poly_step,
         ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
             execute_unsupported_step
         }
@@ -1507,6 +1457,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::SpectralProcessor
         | ModuleKind::Script
         | ModuleKind::VoiceIntrinsics
+        | ModuleKind::Poly
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1823,30 +1774,6 @@ fn execute_script_step(context: &mut PreparedStepContext<'_>, step: &RenderStep)
     );
 }
 
-fn execute_poly_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-    let events = step
-        .event_inputs
-        .first()
-        .and_then(|queue| context.event_queues.queue_ref(queue.0))
-        .map_or(&[][..], |queue| queue.events());
-    let region = context
-        .poly_regions
-        .get_mut(
-            step.poly_region_index
-                .expect("poly step has a region index"),
-        )
-        .expect("prepared poly region exists");
-    region.route_note_events(events, context.frames);
-    region.render_into(
-        context.arena,
-        &step.input_buffers,
-        &step.event_inputs,
-        context.event_queues,
-        &step.output_buffers,
-        context.frames,
-    );
-}
-
 pub(super) fn clear_and_route_arena_inputs(
     arena: &mut AudioArena,
     step: &RenderStep,
@@ -1893,22 +1820,22 @@ fn render_plan_supports_root_buses(
 #[cfg(test)]
 fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
     if let Some(runtime) = module_runtime(step.module_kind) {
-        // Patches with event-driven kinds keep rendering through the legacy path.
+        // Patches with event-driven kinds keep rendering through the legacy
+        // path, except poly: it has no legacy renderer and takes its notes here.
+        let event_free = step.event_inputs.is_empty() && step.event_outputs.is_empty();
         return !runtime.offline_only
-            && step.event_inputs.is_empty()
-            && step.event_outputs.is_empty()
+            && (event_free || step.module_kind == ModuleKind::Poly)
             && (runtime.supports_root_step)(step);
     }
     is_channel_arena_supported(step)
 }
 
-/// Port-shape rules shared by root and poly steps of kinds that
+/// Port-shape rules of root steps for kinds that
 /// `module_runtime` does not register yet.
-pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
+fn is_channel_arena_supported(step: &RenderStep) -> bool {
     match step.module_kind {
         #[cfg(test)]
         ModuleKind::AudioOutput => step.input_buffers.len() >= 2,
-        ModuleKind::Poly => true,
         _ => false,
     }
 }

@@ -76,8 +76,8 @@ use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, control_to_audio, convolution,
     curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter, feedback_delay,
     filter, frequency_splitter, gain, impulse, lfo, midi_input, multiply, noise, note_to_control,
-    note_to_rate, oscillator, reverb, sample_map_player, sample_player, sample_slicer, sampler,
-    saturator, script, slew, spectral_processor, voice_intrinsics,
+    note_to_rate, oscillator, poly, reverb, sample_map_player, sample_player, sample_slicer,
+    sampler, saturator, script, slew, spectral_processor, voice_intrinsics,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -161,6 +161,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::SpectralProcessor => Some(&spectral_processor::RUNTIME),
         ModuleKind::Script => Some(&script::RUNTIME),
         ModuleKind::VoiceIntrinsics => Some(&voice_intrinsics::RUNTIME),
+        ModuleKind::Poly => Some(&poly::RUNTIME),
         _ => None,
     }
 }

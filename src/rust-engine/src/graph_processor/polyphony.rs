@@ -1006,10 +1006,8 @@ impl PreparedPolyRuntimeRegion {
 }
 
 fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
-    if let Some(runtime) = super::module_runtime::module_runtime(step.module_kind) {
-        return (runtime.supports_poly_child_step)(step);
-    }
-    super::realtime_graph_processor::is_channel_arena_supported(step)
+    super::module_runtime::module_runtime(step.module_kind)
+        .is_some_and(|runtime| (runtime.supports_poly_child_step)(step))
 }
 
 pub(crate) fn first_unrenderable_poly_child(

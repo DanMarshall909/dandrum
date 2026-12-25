@@ -64,6 +64,7 @@ pub(super) enum PerModuleState {
     #[cfg(test)]
     ControlToAudio,
     /// Structural boundary; child processing starts in task 4.3.
+    #[cfg(test)]
     Poly,
     /// Compiler-injected source whose prepared output buffers/queue are filled
     /// directly by its owning poly runtime region.
@@ -473,6 +474,7 @@ impl PerModuleState {
             },
             #[cfg(test)]
             ModuleKind::ControlToAudio => PerModuleState::ControlToAudio,
+            #[cfg(test)]
             ModuleKind::Poly => PerModuleState::Poly,
             #[cfg(test)]
             ModuleKind::VoiceIntrinsics => PerModuleState::VoiceIntrinsics,
@@ -822,6 +824,7 @@ impl PerModuleState {
             | ModuleKind::SpectralProcessor
             | ModuleKind::Script
             | ModuleKind::VoiceIntrinsics
+            | ModuleKind::Poly
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
