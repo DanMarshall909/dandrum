@@ -517,8 +517,6 @@ impl PreparedPolyRuntimeRegion {
                 arena: &mut *arena,
                 #[cfg(test)]
                 states: &mut *states,
-                #[cfg(not(test))]
-                states: &mut [],
                 poly_regions: &mut self.nested_regions[voice],
                 event_queues: &mut self.voice_event_queues[voice],
                 compiled: &self.child_patch,

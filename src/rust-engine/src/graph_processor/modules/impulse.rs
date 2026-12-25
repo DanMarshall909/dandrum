@@ -9,6 +9,7 @@ use crate::graph_processor::render_plan::RenderStep;
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
     supports_poly_child_step,
+    offline_only: false,
     bind,
 };
 

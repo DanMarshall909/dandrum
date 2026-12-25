@@ -30,5 +30,6 @@ pub(super) mod sample_player;
 pub(super) mod sample_slicer;
 pub(super) mod sampler;
 pub(super) mod saturator;
+pub(super) mod script;
 pub(super) mod slew;
 pub(super) mod spectral_processor;

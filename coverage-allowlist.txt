@@ -43,6 +43,7 @@ strict src/rust-engine/src/graph_processor/modules/control_to_audio.rs
 strict src/rust-engine/src/graph_processor/modules/feedback_delay.rs
 strict src/rust-engine/src/graph_processor/modules/sample_map_player.rs
 strict src/rust-engine/src/graph_processor/modules/spectral_processor.rs
+strict src/rust-engine/src/graph_processor/modules/script.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs
@@ -105,8 +106,8 @@ allow src/rust-engine/src/module_package.rs:1077 assertion panic for allowed pat
 # Prepared graph indices, module kinds, and intrinsic bindings are validated
 # before callback rendering; the final entry is a test-only empty fallback.
 allow src/rust-engine/src/graph_processor/polyphony.rs:501 prepared parent event input queue exists
-allow src/rust-engine/src/graph_processor/polyphony.rs:810 synthesized voice intrinsics are bound
-allow src/rust-engine/src/graph_processor/polyphony.rs:813 active voice owns a prepared arena
-allow src/rust-engine/src/graph_processor/polyphony.rs:832 synthesized gate output is bound
-allow src/rust-engine/src/graph_processor/polyphony.rs:839 gate queue exists for prepared voice
-allow src/rust-engine/src/graph_processor/polyphony.rs:1001 test-only fallback without intrinsics
+allow src/rust-engine/src/graph_processor/polyphony.rs:808 synthesized voice intrinsics are bound
+allow src/rust-engine/src/graph_processor/polyphony.rs:811 active voice owns a prepared arena
+allow src/rust-engine/src/graph_processor/polyphony.rs:830 synthesized gate output is bound
+allow src/rust-engine/src/graph_processor/polyphony.rs:837 gate queue exists for prepared voice
+allow src/rust-engine/src/graph_processor/polyphony.rs:999 test-only fallback without intrinsics

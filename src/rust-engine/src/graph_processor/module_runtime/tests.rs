@@ -1,6 +1,6 @@
 use super::*;
 use crate::builtins::module_types;
-use crate::compiled_patch::CompiledConstruction;
+use crate::compiled_patch::{CompiledConstruction, CompiledScriptLanguage};
 use crate::kernel::document::load_kernel_patch_str;
 use crate::patch::RenderSettings;
 use crate::preparation::prepare_kernel_patch;
@@ -24,6 +24,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::SampleSlicer,
     ModuleKind::SampleMapPlayer,
     ModuleKind::SpectralProcessor,
+    ModuleKind::Script,
 ];
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -43,24 +44,30 @@ fn compiled_node() -> CompiledNode {
     prepared.compiled_patch().nodes()[0].clone()
 }
 
+/// The message of the panic with which `kind` refuses to bind `node`.
+fn bind_panic_message(kind: ModuleKind, node: &CompiledNode) -> String {
+    let runtime = module_runtime(kind).expect("the kind under test is registered");
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        (runtime.bind)(&ModuleBindContext {
+            node,
+            sample_rate: SAMPLE_RATE_HZ as f32,
+            sampler_assets: &PreparedSamplerAssets::empty(),
+            event_queue_capacity: 1,
+        });
+    }))
+    .expect_err(&format!("{kind:?} must refuse this construction"));
+    panic
+        .downcast_ref::<String>()
+        .expect("bind panics with a message")
+        .clone()
+}
+
 #[test]
 fn registered_kinds_reject_mismatched_construction_data() {
     let mut node = compiled_node();
     node.construction = CompiledConstruction::None;
     for &kind in CONSTRUCTION_DEPENDENT_KINDS {
-        let runtime = module_runtime(kind).expect("construction-dependent kind is registered");
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            (runtime.bind)(&ModuleBindContext {
-                node: &node,
-                sample_rate: SAMPLE_RATE_HZ as f32,
-                sampler_assets: &PreparedSamplerAssets::empty(),
-                event_queue_capacity: 1,
-            });
-        }))
-        .expect_err(&format!("{kind:?} must reject another kind's construction"));
-        let message = panic
-            .downcast_ref::<String>()
-            .expect("mismatch panics with a message");
+        let message = bind_panic_message(kind, &node);
         assert!(
             message.contains("module source has mismatched construction data"),
             "{kind:?}: {message}"
@@ -68,11 +75,24 @@ fn registered_kinds_reject_mismatched_construction_data() {
     }
 }
 
+#[test]
+fn script_bind_names_the_node_whose_source_does_not_compile() {
+    let mut node = compiled_node();
+    node.construction = CompiledConstruction::Script {
+        language: CompiledScriptLanguage::Rhai,
+        source: "fn process(".to_string(),
+    };
+    let message = bind_panic_message(ModuleKind::Script, &node);
+    assert!(
+        message.contains("script module source failed to prepare"),
+        "{message}"
+    );
+}
+
 /// Renderable kinds that still use the legacy matches. This list only shrinks:
 /// a new primitive belongs in [`module_runtime`] from the start.
 const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::AudioOutput,
-    ModuleKind::Script,
     ModuleKind::Poly,
     ModuleKind::VoiceIntrinsics,
 ];

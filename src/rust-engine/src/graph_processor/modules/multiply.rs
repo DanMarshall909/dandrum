@@ -12,6 +12,7 @@ const INPUTS_PER_OUTPUT: usize = 2;
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
     supports_poly_child_step: supports_step,
+    offline_only: false,
     bind,
 };
 

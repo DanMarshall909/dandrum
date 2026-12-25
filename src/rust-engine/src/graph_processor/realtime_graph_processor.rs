@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 #[cfg(test)]
 use std::collections::HashMap;
 
@@ -705,8 +704,6 @@ impl RealtimeGraphProcessor {
             arena: &mut self.audio_arena,
             #[cfg(test)]
             states: &mut self.states[0],
-            #[cfg(not(test))]
-            states: &mut [],
             poly_regions: &mut self.prepared_poly_runtime_regions,
             event_queues: &mut self.prepared_event_queues,
             compiled: &self.compiled,
@@ -1254,77 +1251,9 @@ fn route_step_outputs_to_global_event_queues(
     }
 }
 
-fn process_offline_script_step(
-    arena: &mut AudioArena,
-    runtime: &mut crate::script::RhaiScriptRuntime,
-    script_state: &mut crate::script::ScriptModuleState,
-    event_queues: &mut PreparedEventQueues,
-    step: &RenderStep,
-    frames: usize,
-    compiled: &CompiledPatch,
-) {
-    let node = &compiled.nodes()[step.module_index];
-    let mut controls = BTreeMap::new();
-    let mut input_buffer = 0;
-    for (name, span) in node
-        .input_port_names
-        .iter()
-        .zip(node.input_port_spans.iter())
-    {
-        if span.channel_count > 0 {
-            controls.insert(
-                name.clone(),
-                arena.sample(step.input_buffers[input_buffer], 0),
-            );
-            input_buffer += span.channel_count;
-        }
-    }
-    let mut events = Vec::new();
-    for queue_id in step.event_inputs.iter() {
-        if let Some(queue) = event_queues.queue_ref(queue_id.0) {
-            events.extend_from_slice(queue.events());
-        }
-    }
-    let rendered =
-        super::processing::process_script_state(runtime, script_state, &events, controls, frames);
-    let mut output_buffer = 0;
-    let mut event_output = 0;
-    for (name, span) in node
-        .output_port_names
-        .iter()
-        .zip(node.output_port_spans.iter())
-    {
-        if span.channel_count > 0 {
-            let samples = rendered.control.get(name);
-            for channel in 0..span.channel_count {
-                let buffer = step.output_buffers[output_buffer + channel];
-                for frame in 0..frames {
-                    arena.set_sample(
-                        buffer,
-                        frame,
-                        samples
-                            .and_then(|samples| samples.get(frame))
-                            .copied()
-                            .unwrap_or(0.0),
-                    );
-                }
-            }
-            output_buffer += span.channel_count;
-        } else {
-            if let Some(output_events) = rendered.event_ports.get(name)
-                && let Some(queue) = event_queues.queue_mut(step.event_outputs[event_output].0)
-            {
-                for event in output_events {
-                    let _ = queue.push_at(event.event.clone(), event.frame_offset);
-                }
-            }
-            event_output += 1;
-        }
-    }
-}
-
 pub(super) struct PreparedStepContext<'a> {
     pub(super) arena: &'a mut AudioArena,
+    #[cfg(test)]
     pub(super) states: &'a mut [PerModuleState],
     pub(super) poly_regions: &'a mut [PreparedPolyRuntimeRegion],
     pub(super) event_queues: &'a mut PreparedEventQueues,
@@ -1364,29 +1293,6 @@ impl PreparedStepExecutor for GenericStepExecutor {
     }
 }
 
-struct ScriptStepExecutor {
-    runtime: crate::script::RhaiScriptRuntime,
-    state: crate::script::ScriptModuleState,
-}
-
-impl PreparedStepExecutor for ScriptStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        process_offline_script_step(
-            context.arena,
-            &mut self.runtime,
-            &mut self.state,
-            context.event_queues,
-            step,
-            context.frames,
-            context.compiled,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.state = crate::script::ScriptModuleState::default();
-    }
-}
-
 pub(super) fn bind_prepared_step_executors(
     compiled: &CompiledPatch,
     plan: &RenderPlan,
@@ -1419,10 +1325,6 @@ pub(super) fn bind_prepared_step_executors(
             // inspect the state enum.
             let state = PerModuleState::new_compiled(node, sample_rate, sampler_assets);
             let executor: Box<dyn PreparedStepExecutor> = match state {
-                PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
-                    runtime: *runtime,
-                    state,
-                }),
                 PerModuleState::Poly | PerModuleState::VoiceIntrinsics => {
                     Box::new(GenericStepExecutor(step.processor))
                 }
@@ -1459,6 +1361,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::FeedbackDelay { .. }
                 | PerModuleState::SampleMapPlayer { .. }
                 | PerModuleState::SpectralProcessor { .. }
+                | PerModuleState::Script { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1562,6 +1465,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Impulse => execute_impulse_step,
         #[cfg(test)]
         ModuleKind::Decay => execute_decay_step,
+        #[cfg(test)]
         ModuleKind::Script => execute_script_step,
         ModuleKind::Poly => execute_poly_step,
         ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
@@ -1601,6 +1505,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::FeedbackDelay
         | ModuleKind::SampleMapPlayer
         | ModuleKind::SpectralProcessor
+        | ModuleKind::Script
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1899,12 +1804,13 @@ fn execute_decay_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) 
     );
 }
 
+#[cfg(test)]
 fn execute_script_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let PerModuleState::Script { runtime, state, .. } = &mut context.states[step.module_index]
     else {
         unreachable!()
     };
-    process_offline_script_step(
+    super::modules::script::process_offline_script_step(
         context.arena,
         runtime,
         state,
@@ -1967,7 +1873,7 @@ fn route_prepared_event_edges(queues: &mut PreparedEventQueues, step: &RenderSte
 
 fn render_plan_supports_root_buses(
     render_plan: &RenderPlan,
-    allow_scripts: bool,
+    allow_offline_only: bool,
     max_voices: usize,
 ) -> bool {
     if cfg!(test) && max_voices > 1 {
@@ -1975,12 +1881,10 @@ fn render_plan_supports_root_buses(
     }
     render_plan.global_steps.iter().all(|step| {
         if let Some(runtime) = module_runtime(step.module_kind) {
-            return (runtime.supports_root_step)(step);
+            return (allow_offline_only || !runtime.offline_only)
+                && (runtime.supports_root_step)(step);
         }
-        match step.module_kind {
-            ModuleKind::Script => allow_scripts,
-            _ => is_channel_arena_supported(step),
-        }
+        is_channel_arena_supported(step)
     })
 }
 
@@ -1988,7 +1892,8 @@ fn render_plan_supports_root_buses(
 fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
     if let Some(runtime) = module_runtime(step.module_kind) {
         // Patches with event-driven kinds keep rendering through the legacy path.
-        return step.event_inputs.is_empty()
+        return !runtime.offline_only
+            && step.event_inputs.is_empty()
             && step.event_outputs.is_empty()
             && (runtime.supports_root_step)(step);
     }

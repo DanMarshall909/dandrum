@@ -1,11 +1,9 @@
 use crate::builtins::module_kind::ModuleKind;
-use crate::compiled_patch::{
-    CompiledConstruction, CompiledNode, CompiledResourceHandles, CompiledScriptLanguage,
-};
+use crate::compiled_patch::{CompiledConstruction, CompiledNode, CompiledResourceHandles};
 #[cfg(test)]
 use crate::compiled_patch::{
-    CompiledFilterAlgorithm, CompiledNodeData, CompiledSampleZone, SampleInterpolation,
-    SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
+    CompiledFilterAlgorithm, CompiledNodeData, CompiledSampleZone, CompiledScriptLanguage,
+    SampleInterpolation, SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
 };
 #[cfg(test)]
 use crate::convolution::Convolution;
@@ -25,6 +23,7 @@ use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
 use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
 #[cfg(test)]
 use crate::graph::ModuleNode;
+#[cfg(test)]
 use crate::graph::SignalType;
 #[cfg(test)]
 use crate::kernel::document::{SampleRegion, SampleSlice};
@@ -35,6 +34,7 @@ use crate::reverb::Reverb;
 use crate::sample::PreparedSamplerAssets;
 #[cfg(test)]
 use crate::saturator::Saturator;
+#[cfg(test)]
 use crate::script::{RhaiScriptRuntime, ScriptModuleState, ScriptRuntimeLimits};
 #[cfg(test)]
 use crate::spectral::SpectralProcessor;
@@ -194,6 +194,7 @@ pub(super) enum PerModuleState {
         sample_rate: f32,
         curve: DecayCurve,
     },
+    #[cfg(test)]
     Script {
         runtime: Box<RhaiScriptRuntime>,
         state: ScriptModuleState,
@@ -385,6 +386,7 @@ impl PerModuleState {
         sample_rate: f32,
         sampler_assets: &PreparedSamplerAssets,
     ) -> Self {
+        #[cfg(test)]
         if node.module_kind == ModuleKind::Script {
             return Self::new_script_compiled(node);
         }
@@ -406,8 +408,8 @@ impl PerModuleState {
 
     fn from_kind(
         kind: ModuleKind,
-        module_id: &str,
-        construction: &CompiledConstruction,
+        #[cfg_attr(not(test), allow(unused_variables))] module_id: &str,
+        #[cfg_attr(not(test), allow(unused_variables))] construction: &CompiledConstruction,
         #[cfg_attr(not(test), allow(unused_variables))] resources: &CompiledResourceHandles,
         // Only test-only legacy state reads the clock.
         #[cfg_attr(not(test), allow(unused_variables))] sample_rate: f32,
@@ -417,6 +419,7 @@ impl PerModuleState {
         #[cfg_attr(not(test), allow(unused_variables))] channels: usize,
     ) -> Self {
         match kind {
+            #[cfg(test)]
             ModuleKind::Script => {
                 let CompiledConstruction::Script { language, source } = construction else {
                     panic!("script module {module_id} has mismatched construction data")
@@ -815,12 +818,14 @@ impl PerModuleState {
             | ModuleKind::FeedbackDelay
             | ModuleKind::SampleMapPlayer
             | ModuleKind::SpectralProcessor
+            | ModuleKind::Script
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
     }
 
+    #[cfg(test)]
     pub(super) fn new_script_compiled(node: &CompiledNode) -> Self {
         let CompiledConstruction::Script { language, source } = &node.construction else {
             panic!(
@@ -828,20 +833,6 @@ impl PerModuleState {
                 node.id.as_str()
             )
         };
-        let event_outputs: Vec<String> = node
-            .output_port_names
-            .iter()
-            .zip(node.output_port_types.iter())
-            .filter(|(_, signal_type)| **signal_type == SignalType::Event)
-            .map(|(name, _)| name.clone())
-            .collect();
-        let control_outputs: Vec<String> = node
-            .output_port_names
-            .iter()
-            .zip(node.output_port_types.iter())
-            .filter(|(_, signal_type)| **signal_type == SignalType::Control)
-            .map(|(name, _)| name.clone())
-            .collect();
         #[cfg(test)]
         let control_inputs: Vec<String> = node
             .input_port_names
@@ -851,20 +842,7 @@ impl PerModuleState {
             .map(|(name, _)| name.clone())
             .collect();
 
-        let runtime = match language {
-            CompiledScriptLanguage::Rhai => RhaiScriptRuntime::compile_with_output_ports(
-                source,
-                ScriptRuntimeLimits::default(),
-                event_outputs,
-                control_outputs,
-            ),
-        }
-        .unwrap_or_else(|error| {
-            panic!(
-                "script module {} failed to prepare: {error}",
-                node.id.as_str()
-            )
-        });
+        let runtime = super::modules::script::compile_runtime(node, *language, source);
 
         PerModuleState::Script {
             runtime: Box::new(runtime),
