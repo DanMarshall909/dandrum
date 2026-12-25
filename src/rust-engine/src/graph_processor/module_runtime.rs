@@ -74,8 +74,8 @@
 
 use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, control_to_audio, convolution,
-    curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter, filter,
-    frequency_splitter, gain, impulse, lfo, midi_input, multiply, noise, note_to_control,
+    curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter, feedback_delay,
+    filter, frequency_splitter, gain, impulse, lfo, midi_input, multiply, noise, note_to_control,
     note_to_rate, oscillator, reverb, sample_player, sample_slicer, sampler, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
@@ -150,6 +150,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::SamplePlayer => Some(&sample_player::RUNTIME),
         ModuleKind::SampleSlicer => Some(&sample_slicer::RUNTIME),
         ModuleKind::ControlToAudio => Some(&control_to_audio::RUNTIME),
+        ModuleKind::FeedbackDelay => Some(&feedback_delay::RUNTIME),
         _ => None,
     }
 }

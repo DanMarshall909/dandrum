@@ -232,6 +232,14 @@ impl CompiledNode {
             .max()
             .unwrap_or(1)
     }
+
+    /// Channels summed over every output port, for state kept per output buffer.
+    pub(crate) fn total_output_channel_count(&self) -> usize {
+        self.output_port_spans
+            .iter()
+            .map(|span| span.channel_count)
+            .sum()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

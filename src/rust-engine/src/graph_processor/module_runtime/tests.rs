@@ -11,6 +11,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::Noise,
     ModuleKind::CurveMapper,
     ModuleKind::CompensationDelay,
+    ModuleKind::FeedbackDelay,
     ModuleKind::Oscillator,
     ModuleKind::Filter,
     ModuleKind::DynamicsProcessor,
@@ -71,7 +72,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::Script,
     ModuleKind::SampleMapPlayer,
     ModuleKind::SpectralProcessor,
-    ModuleKind::FeedbackDelay,
     ModuleKind::Poly,
     ModuleKind::VoiceIntrinsics,
 ];

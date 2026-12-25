@@ -12,6 +12,7 @@ pub(super) mod dynamics_processor;
 pub(super) mod echo;
 pub(super) mod envelope_follower;
 pub(super) mod event_filter;
+pub(super) mod feedback_delay;
 pub(super) mod filter;
 pub(super) mod frequency_splitter;
 pub(super) mod gain;

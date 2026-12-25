@@ -78,6 +78,7 @@ pub(super) enum PerModuleState {
         samples: Box<[Box<[f32]>]>,
         positions: Box<[usize]>,
     },
+    #[cfg(test)]
     FeedbackDelay {
         samples: Box<[Box<[f32]>]>,
         position: usize,
@@ -411,10 +412,7 @@ impl PerModuleState {
             sample_rate,
             sampler_assets,
             if node.module_kind == ModuleKind::FeedbackDelay {
-                node.output_port_spans
-                    .iter()
-                    .map(|span| span.channel_count)
-                    .sum()
+                node.total_output_channel_count()
             } else {
                 node.widest_output_channel_count()
             },
@@ -430,7 +428,8 @@ impl PerModuleState {
         #[cfg_attr(not(test), allow(unused_variables))] sample_rate: f32,
         // Only test-only legacy state looks assets up here.
         #[cfg_attr(not(test), allow(unused_variables))] sampler_assets: &PreparedSamplerAssets,
-        channels: usize,
+        // Only test-only legacy state is sized per channel.
+        #[cfg_attr(not(test), allow(unused_variables))] channels: usize,
     ) -> Self {
         match kind {
             ModuleKind::Script => {
@@ -500,6 +499,7 @@ impl PerModuleState {
                     positions: vec![0; channels].into_boxed_slice(),
                 }
             }
+            #[cfg(test)]
             ModuleKind::FeedbackDelay => {
                 let CompiledConstruction::FeedbackDelay { samples } = construction else {
                     panic!("feedback delay module {module_id} has mismatched construction data")
@@ -825,6 +825,7 @@ impl PerModuleState {
             | ModuleKind::SamplePlayer
             | ModuleKind::SampleSlicer
             | ModuleKind::ControlToAudio
+            | ModuleKind::FeedbackDelay
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

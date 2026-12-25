@@ -1528,9 +1528,7 @@ pub(super) fn process_compensation_delay_states(
     }
 }
 
-/// Emit the prior samples before the forward schedule evaluates the feedback
-/// tap. `delay_samples` is at least the prepared block size, so the tap can be
-/// captured after the schedule without changing any sample emitted here.
+#[cfg(test)]
 pub(super) fn emit_feedback_delay(state: &PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::FeedbackDelay { samples, position } = state else {
         unreachable!()
@@ -1538,6 +1536,9 @@ pub(super) fn emit_feedback_delay(state: &PerModuleState, context: &mut ProcessC
     emit_feedback_delay_parts(samples, *position, context);
 }
 
+/// Emit the prior samples before the forward schedule evaluates the feedback
+/// tap. `delay_samples` is at least the prepared block size, so the tap can be
+/// captured after the schedule without changing any sample emitted here.
 pub(super) fn emit_feedback_delay_parts(
     samples: &[Box<[f32]>],
     position: usize,

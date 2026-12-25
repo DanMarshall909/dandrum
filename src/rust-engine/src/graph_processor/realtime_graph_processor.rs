@@ -1363,42 +1363,6 @@ impl PreparedStepExecutor for GenericStepExecutor {
     }
 }
 
-struct FeedbackDelayStepExecutor {
-    samples: Box<[Box<[f32]>]>,
-    position: usize,
-}
-
-impl PreparedStepExecutor for FeedbackDelayStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::emit_feedback_delay_parts(
-            &self.samples,
-            self.position,
-            &mut process_context,
-        );
-    }
-
-    fn capture(&mut self, context: &ProcessContext<'_>) {
-        arena_processing::capture_feedback_delay_parts(
-            &mut self.samples,
-            &mut self.position,
-            context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for channel in self.samples.iter_mut() {
-            channel.fill(0.0);
-        }
-        self.position = 0;
-    }
-}
-
 struct SpectralStepExecutor {
     processor: crate::spectral::SpectralProcessor,
 }
@@ -1552,9 +1516,6 @@ pub(super) fn bind_prepared_step_executors(
             // inspect the state enum.
             let state = PerModuleState::new_compiled(node, sample_rate, sampler_assets);
             let executor: Box<dyn PreparedStepExecutor> = match state {
-                PerModuleState::FeedbackDelay { samples, position } => {
-                    Box::new(FeedbackDelayStepExecutor { samples, position })
-                }
                 PerModuleState::SpectralProcessor { processor } => {
                     Box::new(SpectralStepExecutor { processor })
                 }
@@ -1623,6 +1584,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::SamplePlayer { .. }
                 | PerModuleState::SampleSlicer { .. }
                 | PerModuleState::ControlToAudio
+                | PerModuleState::FeedbackDelay { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1686,6 +1648,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::ControlToAudio => execute_control_to_audio_step,
         #[cfg(test)]
         ModuleKind::CompensationDelay => execute_compensation_delay_step,
+        #[cfg(test)]
         ModuleKind::FeedbackDelay => execute_feedback_delay_step,
         #[cfg(test)]
         ModuleKind::Convolution => execute_convolution_step,
@@ -1759,6 +1722,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::SamplePlayer
         | ModuleKind::SampleSlicer
         | ModuleKind::ControlToAudio
+        | ModuleKind::FeedbackDelay
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1858,6 +1822,7 @@ fn execute_unsupported_step(_: &mut PreparedStepContext<'_>, step: &RenderStep) 
     panic!("unsupported kernel render step: {:?}", step.module_kind);
 }
 
+#[cfg(test)]
 fn execute_feedback_delay_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let mut process_context = ProcessContext::new(
         context.arena,
@@ -2163,9 +2128,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::Poly => true,
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
-        }
-        ModuleKind::FeedbackDelay => {
-            step.input_buffers.len() == step.output_buffers.len() && step.output_buffers.len() >= 2
         }
         ModuleKind::SpectralProcessor => {
             step.input_buffers.len() == 3 && step.output_buffers.len() == 1
