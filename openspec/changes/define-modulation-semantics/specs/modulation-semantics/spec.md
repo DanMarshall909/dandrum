@@ -158,8 +158,9 @@ from a fixed vocabulary, and capability discovery SHALL expose it. The `adsr` ti
 resolved, so they declare none and are held on one named exemption list. A finite value delivered
 to a ranged input by a cable, a default or an override SHALL be clamped to the declared range
 before the module reads it, during rendering, without allocation. A non-finite value (NaN or an
-infinity) SHALL be delivered unchanged, because modules treat it as "use the default". A control
-input that declares no range SHALL NOT be clamped. `spectral_processor.threshold` is the only
+infinity) SHALL be delivered unchanged, so that the module's own handling applies: some modules,
+such as `sample_slicer`, use their default for it, and others, such as `gain`, pass it through. A
+control input that declares no range SHALL NOT be clamped. `spectral_processor.threshold` is the only
 ranged input not clamped: its declared decibel range disagrees with the normalised value its DSP
 reads (issue #62), so it is held on one named exemption list until that is corrected. Unit
 compatibility between a source and a destination SHALL NOT be checked by this capability.
@@ -213,7 +214,8 @@ immediate than the input it maps to SHALL be rejected when the document is loade
 SHALL NOT influence derived timing. A parameter that maps to several inputs SHALL take the least
 immediate of their timings. Derivation follows parameter mappings through defined modules and
 `poly` regions only: a parameter mapped into a packaged library module instance, and a parameter
-whose value reaches a latched input through a cable and intervening modules, SHALL report `live`.
+whose value reaches a latched input through a cable and intervening modules, SHALL derive `live`
+when they declare no timing.
 
 #### Scenario: A latched sampler control reports next_event
 
