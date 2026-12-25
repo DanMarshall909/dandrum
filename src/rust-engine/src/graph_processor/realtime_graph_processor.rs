@@ -1403,43 +1403,6 @@ struct SpectralStepExecutor {
     processor: crate::spectral::SpectralProcessor,
 }
 
-struct SamplerStepExecutor {
-    sample: Option<crate::compiled_patch::SampleResourceHandle>,
-    position: f32,
-    active: bool,
-}
-
-impl PreparedStepExecutor for SamplerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sampler_state(
-            &self.sample,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-}
-
 struct SamplePlayerStepExecutor {
     sample: Option<crate::compiled_patch::SampleResourceHandle>,
     region: crate::kernel::document::SampleRegion,
@@ -1689,15 +1652,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::SpectralProcessor { processor } => {
                     Box::new(SpectralStepExecutor { processor })
                 }
-                PerModuleState::Sampler {
-                    sample,
-                    position,
-                    active,
-                } => Box::new(SamplerStepExecutor {
-                    sample,
-                    position,
-                    active,
-                }),
                 PerModuleState::SamplePlayer {
                     sample,
                     region,
@@ -1791,6 +1745,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::NoteToRate { .. }
                 | PerModuleState::MidiInput
                 | PerModuleState::Convolution { .. }
+                | PerModuleState::Sampler { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1877,6 +1832,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Adsr => execute_adsr_step,
         #[cfg(test)]
         ModuleKind::NoteToControl => execute_note_to_control_step,
+        #[cfg(test)]
         ModuleKind::Sampler => execute_sampler_step,
         ModuleKind::SamplePlayer => execute_sample_player_step,
         ModuleKind::SampleSlicer => execute_sample_slicer_step,
@@ -1919,6 +1875,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::NoteToRate
         | ModuleKind::MidiInput
         | ModuleKind::Convolution
+        | ModuleKind::Sampler
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2078,6 +2035,7 @@ fn execute_note_to_control_step(context: &mut PreparedStepContext<'_>, step: &Re
     );
 }
 
+#[cfg(test)]
 fn execute_sampler_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2287,11 +2245,6 @@ fn render_plan_supports_root_buses(
             return (runtime.supports_root_step)(step);
         }
         match step.module_kind {
-            ModuleKind::Sampler => {
-                step.input_buffers.len() == 5
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
             ModuleKind::SamplePlayer => {
                 step.input_buffers.len() == 4
                     && !step.output_buffers.is_empty()

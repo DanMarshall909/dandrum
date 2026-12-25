@@ -36,6 +36,7 @@ strict src/rust-engine/src/graph_processor/modules/note_to_control.rs
 strict src/rust-engine/src/graph_processor/modules/note_to_rate.rs
 strict src/rust-engine/src/graph_processor/modules/midi_input.rs
 strict src/rust-engine/src/graph_processor/modules/convolution.rs
+strict src/rust-engine/src/graph_processor/modules/sampler.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs

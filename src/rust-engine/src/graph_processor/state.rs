@@ -90,6 +90,7 @@ pub(super) enum PerModuleState {
     #[cfg(test)]
     AudioMixer,
     // Intentionally monophonic until the engine has generic per-voice bus support.
+    #[cfg(test)]
     Sampler {
         sample: Option<SampleResourceHandle>,
         position: f32,
@@ -422,7 +423,8 @@ impl PerModuleState {
         resources: &CompiledResourceHandles,
         // Only test-only legacy state reads the clock.
         #[cfg_attr(not(test), allow(unused_variables))] sample_rate: f32,
-        sampler_assets: &PreparedSamplerAssets,
+        // Only test-only legacy state looks assets up here.
+        #[cfg_attr(not(test), allow(unused_variables))] sampler_assets: &PreparedSamplerAssets,
         channels: usize,
     ) -> Self {
         match kind {
@@ -512,6 +514,7 @@ impl PerModuleState {
             ModuleKind::NoteToRate => PerModuleState::NoteToRate { rate: 1.0 },
             #[cfg(test)]
             ModuleKind::AudioMixer | ModuleKind::ControlMixer => PerModuleState::AudioMixer,
+            #[cfg(test)]
             ModuleKind::Sampler => PerModuleState::Sampler {
                 sample: resources.sample.clone().or_else(|| {
                     sampler_assets
@@ -810,6 +813,7 @@ impl PerModuleState {
             | ModuleKind::NoteToRate
             | ModuleKind::MidiInput
             | ModuleKind::Convolution
+            | ModuleKind::Sampler
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

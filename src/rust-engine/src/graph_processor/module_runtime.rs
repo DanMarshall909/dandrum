@@ -77,7 +77,7 @@ use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, convolution, curve_mapper, decay,
     dynamics_processor, echo, envelope_follower, event_filter, filter, frequency_splitter, gain,
     impulse, lfo, midi_input, multiply, noise, note_to_control, note_to_rate, oscillator, reverb,
-    saturator, slew,
+    sampler, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -147,6 +147,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::NoteToRate => Some(&note_to_rate::RUNTIME),
         ModuleKind::MidiInput => Some(&midi_input::RUNTIME),
         ModuleKind::Convolution => Some(&convolution::RUNTIME),
+        ModuleKind::Sampler => Some(&sampler::RUNTIME),
         _ => None,
     }
 }

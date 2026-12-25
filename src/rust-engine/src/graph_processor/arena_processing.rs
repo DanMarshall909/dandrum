@@ -45,6 +45,7 @@ pub(super) fn process_noise_states(rng_states: &mut [u32], context: &mut Process
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_sampler(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

@@ -23,5 +23,6 @@ pub(super) mod note_to_control;
 pub(super) mod note_to_rate;
 pub(super) mod oscillator;
 pub(super) mod reverb;
+pub(super) mod sampler;
 pub(super) mod saturator;
 pub(super) mod slew;
