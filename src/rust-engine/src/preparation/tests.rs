@@ -4563,3 +4563,90 @@ fn prepared_latency_report_includes_poly_region_inner_contributor() {
     assert_eq!(entry.own_samples, 3);
     assert!(entry.on_critical_path);
 }
+
+const RETIRED_DELAY_NODE_ID: &str = "retired";
+
+fn retired_delay_kinds() -> [(&'static str, SignalType, &'static str); 3] {
+    [
+        (
+            module_types::AUDIO_DELAY_ONE_SAMPLE,
+            SignalType::Audio,
+            builtin_ports::AUDIO_OUT,
+        ),
+        (
+            module_types::BLOCK_DELAY,
+            SignalType::Audio,
+            builtin_ports::AUDIO_OUT,
+        ),
+        (
+            module_types::CONTROL_DELAY,
+            SignalType::Control,
+            builtin_ports::VALUE,
+        ),
+    ]
+}
+
+fn retired_delay_graph(
+    name: &str,
+    kind: &str,
+    signal: SignalType,
+    output: &str,
+) -> GraphDefinition {
+    GraphDefinition::new(name)
+        .with_port(
+            KernelPort::output("master", signal, 1)
+                .maps_from(kernel_ref(RETIRED_DELAY_NODE_ID, output)),
+        )
+        .with_node(Node::new(NodeId::new(RETIRED_DELAY_NODE_ID), kind))
+}
+
+fn assert_refused_as_unsupported(
+    root: &GraphDefinition,
+    registry: &DefinitionRegistry,
+    kind: &str,
+) {
+    let error = prepare_kernel_graph_with_buses(
+        root,
+        registry,
+        &KERNEL_RENDER_SETTINGS,
+        &HostBuses::new().with_output("master", 1),
+    )
+    .expect_err("a retired delay kind has no renderer, so preparation must refuse it");
+    let errors = error.diagnostics().errors().collect::<Vec<_>>();
+
+    assert_eq!(errors.len(), 1, "{kind}: {errors:?}");
+    assert_eq!(
+        errors[0].error_code(),
+        diagnostics::error_codes::GRAPH_UNSUPPORTED_MODULE_TYPE,
+        "{kind}: {}",
+        errors[0].message()
+    );
+    assert!(
+        errors[0].message().contains(kind),
+        "{}",
+        errors[0].message()
+    );
+}
+
+#[test]
+fn preparation_refuses_each_retired_delay_kind_in_a_root_patch() {
+    for (kind, signal, output) in retired_delay_kinds() {
+        let root = retired_delay_graph("root", kind, signal, output);
+
+        assert_refused_as_unsupported(&root, &builtin_registry(), kind);
+    }
+}
+
+#[test]
+fn preparation_refuses_each_retired_delay_kind_inside_a_poly_region() {
+    for (kind, signal, output) in retired_delay_kinds() {
+        let voice = retired_delay_graph("retired_voice", kind, signal, output);
+        let root = GraphDefinition::new("root")
+            .with_port(
+                KernelPort::output("master", signal, 1).maps_from(kernel_ref("voices", "master")),
+            )
+            .with_node(poly_node("voices", voice.name(), 1));
+
+        assert_refused_as_unsupported(&root, &builtin_registry().with_definition(voice), kind);
+    }
+}
