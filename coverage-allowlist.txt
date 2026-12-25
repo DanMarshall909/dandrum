@@ -50,6 +50,7 @@ strict src/rust-engine/src/graph_processor/modules/retired_delay.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs
+strict src/rust-engine/src/kernel/cycles.rs
 strict src/rust-engine/src/kernel/document.rs
 strict src/rust-engine/src/kernel/flatten.rs
 strict src/rust-engine/src/kernel/latency.rs
