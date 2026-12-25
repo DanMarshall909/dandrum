@@ -9,7 +9,11 @@ use crate::kernel::{
     PortRef as KernelPortRef, StaticArg, StaticValue,
 };
 use crate::patch::RenderSettings;
-use crate::preparation::{HostBuses, prepare_kernel_graph_with_buses, prepare_kernel_patch};
+use crate::preparation::{
+    HostBuses, PreparationContext, prepare_kernel_graph_with_buses,
+    prepare_kernel_graph_with_buses_and_context, prepare_kernel_patch,
+    prepare_kernel_patch_with_context,
+};
 use crate::sample::{LoadedSample, PreparedSamplerAssets};
 use crate::test_allocator::count_current_thread_allocations;
 use std::collections::BTreeMap;
@@ -1957,4 +1961,660 @@ fn stolen_poly_reverb_voice_restarts_empty_without_realtime_allocation() {
         "probe.audio_out",
         &audio_voice("{ id: probe, type: reverb, static: { channels: 1 } }"),
     );
+}
+
+/// Rate at which one millisecond is one frame.
+const EVENT_PROBE_RATE_HZ: u32 = 1_000;
+const EVENT_BLOCK_FRAMES: usize = CHARACTERIZATION_BLOCK_FRAMES;
+
+/// Prepare a patch whose samples load from `directory` and hand `assets` to the
+/// kernel processor for kinds without a static resource.
+fn event_processor(
+    patch: &str,
+    block_frames: usize,
+    directory: &std::path::Path,
+    assets: &PreparedSamplerAssets,
+) -> RealtimeGraphProcessor {
+    let patch = load_kernel_patch_str(patch).expect("event probe patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: EVENT_PROBE_RATE_HZ,
+        block_size_frames: block_frames as u32,
+        duration_frames: block_frames as u64,
+    };
+    let context = PreparationContext::new(directory, EVENT_PROBE_RATE_HZ);
+    let prepared = prepare_kernel_patch_with_context(&patch, &settings, &context)
+        .expect("event probe patch prepares");
+    RealtimeGraphProcessor::from_compiled_patch(
+        prepared.compiled_patch().clone(),
+        EVENT_PROBE_RATE_HZ as f32,
+        assets,
+        block_frames,
+    )
+}
+
+fn simple_event_processor(patch: &str) -> RealtimeGraphProcessor {
+    event_processor(
+        patch,
+        EVENT_BLOCK_FRAMES,
+        std::path::Path::new("."),
+        &PreparedSamplerAssets::empty(),
+    )
+}
+
+fn render_block(processor: &mut RealtimeGraphProcessor, outputs: &mut [Vec<Vec<f32>>]) {
+    processor.render_root_outputs(outputs);
+}
+
+fn block_buses(outputs: usize, block_frames: usize) -> Vec<Vec<Vec<f32>>> {
+    vec![vec![vec![0.0; block_frames]]; outputs]
+}
+
+/// A root patch in which MIDI events reach `modules`.
+fn midi_patch(assets: &str, modules: &str, outputs: &[&str], connections: &str) -> String {
+    let ports: String = outputs
+        .iter()
+        .enumerate()
+        .map(|(index, source)| {
+            let signal = if source.ends_with(".audio") {
+                "audio"
+            } else {
+                "control"
+            };
+            format!(
+                "  - {{ name: out{index}, direction: output, signal: {signal}, channels: 1, maps_from: {source} }}\n"
+            )
+        })
+        .collect();
+    format!(
+        "{assets}ports:\n{ports}modules:\n  - {{ id: midi, type: midi_input }}\n{modules}connections:\n{connections}"
+    )
+}
+
+#[test]
+fn midi_note_to_rate_holds_the_pitch_ratio_and_resets_without_realtime_allocation() {
+    let mut processor = simple_event_processor(&midi_patch(
+        "",
+        "  - { id: probe, type: note_to_rate }\n",
+        &["probe.rate"],
+        "  - { from: midi.events, to: probe.events }\n",
+    ));
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+
+    let allocations = count_current_thread_allocations(|| {
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [1.0; 4]);
+        processor.note_on(72, 100);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [2.0; 4]);
+        processor.note_off(72);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [2.0; 4], "note off keeps the rate");
+        processor.note_on_at(48, 100, 2);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [2.0, 2.0, 0.5, 0.5]);
+        processor.reset();
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [1.0; 4], "reset restores unity");
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn event_filter_passes_only_its_note_to_an_impulse_without_realtime_allocation() {
+    let mut processor = simple_event_processor(&midi_patch(
+        "",
+        "  - { id: only, type: event_filter, static: { note: 64 } }\n  - { id: probe, type: impulse }\n",
+        &["probe.audio"],
+        "  - { from: midi.events, to: only.events_in }\n  - { from: only.events_out, to: probe.trigger }\n",
+    ));
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4], "another note is filtered out");
+        processor.note_on_at(64, 100, 1);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0, 1.0, 0.0, 0.0]);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4]);
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn note_to_control_tracks_the_held_note_without_realtime_allocation() {
+    let mut processor = simple_event_processor(&midi_patch(
+        "",
+        "  - { id: probe, type: note_to_control }\n  - { id: gated, type: impulse }\n",
+        &[
+            "probe.frequency",
+            "probe.pitch_ratio",
+            "probe.velocity",
+            "probe.slide",
+            "gated.audio",
+        ],
+        "  - { from: midi.events, to: probe.events }\n  - { from: probe.gate, to: gated.trigger }\n",
+    ));
+    let mut outputs = block_buses(5, EVENT_BLOCK_FRAMES);
+    let ratio = |frequency: f32| frequency / crate::oscillator::OSCILLATOR_BASE_HZ;
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(69, 127);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [440.0; 4]);
+        assert_eq!(outputs[1][0], [ratio(440.0); 4]);
+        assert_eq!(outputs[2][0], [1.0; 4]);
+        assert_eq!(outputs[3][0], [0.0; 4]);
+        assert_eq!(outputs[4][0], [1.0, 0.0, 0.0, 0.0], "gate opens");
+        processor.note_on(81, 127);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [880.0; 4]);
+        assert_eq!(outputs[3][0], [1.0; 4], "an overlapping note slides");
+        assert_eq!(outputs[4][0], [0.0; 4], "the gate stays open");
+        processor.note_off(69);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [880.0; 4], "a released old note is ignored");
+        processor.note_off(81);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4]);
+        assert_eq!(outputs[2][0], [0.0; 4]);
+        assert_eq!(outputs[4][0], [1.0, 0.0, 0.0, 0.0], "gate closes");
+        processor.note_on(69, 127);
+        render_block(&mut processor, &mut outputs);
+        processor.reset();
+        processor.note_on(81, 127);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[3][0], [0.0; 4], "reset closes the gate");
+        assert_eq!(outputs[4][0], [1.0, 0.0, 0.0, 0.0]);
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn adsr_shapes_a_gate_and_resets_without_realtime_allocation() {
+    let mut processor = simple_event_processor(&midi_patch(
+        "",
+        "  - { id: probe, type: adsr, defaults: { attack: 4.0, decay: 10.0, sustain: 0.5, release: 10.0 } }\n",
+        &["probe.value"],
+        "  - { from: midi.events, to: probe.gate }\n",
+    ));
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+    let mut blocks = [[0.0; EVENT_BLOCK_FRAMES]; 6];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        for block in &mut blocks[0..3] {
+            render_block(&mut processor, &mut outputs);
+            block.copy_from_slice(&outputs[0][0]);
+        }
+        processor.note_off(60);
+        render_block(&mut processor, &mut outputs);
+        blocks[3].copy_from_slice(&outputs[0][0]);
+        processor.reset();
+        render_block(&mut processor, &mut outputs);
+        blocks[4].copy_from_slice(&outputs[0][0]);
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        blocks[5].copy_from_slice(&outputs[0][0]);
+    });
+
+    assert_eq!(allocations, 0);
+    assert_signal(&blocks[0], &[0.0, 0.25, 0.5, 0.75]);
+    assert_signal(&blocks[1], &[1.0, 0.95, 0.9, 0.85]);
+    assert_signal(&blocks[2], &[0.8, 0.75, 0.7, 0.65]);
+    assert_signal(&blocks[3], &[0.65, 0.585, 0.52, 0.455]);
+    assert_signal(&blocks[4], &[0.0; 4]);
+    assert_eq!(blocks[5], blocks[0], "reset restarts the envelope");
+}
+
+#[test]
+fn decay_falls_linearly_from_a_trigger_and_resets_without_realtime_allocation() {
+    let mut processor = simple_event_processor(&midi_patch(
+        "",
+        "  - { id: probe, type: decay, static: { curve: linear }, defaults: { time_ms: 8.0 } }\n",
+        &["probe.value"],
+        "  - { from: midi.events, to: probe.trigger }\n",
+    ));
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [1.0, 0.875, 0.75, 0.625]);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.5, 0.375, 0.25, 0.125]);
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [1.0, 0.875, 0.75, 0.625], "retrigger");
+        processor.reset();
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4], "reset silences the tail");
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+/// Eight exactly representable negative PCM16 values.
+const EVENT_SAMPLE: [f32; 8] = [
+    -0.5, -0.4375, -0.375, -0.3125, -0.25, -0.1875, -0.125, -0.0625,
+];
+
+/// A directory holding `hit.wav`, and the same frames keyed for `module_id`.
+fn sample_fixture(module_id: &str, frames: &[f32]) -> (tempfile::TempDir, PreparedSamplerAssets) {
+    let directory = tempfile::tempdir().expect("owned sample root");
+    crate::wav::write_wav_stereo_i16(
+        std::fs::File::create(directory.path().join("hit.wav")).expect("sample file"),
+        EVENT_PROBE_RATE_HZ,
+        frames,
+        frames,
+    )
+    .expect("sample written");
+    let assets = PreparedSamplerAssets::from_samples_by_module(BTreeMap::from([(
+        module_id.to_string(),
+        LoadedSample::new(EVENT_PROBE_RATE_HZ, frames.to_vec()),
+    )]));
+    (directory, assets)
+}
+
+const SOURCE_DECLARATION: &str = "assets:\n  sample_sources:\n    - id: hit\n      path: hit.wav\n      regions: [{ id: body, start_frame: 0, end_frame: 8 }]\n      slices: [{ id: head, start_frame: 0, end_frame: 4 }, { id: tail, start_frame: 4, end_frame: 8 }]\n";
+
+const SAMPLER_STATIC: &str = "static: { sample: { kind: sample, path: hit.wav } }";
+const CONVOLUTION_STATIC: &str =
+    "static: { impulse_response: { kind: impulse_response, path: hit.wav } }";
+
+/// Play the sample from the start, retrigger it half way and reset it.
+fn assert_sample_playback(processor: &mut RealtimeGraphProcessor, first: &[f32], second: &[f32]) {
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+    let allocations = count_current_thread_allocations(|| {
+        render_block(processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4], "silent until triggered");
+        processor.note_on(60, 100);
+        render_block(processor, &mut outputs);
+        assert_eq!(outputs[0][0], first);
+        render_block(processor, &mut outputs);
+        assert_eq!(outputs[0][0], second);
+        render_block(processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4]);
+        processor.note_on(60, 100);
+        render_block(processor, &mut outputs);
+        assert_eq!(outputs[0][0], first, "retrigger restarts");
+        processor.reset();
+        render_block(processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; 4], "reset stops playback");
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn sampler_plays_its_static_sample_without_realtime_allocation() {
+    let (directory, _) = sample_fixture("probe", &EVENT_SAMPLE);
+    let mut processor = event_processor(
+        &midi_patch(
+            "",
+            &format!(
+                "  - {{ id: probe, type: sampler, {SAMPLER_STATIC}, defaults: {{ rate: 1.0 }} }}\n"
+            ),
+            &["probe.audio"],
+            "  - { from: midi.events, to: probe.trigger }\n",
+        ),
+        EVENT_BLOCK_FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    assert_sample_playback(&mut processor, &EVENT_SAMPLE[..4], &EVENT_SAMPLE[4..]);
+}
+
+#[test]
+fn sample_player_plays_its_region_without_realtime_allocation() {
+    let (directory, _) = sample_fixture("probe", &EVENT_SAMPLE);
+    let mut processor = event_processor(
+        &midi_patch(
+            SOURCE_DECLARATION,
+            "  - { id: probe, type: sample_player, static: { source: hit, region: body, channels: 1 } }\n",
+            &["probe.audio"],
+            "  - { from: midi.events, to: probe.trigger }\n",
+        ),
+        EVENT_BLOCK_FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    assert_sample_playback(&mut processor, &EVENT_SAMPLE[..4], &EVENT_SAMPLE[4..]);
+}
+
+#[test]
+fn sample_slicer_plays_the_indexed_slice_without_realtime_allocation() {
+    let (directory, _) = sample_fixture("probe", &EVENT_SAMPLE);
+    let mut processor = event_processor(
+        &midi_patch(
+            SOURCE_DECLARATION,
+            "  - { id: probe, type: sample_slicer, static: { source: hit, slice_table: hit, channels: 1 }, defaults: { slice_index: 1.0 } }\n",
+            &["probe.audio"],
+            "  - { from: midi.events, to: probe.trigger }\n",
+        ),
+        EVENT_BLOCK_FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    assert_sample_playback(&mut processor, &EVENT_SAMPLE[4..], &[0.0; 4]);
+}
+
+/// The partitioned convolution emits one partition after receiving one.
+const CONVOLUTION_PROBE_FRAMES: usize = crate::convolution::Convolution::BLOCK_SIZE / 2;
+
+/// Feed one negative impulse through an impulse response of two taps. Completing
+/// a partition allocates today, so only the other blocks assert zero allocation.
+#[test]
+fn convolution_applies_its_impulse_response_and_resets() {
+    const TAPS: [f32; 2] = [-0.5, -0.25];
+    let (directory, _) = sample_fixture("probe", &TAPS);
+    let patch = load_kernel_patch_str(&format!(
+        r#"
+ports:
+  - {{ name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }}
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }}
+modules:
+  - {{ id: probe, type: convolution, {CONVOLUTION_STATIC} }}
+connections: []
+"#
+    ))
+    .expect("convolution patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: EVENT_PROBE_RATE_HZ,
+        block_size_frames: CONVOLUTION_PROBE_FRAMES as u32,
+        duration_frames: CONVOLUTION_PROBE_FRAMES as u64,
+    };
+    let prepared = prepare_kernel_graph_with_buses_and_context(
+        patch.root(),
+        patch.registry(),
+        &settings,
+        &HostBuses::new()
+            .with_input("source", 1)
+            .with_output("master", 1),
+        &PreparationContext::new(directory.path(), EVENT_PROBE_RATE_HZ),
+    )
+    .expect("convolution patch prepares");
+    let mut processor = RealtimeGraphProcessor::from_compiled_patch(
+        prepared.compiled_patch().clone(),
+        EVENT_PROBE_RATE_HZ as f32,
+        &PreparedSamplerAssets::empty(),
+        CONVOLUTION_PROBE_FRAMES,
+    );
+    let mut impulse = block_buses(1, CONVOLUTION_PROBE_FRAMES);
+    impulse[0][0][0] = -1.0;
+    let silence = block_buses(1, CONVOLUTION_PROBE_FRAMES);
+    let mut outputs = block_buses(1, CONVOLUTION_PROBE_FRAMES);
+    let mut expected = vec![0.0; CONVOLUTION_PROBE_FRAMES];
+    expected[0] = 0.5;
+    expected[1] = 0.25;
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.render_root_buses(&impulse, &mut outputs);
+    });
+    assert_eq!(allocations, 0);
+    processor.render_root_buses(&silence, &mut outputs);
+    let allocations = count_current_thread_allocations(|| {
+        processor.render_root_buses(&silence, &mut outputs);
+    });
+    assert_eq!(allocations, 0);
+    assert_signal(&outputs[0][0], &expected);
+    processor.render_root_buses(&silence, &mut outputs);
+
+    processor.render_root_buses(&impulse, &mut outputs);
+    processor.render_root_buses(&silence, &mut outputs);
+    processor.reset();
+    processor.render_root_buses(&silence, &mut outputs);
+    assert_signal(&outputs[0][0], &[0.0; CONVOLUTION_PROBE_FRAMES]);
+}
+
+/// A one-voice oldest-steal poly patch around `voice`, whose `tail` is heard.
+fn event_voice_patch(assets: &str, signal: &str, tail: &str, voice: &str) -> String {
+    format!(
+        r#"{assets}
+ports:
+  - {{ name: master, direction: output, signal: {signal}, channels: 1, maps_from: voices.out }}
+module_definitions:
+  - type: event_voice
+    ports:
+      - {{ name: out, direction: output, signal: {signal}, channels: 1, maps_from: {tail} }}
+{voice}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: event_voice, max_voices: 1, allocation: {} }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#,
+        crate::kernel::POLY_ALLOCATION_OLDEST_STEAL
+    )
+}
+
+/// Hold one voice for two blocks, steal it with `second_note`, and return all
+/// three blocks.
+fn held_then_stolen_event_voice(
+    processor: &mut RealtimeGraphProcessor,
+    second_note: u8,
+) -> [[f32; VOICE_PROBE_FRAMES]; 3] {
+    let mut outputs = block_buses(1, VOICE_PROBE_FRAMES);
+    let mut blocks = [[0.0; VOICE_PROBE_FRAMES]; 3];
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        for (index, block) in blocks.iter_mut().enumerate() {
+            if index == 2 {
+                processor.note_on(second_note, 100);
+            }
+            render_block(processor, &mut outputs);
+            block.copy_from_slice(&outputs[0][0]);
+        }
+    });
+    assert_eq!(allocations, 0);
+    blocks
+}
+
+fn event_voice(tail: &str, voice: &str) -> [[f32; VOICE_PROBE_FRAMES]; 3] {
+    let mut processor = event_processor(
+        &event_voice_patch("", "control", tail, voice),
+        VOICE_PROBE_FRAMES,
+        std::path::Path::new("."),
+        &PreparedSamplerAssets::empty(),
+    );
+    held_then_stolen_event_voice(&mut processor, 64)
+}
+
+/// Frames `first..first + VOICE_PROBE_FRAMES` of a signal of one value per frame.
+fn voice_ramp(first: usize, value: impl Fn(usize) -> f32) -> [f32; VOICE_PROBE_FRAMES] {
+    std::array::from_fn(|frame| value(first + frame))
+}
+
+#[test]
+fn stolen_poly_decay_voice_restarts_its_fall_without_realtime_allocation() {
+    let [first, held, stolen] = event_voice(
+        "probe.value",
+        "    modules:\n      - { id: probe, type: decay, static: { curve: linear }, defaults: { time_ms: 32.0 } }\n    connections:\n      - { from: voice.gate, to: probe.trigger }\n",
+    );
+    let fall = |frame: usize| 1.0 - frame as f32 / 32.0;
+    assert_eq!(first, voice_ramp(0, fall));
+    assert_eq!(held, voice_ramp(VOICE_PROBE_FRAMES, fall));
+    assert_eq!(stolen, first);
+}
+
+#[test]
+fn stolen_poly_adsr_voice_restarts_its_attack_without_realtime_allocation() {
+    let [first, held, stolen] = event_voice(
+        "probe.value",
+        "    modules:\n      - { id: probe, type: adsr, defaults: { attack: 32.0 } }\n    connections:\n      - { from: voice.gate, to: probe.gate }\n",
+    );
+    let attack = |frame: usize| frame as f32 / 32.0;
+    assert_signal(&first, &voice_ramp(0, attack));
+    assert_signal(&held, &voice_ramp(VOICE_PROBE_FRAMES, attack));
+    assert_eq!(stolen, first);
+}
+
+#[test]
+fn stolen_poly_note_to_control_voice_restarts_its_gate_without_realtime_allocation() {
+    let voice = "    modules:\n      - { id: probe, type: note_to_control }\n    connections:\n      - { from: voice.gate, to: probe.events }\n";
+    let [first, held, stolen] = event_voice("probe.velocity", voice);
+    assert_signal(&first, &[100.0 / 127.0; VOICE_PROBE_FRAMES]);
+    assert_eq!(held, first);
+    assert_eq!(stolen, first);
+    assert_eq!(
+        event_voice("probe.slide", voice),
+        [[0.0; VOICE_PROBE_FRAMES]; 3],
+        "a stolen voice does not slide from the previous note"
+    );
+}
+
+#[test]
+fn poly_event_filter_and_impulse_children_hit_only_the_filtered_note() {
+    let voice = "    modules:\n      - { id: only, type: event_filter, static: { note: 64 } }\n      - { id: probe, type: impulse }\n    connections:\n      - { from: voice.gate, to: only.events_in }\n      - { from: only.events_out, to: probe.trigger }\n";
+    let mut processor = event_processor(
+        &event_voice_patch("", "audio", "probe.audio", voice),
+        VOICE_PROBE_FRAMES,
+        std::path::Path::new("."),
+        &PreparedSamplerAssets::empty(),
+    );
+    let [first, held, stolen] = held_then_stolen_event_voice(&mut processor, 64);
+    assert_eq!(first, [0.0; VOICE_PROBE_FRAMES]);
+    assert_eq!(held, [0.0; VOICE_PROBE_FRAMES]);
+    assert_eq!(
+        stolen,
+        voice_ramp(0, |frame| if frame == 0 { 1.0 } else { 0.0 })
+    );
+}
+
+/// Forty-eight falling PCM16 values, three voice blocks long.
+fn long_sample() -> Vec<f32> {
+    (0..3 * VOICE_PROBE_FRAMES)
+        .map(|frame| -0.75 + frame as f32 / 128.0)
+        .collect()
+}
+
+const LONG_SOURCE_DECLARATION: &str = "assets:\n  sample_sources:\n    - id: hit\n      path: hit.wav\n      regions: [{ id: body, start_frame: 0, end_frame: 48 }]\n      slices: [{ id: whole, start_frame: 0, end_frame: 48 }]\n";
+
+fn sample_voice_processor(assets: &str, module: &str) -> RealtimeGraphProcessor {
+    let (directory, _) = sample_fixture("probe", &long_sample());
+    let voice = format!(
+        "    modules:\n      - {module}\n    connections:\n      - {{ from: voice.gate, to: probe.trigger }}\n"
+    );
+    event_processor(
+        &event_voice_patch(assets, "audio", "probe.audio", &voice),
+        VOICE_PROBE_FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    )
+}
+
+#[test]
+fn stolen_poly_sample_voices_restart_their_cursors_without_realtime_allocation() {
+    let sample = long_sample();
+    for (assets, module) in [
+        (
+            "",
+            "{ id: probe, type: sampler, static: { sample: { kind: sample, path: hit.wav } }, defaults: { rate: 1.0 } }",
+        ),
+        (
+            LONG_SOURCE_DECLARATION,
+            "{ id: probe, type: sample_player, static: { source: hit, region: body, channels: 1 } }",
+        ),
+        (
+            LONG_SOURCE_DECLARATION,
+            "{ id: probe, type: sample_slicer, static: { source: hit, slice_table: hit, channels: 1 } }",
+        ),
+    ] {
+        let mut processor = sample_voice_processor(assets, module);
+        let [first, held, stolen] = held_then_stolen_event_voice(&mut processor, 64);
+        assert_eq!(first, sample[..VOICE_PROBE_FRAMES], "{module}");
+        assert_eq!(
+            held,
+            sample[VOICE_PROBE_FRAMES..2 * VOICE_PROBE_FRAMES],
+            "{module}"
+        );
+        assert_eq!(stolen, first, "{module}");
+    }
+}
+
+#[test]
+fn finished_one_shot_slicer_voice_retires_without_a_note_off() {
+    let mut processor = sample_voice_processor(
+        LONG_SOURCE_DECLARATION,
+        "{ id: probe, type: sample_slicer, static: { source: hit, slice_table: hit, channels: 1 } }",
+    );
+    let mut outputs = block_buses(1, VOICE_PROBE_FRAMES);
+    processor.note_on(60, 100);
+    render_block(&mut processor, &mut outputs);
+    assert_eq!(
+        processor.prepared_poly_runtime_regions()[0].active_voice_count(),
+        1
+    );
+    for _ in 0..3 {
+        render_block(&mut processor, &mut outputs);
+    }
+    assert_eq!(
+        processor.prepared_poly_runtime_regions()[0].active_voice_count(),
+        0
+    );
+}
+
+#[test]
+fn stolen_poly_convolution_voice_restarts_empty() {
+    const FRAMES: usize = crate::convolution::Convolution::BLOCK_SIZE;
+    let (directory, _) = sample_fixture("probe", &[-0.5, -0.25]);
+    let voice = audio_voice(&format!(
+        "{{ id: probe, type: convolution, {CONVOLUTION_STATIC} }}"
+    ));
+    let mut processor = event_processor(
+        &event_voice_patch("", "audio", "probe.audio_out", &voice),
+        FRAMES,
+        directory.path(),
+        &PreparedSamplerAssets::empty(),
+    );
+    let mut outputs = block_buses(1, FRAMES);
+    processor.note_on(60, 100);
+    render_block(&mut processor, &mut outputs);
+    assert_eq!(outputs[0][0], [0.0; FRAMES]);
+    render_block(&mut processor, &mut outputs);
+    assert_signal(&outputs[0][0][..3], &[0.125, 0.1875, 0.1875]);
+    processor.note_on(64, 100);
+    render_block(&mut processor, &mut outputs);
+    assert_eq!(
+        outputs[0][0], [0.0; FRAMES],
+        "a stolen voice restarts empty"
+    );
+}
+
+#[test]
+fn root_only_event_kinds_are_rejected_inside_a_poly_voice() {
+    for (tail, module, signal) in [
+        (
+            "probe.rate",
+            "{ id: probe, type: note_to_rate }\n    connections:\n      - { from: voice.gate, to: probe.events }",
+            "control",
+        ),
+        (
+            "tail.audio",
+            "{ id: probe, type: midi_input }\n      - { id: tail, type: impulse }\n    connections:\n      - { from: probe.events, to: tail.trigger }",
+            "audio",
+        ),
+    ] {
+        let patch = load_kernel_patch_str(&event_voice_patch(
+            "",
+            signal,
+            tail,
+            &format!("    modules:\n      - {module}\n"),
+        ))
+        .expect("rejected voice patch loads");
+        let settings = RenderSettings {
+            sample_rate_hz: EVENT_PROBE_RATE_HZ,
+            block_size_frames: VOICE_PROBE_FRAMES as u32,
+            duration_frames: VOICE_PROBE_FRAMES as u64,
+        };
+        let error = prepare_kernel_patch(&patch, &settings)
+            .expect_err("a root-only kind cannot render inside a voice");
+        assert!(
+            error.to_string().contains("child module 'probe'"),
+            "{error}"
+        );
+    }
 }
