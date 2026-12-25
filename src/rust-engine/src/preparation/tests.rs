@@ -4916,8 +4916,10 @@ fn preparation_refuses_a_declared_selection_mode_the_player_cannot_perform() {
         diagnostics::error_codes::KERNEL_SAMPLE_UNSUPPORTED_MODE
     );
     assert!(
-        diagnostic.message().contains("player"),
-        "{}",
+        diagnostic
+            .message()
+            .contains("does not yet support map selection mode"),
+        "the player, not the map declaration, must refuse a mode the map may declare: {}",
         diagnostic.message()
     );
 }
