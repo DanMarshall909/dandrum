@@ -6,7 +6,7 @@ use crate::patch::RenderSettings;
 use crate::preparation::prepare_kernel_patch;
 
 /// Registered kinds whose `bind` reads compiled construction data.
-const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[ModuleKind::Noise];
+const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[ModuleKind::Noise, ModuleKind::CurveMapper];
 
 fn compiled_node() -> CompiledNode {
     let yaml = format!(
@@ -68,7 +68,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::NoteToControl,
     ModuleKind::EventFilter,
     ModuleKind::EnvelopeFollower,
-    ModuleKind::CurveMapper,
     ModuleKind::Slew,
     ModuleKind::Decay,
     ModuleKind::ControlToAudio,

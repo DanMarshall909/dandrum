@@ -1395,6 +1395,7 @@ pub(super) fn process_envelope_follower_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_curve_mapper(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let mapper = match state {
         PerModuleState::CurveMapper { mapper } => mapper,

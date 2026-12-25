@@ -65,7 +65,7 @@
 //!
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
-use super::modules::{audio_mixer, control_mixer, gain, multiply, noise, saturator};
+use super::modules::{audio_mixer, control_mixer, curve_mapper, gain, multiply, noise, saturator};
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
 use crate::builtins::module_kind::ModuleKind;
@@ -106,6 +106,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::Multiply => Some(&multiply::RUNTIME),
         ModuleKind::AudioMixer => Some(&audio_mixer::RUNTIME),
         ModuleKind::ControlMixer => Some(&control_mixer::RUNTIME),
+        ModuleKind::CurveMapper => Some(&curve_mapper::RUNTIME),
         _ => None,
     }
 }

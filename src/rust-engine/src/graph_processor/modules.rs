@@ -2,6 +2,7 @@
 
 pub(super) mod audio_mixer;
 pub(super) mod control_mixer;
+pub(super) mod curve_mapper;
 pub(super) mod gain;
 pub(super) mod multiply;
 pub(super) mod noise;

@@ -8,6 +8,7 @@ use crate::compiled_patch::{
 };
 use crate::convolution::Convolution;
 use crate::crossover::LinkwitzRiley4;
+#[cfg(test)]
 use crate::curve_mapper::CurveMapper;
 use crate::decay::DecayCurve;
 use crate::dynamics_processor::DynamicsProcessor;
@@ -163,6 +164,7 @@ pub(super) enum PerModuleState {
         detector: EnvelopeFollower,
         mode: DetectionMode,
     },
+    #[cfg(test)]
     CurveMapper {
         mapper: CurveMapper,
     },
@@ -712,6 +714,7 @@ impl PerModuleState {
                     mode: *mode,
                 }
             }
+            #[cfg(test)]
             ModuleKind::CurveMapper => {
                 let CompiledConstruction::CurveMapper { curve, steps } = construction else {
                     panic!("curve mapper module {module_id} has mismatched construction data")
@@ -742,7 +745,8 @@ impl PerModuleState {
             | ModuleKind::Gain
             | ModuleKind::Multiply
             | ModuleKind::AudioMixer
-            | ModuleKind::ControlMixer => {
+            | ModuleKind::ControlMixer
+            | ModuleKind::CurveMapper => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

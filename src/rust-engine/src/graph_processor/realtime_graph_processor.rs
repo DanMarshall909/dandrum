@@ -1751,22 +1751,6 @@ impl PreparedStepExecutor for EnvelopeFollowerStepExecutor {
     }
 }
 
-struct CurveMapperStepExecutor {
-    mapper: crate::curve_mapper::CurveMapper,
-}
-
-impl PreparedStepExecutor for CurveMapperStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_curve_mapper_state(&mut self.mapper, &mut process_context);
-    }
-}
-
 struct FilterStepExecutor {
     filters: Box<[Box<dyn crate::filter::FilterAlgorithm>]>,
     sample_rate: f64,
@@ -2238,9 +2222,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::EnvelopeFollower { detector, mode } => {
                     Box::new(EnvelopeFollowerStepExecutor { detector, mode })
                 }
-                PerModuleState::CurveMapper { mapper } => {
-                    Box::new(CurveMapperStepExecutor { mapper })
-                }
                 PerModuleState::Filter {
                     filters,
                     sample_rate,
@@ -2322,7 +2303,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Saturator { .. }
                 | PerModuleState::Vca
                 | PerModuleState::Multiply
-                | PerModuleState::AudioMixer => {
+                | PerModuleState::AudioMixer
+                | PerModuleState::CurveMapper { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2382,6 +2364,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::SpectralProcessor => execute_spectral_step,
         ModuleKind::FrequencySplitter => execute_splitter_step,
         ModuleKind::EnvelopeFollower => execute_envelope_follower_step,
+        #[cfg(test)]
         ModuleKind::CurveMapper => execute_curve_mapper_step,
         ModuleKind::Filter => execute_filter_step,
         #[cfg(test)]
@@ -2411,7 +2394,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Gain
         | ModuleKind::Multiply
         | ModuleKind::AudioMixer
-        | ModuleKind::ControlMixer => execute_unsupported_step,
+        | ModuleKind::ControlMixer
+        | ModuleKind::CurveMapper => execute_unsupported_step,
     }
 }
 
@@ -2472,6 +2456,7 @@ stateful_step_processor!(
     execute_envelope_follower_step,
     arena_processing::process_envelope_follower
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_curve_mapper_step,
     arena_processing::process_curve_mapper
@@ -2852,7 +2837,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::EnvelopeFollower => {
             step.input_buffers.len() == 6 && step.output_buffers.len() == 1
         }
-        ModuleKind::CurveMapper => step.input_buffers.len() == 5 && step.output_buffers.len() == 1,
         ModuleKind::Filter => step.input_buffers.len() == step.output_buffers.len() + 3,
         ModuleKind::ControlToAudio | ModuleKind::CompensationDelay => {
             step.input_buffers.len() == step.output_buffers.len()
