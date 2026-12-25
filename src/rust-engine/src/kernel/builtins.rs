@@ -54,6 +54,9 @@ use super::{
 
 const MONO: u32 = 1;
 
+/// Declared range of `gain.gain`. A negative gain inverts polarity.
+pub const GAIN_MIN: f64 = -4.0;
+pub const GAIN_MAX: f64 = 4.0;
 /// Default of both `control_multiply` operands: the identity of a product.
 pub const CONTROL_MULTIPLY_DEFAULT_OPERAND: f64 = 1.0;
 /// Default and declared range of `semitones_to_ratio.semitones`.
@@ -176,7 +179,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             .with_port(poly_audio_out(ports::AUDIO)),
         channel_primitive(names::GAIN)
             .with_port(poly_audio_in(ports::AUDIO_IN))
-            .with_port(tunable(ports::GAIN, 1.0, 0.0, 4.0))
+            .with_port(tunable(ports::GAIN, 1.0, GAIN_MIN, GAIN_MAX))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
         channel_primitive(names::AUDIO_MIXER)
             .with_port(poly_audio_in(ports::INPUTS).with_multiplicity(Multiplicity::Summing))

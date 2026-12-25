@@ -694,3 +694,32 @@ fn a_macro_and_an_automated_parameter_combine_without_overriding_each_other() {
         &[0.4; CHARACTERIZATION_BLOCK_FRAMES], // 0.2 + 0.5 * 0.4
     );
 }
+
+/// One block of `gain` over a constant `0.5` audio signal with `level` cabled
+/// into `gain.gain`.
+fn gain_over_half(level: f32) -> Vec<f32> {
+    let constant = |sample: f32| [[sample; CHARACTERIZATION_BLOCK_FRAMES]];
+    render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: vca.audio_in }
+  - { name: level, direction: input, signal: control, channels: 1, maps_to: vca.gain }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: vca.audio_out }
+modules:
+  - { id: vca, type: gain }
+connections: []
+"#,
+        &[("source", &constant(0.5)), ("level", &constant(level))],
+        1,
+    )
+    .remove(0)
+}
+
+#[test]
+fn a_negative_gain_inverts_polarity() {
+    assert_eq!(
+        gain_over_half(-1.0),
+        [-0.5; CHARACTERIZATION_BLOCK_FRAMES],
+        "0.5 * -1.0 = -0.5"
+    );
+}

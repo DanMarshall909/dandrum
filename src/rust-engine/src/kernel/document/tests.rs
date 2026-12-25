@@ -5613,7 +5613,12 @@ fn kernel_cli_override_validates_builtin_control_range_boundaries() {
         "ports:\n  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }\nmodules:\n  - { id: amp, type: gain }\nconnections: []\n",
     )
     .expect("gain patch loads");
-    for value in ["0", "4"] {
+    let [minimum, maximum] = [
+        crate::kernel::builtins::GAIN_MIN,
+        crate::kernel::builtins::GAIN_MAX,
+    ];
+    for value in [minimum.to_string(), maximum.to_string()] {
+        let value = value.as_str();
         let mut candidate = patch.clone();
         candidate
             .apply_cli_override("amp", "gain", value, None)
@@ -5625,7 +5630,12 @@ fn kernel_cli_override_validates_builtin_control_range_boundaries() {
             Some(&value.parse::<f64>().unwrap())
         );
     }
-    for value in ["-0.1", "4.1", "NaN"] {
+    for value in [
+        (minimum - 0.1).to_string(),
+        (maximum + 0.1).to_string(),
+        "NaN".to_string(),
+    ] {
+        let value = value.as_str();
         let mut candidate = patch.clone();
         assert!(
             candidate

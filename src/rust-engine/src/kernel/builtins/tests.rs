@@ -313,8 +313,17 @@ fn gain_declares_audio_ports_and_a_tunable_gain_control() {
         .control_default()
         .expect("gain carries a control default");
     assert_eq!(default.default(), 1.0);
-    assert_eq!(default.min(), Some(0.0));
-    assert_eq!(default.max(), Some(4.0));
+    assert_eq!(
+        default.min(),
+        Some(GAIN_MIN),
+        "a negative gain is ordinary polarity inversion"
+    );
+    assert_eq!(default.max(), Some(GAIN_MAX));
+    assert_eq!(
+        [GAIN_MIN, GAIN_MAX],
+        [-4.0, 4.0],
+        "four times either polarity"
+    );
 }
 
 #[test]
