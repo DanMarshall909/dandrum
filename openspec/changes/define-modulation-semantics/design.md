@@ -112,8 +112,9 @@ destination's type instead of the patch.
   is a branch-free `clamp` over the block: no allocation, no per-kind dispatch.
 - Inputs with no declared range are not clamped by this rule, so `control_multiply` chains can
   carry any value between themselves. `curve_mapper` is different: its own DSP clamps
-  `value + bias` to `0.0`–`1.0` before the curve, `scale` and `offset`, so it accepts only a
-  unipolar modulator. That is existing behaviour and stays. The consequence is that a signal
+  `value + bias` to `0.0`–`1.0` before the curve, `scale` and `offset` (at the default `amount`
+  of `1.0`; a lower `amount` mixes the unclamped `value` back in), so it accepts only a unipolar
+  modulator. That is existing behaviour and stays. The consequence is that a signal
   already made bipolar cannot take a second depth stage through another `curve_mapper`; if that
   is needed, an unclamped scale-and-offset primitive is a follow-up proposal, not part of this
   change.

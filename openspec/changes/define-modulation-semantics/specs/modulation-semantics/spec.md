@@ -81,14 +81,16 @@ implicitly add or multiply a modulation signal with a destination's base value. 
 a base value combined with a modulator SHALL express the base as a port of a combining module: the
 `base` input of `control_multiply` for multiplicative destinations, or the `offset` input of
 `curve_mapper` for additive destinations, with modulation depth and polarity carried by
-`curve_mapper`'s `scale` input. `curve_mapper` clamps the sum of its `value` and `bias` inputs to
-`0.0`–`1.0` before applying the curve, `scale` and `offset`, so the modulator feeding it SHALL be
-unipolar; a bipolar result is produced by `scale` and `offset`, not accepted as input.
+`curve_mapper`'s `scale` input. With its `amount` input at the default of `1.0`, `curve_mapper`
+clamps the sum of its `value` and `bias` inputs to `0.0`–`1.0` before applying the curve, `scale`
+and `offset`, so the modulator feeding it SHALL be unipolar; a bipolar result is produced by
+`scale` and `offset`, not accepted as input. An `amount` below `1.0` mixes the unclamped `value`
+back in and is outside this requirement.
 
 #### Scenario: A modulator outside the unipolar domain is clamped before depth is applied
 
-- **WHEN** a linear `curve_mapper` receives a modulator value of `-0.5`, a `scale` of `0.4` and an
-  `offset` of `0.3`
+- **WHEN** a linear `curve_mapper` with `amount` at `1.0` receives a modulator value of `-0.5`, a
+  `scale` of `0.4` and an `offset` of `0.3`
 - **THEN** its output SHALL equal `0.3`
 
 #### Scenario: A cable replaces the destination default
