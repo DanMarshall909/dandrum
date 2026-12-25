@@ -1710,6 +1710,9 @@ pub(super) fn clear_and_route_arena_inputs(
     for &edge in step.incoming_edges.iter() {
         arena.add_edge(edge, frames);
     }
+    for clamp in step.input_clamps.iter() {
+        arena.clamp(clamp.buffer, frames, clamp.range);
+    }
 }
 
 fn route_prepared_event_edges(queues: &mut PreparedEventQueues, step: &RenderStep) {

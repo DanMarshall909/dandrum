@@ -26,8 +26,8 @@
 
 - [x] 4.1 Add the unit vocabulary as named constants on the owning kernel type and declare a unit on every ranged built-in control input except the ADSR time inputs, which go on one explicit, named exemption list referencing #62.
 - [x] 4.2 Add a guard test that enumerates the built-in registry and fails naming the definition and port for any ranged control input without a unit that is not on the exemption list; prove it by temporarily removing one unit and reading the diagnostic.
-- [ ] 4.3 Write failing tests for clamping: `gain.gain` (-4.0 to 4.0) fed 9.0 over 0.5 audio renders 2.0; fed -9.0 renders -2.0; fed -1.0 renders -0.5; base 0.9 + source 1.0 × depth 0.4 into a 0.0..1.0 input reads 1.0; unranged `control_multiply.base` fed -250.0 reads -250.0; zero allocations with out-of-range cables.
-- [ ] 4.4 Capture each control input's declared range in the render plan at preparation and clamp the finalised input buffer once per step; pass 4.3 without changing any DSP function's own clamp.
+- [x] 4.3 Write failing tests for clamping: `gain.gain` (-4.0 to 4.0) fed 9.0 over 0.5 audio renders 2.0; fed -9.0 renders -2.0; fed -1.0 renders -0.5; base 0.9 + source 1.0 × depth 0.4 into a 0.0..1.0 input reads 1.0; unranged `control_multiply.base` fed -250.0 reads -250.0; zero allocations with out-of-range cables.
+- [x] 4.4 Capture each control input's declared range in the render plan at preparation and clamp the finalised input buffer once per step; pass 4.3 without changing any DSP function's own clamp. (`spectral_processor.threshold` is exempt and `adsr.decay`'s lower bound moved to 0; see `inventory.md`.)
 
 ## 5. Update timing
 

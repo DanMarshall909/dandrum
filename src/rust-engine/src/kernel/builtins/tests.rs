@@ -333,7 +333,7 @@ fn adsr_tunable_controls_carry_declared_defaults_and_ranges() {
 
     for (name, default, min, max) in [
         (ports::ATTACK, 5.0, 0.0, 500.0),
-        (ports::DECAY, 30.0, 1.0, 5000.0),
+        (ports::DECAY, 30.0, ADSR_DECAY_MIN, 5000.0),
         (ports::SUSTAIN, 0.7, 0.0, 1.0),
         (ports::RELEASE, 200.0, 0.0, 10000.0),
     ] {

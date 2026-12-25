@@ -1,4 +1,5 @@
 use super::render_plan::{AudioBufferPlan, BufferId, CompiledEdge};
+use crate::compiled_patch::ControlRange;
 
 pub(super) struct AudioArena {
     buffers: Box<[f32]>,
@@ -65,6 +66,17 @@ impl AudioArena {
             let destination = &mut before_source[destination_start..destination_start + frames];
             let source = &source_and_after[..frames];
             Self::add_slices(source, destination, edge.gain);
+        }
+    }
+
+    /// Hold every finite sample to `range`. NaN and the infinities are left
+    /// for the module's own handling of non-finite values, which several read
+    /// as "use the default" rather than as an extreme.
+    pub(super) fn clamp(&mut self, buffer: BufferId, frames: usize, range: ControlRange) {
+        for sample in self.slice_mut(buffer, frames) {
+            if sample.is_finite() {
+                *sample = sample.max(range.min).min(range.max);
+            }
         }
     }
 

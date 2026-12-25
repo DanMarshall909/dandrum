@@ -1,5 +1,5 @@
 use crate::builtins::module_kind::ModuleKind;
-use crate::compiled_patch::{CompiledPatch, ControlSlotId};
+use crate::compiled_patch::{CompiledPatch, ControlRange, ControlSlotId};
 use crate::graph::SignalType;
 #[cfg(test)]
 use crate::graph::builtin_ports;
@@ -30,6 +30,13 @@ pub(super) struct ControlDefault {
     pub(super) slot: ControlSlotId,
 }
 
+/// An input buffer the step holds to its port's declared range.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct InputClamp {
+    pub(super) buffer: BufferId,
+    pub(super) range: ControlRange,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct RenderStep {
     pub(super) module_index: usize,
@@ -42,6 +49,7 @@ pub(super) struct RenderStep {
     pub(super) incoming_edges: Box<[CompiledEdge]>,
     pub(super) incoming_event_edges: Box<[CompiledEventEdge]>,
     pub(super) control_defaults: Box<[ControlDefault]>,
+    pub(super) input_clamps: Box<[InputClamp]>,
     pub(super) event_inputs: Box<[EventQueueId]>,
     pub(super) event_outputs: Box<[EventQueueId]>,
 }
@@ -222,6 +230,7 @@ impl RenderPlanBuilder<'_> {
         let incoming_edges = self.incoming_edges(module_index).into_boxed_slice();
         let incoming_event_edges = self.incoming_event_edges(module_index).into_boxed_slice();
         let control_defaults = self.control_defaults(module_index).into_boxed_slice();
+        let input_clamps = self.input_clamps(module_index).into_boxed_slice();
         let event_inputs = self.event_queues_for_ports(module_index, &node.input_port_types, 0);
         let event_outputs = self.event_queues_for_ports(
             module_index,
@@ -246,6 +255,7 @@ impl RenderPlanBuilder<'_> {
             incoming_edges,
             incoming_event_edges,
             control_defaults,
+            input_clamps,
             event_inputs,
             event_outputs,
         }
@@ -318,6 +328,24 @@ impl RenderPlanBuilder<'_> {
                 Some(ControlDefault {
                     buffer: self.input_buffer(module_index, default.input_port_index),
                     slot: default.slot,
+                })
+            })
+            .collect()
+    }
+
+    fn input_clamps(&self, module_index: usize) -> Vec<InputClamp> {
+        let node = &self.compiled.nodes()[module_index];
+        node.control_ranges
+            .iter()
+            .flat_map(|clamp| {
+                let channels = node.input_port_spans[clamp.input_port_index].channel_count;
+                (0..channels).map(move |channel| InputClamp {
+                    buffer: self.input_buffer_channel(
+                        module_index,
+                        clamp.input_port_index,
+                        channel,
+                    ),
+                    range: clamp.range,
                 })
             })
             .collect()

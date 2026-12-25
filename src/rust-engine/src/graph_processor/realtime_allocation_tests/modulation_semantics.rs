@@ -723,3 +723,161 @@ fn a_negative_gain_inverts_polarity() {
         "0.5 * -1.0 = -0.5"
     );
 }
+
+#[test]
+fn a_cable_above_the_declared_maximum_is_clamped_at_the_destination() {
+    assert_eq!(
+        gain_over_half(9.0),
+        [2.0; CHARACTERIZATION_BLOCK_FRAMES],
+        "gain.gain stops at 4.0, so 0.5 * 4.0 = 2.0"
+    );
+}
+
+#[test]
+fn a_cable_below_the_declared_minimum_is_clamped_at_the_destination() {
+    assert_eq!(
+        gain_over_half(-9.0),
+        [-2.0; CHARACTERIZATION_BLOCK_FRAMES],
+        "gain.gain stops at -4.0, so 0.5 * -4.0 = -2.0"
+    );
+}
+
+#[test]
+fn an_out_of_range_default_is_clamped_like_a_cable() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: vca.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: vca.audio_out }
+modules:
+  - { id: vca, type: gain, defaults: { gain: 9.0 } }
+connections: []
+"#,
+        &[("source", &[[0.5; CHARACTERIZATION_BLOCK_FRAMES]])],
+        1,
+    );
+
+    assert_eq!(
+        outputs[0], [2.0; CHARACTERIZATION_BLOCK_FRAMES],
+        "the default 9.0 reads as the maximum 4.0, so 0.5 * 4.0 = 2.0"
+    );
+}
+
+/// `spectral_processor.mix` declares 0..1 and its DSP does not clamp it. During
+/// the processor's latency the wet signal is silent, so the output is
+/// `0.5 * (1 - mix)` and shows the mix the module read.
+#[test]
+fn a_base_plus_depth_sum_beyond_the_range_is_clamped_at_the_destination() {
+    let constant = |sample: f32| [[sample; CHARACTERIZATION_BLOCK_FRAMES]];
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: dry, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: base, direction: input, signal: control, channels: 1, maps_to: total.inputs }
+  - { name: source, direction: input, signal: control, channels: 1, maps_to: amount.base }
+  - { name: depth, direction: input, signal: control, channels: 1, maps_to: amount.factor }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
+modules:
+  - { id: amount, type: control_multiply }
+  - { id: total, type: control_mixer }
+  - { id: probe, type: spectral_processor, static: { mode: passthrough } }
+connections:
+  - { from: amount.value, to: total.inputs }
+  - { from: total.sum, to: probe.mix }
+"#,
+        &[
+            ("dry", &constant(0.5)),
+            ("base", &constant(0.9)),
+            ("source", &constant(1.0)),
+            ("depth", &constant(0.4)),
+        ],
+        1,
+    );
+
+    assert_eq!(
+        outputs[0], [0.0; CHARACTERIZATION_BLOCK_FRAMES],
+        "0.9 + 1.0 * 0.4 = 1.3 reads as 1.0, so 0.5 * (1 - 1.0) = 0, not -0.15"
+    );
+}
+
+#[test]
+fn an_unranged_control_input_passes_values_through() {
+    let outputs = render_characterization_buses(
+        &multiply_patch(&[builtin_ports::BASE]),
+        &[(
+            builtin_ports::BASE,
+            &[[-250.0; CHARACTERIZATION_BLOCK_FRAMES]],
+        )],
+        1,
+    );
+
+    assert_eq!(
+        outputs[0], [-250.0; CHARACTERIZATION_BLOCK_FRAMES],
+        "control_multiply.base declares no range: -250.0 * 1.0"
+    );
+}
+
+/// A voice whose unity source is scaled by a cabled `level` outside
+/// `gain.gain`'s range.
+#[test]
+fn a_cable_into_a_poly_child_is_clamped_without_realtime_allocation() {
+    for (level, expected) in [(9.0, 4.0), (-9.0, -4.0)] {
+        let mut processor = vca_voice(
+            &format!(
+                "      - {{ id: drive, type: curve_mapper, defaults: {{ scale: 0.0, offset: {level} }} }}"
+            ),
+            "      - { from: drive.value, to: vca.gain }",
+        );
+
+        // `play` asserts that rendering allocates nothing.
+        let rendered = play(&mut processor, 100, 2);
+
+        assert_eq!(
+            rendered,
+            [expected; 2 * BLOCK],
+            "the unity source times {level} clamped to {expected}"
+        );
+    }
+}
+
+/// `decay` below 1 is a normalized position over 10..1000 ms, so 0 is the
+/// shortest decay and must survive clamping.
+#[test]
+fn a_normalized_adsr_decay_of_zero_is_inside_the_declared_range() {
+    let mut processor = vca_voice(
+        r#"      - { id: env, type: adsr, defaults: { attack: 2.0, decay: 0.0, sustain: 0.5 } }"#,
+        r#"      - { from: voice.gate, to: env.gate }
+      - { from: env.value, to: vca.gain }"#,
+    );
+
+    let rendered = play(&mut processor, 100, 2);
+
+    // At 1 kHz the 2 ms attack and the 10 ms decay are over before frame 32.
+    assert_signal(&rendered[BLOCK..], &[0.5; BLOCK]);
+}
+
+/// `spectral_processor.threshold` is on the unclamped list: its DSP reads 1.0
+/// as 40 dB, which its declared -100..0 range would pin to 0, or -40 dB.
+#[test]
+fn a_spectral_threshold_cable_reaches_the_module_unclamped() {
+    let outputs = probe_two_blocks(
+        &format!(
+            r#"
+ports:
+  - {{ name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }}
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }}
+modules:
+  - {{ id: level, type: curve_mapper, defaults: {{ scale: 0.0, offset: 1.0 }} }}
+  - {{ id: probe, type: spectral_processor, static: {{ fft_size: {VOICE_PROBE_FRAMES} }} }}
+connections:
+  - {{ from: level.value, to: probe.threshold }}
+"#
+        ),
+        EVENT_PROBE_RATE_HZ,
+        VOICE_PROBE_FRAMES,
+        Some(("source", &[SPECTRAL_PROBE_LEVEL; 2 * VOICE_PROBE_FRAMES])),
+        &["master"],
+    );
+
+    assert_signal(&outputs[0], &[0.0; 2 * VOICE_PROBE_FRAMES]);
+}

@@ -63,6 +63,18 @@ pub const UNITLESS_RANGED_INPUTS: [(&str, &str); 3] = [
     (names::ADSR, ports::RELEASE),
 ];
 
+/// Ranged built-in control inputs whose values the engine passes through, as
+/// `(definition, port)`. `spectral_processor.threshold` declares -100..0 dB with
+/// a default of -40, but its DSP reads `value * 80 - 40` dB. Clamping to the
+/// declared range would pin every positive cabled value, the DSP's working
+/// 0..1, to 0, and declaring 0..1 would move the default gate threshold from
+/// -3240 dB to -40 dB. It stays as it is until that disagreement is decided.
+pub const UNCLAMPED_RANGED_INPUTS: [(&str, &str); 1] =
+    [(names::SPECTRAL_PROCESSOR, ports::THRESHOLD)];
+
+/// Lower bound of `adsr.decay`. Values up to 1 are a normalized position over
+/// the millisecond range, so 0 is the shortest decay.
+pub const ADSR_DECAY_MIN: f64 = 0.0;
 /// Declared range of `gain.gain`. A negative gain inverts polarity.
 pub const GAIN_MIN: f64 = -4.0;
 pub const GAIN_MAX: f64 = 4.0;
@@ -224,7 +236,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
         primitive(names::ADSR)
             .with_port(event_in(ports::GATE))
             .with_port(unitless(ports::ATTACK, 5.0, 0.0, 500.0))
-            .with_port(unitless(ports::DECAY, 30.0, 1.0, 5000.0))
+            .with_port(unitless(ports::DECAY, 30.0, ADSR_DECAY_MIN, 5000.0))
             .with_port(tunable(
                 ports::SUSTAIN,
                 0.7,

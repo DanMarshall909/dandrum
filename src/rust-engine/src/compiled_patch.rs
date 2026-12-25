@@ -219,6 +219,7 @@ pub struct CompiledNode {
     pub output_port_types: Vec<SignalType>,
     pub construction: CompiledConstruction,
     pub control_defaults: Vec<CompiledControlDefault>,
+    pub control_ranges: Vec<CompiledControlRange>,
     pub resources: CompiledResourceHandles,
     pub parameter_slot_indices: BTreeMap<String, usize>,
 }
@@ -259,6 +260,19 @@ impl ControlSlotId {
 pub struct CompiledControlDefault {
     pub input_port_index: usize,
     pub slot: ControlSlotId,
+}
+
+/// The declared range of a control input. An undeclared bound is infinite.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlRange {
+    pub min: f32,
+    pub max: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompiledControlRange {
+    pub input_port_index: usize,
+    pub range: ControlRange,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -472,6 +486,8 @@ pub struct CompiledResourceHandles {
 pub struct CompiledNodeData {
     pub construction: CompiledConstruction,
     pub control_defaults: BTreeMap<String, f32>,
+    /// Ranges the render path enforces, by control input name.
+    pub control_ranges: BTreeMap<String, ControlRange>,
     pub resources: CompiledResourceHandles,
     pub port_channels: BTreeMap<String, usize>,
 }
@@ -640,6 +656,7 @@ impl CompiledNodeData {
                 .iter()
                 .map(|(name, value)| (name.clone(), *value as f32))
                 .collect(),
+            control_ranges: BTreeMap::new(),
             resources: CompiledResourceHandles::default(),
             port_channels: BTreeMap::new(),
         })
@@ -651,6 +668,7 @@ impl CompiledNodeData {
                 samples: samples as usize,
             },
             control_defaults: BTreeMap::new(),
+            control_ranges: BTreeMap::new(),
             resources: CompiledResourceHandles::default(),
             port_channels: BTreeMap::new(),
         }
@@ -827,6 +845,7 @@ fn legacy_node_data(
     Ok(CompiledNodeData {
         construction,
         control_defaults,
+        control_ranges: BTreeMap::new(),
         resources: CompiledResourceHandles::default(),
         port_channels: BTreeMap::new(),
     })
@@ -1246,6 +1265,19 @@ fn compile_internal(
                 }
             }
 
+            let control_ranges = input_port_names
+                .iter()
+                .enumerate()
+                .filter_map(|(input_port_index, name)| {
+                    data.control_ranges
+                        .get(name)
+                        .map(|&range| CompiledControlRange {
+                            input_port_index,
+                            range,
+                        })
+                })
+                .collect();
+
             Ok(CompiledNode {
                 id: module.id().clone(),
                 module_type: module_type_str.to_string(),
@@ -1265,6 +1297,7 @@ fn compile_internal(
                 output_port_types: module.outputs().iter().map(|p| p.signal_type()).collect(),
                 construction: data.construction,
                 control_defaults,
+                control_ranges,
                 resources: data.resources,
                 parameter_slot_indices,
             })
