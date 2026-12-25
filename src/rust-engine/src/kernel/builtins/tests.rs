@@ -1182,6 +1182,22 @@ fn every_unit_exemption_names_a_ranged_input_that_has_no_unit() {
 }
 
 #[test]
+fn only_the_adsr_time_inputs_are_exempt_from_declaring_a_unit() {
+    let exempt: BTreeSet<(&str, &str)> = UNITLESS_RANGED_INPUTS.into();
+
+    assert_eq!(
+        exempt,
+        BTreeSet::from([
+            (names::ADSR, ports::ATTACK),
+            (names::ADSR, ports::DECAY),
+            (names::ADSR, ports::RELEASE),
+        ]),
+        "the specification allows no other exemption, so a new one cannot excuse a missing unit \
+         without changing the specification (issue #62)"
+    );
+}
+
+#[test]
 fn every_clamp_exemption_names_a_ranged_builtin_control_input() {
     let registry = builtin_registry();
 

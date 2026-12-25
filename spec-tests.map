@@ -1322,6 +1322,137 @@ AC modular-routing-graph :: Signal compatibility validation :: Incompatible sign
   fp 3b0cd91dc5c3
   test rust:event_ports_never_convert_to_audio
 
+AC modulation-semantics :: Base value and depth are explicit ports on the combining module :: A cable replaces the destination default
+  fp 183acfe2a65a
+  test rust:a_cable_replaces_the_destination_default
+
+AC modulation-semantics :: Base value and depth are explicit ports on the combining module :: A modulator outside the unipolar domain is clamped before depth is applied
+  fp d8b814d23d7b
+  test rust:a_modulator_outside_the_unipolar_domain_is_clamped_before_depth
+
+AC modulation-semantics :: Base value and depth are explicit ports on the combining module :: A unipolar LFO becomes bipolar through scale and offset
+  fp 868f031199ad
+  test rust:a_unipolar_lfo_becomes_bipolar_through_scale_and_offset
+
+AC modulation-semantics :: Base value and depth are explicit ports on the combining module :: Additive modulation around a base uses offset and scale
+  fp 7af0adec3080
+  test rust:additive_modulation_around_a_base_uses_offset_and_scale
+
+AC modulation-semantics :: Base value and depth are explicit ports on the combining module :: Negative scale inverts modulation depth
+  fp 6b4bc1be0202
+  test rust:a_negative_scale_inverts_the_modulation_depth
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: A cable value above the declared maximum is clamped
+  fp c47bc525b54d
+  test rust:a_cable_above_the_declared_maximum_is_clamped_at_the_destination
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: A cable value below the declared minimum is clamped
+  fp 035073d27186
+  test rust:a_cable_below_the_declared_minimum_is_clamped_at_the_destination
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: A non-finite value is not clamped
+  fp 67d7288984a8
+  test rust:a_non_finite_cable_reaches_a_ranged_input_unchanged
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: An unranged control input passes values through
+  fp f11fdd26b147
+  test rust:an_unranged_control_input_passes_values_through
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: Clamping does not allocate during rendering
+  fp eb2d0cfbf3a8
+  test rust:a_cable_into_a_poly_child_is_clamped_without_realtime_allocation
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: Every ranged built-in control input has a unit
+  fp 854c0c8b7a4e
+  test rust:every_ranged_builtin_control_input_declares_a_unit
+  test rust:only_the_adsr_time_inputs_are_exempt_from_declaring_a_unit
+
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: Negative gain inverts polarity
+  fp d43c1cab7919
+  test rust:a_negative_gain_inverts_polarity
+
+AC modulation-semantics :: Control signals multiply through control_multiply :: An audio cable into control_multiply is rejected
+  fp b65b938b4642
+  test rust:an_audio_cable_into_control_multiply_fails_preparation
+
+AC modulation-semantics :: Control signals multiply through control_multiply :: An unconnected factor leaves the base unchanged
+  fp 51cbc50a5729
+  test rust:an_unconnected_factor_leaves_the_base_unchanged
+
+AC modulation-semantics :: Control signals multiply through control_multiply :: Base gain, envelope and velocity multiply to a known level
+  fp 84a9a8d6eae5
+  test rust:base_gain_envelope_and_velocity_multiply_to_a_known_level
+
+AC modulation-semantics :: Modulation follows the base-plus-depth convention :: A bipolar source with depth moves the destination around its base
+  fp 7cc5b8b0e63e
+  test rust:a_bipolar_source_with_depth_moves_the_destination_around_its_base
+
+AC modulation-semantics :: Modulation follows the base-plus-depth convention :: A macro and an automated parameter combine
+  fp 7597567c2d44
+  test rust:a_macro_and_an_automated_parameter_combine_without_overriding_each_other
+
+AC modulation-semantics :: Modulation follows the base-plus-depth convention :: The modulated sum is clamped at the destination
+  fp 590852bebbf6
+  test rust:a_base_plus_depth_sum_beyond_the_range_is_clamped_at_the_destination
+
+AC modulation-semantics :: Modulator scope follows the poly boundary :: A shared modulator runs freely across notes
+  fp 73536b6fbae2
+  test rust:a_shared_lfo_keeps_its_phase_when_a_new_note_starts
+
+AC modulation-semantics :: Modulator scope follows the poly boundary :: A stolen voice starts its modulators from reset state
+  fp 4b43dafbb3c8
+  test rust:a_stolen_voice_renders_like_a_never_used_voice
+  test rust:a_stolen_voice_released_on_its_note_on_frame_is_as_silent_as_a_never_used_voice
+
+AC modulation-semantics :: Modulator scope follows the poly boundary :: Two held notes keep independent envelopes while sharing one LFO
+  fp 4c517d75af2f
+  test rust:held_voices_keep_their_own_envelopes_and_read_one_shared_lfo
+
+AC modulation-semantics :: Pitch offsets convert through semitones_to_ratio :: Base pitch, a semitone offset and bend combine multiplicatively
+  fp aa8fc4e54152
+  test rust:a_summed_offset_and_bend_of_twelve_semitones_doubles_the_oscillator_frequency
+
+AC modulation-semantics :: Pitch offsets convert through semitones_to_ratio :: Known semitone values convert to known ratios
+  fp 14572b1454f2
+  test rust:semitones_to_ratio_converts_known_values_without_realtime_allocation
+
+AC modulation-semantics :: Update timing is declared per control input and derived for parameters :: A latched control does not alter a sounding voice
+  fp 1c5a7e07d593
+  test rust:a_next_event_input_changes_the_next_note_and_not_the_sounding_one
+
+AC modulation-semantics :: Update timing is declared per control input and derived for parameters :: A latched sampler control reports next_event
+  fp 2a7e9181cdf9
+  test rust:a_parameter_on_a_latched_input_reports_next_event
+  test rust:builtin_control_inputs_declare_next_event_exactly_where_the_dsp_latches_them
+
+AC modulation-semantics :: Update timing is declared per control input and derived for parameters :: A live control alters a sounding voice within the block
+  fp b8fd5ccb2a12
+  test rust:a_live_level_change_is_heard_in_the_block_it_arrives_in
+
+AC modulation-semantics :: Update timing is declared per control input and derived for parameters :: A live control reports live regardless of its name
+  fp 7e2009f0e582
+  test rust:a_parameter_name_does_not_decide_its_timing
+
+AC modulation-semantics :: Update timing is declared per control input and derived for parameters :: A parameter may not claim a more immediate timing than its port
+  fp 7c6d4684ae1b
+  test rust:a_parameter_may_not_claim_a_more_immediate_timing_than_its_port
+
+AC modulation-semantics :: Velocity is an unrouted linear source :: A response curve is an explicit module
+  fp 531c092c0484
+  test rust:a_velocity_response_curve_is_an_explicit_module
+
+AC modulation-semantics :: Velocity is an unrouted linear source :: Routed velocity scales level linearly
+  fp 1e6bbec198ff
+  test rust:routed_velocity_scales_level_linearly
+
+AC modulation-semantics :: Velocity is an unrouted linear source :: Unrouted velocity does not change level
+  fp f84fb20ac832
+  test rust:unrouted_velocity_does_not_change_level
+
+AC modulation-semantics :: Velocity is an unrouted linear source :: Velocity holds through the release
+  fp ae1207aef8b2
+  test rust:velocity_holds_through_the_release_until_the_voice_is_freed
+
 AC module-authoring :: Defined modules use module terminology, not composite terminology :: Defined vs primitive modules are distinguished by category
   fp 256cc79541bd
   test rust:catalogue_identifies_builtin_and_defined_modules_by_category
