@@ -32,7 +32,9 @@ use super::polyphony::PreparedPolyRuntimeRegion;
 #[cfg(test)]
 use super::polyphony::build_polyphonic_states_from_compiled;
 use super::process_context::ProcessContext;
-use super::render_plan::{CompiledEventEdge, RenderPlan, RenderStep};
+#[cfg(test)]
+use super::render_plan::CompiledEventEdge;
+use super::render_plan::{RenderPlan, RenderStep};
 use super::state::PerModuleState;
 
 pub struct RealtimeGraphProcessor {
@@ -1632,22 +1634,6 @@ impl PreparedStepExecutor for NoteToRateStepExecutor {
     }
 }
 
-struct EventFilterStepExecutor {
-    note: Option<u8>,
-}
-
-impl PreparedStepExecutor for EventFilterStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let edge = CompiledEventEdge {
-            source: step.event_inputs[0],
-            destination: step.event_outputs[0],
-        };
-        let _ = context
-            .event_queues
-            .route_filtered_event_edge(edge, self.note);
-    }
-}
-
 struct ConvolutionStepExecutor {
     processors: Box<[crate::convolution::Convolution]>,
 }
@@ -1944,7 +1930,6 @@ pub(super) fn bind_prepared_step_executors(
                     queued_choices: Vec::with_capacity(plan.event_queues.queue_capacity),
                 }),
                 PerModuleState::NoteToRate { rate } => Box::new(NoteToRateStepExecutor { rate }),
-                PerModuleState::EventFilter { note } => Box::new(EventFilterStepExecutor { note }),
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
@@ -2016,6 +2001,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::EnvelopeFollower { .. }
                 | PerModuleState::FrequencySplitter { .. }
                 | PerModuleState::Echo { .. }
+                | PerModuleState::EventFilter { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -2093,6 +2079,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Echo => execute_echo_step,
         #[cfg(test)]
         ModuleKind::Reverb => execute_reverb_step,
+        #[cfg(test)]
         ModuleKind::EventFilter => execute_event_filter_step,
         ModuleKind::Adsr => execute_adsr_step,
         ModuleKind::NoteToControl => execute_note_to_control_step,
@@ -2127,6 +2114,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::EnvelopeFollower
         | ModuleKind::FrequencySplitter
         | ModuleKind::Echo
+        | ModuleKind::EventFilter
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2233,6 +2221,7 @@ fn execute_feedback_delay_step(context: &mut PreparedStepContext<'_>, step: &Ren
     arena_processing::emit_feedback_delay(&context.states[step.module_index], &mut process_context);
 }
 
+#[cfg(test)]
 fn execute_event_filter_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let PerModuleState::EventFilter { note } = &context.states[step.module_index] else {
         unreachable!()
@@ -2491,12 +2480,6 @@ fn render_plan_supports_root_buses(
             ModuleKind::MidiInput => {
                 step.input_buffers.is_empty()
                     && step.output_buffers.is_empty()
-                    && step.event_outputs.len() == 1
-            }
-            ModuleKind::EventFilter => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
                     && step.event_outputs.len() == 1
             }
             ModuleKind::Adsr => {

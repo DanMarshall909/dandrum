@@ -173,6 +173,7 @@ pub(super) enum PerModuleState {
         current_pitch_ratio: f32,
         current_slide: bool,
     },
+    #[cfg(test)]
     EventFilter {
         note: Option<u8>,
     },
@@ -725,6 +726,7 @@ impl PerModuleState {
                 current_pitch_ratio: 0.0,
                 current_slide: false,
             },
+            #[cfg(test)]
             ModuleKind::EventFilter => {
                 let CompiledConstruction::EventFilter { note } = construction else {
                     panic!("event filter module {module_id} has mismatched construction data")
@@ -783,6 +785,7 @@ impl PerModuleState {
             | ModuleKind::EnvelopeFollower
             | ModuleKind::FrequencySplitter
             | ModuleKind::Echo
+            | ModuleKind::EventFilter
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

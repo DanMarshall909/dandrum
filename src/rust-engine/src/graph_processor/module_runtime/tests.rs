@@ -16,6 +16,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::EnvelopeFollower,
     ModuleKind::Echo,
     ModuleKind::Reverb,
+    ModuleKind::EventFilter,
 ];
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -74,7 +75,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::SpectralProcessor,
     ModuleKind::Impulse,
     ModuleKind::NoteToControl,
-    ModuleKind::EventFilter,
     ModuleKind::Decay,
     ModuleKind::ControlToAudio,
     ModuleKind::FeedbackDelay,

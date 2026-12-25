@@ -139,6 +139,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules/frequency_splitter.rs"
         "src/rust-engine/src/graph_processor/modules/echo.rs"
         "src/rust-engine/src/graph_processor/modules/reverb.rs"
+        "src/rust-engine/src/graph_processor/modules/event_filter.rs"
         "src/rust-engine/src/graph_processor/processing.rs"
         "src/rust-engine/src/graph_processor/block.rs"
         "src/rust-engine/src/graph_processor/audio_arena.rs"
