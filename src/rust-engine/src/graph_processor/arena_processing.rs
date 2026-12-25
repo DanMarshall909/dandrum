@@ -1426,6 +1426,7 @@ pub(super) fn process_curve_mapper_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_filter(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let (filters, sample_rate) = match state {
         PerModuleState::Filter {

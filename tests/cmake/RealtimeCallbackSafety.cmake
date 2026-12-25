@@ -133,6 +133,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules/oscillator.rs"
         "src/rust-engine/src/graph_processor/modules/lfo.rs"
         "src/rust-engine/src/graph_processor/modules/slew.rs"
+        "src/rust-engine/src/graph_processor/modules/filter.rs"
         "src/rust-engine/src/graph_processor/processing.rs"
         "src/rust-engine/src/graph_processor/block.rs"
         "src/rust-engine/src/graph_processor/audio_arena.rs"

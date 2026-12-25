@@ -1,11 +1,11 @@
 use crate::builtins::module_kind::ModuleKind;
-#[cfg(test)]
-use crate::compiled_patch::CompiledNodeData;
 use crate::compiled_patch::{
-    CompiledConstruction, CompiledFilterAlgorithm, CompiledNode, CompiledResourceHandles,
-    CompiledSampleZone, CompiledScriptLanguage, SampleInterpolation, SampleMapKeyLookup,
-    SampleResourceHandle, SampleSelectionMode,
+    CompiledConstruction, CompiledNode, CompiledResourceHandles, CompiledSampleZone,
+    CompiledScriptLanguage, SampleInterpolation, SampleMapKeyLookup, SampleResourceHandle,
+    SampleSelectionMode,
 };
+#[cfg(test)]
+use crate::compiled_patch::{CompiledFilterAlgorithm, CompiledNodeData};
 use crate::convolution::Convolution;
 use crate::crossover::LinkwitzRiley4;
 #[cfg(test)]
@@ -14,6 +14,7 @@ use crate::decay::DecayCurve;
 use crate::dynamics_processor::DynamicsProcessor;
 use crate::echo::Echo;
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
+#[cfg(test)]
 use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
 #[cfg(test)]
 use crate::graph::ModuleNode;
@@ -125,6 +126,7 @@ pub(super) enum PerModuleState {
     Convolution {
         processors: Box<[Convolution]>,
     },
+    #[cfg(test)]
     Filter {
         filters: Box<[Box<dyn FilterAlgorithm>]>,
         sample_rate: f64,
@@ -606,6 +608,7 @@ impl PerModuleState {
                     .into_boxed_slice();
                 PerModuleState::Convolution { processors }
             }
+            #[cfg(test)]
             ModuleKind::Filter => {
                 let CompiledConstruction::Filter { algorithm } = construction else {
                     panic!("filter module {module_id} has mismatched construction data")
@@ -759,7 +762,8 @@ impl PerModuleState {
             | ModuleKind::CompensationDelay
             | ModuleKind::Oscillator
             | ModuleKind::Lfo
-            | ModuleKind::Slew => {
+            | ModuleKind::Slew
+            | ModuleKind::Filter => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

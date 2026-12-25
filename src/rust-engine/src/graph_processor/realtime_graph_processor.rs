@@ -1695,33 +1695,6 @@ impl PreparedStepExecutor for EnvelopeFollowerStepExecutor {
     }
 }
 
-struct FilterStepExecutor {
-    filters: Box<[Box<dyn crate::filter::FilterAlgorithm>]>,
-    sample_rate: f64,
-}
-
-impl PreparedStepExecutor for FilterStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_filter_states(
-            &mut self.filters,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for filter in self.filters.iter_mut() {
-            filter.reset();
-        }
-    }
-}
-
 struct ConvolutionStepExecutor {
     processors: Box<[crate::convolution::Convolution]>,
 }
@@ -2098,13 +2071,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::EnvelopeFollower { detector, mode } => {
                     Box::new(EnvelopeFollowerStepExecutor { detector, mode })
                 }
-                PerModuleState::Filter {
-                    filters,
-                    sample_rate,
-                } => Box::new(FilterStepExecutor {
-                    filters,
-                    sample_rate,
-                }),
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
@@ -2181,7 +2147,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::CompensationDelay { .. }
                 | PerModuleState::Oscillator { .. }
                 | PerModuleState::Lfo { .. }
-                | PerModuleState::Slew { .. } => {
+                | PerModuleState::Slew { .. }
+                | PerModuleState::Filter { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2247,6 +2214,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::EnvelopeFollower => execute_envelope_follower_step,
         #[cfg(test)]
         ModuleKind::CurveMapper => execute_curve_mapper_step,
+        #[cfg(test)]
         ModuleKind::Filter => execute_filter_step,
         #[cfg(test)]
         ModuleKind::Saturator => execute_saturator_step,
@@ -2280,7 +2248,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::CompensationDelay
         | ModuleKind::Oscillator
         | ModuleKind::Lfo
-        | ModuleKind::Slew => execute_unsupported_step,
+        | ModuleKind::Slew
+        | ModuleKind::Filter => execute_unsupported_step,
     }
 }
 
@@ -2350,6 +2319,7 @@ stateful_step_processor!(
     execute_curve_mapper_step,
     arena_processing::process_curve_mapper
 );
+#[cfg(test)]
 stateful_step_processor!(execute_filter_step, arena_processing::process_filter);
 stateful_step_processor!(execute_echo_step, arena_processing::process_echo);
 stateful_step_processor!(execute_reverb_step, arena_processing::process_reverb);
@@ -2723,7 +2693,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::EnvelopeFollower => {
             step.input_buffers.len() == 6 && step.output_buffers.len() == 1
         }
-        ModuleKind::Filter => step.input_buffers.len() == step.output_buffers.len() + 3,
         ModuleKind::ControlToAudio => step.input_buffers.len() == step.output_buffers.len(),
         ModuleKind::FeedbackDelay => {
             step.input_buffers.len() == step.output_buffers.len() && step.output_buffers.len() >= 2

@@ -11,6 +11,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::CurveMapper,
     ModuleKind::CompensationDelay,
     ModuleKind::Oscillator,
+    ModuleKind::Filter,
 ];
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -59,7 +60,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::MidiInput,
     ModuleKind::AudioOutput,
     ModuleKind::Adsr,
-    ModuleKind::Filter,
     ModuleKind::Script,
     ModuleKind::Sampler,
     ModuleKind::SamplePlayer,
