@@ -4737,3 +4737,167 @@ fn a_missing_authoring_root_is_reported_as_the_resource_load_failure() {
 
     assert_load_failure(&context, &reference, "failed to resolve resource root");
 }
+
+fn sole_preparation_error(
+    root: &GraphDefinition,
+    registry: &DefinitionRegistry,
+    buses: &HostBuses,
+) -> Diagnostic {
+    let failure = prepare_kernel_graph_with_buses(root, registry, &KERNEL_RENDER_SETTINGS, buses)
+        .expect_err("preparation must be refused");
+    let errors = failure.diagnostics().errors().collect::<Vec<_>>();
+
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    errors[0].clone()
+}
+
+#[test]
+fn preparation_names_a_leaf_definition_that_no_renderer_knows() {
+    let root = GraphDefinition::new("root").with_node(Node::new(NodeId::new("odd"), "mystery"));
+    let registry = builtin_registry().with_definition(GraphDefinition::new("mystery"));
+
+    let diagnostic = sole_preparation_error(&root, &registry, &HostBuses::new());
+
+    assert_eq!(
+        diagnostic.error_code(),
+        diagnostics::error_codes::GRAPH_UNKNOWN_MODULE_TYPE
+    );
+    assert!(
+        diagnostic.message().contains("mystery"),
+        "{}",
+        diagnostic.message()
+    );
+}
+
+#[test]
+fn preparation_names_an_unusable_construction_value() {
+    let root = GraphDefinition::new("root").with_node(
+        Node::new(NodeId::new("odd"), module_types::COMPENSATION_DELAY).with_static_arg(
+            DELAY_SAMPLES_PARAMETER,
+            StaticArg::Literal(StaticValue::Int(0)),
+        ),
+    );
+
+    let diagnostic = sole_preparation_error(&root, &builtin_registry(), &HostBuses::new());
+
+    assert_eq!(diagnostic.error_code(), diagnostics::error_codes::LOADING);
+    assert_eq!(diagnostic.module_id(), Some("odd"));
+    assert_eq!(diagnostic.port_name(), Some(DELAY_SAMPLES_PARAMETER));
+}
+
+#[test]
+fn preparation_refuses_an_authored_node_that_takes_a_generated_compensation_id() {
+    let colliding_id = format!("{KERNEL_COMPENSATION_ROOT_PREFIX}dry::0");
+    let root = GraphDefinition::new("root")
+        .with_port(
+            KernelPort::output("dry", SignalType::Audio, 1)
+                .maps_from(kernel_ref("source", builtin_ports::OUT)),
+        )
+        .with_port(
+            KernelPort::output("wet", SignalType::Audio, 1)
+                .maps_from(kernel_ref("delay", builtin_ports::AUDIO_OUT)),
+        )
+        .with_node(Node::new(
+            NodeId::new("source"),
+            module_types::CONTROL_TO_AUDIO,
+        ))
+        .with_node(
+            Node::new(NodeId::new("delay"), module_types::COMPENSATION_DELAY).with_static_arg(
+                DELAY_SAMPLES_PARAMETER,
+                StaticArg::Literal(StaticValue::Int(3)),
+            ),
+        )
+        .with_node(Node::new(
+            NodeId::new(colliding_id.as_str()),
+            module_types::CONTROL_TO_AUDIO,
+        ))
+        .with_connection(Connection::new(
+            kernel_ref("source", builtin_ports::OUT),
+            kernel_ref("delay", builtin_ports::AUDIO_IN),
+        ));
+
+    let diagnostic = sole_preparation_error(
+        &root,
+        &builtin_registry(),
+        &HostBuses::new().with_output("dry", 1).with_output("wet", 1),
+    );
+
+    assert_eq!(
+        diagnostic.error_code(),
+        diagnostics::error_codes::KERNEL_PREPARATION_GENERATED_ID_COLLISION
+    );
+    assert_eq!(diagnostic.module_id(), Some(colliding_id.as_str()));
+}
+
+fn sample_map_preparation_error(map_reference: &str, selection_mode: &str) -> Diagnostic {
+    let directory = resource_test_dir("map-refusal");
+    fs::create_dir_all(&directory).unwrap();
+    crate::wav::write_wav_stereo_i16(
+        fs::File::create(directory.join("hit.wav")).unwrap(),
+        KERNEL_RENDER_SETTINGS.sample_rate_hz,
+        &[0.25; 16],
+        &[0.25; 16],
+    )
+    .unwrap();
+    let yaml = format!(
+        r#"
+metadata: {{ name: map_refusal }}
+assets:
+  sample_sources:
+    - id: hit
+      path: hit.wav
+      regions: [{{ id: body, start_frame: 0, end_frame: 16 }}]
+  sample_maps:
+    - id: kit
+      selection_mode: {selection_mode}
+      zones: [{{ region: hit.body, key_range: [36, 36], velocity_range: [1, 127], round_robin_group: hits }}]
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: player.audio }}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: player, type: sample_map_player, static: {{ sample_map: {map_reference}, max_voices: 1, channels: 1 }} }}
+connections:
+  - {{ from: midi.events, to: player.note }}
+"#
+    );
+    let patch = load_kernel_patch_str(&yaml).expect("drum map loads");
+
+    let failure = prepare_kernel_patch_with_context(
+        &patch,
+        &KERNEL_RENDER_SETTINGS,
+        &PreparationContext::new(&directory, KERNEL_RENDER_SETTINGS.sample_rate_hz),
+    )
+    .expect_err("the sample map player must be refused");
+    fs::remove_dir_all(&directory).unwrap();
+    failure.diagnostics().errors().next().unwrap().clone()
+}
+
+#[test]
+fn preparation_names_a_sample_map_the_patch_does_not_declare() {
+    let diagnostic = sample_map_preparation_error("absent", "first_match");
+
+    assert_eq!(
+        diagnostic.error_code(),
+        diagnostics::error_codes::KERNEL_SAMPLE_INVALID_ZONE
+    );
+    assert!(
+        diagnostic.message().contains("unknown map 'absent'"),
+        "{}",
+        diagnostic.message()
+    );
+}
+
+#[test]
+fn preparation_refuses_a_declared_selection_mode_the_player_cannot_perform() {
+    let diagnostic = sample_map_preparation_error("kit", "round_robin_then_random");
+
+    assert_eq!(
+        diagnostic.error_code(),
+        diagnostics::error_codes::KERNEL_SAMPLE_UNSUPPORTED_MODE
+    );
+    assert!(
+        diagnostic.message().contains("player"),
+        "{}",
+        diagnostic.message()
+    );
+}
