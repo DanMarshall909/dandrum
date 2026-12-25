@@ -1298,3 +1298,663 @@ connections:
 
     assert_eq!(allocations, 0);
 }
+
+/// Frames per block for the root-graph probes below, rendered twice each.
+const PROBE_BLOCK_FRAMES: usize = CHARACTERIZATION_BLOCK_FRAMES;
+/// Frames per block for the poly probes; long enough for a reverb reflection.
+const VOICE_PROBE_FRAMES: usize = 16;
+const PROBE_SIGNAL: [f32; 2 * PROBE_BLOCK_FRAMES] =
+    [0.5, -0.25, 1.0, -1.0, -0.5, 0.75, -0.125, 0.25];
+
+fn probe_processor(
+    patch: &str,
+    sample_rate_hz: u32,
+    block_frames: usize,
+    inputs: &[&str],
+    outputs: &[&str],
+) -> RealtimeGraphProcessor {
+    let patch = load_kernel_patch_str(patch).expect("probe patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz,
+        block_size_frames: block_frames as u32,
+        duration_frames: block_frames as u64,
+    };
+    let buses = inputs
+        .iter()
+        .fold(HostBuses::new(), |buses, name| buses.with_input(*name, 1));
+    let buses = outputs
+        .iter()
+        .fold(buses, |buses, name| buses.with_output(*name, 1));
+    let prepared =
+        prepare_kernel_graph_with_buses(patch.root(), patch.registry(), &settings, &buses)
+            .expect("probe patch prepares");
+    RealtimeGraphProcessor::polyphonic_with_compiled_patch_and_sampler_assets_and_max_block_size(
+        prepared.graph().clone(),
+        prepared.compiled_patch().clone(),
+        sample_rate_hz as f32,
+        &PreparedSamplerAssets::empty(),
+        &VoiceAllocation::default(),
+        block_frames,
+    )
+}
+
+/// Render two blocks, reset, and require the same two blocks again, all without
+/// allocating. Returns one concatenated signal per output.
+fn probe_two_blocks(
+    patch: &str,
+    sample_rate_hz: u32,
+    block_frames: usize,
+    input: Option<(&str, &[f32])>,
+    outputs: &[&str],
+) -> Vec<Vec<f32>> {
+    let names: Vec<&str> = input.iter().map(|(name, _)| *name).collect();
+    let mut processor = probe_processor(patch, sample_rate_hz, block_frames, &names, outputs);
+    let blocks: Vec<Vec<Vec<Vec<f32>>>> = (0..2)
+        .map(|block| {
+            input
+                .iter()
+                .map(|(_, samples)| {
+                    vec![samples[block * block_frames..(block + 1) * block_frames].to_vec()]
+                })
+                .collect()
+        })
+        .collect();
+    let mut rendered: Vec<Vec<Vec<f32>>> = vec![vec![vec![0.0; block_frames]]; outputs.len()];
+    let mut first = vec![vec![0.0; 2 * block_frames]; outputs.len()];
+    let mut again = first.clone();
+
+    let allocations = count_current_thread_allocations(|| {
+        for target in [&mut first, &mut again] {
+            for (block, buses) in blocks.iter().enumerate() {
+                processor.render_root_buses(buses, &mut rendered);
+                for (signal, bus) in target.iter_mut().zip(&rendered) {
+                    signal[block * block_frames..(block + 1) * block_frames]
+                        .copy_from_slice(&bus[0]);
+                }
+            }
+            processor.reset();
+        }
+    });
+
+    assert_eq!(allocations, 0);
+    assert_eq!(first, again, "reset restores the initial state");
+    first
+}
+
+fn assert_signal(actual: &[f32], expected: &[f32]) {
+    assert_eq!(actual.len(), expected.len());
+    for (index, (actual_sample, expected_sample)) in actual.iter().zip(expected).enumerate() {
+        assert!(
+            (actual_sample - expected_sample).abs() < 1e-5,
+            "sample {index}: actual {actual:?} expected {expected:?}"
+        );
+    }
+}
+
+/// Hold one poly voice for two blocks, steal it, and return all three blocks.
+/// `voice` is the module and connection section of a definition whose `tail`
+/// port feeds the voice's audio output.
+fn held_then_stolen_voice(
+    sample_rate_hz: u32,
+    tail: &str,
+    voice: &str,
+) -> [[f32; VOICE_PROBE_FRAMES]; 3] {
+    let patch = format!(
+        r#"
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }}
+module_definitions:
+  - type: probe_voice
+    ports:
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: {tail} }}
+{voice}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: probe_voice, max_voices: 1, allocation: {} }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#,
+        crate::kernel::POLY_ALLOCATION_OLDEST_STEAL
+    );
+    let patch = load_kernel_patch_str(&patch).expect("voice probe patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz,
+        block_size_frames: VOICE_PROBE_FRAMES as u32,
+        duration_frames: VOICE_PROBE_FRAMES as u64,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("voice probe patch prepares");
+    let mut processor = RealtimeGraphProcessor::from_compiled_patch(
+        prepared.compiled_patch().clone(),
+        sample_rate_hz as f32,
+        &PreparedSamplerAssets::empty(),
+        VOICE_PROBE_FRAMES,
+    );
+    let mut outputs = vec![vec![vec![0.0; VOICE_PROBE_FRAMES]]];
+    let mut blocks = [[0.0; VOICE_PROBE_FRAMES]; 3];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        processor.render_root_outputs(&mut outputs);
+        blocks[0].copy_from_slice(&outputs[0][0]);
+        processor.render_root_outputs(&mut outputs);
+        blocks[1].copy_from_slice(&outputs[0][0]);
+        processor.note_on(64, 100);
+        processor.render_root_outputs(&mut outputs);
+        blocks[2].copy_from_slice(&outputs[0][0]);
+    });
+
+    assert_eq!(allocations, 0);
+    blocks
+}
+
+fn assert_stolen_voice_restarts(sample_rate_hz: u32, tail: &str, voice: &str) {
+    let [first, held, stolen] = held_then_stolen_voice(sample_rate_hz, tail, voice);
+    assert!(
+        first.iter().any(|sample| *sample != 0.0),
+        "the probe voice must be audible"
+    );
+    assert_ne!(held, first, "a held voice keeps its state");
+    assert_eq!(stolen, first, "a stolen voice restarts");
+}
+
+/// Voice body that feeds a constant -0.25 audio signal into `probe.audio_in`.
+fn audio_voice(probe: &str) -> String {
+    format!(
+        r#"    modules:
+      - {{ id: source, type: control_to_audio, defaults: {{ in: -0.25 }} }}
+      - {probe}
+    connections:
+      - {{ from: source.out, to: probe.audio_in }}"#
+    )
+}
+
+#[test]
+fn oscillator_renders_signed_saw_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio }
+modules:
+  - { id: probe, type: oscillator }
+connections: []
+"#,
+        3_520,
+        PROBE_BLOCK_FRAMES,
+        None,
+        &["master"],
+    );
+
+    assert_signal(
+        &outputs[0],
+        &[-1.0, -0.875, -0.75, -0.625, -0.5, -0.375, -0.25, -0.125],
+    );
+}
+
+#[test]
+fn stolen_poly_oscillator_voice_keeps_its_phase_without_realtime_allocation() {
+    // A sixteen-frame block at 1/64 of a cycle per frame covers a quarter cycle.
+    let blocks = held_then_stolen_voice(
+        14_080,
+        "probe.audio",
+        r#"    modules:
+      - { id: probe, type: oscillator }
+    connections: []"#,
+    );
+
+    for (block, samples) in blocks.iter().enumerate() {
+        let expected: Vec<f32> = (0..VOICE_PROBE_FRAMES)
+            .map(|frame| (block * VOICE_PROBE_FRAMES + frame) as f32 / 32.0 - 1.0)
+            .collect();
+        assert_signal(samples, &expected);
+    }
+}
+
+#[test]
+fn lfo_renders_unipolar_sine_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: master, direction: output, signal: control, channels: 1, maps_from: probe.value }
+modules:
+  - { id: probe, type: lfo }
+connections: []
+"#,
+        16,
+        PROBE_BLOCK_FRAMES,
+        None,
+        &["master"],
+    );
+
+    let expected: Vec<f32> = (0..8)
+        .map(|frame| 0.5 + 0.5 * (frame as f32 / 16.0 * std::f32::consts::TAU).sin())
+        .collect();
+    assert_signal(&outputs[0], &expected);
+}
+
+#[test]
+fn stolen_poly_lfo_voice_restarts_its_cycle_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        64,
+        "promote.out",
+        r#"    modules:
+      - { id: probe, type: lfo }
+      - { id: promote, type: control_to_audio }
+    connections:
+      - { from: probe.value, to: promote.in }"#,
+    );
+}
+
+#[test]
+fn slew_glides_toward_a_signed_target_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: control, channels: 1, maps_to: probe.value }
+  - { name: master, direction: output, signal: control, channels: 1, maps_from: probe.value }
+modules:
+  - { id: probe, type: slew, defaults: { glide: 1.0, time_ms: 4.0 } }
+connections: []
+"#,
+        1_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &[-1.0; 8])),
+        &["master"],
+    );
+
+    let expected: Vec<f32> = (1..=8).map(|step| 0.75_f32.powi(step) - 1.0).collect();
+    assert_signal(&outputs[0], &expected);
+}
+
+#[test]
+fn stolen_poly_slew_voice_restarts_from_zero_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        1_000,
+        "promote.out",
+        r#"    modules:
+      - { id: source, type: control_mixer }
+      - { id: probe, type: slew, defaults: { glide: 1.0, time_ms: 100.0 } }
+      - { id: promote, type: control_to_audio }
+      - { id: level, type: curve_mapper, defaults: { scale: 0.0, offset: -0.25 } }
+    connections:
+      - { from: level.value, to: probe.value }
+      - { from: probe.value, to: promote.in }"#,
+    );
+}
+
+#[test]
+fn filter_renders_signed_ladder_output_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
+modules:
+  - { id: probe, type: filter, defaults: { cutoff: 0.6 } }
+connections: []
+"#,
+        48_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &PROBE_SIGNAL)),
+        &["master"],
+    );
+
+    assert_signal(
+        &outputs[0],
+        &[
+            4.1190735e-5,
+            0.00012844938,
+            0.00034457134,
+            0.0006556976,
+            0.0009923547,
+            0.0013674336,
+            0.0017761061,
+            0.0022326563,
+        ],
+    );
+}
+
+#[test]
+fn every_filter_construction_renders_its_own_signed_response_without_realtime_allocation() {
+    // A comb cutoff that lengthens the prepared delay line allocates while
+    // rendering, so its case keeps the cutoff below that length.
+    for (statics, sample_rate_hz, cutoff, expected) in [
+        (
+            "algorithm: biquad, mode: lowpass",
+            1_000,
+            0.6,
+            [
+                0.4964205,
+                -0.24012896,
+                0.9789036,
+                -0.9600791,
+                -0.55153996,
+                0.8012655,
+                -0.17602661,
+                0.3024541,
+            ],
+        ),
+        (
+            "algorithm: biquad, mode: highpass",
+            1_000,
+            0.6,
+            [
+                0.0004902699,
+                -0.0021982335,
+                0.00583755,
+                -0.012595754,
+                0.021672396,
+                -0.02981647,
+                0.035659313,
+                -0.040064424,
+            ],
+        ),
+        (
+            "algorithm: biquad, mode: peaking",
+            1_000,
+            0.6,
+            [
+                0.51157606,
+                -0.2788584,
+                1.0575492,
+                -1.1032878,
+                -0.3862513,
+                0.66678745,
+                -0.063874185,
+                0.19955689,
+            ],
+        ),
+        (
+            "algorithm: comb",
+            4_000,
+            0.0,
+            [0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -0.7525, -0.62375],
+        ),
+    ] {
+        let patch = format!(
+            r#"
+ports:
+  - {{ name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }}
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }}
+modules:
+  - {{ id: probe, type: filter, static: {{ {statics} }}, defaults: {{ cutoff: {cutoff}, resonance: 0.5, gain: 1.0 }} }}
+connections: []
+"#
+        );
+        let outputs = probe_two_blocks(
+            &patch,
+            sample_rate_hz,
+            PROBE_BLOCK_FRAMES,
+            Some(("source", &PROBE_SIGNAL)),
+            &["master"],
+        );
+
+        assert_signal(&outputs[0], &expected);
+    }
+}
+
+#[test]
+fn stolen_poly_filter_voice_restarts_empty_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        48_000,
+        "probe.audio_out",
+        &audio_voice("{ id: probe, type: filter }"),
+    );
+}
+
+#[test]
+fn dynamics_processor_compresses_signed_samples_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
+modules:
+  - { id: probe, type: dynamics-processor }
+connections: []
+"#,
+        1_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &PROBE_SIGNAL)),
+        &["master"],
+    );
+
+    assert_signal(
+        &outputs[0],
+        &[
+            0.006676499,
+            -0.0034087086,
+            0.00793627,
+            -0.007933694,
+            -0.0040506464,
+            0.00613393,
+            -0.0010605919,
+            0.002187038,
+        ],
+    );
+}
+
+#[test]
+fn stolen_poly_dynamics_voice_restarts_its_detector_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        1_000,
+        "probe.audio_out",
+        &audio_voice("{ id: probe, type: dynamics-processor }"),
+    );
+}
+
+#[test]
+fn envelope_follower_tracks_releases_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: master, direction: output, signal: control, channels: 1, maps_from: probe.value }
+modules:
+  - { id: probe, type: envelope_follower, defaults: { attack: 0.0, release: 1.0, amount: -0.5, offset: 1.0 } }
+connections: []
+"#,
+        1_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &[-0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])),
+        &["master"],
+    );
+
+    let expected: Vec<f32> = (0..8)
+        .map(|frame| 1.0 - 0.25 * (-(frame as f32)).exp())
+        .collect();
+    assert_signal(&outputs[0], &expected);
+}
+
+#[test]
+fn stolen_poly_envelope_follower_voice_restarts_from_zero_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        1_000,
+        "promote.out",
+        r#"    modules:
+      - { id: source, type: control_to_audio, defaults: { in: -0.25 } }
+      - { id: probe, type: envelope_follower, defaults: { attack: 20.0 } }
+      - { id: promote, type: control_to_audio }
+    connections:
+      - { from: source.out, to: probe.audio_in }
+      - { from: probe.value, to: promote.in }"#,
+    );
+}
+
+#[test]
+fn frequency_splitter_renders_signed_bands_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: low, direction: output, signal: audio, channels: 1, maps_from: probe.low }
+  - { name: mid, direction: output, signal: audio, channels: 1, maps_from: probe.mid }
+  - { name: high, direction: output, signal: audio, channels: 1, maps_from: probe.high }
+modules:
+  - { id: probe, type: frequency_splitter }
+connections: []
+"#,
+        48_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &PROBE_SIGNAL)),
+        &["low", "mid", "high"],
+    );
+
+    assert_signal(
+        &outputs[0],
+        &[
+            0.00058871246,
+            0.0037229597,
+            0.012225238,
+            0.02804544,
+            0.048170734,
+            0.06302868,
+            0.065170944,
+            0.05687128,
+        ],
+    );
+    assert_signal(
+        &outputs[1],
+        &[
+            0.029963678,
+            0.06080424,
+            0.014982768,
+            -0.07302711,
+            -0.24071726,
+            -0.23838046,
+            0.2713326,
+            0.5183714,
+        ],
+    );
+    assert_signal(
+        &outputs[2],
+        &[
+            0.018101646,
+            -0.10808013,
+            0.29443976,
+            -0.5340159,
+            0.74016804,
+            -0.6527533,
+            0.06457473,
+            0.56256247,
+        ],
+    );
+}
+
+#[test]
+fn stolen_poly_frequency_splitter_voice_restarts_empty_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        48_000,
+        "probe.low",
+        &audio_voice("{ id: probe, type: frequency_splitter }"),
+    );
+}
+
+#[test]
+fn echo_repeats_signed_samples_and_resets_without_realtime_allocation() {
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
+modules:
+  - { id: probe, type: echo, static: { channels: 1 }, defaults: { time_left_ms: 0.0, time_right_ms: 0.0, wet: 0.5, dry: 0.25 } }
+connections: []
+"#,
+        1_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &[-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])),
+        &["master"],
+    );
+
+    assert_signal(
+        &outputs[0],
+        &[
+            -0.25,
+            0.0,
+            -0.5,
+            0.0,
+            -0.23919652,
+            -0.010336619,
+            -0.114876635,
+            -0.009909236,
+        ],
+    );
+}
+
+#[test]
+fn stolen_poly_echo_voice_restarts_empty_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        1_000,
+        "probe.audio_out",
+        &audio_voice(
+            "{ id: probe, type: echo, static: { channels: 1 }, defaults: { time_left_ms: 0.0, time_right_ms: 0.0 } }",
+        ),
+    );
+}
+
+#[test]
+fn reverb_renders_a_signed_tail_and_resets_without_realtime_allocation() {
+    let mut impulse = [0.0; 2 * VOICE_PROBE_FRAMES];
+    impulse[0] = -1.0;
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
+modules:
+  - { id: probe, type: reverb, static: { channels: 1 } }
+connections: []
+"#,
+        1_000,
+        VOICE_PROBE_FRAMES,
+        Some(("source", &impulse)),
+        &["master"],
+    );
+
+    assert_signal(
+        &outputs[0],
+        &[
+            -0.5,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            -9.847842e-5,
+            -0.0010658657,
+            -0.00014870259,
+            0.00015503321,
+            0.0009359748,
+            0.0037895911,
+            0.0045345062,
+            0.004432782,
+            -1.0266201e-6,
+            -0.0050119553,
+            -0.013440016,
+            -0.014447028,
+            -0.016574074,
+            -0.0045858617,
+            0.006739257,
+            0.009652442,
+            0.023935974,
+            0.012469363,
+            0.010535209,
+            -0.007845428,
+            0.0004453768,
+            0.026429068,
+            0.009437459,
+            0.001392373,
+        ],
+    );
+}
+
+#[test]
+fn stolen_poly_reverb_voice_restarts_empty_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        1_000,
+        "probe.audio_out",
+        &audio_voice("{ id: probe, type: reverb, static: { channels: 1 } }"),
+    );
+}
