@@ -41,6 +41,7 @@ strict src/rust-engine/src/graph_processor/modules/sample_player.rs
 strict src/rust-engine/src/graph_processor/modules/sample_slicer.rs
 strict src/rust-engine/src/graph_processor/modules/control_to_audio.rs
 strict src/rust-engine/src/graph_processor/modules/feedback_delay.rs
+strict src/rust-engine/src/graph_processor/modules/sample_map_player.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs

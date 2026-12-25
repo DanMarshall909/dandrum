@@ -22,6 +22,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::Decay,
     ModuleKind::SamplePlayer,
     ModuleKind::SampleSlicer,
+    ModuleKind::SampleMapPlayer,
 ];
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -52,6 +53,7 @@ fn registered_kinds_reject_mismatched_construction_data() {
                 node: &node,
                 sample_rate: SAMPLE_RATE_HZ as f32,
                 sampler_assets: &PreparedSamplerAssets::empty(),
+                event_queue_capacity: 1,
             });
         }))
         .expect_err(&format!("{kind:?} must reject another kind's construction"));
@@ -70,7 +72,6 @@ fn registered_kinds_reject_mismatched_construction_data() {
 const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::AudioOutput,
     ModuleKind::Script,
-    ModuleKind::SampleMapPlayer,
     ModuleKind::SpectralProcessor,
     ModuleKind::Poly,
     ModuleKind::VoiceIntrinsics,

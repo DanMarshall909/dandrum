@@ -152,6 +152,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules/sample_slicer.rs"
         "src/rust-engine/src/graph_processor/modules/control_to_audio.rs"
         "src/rust-engine/src/graph_processor/modules/feedback_delay.rs"
+        "src/rust-engine/src/graph_processor/modules/sample_map_player.rs"
         "src/rust-engine/src/graph_processor/processing.rs"
         "src/rust-engine/src/graph_processor/block.rs"
         "src/rust-engine/src/graph_processor/audio_arena.rs"

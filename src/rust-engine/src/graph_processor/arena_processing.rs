@@ -800,6 +800,7 @@ pub(super) fn select_sample_map_zone(
     Some(first)
 }
 
+#[cfg(test)]
 pub(super) fn process_sample_map_player(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

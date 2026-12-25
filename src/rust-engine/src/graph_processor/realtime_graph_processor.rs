@@ -1367,82 +1367,6 @@ struct SpectralStepExecutor {
     processor: crate::spectral::SpectralProcessor,
 }
 
-struct SampleMapPlayerStepExecutor {
-    zones: Box<[crate::compiled_patch::CompiledSampleZone]>,
-    key_candidates: crate::compiled_patch::SampleMapKeyLookup,
-    selection_mode: crate::compiled_patch::SampleSelectionMode,
-    reject_new_while_active: bool,
-    round_robin_counters: Box<[usize]>,
-    initial_seed: u64,
-    rng_state: u64,
-    selected_zone: Option<usize>,
-    selected_note: Option<u8>,
-    selected_pitch_ratio: f64,
-    position: f64,
-    active: bool,
-    queued_choices: Vec<Option<usize>>,
-}
-
-impl PreparedStepExecutor for SampleMapPlayerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sample_map_player_state(
-            &self.zones,
-            &self.key_candidates,
-            self.selection_mode,
-            self.reject_new_while_active,
-            &mut self.round_robin_counters,
-            &mut self.rng_state,
-            (!self.queued_choices.is_empty()).then_some(self.queued_choices.as_slice()),
-            &mut self.selected_zone,
-            &mut self.selected_note,
-            &mut self.selected_pitch_ratio,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn begin_block(&mut self) {
-        self.queued_choices.clear();
-    }
-
-    fn queue_sample_zone_choice(&mut self, choice: Option<usize>) {
-        if self.queued_choices.len() < self.queued_choices.capacity() {
-            self.queued_choices.push(choice);
-        }
-    }
-
-    fn reset_voice(&mut self) {
-        self.round_robin_counters.fill(0);
-        self.rng_state = self.initial_seed;
-        self.selected_zone = None;
-        self.selected_note = None;
-        self.selected_pitch_ratio = 1.0;
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-
-    fn reset_all(&mut self) {
-        self.reset_voice();
-        self.queued_choices.clear();
-    }
-}
-
 struct ScriptStepExecutor {
     runtime: crate::script::RhaiScriptRuntime,
     state: crate::script::ScriptModuleState,
@@ -1500,6 +1424,7 @@ pub(super) fn bind_prepared_step_executors(
                     node,
                     sample_rate,
                     sampler_assets,
+                    event_queue_capacity: plan.event_queues.queue_capacity,
                 });
             }
             // Legacy delay kinds are rejected by preparation. Keep their
@@ -1519,34 +1444,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::SpectralProcessor { processor } => {
                     Box::new(SpectralStepExecutor { processor })
                 }
-                PerModuleState::SampleMapPlayer {
-                    zones,
-                    key_candidates,
-                    selection_mode,
-                    reject_new_while_active,
-                    round_robin_counters,
-                    initial_seed,
-                    rng_state,
-                    selected_zone,
-                    selected_note,
-                    selected_pitch_ratio,
-                    position,
-                    active,
-                } => Box::new(SampleMapPlayerStepExecutor {
-                    zones,
-                    key_candidates,
-                    selection_mode,
-                    reject_new_while_active,
-                    round_robin_counters,
-                    initial_seed,
-                    rng_state,
-                    selected_zone,
-                    selected_note,
-                    selected_pitch_ratio,
-                    position,
-                    active,
-                    queued_choices: Vec::with_capacity(plan.event_queues.queue_capacity),
-                }),
                 PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
                     runtime: *runtime,
                     state,
@@ -1585,6 +1482,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::SampleSlicer { .. }
                 | PerModuleState::ControlToAudio
                 | PerModuleState::FeedbackDelay { .. }
+                | PerModuleState::SampleMapPlayer { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1679,6 +1577,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::SamplePlayer => execute_sample_player_step,
         #[cfg(test)]
         ModuleKind::SampleSlicer => execute_sample_slicer_step,
+        #[cfg(test)]
         ModuleKind::SampleMapPlayer => execute_sample_map_player_step,
         #[cfg(test)]
         ModuleKind::NoteToRate => execute_note_to_rate_step,
@@ -1723,6 +1622,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::SampleSlicer
         | ModuleKind::ControlToAudio
         | ModuleKind::FeedbackDelay
+        | ModuleKind::SampleMapPlayer
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1947,6 +1847,7 @@ fn execute_sample_slicer_step(context: &mut PreparedStepContext<'_>, step: &Rend
     );
 }
 
+#[cfg(test)]
 fn execute_sample_map_player_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2097,11 +1998,6 @@ fn render_plan_supports_root_buses(
             return (runtime.supports_root_step)(step);
         }
         match step.module_kind {
-            ModuleKind::SampleMapPlayer => {
-                step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
             ModuleKind::Script => allow_scripts,
             _ => is_channel_arena_supported(step),
         }

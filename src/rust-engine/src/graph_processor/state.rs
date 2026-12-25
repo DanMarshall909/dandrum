@@ -1,11 +1,11 @@
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::{
-    CompiledConstruction, CompiledNode, CompiledResourceHandles, CompiledSampleZone,
-    CompiledScriptLanguage, SampleMapKeyLookup, SampleSelectionMode,
+    CompiledConstruction, CompiledNode, CompiledResourceHandles, CompiledScriptLanguage,
 };
 #[cfg(test)]
 use crate::compiled_patch::{
-    CompiledFilterAlgorithm, CompiledNodeData, SampleInterpolation, SampleResourceHandle,
+    CompiledFilterAlgorithm, CompiledNodeData, CompiledSampleZone, SampleInterpolation,
+    SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
 };
 #[cfg(test)]
 use crate::convolution::Convolution;
@@ -119,6 +119,7 @@ pub(super) enum PerModuleState {
         position: f64,
         active: bool,
     },
+    #[cfg(test)]
     SampleMapPlayer {
         zones: Box<[CompiledSampleZone]>,
         key_candidates: SampleMapKeyLookup,
@@ -570,6 +571,7 @@ impl PerModuleState {
                     active: false,
                 }
             }
+            #[cfg(test)]
             ModuleKind::SampleMapPlayer => {
                 let CompiledConstruction::SampleMapPlayer {
                     zones,
@@ -826,6 +828,7 @@ impl PerModuleState {
             | ModuleKind::SampleSlicer
             | ModuleKind::ControlToAudio
             | ModuleKind::FeedbackDelay
+            | ModuleKind::SampleMapPlayer
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

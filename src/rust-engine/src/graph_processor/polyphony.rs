@@ -1011,14 +1011,7 @@ fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
     if let Some(runtime) = super::module_runtime::module_runtime(step.module_kind) {
         return (runtime.supports_poly_child_step)(step);
     }
-    match step.module_kind {
-        ModuleKind::SampleMapPlayer => {
-            step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-        }
-        _ => super::realtime_graph_processor::is_channel_arena_supported(step),
-    }
+    super::realtime_graph_processor::is_channel_arena_supported(step)
 }
 
 pub(crate) fn first_unrenderable_poly_child(
