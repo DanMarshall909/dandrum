@@ -899,6 +899,7 @@ pub(super) fn process_sample_slicer(
     );
 }
 
+#[cfg(test)]
 pub(super) fn process_note_to_rate(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

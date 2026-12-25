@@ -81,6 +81,7 @@ pub(super) enum PerModuleState {
     #[cfg(test)]
     AudioOutput,
     MidiInput,
+    #[cfg(test)]
     NoteToRate {
         rate: f32,
     },
@@ -503,6 +504,7 @@ impl PerModuleState {
             #[cfg(test)]
             ModuleKind::AudioOutput => PerModuleState::AudioOutput,
             ModuleKind::MidiInput => PerModuleState::MidiInput,
+            #[cfg(test)]
             ModuleKind::NoteToRate => PerModuleState::NoteToRate { rate: 1.0 },
             #[cfg(test)]
             ModuleKind::AudioMixer | ModuleKind::ControlMixer => PerModuleState::AudioMixer,
@@ -800,6 +802,7 @@ impl PerModuleState {
             | ModuleKind::Decay
             | ModuleKind::Impulse
             | ModuleKind::NoteToControl
+            | ModuleKind::NoteToRate
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

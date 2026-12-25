@@ -18,6 +18,7 @@ pub(super) mod lfo;
 pub(super) mod multiply;
 pub(super) mod noise;
 pub(super) mod note_to_control;
+pub(super) mod note_to_rate;
 pub(super) mod oscillator;
 pub(super) mod reverb;
 pub(super) mod saturator;

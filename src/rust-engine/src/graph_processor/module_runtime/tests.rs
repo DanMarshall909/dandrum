@@ -70,7 +70,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::SamplePlayer,
     ModuleKind::SampleSlicer,
     ModuleKind::SampleMapPlayer,
-    ModuleKind::NoteToRate,
     ModuleKind::Convolution,
     ModuleKind::SpectralProcessor,
     ModuleKind::ControlToAudio,

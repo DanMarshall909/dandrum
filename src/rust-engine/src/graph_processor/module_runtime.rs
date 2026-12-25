@@ -76,7 +76,7 @@
 use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, curve_mapper, decay, dynamics_processor,
     echo, envelope_follower, event_filter, filter, frequency_splitter, gain, impulse, lfo,
-    multiply, noise, note_to_control, oscillator, reverb, saturator, slew,
+    multiply, noise, note_to_control, note_to_rate, oscillator, reverb, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -111,6 +111,11 @@ pub(super) struct ModuleRuntime {
     pub(super) bind: fn(&ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor>,
 }
 
+/// Shape rule of a kind that only renders in the root graph.
+pub(super) fn rejected_inside_poly(_: &RenderStep) -> bool {
+    false
+}
+
 pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime> {
     match kind {
         ModuleKind::Noise => Some(&noise::RUNTIME),
@@ -135,6 +140,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::Decay => Some(&decay::RUNTIME),
         ModuleKind::Impulse => Some(&impulse::RUNTIME),
         ModuleKind::NoteToControl => Some(&note_to_control::RUNTIME),
+        ModuleKind::NoteToRate => Some(&note_to_rate::RUNTIME),
         _ => None,
     }
 }

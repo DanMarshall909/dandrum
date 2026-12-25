@@ -1610,30 +1610,6 @@ impl PreparedStepExecutor for SampleMapPlayerStepExecutor {
     }
 }
 
-struct NoteToRateStepExecutor {
-    rate: f32,
-}
-
-impl PreparedStepExecutor for NoteToRateStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_note_to_rate_state(&mut self.rate, &mut process_context, events);
-    }
-
-    fn reset_voice(&mut self) {
-        self.rate = 1.0;
-    }
-}
-
 struct ConvolutionStepExecutor {
     processors: Box<[crate::convolution::Convolution]>,
 }
@@ -1803,7 +1779,6 @@ pub(super) fn bind_prepared_step_executors(
                     active,
                     queued_choices: Vec::with_capacity(plan.event_queues.queue_capacity),
                 }),
-                PerModuleState::NoteToRate { rate } => Box::new(NoteToRateStepExecutor { rate }),
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
@@ -1838,6 +1813,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Decay { .. }
                 | PerModuleState::Impulse
                 | PerModuleState::NoteToControl { .. }
+                | PerModuleState::NoteToRate { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1925,6 +1901,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::SamplePlayer => execute_sample_player_step,
         ModuleKind::SampleSlicer => execute_sample_slicer_step,
         ModuleKind::SampleMapPlayer => execute_sample_map_player_step,
+        #[cfg(test)]
         ModuleKind::NoteToRate => execute_note_to_rate_step,
         #[cfg(test)]
         ModuleKind::Impulse => execute_impulse_step,
@@ -1959,6 +1936,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Decay
         | ModuleKind::Impulse
         | ModuleKind::NoteToControl
+        | ModuleKind::NoteToRate
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2194,6 +2172,7 @@ fn execute_sample_map_player_step(context: &mut PreparedStepContext<'_>, step: &
     );
 }
 
+#[cfg(test)]
 fn execute_note_to_rate_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2348,11 +2327,6 @@ fn render_plan_supports_root_buses(
             ModuleKind::SampleMapPlayer => {
                 step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
                     && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::NoteToRate => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 1
                     && step.event_inputs.len() == 1
             }
             ModuleKind::Script => allow_scripts,
