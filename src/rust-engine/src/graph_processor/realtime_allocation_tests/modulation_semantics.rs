@@ -359,3 +359,144 @@ fn a_summed_offset_and_bend_of_twelve_semitones_doubles_the_oscillator_frequency
         "2^((7 + 5) / 12) = 2, so 220 Hz repeats every 1760 / 220 frames"
     );
 }
+
+/// Modules and cable that give a voice a constant `1.0` audio signal at
+/// `source.out`.
+const UNITY_SOURCE_MODULES: &str = r#"    modules:
+      - { id: level, type: curve_mapper, defaults: { scale: 0.0, offset: 1.0 } }
+      - { id: source, type: control_to_audio }"#;
+const UNITY_SOURCE_CABLE: &str = r#"    connections:
+      - { from: level.value, to: source.in }"#;
+
+/// A one-voice processor whose audio output is `vca.audio_out`: the unity
+/// source through `vca`, plus the given `modules` and `cables`.
+fn vca_voice(modules: &str, cables: &str) -> RealtimeGraphProcessor {
+    event_processor(
+        &event_voice_patch(
+            "",
+            "audio",
+            "vca.audio_out",
+            &format!(
+                "{UNITY_SOURCE_MODULES}\n      - {{ id: vca, type: gain }}\n{modules}\n{UNITY_SOURCE_CABLE}\n      - {{ from: source.out, to: vca.audio_in }}\n{cables}"
+            ),
+        ),
+        BLOCK,
+        std::path::Path::new("."),
+        &PreparedSamplerAssets::empty(),
+    )
+}
+
+/// The first `blocks` blocks of a note played at `velocity`.
+fn play(processor: &mut RealtimeGraphProcessor, velocity: u8, blocks: usize) -> Vec<f32> {
+    let mut outputs = block_buses(1, BLOCK);
+    let mut rendered = vec![0.0; blocks * BLOCK];
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, velocity);
+        for block in rendered.chunks_exact_mut(BLOCK) {
+            render_block(processor, &mut outputs);
+            block.copy_from_slice(&outputs[0][0]);
+        }
+    });
+    assert_eq!(allocations, 0);
+    rendered
+}
+
+#[test]
+fn a_cable_replaces_the_destination_default() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: vca.audio_in }
+  - { name: level, direction: input, signal: control, channels: 1, maps_to: vca.gain }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: vca.audio_out }
+modules:
+  - { id: vca, type: gain, defaults: { gain: 0.75 } }
+connections: []
+"#,
+        &[
+            ("source", &[[1.0; CHARACTERIZATION_BLOCK_FRAMES]]),
+            ("level", &[[0.25; CHARACTERIZATION_BLOCK_FRAMES]]),
+        ],
+        1,
+    );
+
+    assert_eq!(
+        outputs[0], [0.25; CHARACTERIZATION_BLOCK_FRAMES],
+        "the cable's 0.25, neither 0.75 + 0.25 nor 0.75 * 0.25"
+    );
+}
+
+/// A linear `curve_mapper` whose value, depth and base all arrive by cable.
+fn modulate_around_base(value: f32, scale: f32, offset: f32) -> Vec<f32> {
+    let constant = |sample: f32| [[sample; CHARACTERIZATION_BLOCK_FRAMES]];
+    render_characterization_buses(
+        r#"
+ports:
+  - { name: value, direction: input, signal: control, channels: 1, maps_to: shape.value }
+  - { name: depth, direction: input, signal: control, channels: 1, maps_to: shape.scale }
+  - { name: base, direction: input, signal: control, channels: 1, maps_to: shape.offset }
+  - { name: master, direction: output, signal: control, channels: 1, maps_from: shape.value }
+modules:
+  - { id: shape, type: curve_mapper }
+connections: []
+"#,
+        &[
+            ("value", &constant(value)),
+            ("depth", &constant(scale)),
+            ("base", &constant(offset)),
+        ],
+        1,
+    )
+    .remove(0)
+}
+
+#[test]
+fn additive_modulation_around_a_base_uses_offset_and_scale() {
+    assert_signal(
+        &modulate_around_base(0.5, 0.4, 0.3),
+        &[0.5; CHARACTERIZATION_BLOCK_FRAMES], // 0.5 * 0.4 + 0.3
+    );
+}
+
+#[test]
+fn a_negative_scale_inverts_the_modulation_depth() {
+    assert_signal(
+        &modulate_around_base(0.5, -0.4, 0.3),
+        &[0.1; CHARACTERIZATION_BLOCK_FRAMES], // 0.5 * -0.4 + 0.3
+    );
+}
+
+#[test]
+fn a_unipolar_lfo_becomes_bipolar_through_scale_and_offset() {
+    let mut processor = simple_event_processor(&midi_patch(
+        "",
+        "  - { id: lfo, type: lfo, defaults: { rate: 250.0 } }\n  - { id: bipolar, type: curve_mapper, defaults: { scale: 2.0, offset: -1.0 } }\n",
+        &["bipolar.value"],
+        "  - { from: lfo.value, to: bipolar.value }\n",
+    ));
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+
+    render_block(&mut processor, &mut outputs);
+
+    // One cycle is four frames: the LFO reads 0.5, 1, 0.5, 0, each doubled less one.
+    assert_signal(&outputs[0][0], &[0.0, 1.0, 0.0, -1.0]);
+}
+
+#[test]
+fn base_gain_envelope_and_velocity_multiply_to_a_known_level() {
+    let mut processor = vca_voice(
+        r#"      - { id: env, type: adsr, defaults: { attack: 2.0, decay: 10.0, sustain: 0.8 } }
+      - { id: by_env, type: control_multiply, defaults: { base: 0.5 } }
+      - { id: by_velocity, type: control_multiply }"#,
+        r#"      - { from: voice.gate, to: env.gate }
+      - { from: env.value, to: by_env.factor }
+      - { from: by_env.value, to: by_velocity.base }
+      - { from: voice.velocity, to: by_velocity.factor }
+      - { from: by_velocity.value, to: vca.gain }"#,
+    );
+
+    let rendered = play(&mut processor, 100, 2);
+
+    // The 2 ms attack and 10 ms decay are over before the second block.
+    assert_signal(&rendered[BLOCK..], &[0.5 * 0.8 * (100.0 / 127.0); BLOCK]);
+}

@@ -15,8 +15,8 @@
 - [x] 3.2 Add `control_multiply` following the "adding a primitive" guide in `graph_processor/module_runtime.rs`; pass 3.1 and add the new file to the realtime guard and strict coverage lists.
 - [ ] 3.3 Write failing tests for `semitones_to_ratio`: definition and unit; 12, -12, 7 and 0 semitones give 2.0, 0.5, 1.498307 and 1.0; zero allocations; a voice whose pitch is note ratio × ratio(7 + 5 semitones summed in a `control_mixer`) renders at twice the unmodulated frequency (assert by period in samples). (All but the unit assertion is in place; the unit follows 4.1.)
 - [x] 3.4 Add `semitones_to_ratio` the same way; pass 3.3.
-- [ ] 3.5 Write and pass the base-and-depth tests on existing primitives: a cable replaces a destination default; `curve_mapper` linear with value 0.5, scale 0.4, offset 0.3 gives 0.5; scale -0.4 gives 0.1; a unipolar `lfo` through scale 2.0 and offset -1.0 spans -1.0 to 1.0.
-- [ ] 3.6 Write and pass the chained product test: base 0.5 × envelope 0.8 × velocity 100/127 into `gain.gain` over a constant 1.0 signal.
+- [x] 3.5 Write and pass the base-and-depth tests on existing primitives: a cable replaces a destination default; `curve_mapper` linear with value 0.5, scale 0.4, offset 0.3 gives 0.5; scale -0.4 gives 0.1; a unipolar `lfo` through scale 2.0 and offset -1.0 spans -1.0 to 1.0.
+- [x] 3.6 Write and pass the chained product test: base 0.5 × envelope 0.8 × velocity 100/127 into `gain.gain` over a constant 1.0 signal.
 
 ## 4. Units and destination clamping
 
