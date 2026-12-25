@@ -2,6 +2,8 @@
 
 pub(super) mod adsr;
 pub(super) mod audio_mixer;
+#[cfg(test)]
+pub(super) mod audio_output;
 pub(super) mod compensation_delay;
 pub(super) mod control_mixer;
 pub(super) mod control_to_audio;

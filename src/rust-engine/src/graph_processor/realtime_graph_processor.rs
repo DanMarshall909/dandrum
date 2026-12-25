@@ -1809,35 +1809,22 @@ fn render_plan_supports_root_buses(
         return false;
     }
     render_plan.global_steps.iter().all(|step| {
-        if let Some(runtime) = module_runtime(step.module_kind) {
-            return (allow_offline_only || !runtime.offline_only)
-                && (runtime.supports_root_step)(step);
-        }
-        is_channel_arena_supported(step)
+        module_runtime(step.module_kind).is_some_and(|runtime| {
+            (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
+        })
     })
 }
 
 #[cfg(test)]
 fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
-    if let Some(runtime) = module_runtime(step.module_kind) {
-        // Patches with event-driven kinds keep rendering through the legacy
-        // path, except poly: it has no legacy renderer and takes its notes here.
-        let event_free = step.event_inputs.is_empty() && step.event_outputs.is_empty();
-        return !runtime.offline_only
+    // Patches with event-driven kinds keep rendering through the legacy path,
+    // except poly: it has no legacy renderer and takes its notes here.
+    let event_free = step.event_inputs.is_empty() && step.event_outputs.is_empty();
+    module_runtime(step.module_kind).is_some_and(|runtime| {
+        !runtime.offline_only
             && (event_free || step.module_kind == ModuleKind::Poly)
-            && (runtime.supports_root_step)(step);
-    }
-    is_channel_arena_supported(step)
-}
-
-/// Port-shape rules of root steps for kinds that
-/// `module_runtime` does not register yet.
-fn is_channel_arena_supported(step: &RenderStep) -> bool {
-    match step.module_kind {
-        #[cfg(test)]
-        ModuleKind::AudioOutput => step.input_buffers.len() >= 2,
-        _ => false,
-    }
+            && (runtime.supports_root_step)(step)
+    })
 }
 
 #[cfg(test)]

@@ -91,7 +91,7 @@ fn script_bind_names_the_node_whose_source_does_not_compile() {
 
 /// Renderable kinds that still use the legacy matches. This list only shrinks:
 /// a new primitive belongs in [`module_runtime`] from the start.
-const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[ModuleKind::AudioOutput];
+const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[];
 
 /// Lists every kind once; the wildcard-free match makes an omitted variant a
 /// compile error, so a new kind cannot escape the ratchet below.

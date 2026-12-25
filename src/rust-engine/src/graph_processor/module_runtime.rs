@@ -72,6 +72,8 @@
 //!
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
+#[cfg(test)]
+use super::modules::audio_output;
 use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, control_to_audio, convolution,
     curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter, feedback_delay,
@@ -162,6 +164,8 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::Script => Some(&script::RUNTIME),
         ModuleKind::VoiceIntrinsics => Some(&voice_intrinsics::RUNTIME),
         ModuleKind::Poly => Some(&poly::RUNTIME),
+        #[cfg(test)]
+        ModuleKind::AudioOutput => Some(&audio_output::RUNTIME),
         _ => None,
     }
 }
