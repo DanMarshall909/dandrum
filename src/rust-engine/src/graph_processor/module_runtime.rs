@@ -6,8 +6,6 @@
 //! consulted only while preparing; the audio callback calls the bound
 //! [`PreparedStepExecutor`] and never looks at the kind again.
 //!
-//! `None` means "not migrated yet": callers fall back to their legacy match.
-//!
 //! # Migration recipe
 //!
 //! Moves one primitive, `Foo` (`foo` in snake case), without changing
@@ -78,8 +76,8 @@ use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, control_to_audio, convolution,
     curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter, feedback_delay,
     filter, frequency_splitter, gain, impulse, lfo, midi_input, multiply, noise, note_to_control,
-    note_to_rate, oscillator, poly, reverb, sample_map_player, sample_player, sample_slicer,
-    sampler, saturator, script, slew, spectral_processor, voice_intrinsics,
+    note_to_rate, oscillator, poly, retired_delay, reverb, sample_map_player, sample_player,
+    sample_slicer, sampler, saturator, script, slew, spectral_processor, voice_intrinsics,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -127,46 +125,50 @@ pub(super) fn rejected_inside_poly(_: &RenderStep) -> bool {
     false
 }
 
-pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime> {
+/// The entry of `kind`. The match has no wildcard, so a new [`ModuleKind`] does
+/// not compile until it is registered here.
+pub(super) fn module_runtime(kind: ModuleKind) -> &'static ModuleRuntime {
     match kind {
-        ModuleKind::Noise => Some(&noise::RUNTIME),
-        ModuleKind::Saturator => Some(&saturator::RUNTIME),
-        ModuleKind::Gain => Some(&gain::RUNTIME),
-        ModuleKind::Multiply => Some(&multiply::RUNTIME),
-        ModuleKind::AudioMixer => Some(&audio_mixer::RUNTIME),
-        ModuleKind::ControlMixer => Some(&control_mixer::RUNTIME),
-        ModuleKind::CurveMapper => Some(&curve_mapper::RUNTIME),
-        ModuleKind::CompensationDelay => Some(&compensation_delay::RUNTIME),
-        ModuleKind::Oscillator => Some(&oscillator::RUNTIME),
-        ModuleKind::Lfo => Some(&lfo::RUNTIME),
-        ModuleKind::Slew => Some(&slew::RUNTIME),
-        ModuleKind::Filter => Some(&filter::RUNTIME),
-        ModuleKind::DynamicsProcessor => Some(&dynamics_processor::RUNTIME),
-        ModuleKind::EnvelopeFollower => Some(&envelope_follower::RUNTIME),
-        ModuleKind::FrequencySplitter => Some(&frequency_splitter::RUNTIME),
-        ModuleKind::Echo => Some(&echo::RUNTIME),
-        ModuleKind::Reverb => Some(&reverb::RUNTIME),
-        ModuleKind::EventFilter => Some(&event_filter::RUNTIME),
-        ModuleKind::Adsr => Some(&adsr::RUNTIME),
-        ModuleKind::Decay => Some(&decay::RUNTIME),
-        ModuleKind::Impulse => Some(&impulse::RUNTIME),
-        ModuleKind::NoteToControl => Some(&note_to_control::RUNTIME),
-        ModuleKind::NoteToRate => Some(&note_to_rate::RUNTIME),
-        ModuleKind::MidiInput => Some(&midi_input::RUNTIME),
-        ModuleKind::Convolution => Some(&convolution::RUNTIME),
-        ModuleKind::Sampler => Some(&sampler::RUNTIME),
-        ModuleKind::SamplePlayer => Some(&sample_player::RUNTIME),
-        ModuleKind::SampleSlicer => Some(&sample_slicer::RUNTIME),
-        ModuleKind::ControlToAudio => Some(&control_to_audio::RUNTIME),
-        ModuleKind::FeedbackDelay => Some(&feedback_delay::RUNTIME),
-        ModuleKind::SampleMapPlayer => Some(&sample_map_player::RUNTIME),
-        ModuleKind::SpectralProcessor => Some(&spectral_processor::RUNTIME),
-        ModuleKind::Script => Some(&script::RUNTIME),
-        ModuleKind::VoiceIntrinsics => Some(&voice_intrinsics::RUNTIME),
-        ModuleKind::Poly => Some(&poly::RUNTIME),
+        ModuleKind::Noise => &noise::RUNTIME,
+        ModuleKind::Saturator => &saturator::RUNTIME,
+        ModuleKind::Gain => &gain::RUNTIME,
+        ModuleKind::Multiply => &multiply::RUNTIME,
+        ModuleKind::AudioMixer => &audio_mixer::RUNTIME,
+        ModuleKind::ControlMixer => &control_mixer::RUNTIME,
+        ModuleKind::CurveMapper => &curve_mapper::RUNTIME,
+        ModuleKind::CompensationDelay => &compensation_delay::RUNTIME,
+        ModuleKind::Oscillator => &oscillator::RUNTIME,
+        ModuleKind::Lfo => &lfo::RUNTIME,
+        ModuleKind::Slew => &slew::RUNTIME,
+        ModuleKind::Filter => &filter::RUNTIME,
+        ModuleKind::DynamicsProcessor => &dynamics_processor::RUNTIME,
+        ModuleKind::EnvelopeFollower => &envelope_follower::RUNTIME,
+        ModuleKind::FrequencySplitter => &frequency_splitter::RUNTIME,
+        ModuleKind::Echo => &echo::RUNTIME,
+        ModuleKind::Reverb => &reverb::RUNTIME,
+        ModuleKind::EventFilter => &event_filter::RUNTIME,
+        ModuleKind::Adsr => &adsr::RUNTIME,
+        ModuleKind::Decay => &decay::RUNTIME,
+        ModuleKind::Impulse => &impulse::RUNTIME,
+        ModuleKind::NoteToControl => &note_to_control::RUNTIME,
+        ModuleKind::NoteToRate => &note_to_rate::RUNTIME,
+        ModuleKind::MidiInput => &midi_input::RUNTIME,
+        ModuleKind::Convolution => &convolution::RUNTIME,
+        ModuleKind::Sampler => &sampler::RUNTIME,
+        ModuleKind::SamplePlayer => &sample_player::RUNTIME,
+        ModuleKind::SampleSlicer => &sample_slicer::RUNTIME,
+        ModuleKind::ControlToAudio => &control_to_audio::RUNTIME,
+        ModuleKind::FeedbackDelay => &feedback_delay::RUNTIME,
+        ModuleKind::SampleMapPlayer => &sample_map_player::RUNTIME,
+        ModuleKind::SpectralProcessor => &spectral_processor::RUNTIME,
+        ModuleKind::Script => &script::RUNTIME,
+        ModuleKind::VoiceIntrinsics => &voice_intrinsics::RUNTIME,
+        ModuleKind::Poly => &poly::RUNTIME,
         #[cfg(test)]
-        ModuleKind::AudioOutput => Some(&audio_output::RUNTIME),
-        _ => None,
+        ModuleKind::AudioOutput => &audio_output::RUNTIME,
+        ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
+            &retired_delay::RUNTIME
+        }
     }
 }
 

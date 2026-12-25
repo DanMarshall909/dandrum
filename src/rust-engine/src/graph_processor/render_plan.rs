@@ -34,6 +34,7 @@ pub(super) struct ControlDefault {
 pub(super) struct RenderStep {
     pub(super) module_index: usize,
     pub(super) module_kind: ModuleKind,
+    #[cfg(test)]
     pub(super) processor: super::realtime_graph_processor::PreparedStepProcessor,
     pub(super) poly_region_index: Option<usize>,
     pub(super) input_buffers: Box<[BufferId]>,
@@ -231,6 +232,7 @@ impl RenderPlanBuilder<'_> {
         RenderStep {
             module_index,
             module_kind: node.module_kind,
+            #[cfg(test)]
             processor: super::realtime_graph_processor::resolve_step_processor(node.module_kind),
             poly_region_index: (node.module_kind == ModuleKind::Poly).then(|| {
                 self.compiled

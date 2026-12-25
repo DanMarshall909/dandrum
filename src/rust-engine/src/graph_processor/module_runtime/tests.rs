@@ -3,7 +3,7 @@ use crate::builtins::module_types;
 use crate::compiled_patch::{CompiledConstruction, CompiledScriptLanguage};
 use crate::kernel::document::load_kernel_patch_str;
 use crate::patch::RenderSettings;
-use crate::preparation::prepare_kernel_patch;
+use crate::preparation::{PreparedKernelInstrument, prepare_kernel_patch};
 use crate::sample::PreparedSamplerAssets;
 
 /// Registered kinds whose `bind` reads compiled construction data.
@@ -29,49 +29,63 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
 
-fn compiled_node() -> CompiledNode {
+const BLOCK_FRAMES: u32 = 4;
+
+fn prepared_patch() -> PreparedKernelInstrument {
     let yaml = format!(
         "ports:\n  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: source.audio }}\nmodules:\n  - {{ id: source, type: {} }}\nconnections: []\n",
         module_types::NOISE
     );
     let settings = RenderSettings {
         sample_rate_hz: SAMPLE_RATE_HZ,
-        block_size_frames: 4,
-        duration_frames: 4,
+        block_size_frames: BLOCK_FRAMES,
+        duration_frames: u64::from(BLOCK_FRAMES),
     };
     let patch = load_kernel_patch_str(&yaml).expect("single-node patch loads");
-    let prepared = prepare_kernel_patch(&patch, &settings).expect("single-node patch prepares");
-    prepared.compiled_patch().nodes()[0].clone()
+    prepare_kernel_patch(&patch, &settings).expect("single-node patch prepares")
 }
 
-/// The message of the panic with which `kind` refuses to bind `node`.
-fn bind_panic_message(kind: ModuleKind, node: &CompiledNode) -> String {
-    let runtime = module_runtime(kind).expect("the kind under test is registered");
+fn compiled_node() -> CompiledNode {
+    prepared_patch().compiled_patch().nodes()[0].clone()
+}
+
+/// The message of the panic with which `kind` refuses to bind `node`, if it does.
+fn bind_refusal(kind: ModuleKind, node: &CompiledNode) -> Option<String> {
     let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        (runtime.bind)(&ModuleBindContext {
+        (module_runtime(kind).bind)(&ModuleBindContext {
             node,
             sample_rate: SAMPLE_RATE_HZ as f32,
             sampler_assets: &PreparedSamplerAssets::empty(),
             event_queue_capacity: 1,
         });
     }))
-    .expect_err(&format!("{kind:?} must refuse this construction"));
-    panic
+    .err()?;
+    let message = panic
         .downcast_ref::<String>()
-        .expect("bind panics with a message")
-        .clone()
+        .expect("bind panics with a message");
+    Some(message.clone())
 }
 
+fn bind_panic_message(kind: ModuleKind, node: &CompiledNode) -> String {
+    bind_refusal(kind, node).expect("the kind must refuse this construction")
+}
+
+/// Every other renderable kind must bind without construction data, so a new
+/// kind that reads some fails here until it is listed.
 #[test]
 fn registered_kinds_reject_mismatched_construction_data() {
     let mut node = compiled_node();
     node.construction = CompiledConstruction::None;
-    for &kind in CONSTRUCTION_DEPENDENT_KINDS {
-        let message = bind_panic_message(kind, &node);
-        assert!(
-            message.contains("module source has mismatched construction data"),
-            "{kind:?}: {message}"
-        );
+    for kind in every_kind().filter(|kind| kind.is_render_supported()) {
+        let refusal = bind_refusal(kind, &node);
+        let dependent = CONSTRUCTION_DEPENDENT_KINDS.contains(&kind);
+        assert_eq!(refusal.is_some(), dependent, "{kind:?}: {refusal:?}");
+        if let Some(message) = refusal {
+            assert!(
+                message.contains("module source has mismatched construction data"),
+                "{kind:?}: {message}"
+            );
+        }
     }
 }
 
@@ -89,12 +103,8 @@ fn script_bind_names_the_node_whose_source_does_not_compile() {
     );
 }
 
-/// Renderable kinds that still use the legacy matches. This list only shrinks:
-/// a new primitive belongs in [`module_runtime`] from the start.
-const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[];
-
 /// Lists every kind once; the wildcard-free match makes an omitted variant a
-/// compile error, so a new kind cannot escape the ratchet below.
+/// compile error, so a new kind cannot escape the checks that use the list.
 macro_rules! every_module_kind {
     ($($kind:ident),+ $(,)?) => {{
         const _: fn(ModuleKind) = |kind| match kind {
@@ -104,9 +114,8 @@ macro_rules! every_module_kind {
     }};
 }
 
-#[test]
-fn every_renderable_kind_is_registered_or_explicitly_legacy() {
-    let kinds = every_module_kind![
+fn every_kind() -> impl Iterator<Item = ModuleKind> {
+    every_module_kind![
         MidiInput,
         AudioOutput,
         Oscillator,
@@ -146,26 +155,39 @@ fn every_renderable_kind_is_registered_or_explicitly_legacy() {
         FeedbackDelay,
         Poly,
         VoiceIntrinsics,
-    ];
-    let violations: Vec<String> = kinds
-        .into_iter()
-        .filter_map(|kind| {
-            let registered = module_runtime(kind).is_some();
-            let legacy = LEGACY_UNMIGRATED_KINDS.contains(&kind);
-            match (registered, legacy) {
-                (true, true) => Some(format!(
-                    "{kind:?} is registered in module_runtime, so remove it from LEGACY_UNMIGRATED_KINDS"
-                )),
-                (false, false) if kind.is_render_supported() => Some(format!(
-                    "{kind:?} is renderable but has no module_runtime entry; register it (see the recipe in module_runtime.rs)"
-                )),
-                _ => None,
-            }
-        })
-        .collect();
+    ]
+    .into_iter()
+}
+
+/// Compilation asks the kind, preparation asks the registry; a kind on which
+/// they disagree would compile and then fail to bind, or never compile.
+#[test]
+fn only_retired_kinds_are_registered_without_a_renderer() {
+    for kind in every_kind() {
+        let retired = std::ptr::eq(module_runtime(kind), &retired_delay::RUNTIME);
+        assert_eq!(
+            retired,
+            !kind.is_render_supported(),
+            "{kind:?}: ModuleKind::is_render_supported and module_runtime disagree"
+        );
+    }
+}
+
+#[test]
+fn retired_delay_kinds_are_refused_by_every_graph() {
+    let plan = crate::graph_processor::render_plan::RenderPlan::from_compiled_patch(
+        prepared_patch().compiled_patch(),
+        BLOCK_FRAMES as usize,
+        1,
+        1,
+    );
+    let step = &plan.global_steps[0];
+    let runtime = module_runtime(ModuleKind::BlockDelay);
+    assert!(!(runtime.supports_root_step)(step));
+    assert!(!(runtime.supports_poly_child_step)(step));
+    let message = bind_panic_message(ModuleKind::BlockDelay, &compiled_node());
     assert!(
-        violations.is_empty(),
-        "module runtime registry rule broken:\n{}",
-        violations.join("\n")
+        message.contains("module source has no renderer"),
+        "{message}"
     );
 }

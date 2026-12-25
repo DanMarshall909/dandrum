@@ -27,6 +27,7 @@ pub(super) mod note_to_control;
 pub(super) mod note_to_rate;
 pub(super) mod oscillator;
 pub(super) mod poly;
+pub(super) mod retired_delay;
 pub(super) mod reverb;
 pub(super) mod sample_map_player;
 pub(super) mod sample_player;

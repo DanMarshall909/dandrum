@@ -1006,8 +1006,8 @@ impl PreparedPolyRuntimeRegion {
 }
 
 fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
-    super::module_runtime::module_runtime(step.module_kind)
-        .is_some_and(|runtime| (runtime.supports_poly_child_step)(step))
+    let runtime = super::module_runtime::module_runtime(step.module_kind);
+    (runtime.supports_poly_child_step)(step)
 }
 
 pub(crate) fn first_unrenderable_poly_child(

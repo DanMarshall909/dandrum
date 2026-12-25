@@ -1,6 +1,7 @@
 #[cfg(test)]
 use std::collections::HashMap;
 
+#[cfg(test)]
 use crate::builtins::module_kind::ModuleKind;
 #[cfg(test)]
 use crate::compiled_patch;
@@ -1263,6 +1264,7 @@ pub(super) struct PreparedStepContext<'a> {
     pub(super) block_start_frame: u64,
 }
 
+#[cfg(test)]
 pub(super) type PreparedStepProcessor = fn(&mut PreparedStepContext<'_>, &RenderStep);
 
 #[cfg(test)]
@@ -1286,14 +1288,6 @@ pub(super) trait PreparedStepExecutor: Send {
     }
 }
 
-struct GenericStepExecutor(PreparedStepProcessor);
-
-impl PreparedStepExecutor for GenericStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        (self.0)(context, step);
-    }
-}
-
 pub(super) fn bind_prepared_step_executors(
     compiled: &CompiledPatch,
     plan: &RenderPlan,
@@ -1304,17 +1298,12 @@ pub(super) fn bind_prepared_step_executors(
         .iter()
         .map(|step| {
             let node = &compiled.nodes()[step.module_index];
-            if let Some(runtime) = module_runtime(step.module_kind) {
-                return (runtime.bind)(&ModuleBindContext {
-                    node,
-                    sample_rate,
-                    sampler_assets,
-                    event_queue_capacity: plan.event_queues.queue_capacity,
-                });
-            }
-            // Legacy delay kinds are rejected by preparation. Keep their
-            // diagnostic callable available to tests that construct a plan.
-            Box::new(GenericStepExecutor(step.processor)) as Box<dyn PreparedStepExecutor>
+            (module_runtime(step.module_kind).bind)(&ModuleBindContext {
+                node,
+                sample_rate,
+                sampler_assets,
+                event_queue_capacity: plan.event_queues.queue_capacity,
+            })
         })
         .collect::<Vec<_>>()
         .into_boxed_slice()
@@ -1346,119 +1335,48 @@ pub(super) fn capture_bound_feedback_delays(
     }
 }
 
-/// The only module-kind dispatch for a kernel render step happens while its
-/// render plan is built, before the callback can execute it.
+/// Steps of the test-only legacy renderer, which keeps state in an enum beside
+/// the graph. Kernel steps run the executor that `module_runtime` binds.
+#[cfg(test)]
 pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor {
     match kind {
-        #[cfg(test)]
         ModuleKind::VoiceIntrinsics => execute_noop_step,
-        #[cfg(test)]
         ModuleKind::MidiInput => execute_noop_step,
-        #[cfg(test)]
         ModuleKind::AudioOutput => execute_noop_step,
-        #[cfg(test)]
         ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
-        #[cfg(test)]
         ModuleKind::Noise => execute_noise_step,
-        #[cfg(test)]
         ModuleKind::Oscillator => execute_oscillator_step,
-        #[cfg(test)]
         ModuleKind::Lfo => execute_lfo_step,
-        #[cfg(test)]
         ModuleKind::Slew => execute_slew_step,
-        #[cfg(test)]
         ModuleKind::DynamicsProcessor => execute_dynamics_step,
-        #[cfg(test)]
         ModuleKind::Gain | ModuleKind::Multiply => execute_gain_step,
-        #[cfg(test)]
         ModuleKind::ControlToAudio => execute_control_to_audio_step,
-        #[cfg(test)]
         ModuleKind::CompensationDelay => execute_compensation_delay_step,
-        #[cfg(test)]
         ModuleKind::FeedbackDelay => execute_feedback_delay_step,
-        #[cfg(test)]
         ModuleKind::Convolution => execute_convolution_step,
-        #[cfg(test)]
         ModuleKind::SpectralProcessor => execute_spectral_step,
-        #[cfg(test)]
         ModuleKind::FrequencySplitter => execute_splitter_step,
-        #[cfg(test)]
         ModuleKind::EnvelopeFollower => execute_envelope_follower_step,
-        #[cfg(test)]
         ModuleKind::CurveMapper => execute_curve_mapper_step,
-        #[cfg(test)]
         ModuleKind::Filter => execute_filter_step,
-        #[cfg(test)]
         ModuleKind::Saturator => execute_saturator_step,
-        #[cfg(test)]
         ModuleKind::Echo => execute_echo_step,
-        #[cfg(test)]
         ModuleKind::Reverb => execute_reverb_step,
-        #[cfg(test)]
         ModuleKind::EventFilter => execute_event_filter_step,
-        #[cfg(test)]
         ModuleKind::Adsr => execute_adsr_step,
-        #[cfg(test)]
         ModuleKind::NoteToControl => execute_note_to_control_step,
-        #[cfg(test)]
         ModuleKind::Sampler => execute_sampler_step,
-        #[cfg(test)]
         ModuleKind::SamplePlayer => execute_sample_player_step,
-        #[cfg(test)]
         ModuleKind::SampleSlicer => execute_sample_slicer_step,
-        #[cfg(test)]
         ModuleKind::SampleMapPlayer => execute_sample_map_player_step,
-        #[cfg(test)]
         ModuleKind::NoteToRate => execute_note_to_rate_step,
-        #[cfg(test)]
         ModuleKind::Impulse => execute_impulse_step,
-        #[cfg(test)]
         ModuleKind::Decay => execute_decay_step,
-        #[cfg(test)]
         ModuleKind::Script => execute_script_step,
-        #[cfg(test)]
         ModuleKind::Poly => super::modules::poly::execute_poly_step,
         ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
             execute_unsupported_step
         }
-        // Registered kinds render through their bound executor; only the
-        // test-only legacy path calls a step processor for them.
-        #[cfg(not(test))]
-        ModuleKind::Noise
-        | ModuleKind::Saturator
-        | ModuleKind::Gain
-        | ModuleKind::Multiply
-        | ModuleKind::AudioMixer
-        | ModuleKind::ControlMixer
-        | ModuleKind::CurveMapper
-        | ModuleKind::CompensationDelay
-        | ModuleKind::Oscillator
-        | ModuleKind::Lfo
-        | ModuleKind::Slew
-        | ModuleKind::Filter
-        | ModuleKind::DynamicsProcessor
-        | ModuleKind::EnvelopeFollower
-        | ModuleKind::FrequencySplitter
-        | ModuleKind::Echo
-        | ModuleKind::EventFilter
-        | ModuleKind::Adsr
-        | ModuleKind::Decay
-        | ModuleKind::Impulse
-        | ModuleKind::NoteToControl
-        | ModuleKind::NoteToRate
-        | ModuleKind::MidiInput
-        | ModuleKind::Convolution
-        | ModuleKind::Sampler
-        | ModuleKind::SamplePlayer
-        | ModuleKind::SampleSlicer
-        | ModuleKind::ControlToAudio
-        | ModuleKind::FeedbackDelay
-        | ModuleKind::SampleMapPlayer
-        | ModuleKind::SpectralProcessor
-        | ModuleKind::Script
-        | ModuleKind::VoiceIntrinsics
-        | ModuleKind::Poly
-        | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
 
@@ -1556,6 +1474,7 @@ stateless_step_processor!(execute_saturator_step, arena_processing::process_satu
 #[cfg(test)]
 fn execute_noop_step(_: &mut PreparedStepContext<'_>, _: &RenderStep) {}
 
+#[cfg(test)]
 fn execute_unsupported_step(_: &mut PreparedStepContext<'_>, step: &RenderStep) {
     panic!("unsupported kernel render step: {:?}", step.module_kind);
 }
@@ -1809,9 +1728,8 @@ fn render_plan_supports_root_buses(
         return false;
     }
     render_plan.global_steps.iter().all(|step| {
-        module_runtime(step.module_kind).is_some_and(|runtime| {
-            (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
-        })
+        let runtime = module_runtime(step.module_kind);
+        (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
     })
 }
 
@@ -1820,11 +1738,10 @@ fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
     // Patches with event-driven kinds keep rendering through the legacy path,
     // except poly: it has no legacy renderer and takes its notes here.
     let event_free = step.event_inputs.is_empty() && step.event_outputs.is_empty();
-    module_runtime(step.module_kind).is_some_and(|runtime| {
-        !runtime.offline_only
-            && (event_free || step.module_kind == ModuleKind::Poly)
-            && (runtime.supports_root_step)(step)
-    })
+    let runtime = module_runtime(step.module_kind);
+    !runtime.offline_only
+        && (event_free || step.module_kind == ModuleKind::Poly)
+        && (runtime.supports_root_step)(step)
 }
 
 #[cfg(test)]
