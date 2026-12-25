@@ -74,7 +74,8 @@
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
 use super::modules::{
-    audio_mixer, compensation_delay, control_mixer, curve_mapper, gain, multiply, noise, saturator,
+    audio_mixer, compensation_delay, control_mixer, curve_mapper, gain, multiply, noise,
+    oscillator, saturator,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -84,6 +85,7 @@ use crate::compiled_patch::CompiledNode;
 /// Everything a primitive may read while it prepares one executor.
 pub(super) struct ModuleBindContext<'a> {
     pub(super) node: &'a CompiledNode,
+    pub(super) sample_rate: f32,
 }
 
 impl ModuleBindContext<'_> {
@@ -118,6 +120,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::ControlMixer => Some(&control_mixer::RUNTIME),
         ModuleKind::CurveMapper => Some(&curve_mapper::RUNTIME),
         ModuleKind::CompensationDelay => Some(&compensation_delay::RUNTIME),
+        ModuleKind::Oscillator => Some(&oscillator::RUNTIME),
         _ => None,
     }
 }

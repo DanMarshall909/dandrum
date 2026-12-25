@@ -7,4 +7,5 @@ pub(super) mod curve_mapper;
 pub(super) mod gain;
 pub(super) mod multiply;
 pub(super) mod noise;
+pub(super) mod oscillator;
 pub(super) mod saturator;

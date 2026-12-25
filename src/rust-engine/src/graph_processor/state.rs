@@ -19,6 +19,7 @@ use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogL
 use crate::graph::ModuleNode;
 use crate::graph::SignalType;
 use crate::kernel::document::{SampleRegion, SampleSlice};
+#[cfg(test)]
 use crate::oscillator::Waveform;
 use crate::reverb::Reverb;
 use crate::sample::PreparedSamplerAssets;
@@ -28,6 +29,7 @@ use crate::script::{RhaiScriptRuntime, ScriptModuleState, ScriptRuntimeLimits};
 use crate::spectral::SpectralProcessor;
 
 pub(super) enum PerModuleState {
+    #[cfg(test)]
     Oscillator {
         phase: f32,
         sample_rate: f32,
@@ -418,6 +420,7 @@ impl PerModuleState {
                     control_inputs: Vec::new(),
                 }
             }
+            #[cfg(test)]
             ModuleKind::Oscillator => {
                 let CompiledConstruction::Oscillator { waveform } = construction else {
                     panic!("oscillator module {module_id} has mismatched construction data")
@@ -749,7 +752,8 @@ impl PerModuleState {
             | ModuleKind::AudioMixer
             | ModuleKind::ControlMixer
             | ModuleKind::CurveMapper
-            | ModuleKind::CompensationDelay => {
+            | ModuleKind::CompensationDelay
+            | ModuleKind::Oscillator => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

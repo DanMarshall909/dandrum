@@ -1122,6 +1122,7 @@ pub(super) fn process_spectral_processor_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_oscillator(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let (phase, sample_rate, waveform) = match state {
         PerModuleState::Oscillator {

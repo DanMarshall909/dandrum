@@ -1397,12 +1397,6 @@ impl PreparedStepExecutor for FeedbackDelayStepExecutor {
     }
 }
 
-struct OscillatorStepExecutor {
-    phase: f32,
-    sample_rate: f32,
-    waveform: crate::oscillator::Waveform,
-}
-
 struct LfoStepExecutor {
     phase: f32,
     sample_rate: f32,
@@ -2044,27 +2038,6 @@ impl PreparedStepExecutor for SpectralStepExecutor {
     }
 }
 
-impl PreparedStepExecutor for OscillatorStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_oscillator_state(
-            &mut self.phase,
-            self.sample_rate,
-            self.waveform,
-            &mut process_context,
-        );
-    }
-
-    fn reset_all(&mut self) {
-        self.phase = 0.0;
-    }
-}
-
 pub(super) fn bind_prepared_step_executors(
     compiled: &CompiledPatch,
     plan: &RenderPlan,
@@ -2076,7 +2049,7 @@ pub(super) fn bind_prepared_step_executors(
         .map(|step| {
             let node = &compiled.nodes()[step.module_index];
             if let Some(runtime) = module_runtime(step.module_kind) {
-                return (runtime.bind)(&ModuleBindContext { node });
+                return (runtime.bind)(&ModuleBindContext { node, sample_rate });
             }
             // Legacy delay kinds are rejected by preparation. Keep their
             // diagnostic callable available to tests that construct a plan.
@@ -2095,15 +2068,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::FeedbackDelay { samples, position } => {
                     Box::new(FeedbackDelayStepExecutor { samples, position })
                 }
-                PerModuleState::Oscillator {
-                    phase,
-                    sample_rate,
-                    waveform,
-                } => Box::new(OscillatorStepExecutor {
-                    phase,
-                    sample_rate,
-                    waveform,
-                }),
                 PerModuleState::Lfo { phase, sample_rate } => {
                     Box::new(LfoStepExecutor { phase, sample_rate })
                 }
@@ -2274,7 +2238,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Multiply
                 | PerModuleState::AudioMixer
                 | PerModuleState::CurveMapper { .. }
-                | PerModuleState::CompensationDelay { .. } => {
+                | PerModuleState::CompensationDelay { .. }
+                | PerModuleState::Oscillator { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2321,6 +2286,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
         #[cfg(test)]
         ModuleKind::Noise => execute_noise_step,
+        #[cfg(test)]
         ModuleKind::Oscillator => execute_oscillator_step,
         ModuleKind::Lfo => execute_lfo_step,
         ModuleKind::Slew => execute_slew_step,
@@ -2367,7 +2333,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::AudioMixer
         | ModuleKind::ControlMixer
         | ModuleKind::CurveMapper
-        | ModuleKind::CompensationDelay => execute_unsupported_step,
+        | ModuleKind::CompensationDelay
+        | ModuleKind::Oscillator => execute_unsupported_step,
     }
 }
 
@@ -2401,6 +2368,7 @@ macro_rules! stateless_step_processor {
 
 #[cfg(test)]
 stateful_step_processor!(execute_noise_step, arena_processing::process_noise);
+#[cfg(test)]
 stateful_step_processor!(
     execute_oscillator_step,
     arena_processing::process_oscillator
@@ -2803,7 +2771,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
         }
-        ModuleKind::Oscillator => step.input_buffers.len() <= 1 && !step.output_buffers.is_empty(),
         ModuleKind::Lfo => step.input_buffers.len() == 1 && step.output_buffers.len() == 1,
         ModuleKind::Slew => step.input_buffers.len() == 3 && step.output_buffers.len() == 1,
         ModuleKind::DynamicsProcessor => step.input_buffers.len() == step.output_buffers.len() + 10,

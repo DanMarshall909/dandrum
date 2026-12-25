@@ -10,7 +10,10 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::Noise,
     ModuleKind::CurveMapper,
     ModuleKind::CompensationDelay,
+    ModuleKind::Oscillator,
 ];
+
+const SAMPLE_RATE_HZ: u32 = 48_000;
 
 fn compiled_node() -> CompiledNode {
     let yaml = format!(
@@ -18,7 +21,7 @@ fn compiled_node() -> CompiledNode {
         module_types::NOISE
     );
     let settings = RenderSettings {
-        sample_rate_hz: 48_000,
+        sample_rate_hz: SAMPLE_RATE_HZ,
         block_size_frames: 4,
         duration_frames: 4,
     };
@@ -34,7 +37,10 @@ fn registered_kinds_reject_mismatched_construction_data() {
     for &kind in CONSTRUCTION_DEPENDENT_KINDS {
         let runtime = module_runtime(kind).expect("construction-dependent kind is registered");
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            (runtime.bind)(&ModuleBindContext { node: &node });
+            (runtime.bind)(&ModuleBindContext {
+                node: &node,
+                sample_rate: SAMPLE_RATE_HZ as f32,
+            });
         }))
         .expect_err(&format!("{kind:?} must reject another kind's construction"));
         let message = panic
@@ -52,7 +58,6 @@ fn registered_kinds_reject_mismatched_construction_data() {
 const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::MidiInput,
     ModuleKind::AudioOutput,
-    ModuleKind::Oscillator,
     ModuleKind::Adsr,
     ModuleKind::Lfo,
     ModuleKind::Filter,
