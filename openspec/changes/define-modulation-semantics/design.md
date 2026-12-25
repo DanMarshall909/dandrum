@@ -139,7 +139,10 @@ can still declare a non-negative range of its own.
   built-in registry and names any ranged port without a unit.
 - Clamping is applied once, where a control input's buffer is finalised for a step (after cables
   are routed and defaults filled), using the range captured in the render plan at preparation. It
-  is a branch-free `clamp` over the block: no allocation, no per-kind dispatch.
+  is one pass over the block with no allocation and no per-kind dispatch. Non-finite values are
+  left alone, because modules such as `sample_slicer` read NaN and the infinities as "use the
+  default". `spectral_processor.threshold` is skipped by a named list until #62 corrects its
+  declared range.
 - Inputs with no declared range are not clamped by this rule, so `control_multiply` chains can
   carry any value between themselves. `curve_mapper` is different: its own DSP clamps
   `value + bias` to `0.0`–`1.0` before the curve, `scale` and `offset` (at the default `amount`
@@ -193,7 +196,8 @@ source and makes two patches with the same cables sound different.
 - **Alias timing rejection could break an existing document.** → The inventory task greps every
   checked-in document for explicit `update_timing` before the rule lands.
 - **Per-block clamp cost on every ranged control input.** → One pass over a block-sized buffer per
-  ranged input; timed on a fixed offline render before and after, and the figures recorded.
+  ranged input, so the cost is proportional to ranged channels × frames. Not measured in this
+  change; a timing comparison is a follow-up if profiling shows it matters.
 - **`semitones_to_ratio` computes `powf` per sample.** → Acceptable for control-rate use; if
   profiling shows it matters, hold the last input and output and recompute only on change (a
   private optimisation with identical output).

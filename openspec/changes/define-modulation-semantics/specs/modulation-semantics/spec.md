@@ -153,18 +153,28 @@ of the public parameter that supplies the base.
 ### Requirement: Built-in control inputs declare units and clamp to their range
 
 Every built-in control input that declares a minimum or maximum SHALL also declare a unit drawn
-from a fixed vocabulary, and capability discovery SHALL expose it. A value delivered to such an
-input by a cable, a default or an override SHALL be clamped to the declared range before the module
-reads it, during rendering, without allocation. A control input that declares no range SHALL NOT be
-clamped. Unit compatibility between a source and a destination SHALL NOT be checked by this
-capability.
+from a fixed vocabulary, and capability discovery SHALL expose it. The `adsr` time inputs
+(`attack`, `decay`, `release`) are the only exception: their unit is ambiguous until issue #62 is
+resolved, so they declare none and are held on one named exemption list. A finite value delivered
+to a ranged input by a cable, a default or an override SHALL be clamped to the declared range
+before the module reads it, during rendering, without allocation. A non-finite value (NaN or an
+infinity) SHALL be delivered unchanged, because modules treat it as "use the default". A control
+input that declares no range SHALL NOT be clamped. `spectral_processor.threshold` is the only
+ranged input not clamped: its declared decibel range disagrees with the normalised value its DSP
+reads (issue #62), so it is held on one named exemption list until that is corrected. Unit
+compatibility between a source and a destination SHALL NOT be checked by this capability.
 
 #### Scenario: Every ranged built-in control input has a unit
 
 - **WHEN** the built-in definitions are enumerated
-- **THEN** every control input that declares a minimum or maximum SHALL declare a unit from the
-  fixed vocabulary
+- **THEN** every control input that declares a minimum or maximum, other than the exempt `adsr`
+  time inputs, SHALL declare a unit from the fixed vocabulary
 - **AND** a failure SHALL name the definition and port that lacks one
+
+#### Scenario: A non-finite value is not clamped
+
+- **WHEN** a ranged control input receives NaN or an infinity
+- **THEN** the module SHALL read that value unchanged
 
 #### Scenario: A cable value above the declared maximum is clamped
 
@@ -200,7 +210,10 @@ Every built-in control input SHALL declare its update timing as `live`, `next_ev
 trigger starts SHALL declare `next_event`. A public parameter that maps to a control input and
 declares no timing SHALL take that input's timing. A public parameter that declares a timing more
 immediate than the input it maps to SHALL be rejected when the document is loaded. Parameter names
-SHALL NOT influence derived timing.
+SHALL NOT influence derived timing. A parameter that maps to several inputs SHALL take the least
+immediate of their timings. Derivation follows parameter mappings through defined modules and
+`poly` regions only: a parameter mapped into a packaged library module instance, and a parameter
+whose value reaches a latched input through a cable and intervening modules, SHALL report `live`.
 
 #### Scenario: A latched sampler control reports next_event
 
