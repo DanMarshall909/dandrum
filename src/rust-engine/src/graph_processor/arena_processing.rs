@@ -1209,6 +1209,7 @@ pub(super) fn process_slew_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_dynamics(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::DynamicsProcessor { processors, .. } = state else {
         unreachable!()

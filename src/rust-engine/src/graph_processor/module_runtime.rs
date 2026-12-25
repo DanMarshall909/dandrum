@@ -74,8 +74,8 @@
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
 use super::modules::{
-    audio_mixer, compensation_delay, control_mixer, curve_mapper, filter, gain, lfo, multiply,
-    noise, oscillator, saturator, slew,
+    audio_mixer, compensation_delay, control_mixer, curve_mapper, dynamics_processor, filter, gain,
+    lfo, multiply, noise, oscillator, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -124,6 +124,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::Lfo => Some(&lfo::RUNTIME),
         ModuleKind::Slew => Some(&slew::RUNTIME),
         ModuleKind::Filter => Some(&filter::RUNTIME),
+        ModuleKind::DynamicsProcessor => Some(&dynamics_processor::RUNTIME),
         _ => None,
     }
 }

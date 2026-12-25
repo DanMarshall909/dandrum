@@ -4,6 +4,7 @@ pub(super) mod audio_mixer;
 pub(super) mod compensation_delay;
 pub(super) mod control_mixer;
 pub(super) mod curve_mapper;
+pub(super) mod dynamics_processor;
 pub(super) mod filter;
 pub(super) mod gain;
 pub(super) mod lfo;

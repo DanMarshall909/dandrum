@@ -12,6 +12,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::CompensationDelay,
     ModuleKind::Oscillator,
     ModuleKind::Filter,
+    ModuleKind::DynamicsProcessor,
 ];
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -66,7 +67,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::SampleSlicer,
     ModuleKind::SampleMapPlayer,
     ModuleKind::NoteToRate,
-    ModuleKind::DynamicsProcessor,
     ModuleKind::Convolution,
     ModuleKind::Echo,
     ModuleKind::Reverb,

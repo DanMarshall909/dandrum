@@ -11,6 +11,7 @@ use crate::crossover::LinkwitzRiley4;
 #[cfg(test)]
 use crate::curve_mapper::CurveMapper;
 use crate::decay::DecayCurve;
+#[cfg(test)]
 use crate::dynamics_processor::DynamicsProcessor;
 use crate::echo::Echo;
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
@@ -116,6 +117,7 @@ pub(super) enum PerModuleState {
         position: f64,
         active: bool,
     },
+    #[cfg(test)]
     DynamicsProcessor {
         processors: Box<[DynamicsProcessor]>,
     },
@@ -562,6 +564,7 @@ impl PerModuleState {
                     active: false,
                 }
             }
+            #[cfg(test)]
             ModuleKind::DynamicsProcessor => {
                 let CompiledConstruction::Dynamics {
                     mode,
@@ -763,7 +766,8 @@ impl PerModuleState {
             | ModuleKind::Oscillator
             | ModuleKind::Lfo
             | ModuleKind::Slew
-            | ModuleKind::Filter => {
+            | ModuleKind::Filter
+            | ModuleKind::DynamicsProcessor => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
