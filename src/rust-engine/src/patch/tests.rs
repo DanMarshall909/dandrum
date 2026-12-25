@@ -4,8 +4,7 @@ use crate::builtins::{
 };
 
 fn schema_error(yaml: &str, case: &str) -> PatchValidationError {
-    let patch =
-        load_patch_str(yaml).unwrap_or_else(|e| panic!("{case}: patch should parse: {e}"));
+    let patch = load_patch_str(yaml).unwrap_or_else(|e| panic!("{case}: patch should parse: {e}"));
     validate_patch_schema(&patch)
         .expect_err(&format!("{case}: patch should fail schema validation"))
 }
