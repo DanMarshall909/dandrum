@@ -134,7 +134,7 @@ can still declare a non-negative range of its own.
 ### 4. Units are declared; ranged inputs clamp at the destination
 
 - Unit vocabulary, as constants on the owning kernel type: `hz`, `ms`, `s`, `db`, `ratio`,
-  `semitones`, `normalized`, `gain`, `samples`.
+  `semitones`, `normalised`, `gain`, `samples`.
 - Every built-in control input with a `min` or `max` declares one. A guard test enumerates the
   built-in registry and names any ranged port without a unit.
 - Clamping is applied once, where a control input's buffer is finalised for a step (after cables

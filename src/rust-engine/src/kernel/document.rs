@@ -1278,7 +1278,7 @@ fn resolve_alias_metadata(
         .unwrap_or_else(|| match leaf {
             "pitch_ratio" => "ratio".into(),
             "pan" => "pan".into(),
-            _ => "normalised".into(),
+            _ => ControlDefault::UNIT_NORMALIZED.into(),
         });
     let domain = alias.domain.unwrap_or_else(|| match leaf {
         "pan" => ParameterDomain::Pan,

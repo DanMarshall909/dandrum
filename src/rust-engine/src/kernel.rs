@@ -381,7 +381,7 @@ impl ControlDefault {
     pub const UNIT_DB: &'static str = "db";
     pub const UNIT_RATIO: &'static str = "ratio";
     pub const UNIT_SEMITONES: &'static str = "semitones";
-    pub const UNIT_NORMALIZED: &'static str = "normalized";
+    pub const UNIT_NORMALIZED: &'static str = "normalised";
     pub const UNIT_GAIN: &'static str = "gain";
     pub const UNIT_SAMPLES: &'static str = "samples";
     /// Every unit a built-in control input may declare.

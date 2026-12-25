@@ -1293,3 +1293,13 @@ fn every_timing_name_is_the_name_documents_use() {
         assert_eq!(written, timing);
     }
 }
+
+#[test]
+fn the_normalised_unit_keeps_the_spelling_parameter_consumers_recognise() {
+    assert_eq!(
+        crate::kernel::ControlDefault::UNIT_NORMALIZED,
+        "normalised",
+        "because the Trigger parameter display hides the unit only for this exact spelling, \
+         and public parameters reported it before ports declared units"
+    );
+}
