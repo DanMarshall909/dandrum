@@ -74,20 +74,23 @@
 //! Stop and ask rather than improvise if a step does not fit the primitive.
 
 use super::modules::{
-    adsr, audio_mixer, compensation_delay, control_mixer, curve_mapper, decay, dynamics_processor,
-    echo, envelope_follower, event_filter, filter, frequency_splitter, gain, impulse, lfo,
-    midi_input, multiply, noise, note_to_control, note_to_rate, oscillator, reverb, saturator,
-    slew,
+    adsr, audio_mixer, compensation_delay, control_mixer, convolution, curve_mapper, decay,
+    dynamics_processor, echo, envelope_follower, event_filter, filter, frequency_splitter, gain,
+    impulse, lfo, midi_input, multiply, noise, note_to_control, note_to_rate, oscillator, reverb,
+    saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::CompiledNode;
+use crate::sample::PreparedSamplerAssets;
 
 /// Everything a primitive may read while it prepares one executor.
 pub(super) struct ModuleBindContext<'a> {
     pub(super) node: &'a CompiledNode,
     pub(super) sample_rate: f32,
+    /// Assets keyed by module id, for nodes compiled without a resource.
+    pub(super) sampler_assets: &'a PreparedSamplerAssets,
 }
 
 impl ModuleBindContext<'_> {
@@ -143,6 +146,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::NoteToControl => Some(&note_to_control::RUNTIME),
         ModuleKind::NoteToRate => Some(&note_to_rate::RUNTIME),
         ModuleKind::MidiInput => Some(&midi_input::RUNTIME),
+        ModuleKind::Convolution => Some(&convolution::RUNTIME),
         _ => None,
     }
 }

@@ -1610,31 +1610,6 @@ impl PreparedStepExecutor for SampleMapPlayerStepExecutor {
     }
 }
 
-struct ConvolutionStepExecutor {
-    processors: Box<[crate::convolution::Convolution]>,
-}
-
-impl PreparedStepExecutor for ConvolutionStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_convolution_processors(
-            &mut self.processors,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for processor in self.processors.iter_mut() {
-            processor.reset();
-        }
-    }
-}
-
 struct ScriptStepExecutor {
     runtime: crate::script::RhaiScriptRuntime,
     state: crate::script::ScriptModuleState,
@@ -1688,7 +1663,11 @@ pub(super) fn bind_prepared_step_executors(
         .map(|step| {
             let node = &compiled.nodes()[step.module_index];
             if let Some(runtime) = module_runtime(step.module_kind) {
-                return (runtime.bind)(&ModuleBindContext { node, sample_rate });
+                return (runtime.bind)(&ModuleBindContext {
+                    node,
+                    sample_rate,
+                    sampler_assets,
+                });
             }
             // Legacy delay kinds are rejected by preparation. Keep their
             // diagnostic callable available to tests that construct a plan.
@@ -1779,9 +1758,6 @@ pub(super) fn bind_prepared_step_executors(
                     active,
                     queued_choices: Vec::with_capacity(plan.event_queues.queue_capacity),
                 }),
-                PerModuleState::Convolution { processors } => {
-                    Box::new(ConvolutionStepExecutor { processors })
-                }
                 PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
                     runtime: *runtime,
                     state,
@@ -1814,6 +1790,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::NoteToControl { .. }
                 | PerModuleState::NoteToRate { .. }
                 | PerModuleState::MidiInput
+                | PerModuleState::Convolution { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1877,6 +1854,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         #[cfg(test)]
         ModuleKind::CompensationDelay => execute_compensation_delay_step,
         ModuleKind::FeedbackDelay => execute_feedback_delay_step,
+        #[cfg(test)]
         ModuleKind::Convolution => execute_convolution_step,
         ModuleKind::SpectralProcessor => execute_spectral_step,
         #[cfg(test)]
@@ -1940,6 +1918,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::NoteToControl
         | ModuleKind::NoteToRate
         | ModuleKind::MidiInput
+        | ModuleKind::Convolution
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1990,6 +1969,7 @@ stateful_step_processor!(
     execute_compensation_delay_step,
     arena_processing::process_compensation_delay
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_convolution_step,
     arena_processing::process_convolution
@@ -2358,7 +2338,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::FeedbackDelay => {
             step.input_buffers.len() == step.output_buffers.len() && step.output_buffers.len() >= 2
         }
-        ModuleKind::Convolution => step.input_buffers.len() == step.output_buffers.len() + 1,
         ModuleKind::SpectralProcessor => {
             step.input_buffers.len() == 3 && step.output_buffers.len() == 1
         }

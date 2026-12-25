@@ -1564,6 +1564,7 @@ pub(super) fn capture_feedback_delay_parts(
     *position = (start + context.frames()) % samples[0].len();
 }
 
+#[cfg(test)]
 pub(super) fn process_convolution(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Convolution { processors } = state else {
         unreachable!()

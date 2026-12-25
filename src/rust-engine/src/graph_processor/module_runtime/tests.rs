@@ -4,6 +4,7 @@ use crate::compiled_patch::CompiledConstruction;
 use crate::kernel::document::load_kernel_patch_str;
 use crate::patch::RenderSettings;
 use crate::preparation::prepare_kernel_patch;
+use crate::sample::PreparedSamplerAssets;
 
 /// Registered kinds whose `bind` reads compiled construction data.
 const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
@@ -47,6 +48,7 @@ fn registered_kinds_reject_mismatched_construction_data() {
             (runtime.bind)(&ModuleBindContext {
                 node: &node,
                 sample_rate: SAMPLE_RATE_HZ as f32,
+                sampler_assets: &PreparedSamplerAssets::empty(),
             });
         }))
         .expect_err(&format!("{kind:?} must reject another kind's construction"));
@@ -69,7 +71,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::SamplePlayer,
     ModuleKind::SampleSlicer,
     ModuleKind::SampleMapPlayer,
-    ModuleKind::Convolution,
     ModuleKind::SpectralProcessor,
     ModuleKind::ControlToAudio,
     ModuleKind::FeedbackDelay,

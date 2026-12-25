@@ -4,6 +4,7 @@ pub(super) mod adsr;
 pub(super) mod audio_mixer;
 pub(super) mod compensation_delay;
 pub(super) mod control_mixer;
+pub(super) mod convolution;
 pub(super) mod curve_mapper;
 pub(super) mod decay;
 pub(super) mod dynamics_processor;

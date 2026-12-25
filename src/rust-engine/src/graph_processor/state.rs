@@ -6,6 +6,7 @@ use crate::compiled_patch::{
 };
 #[cfg(test)]
 use crate::compiled_patch::{CompiledFilterAlgorithm, CompiledNodeData};
+#[cfg(test)]
 use crate::convolution::Convolution;
 #[cfg(test)]
 use crate::crossover::LinkwitzRiley4;
@@ -133,6 +134,7 @@ pub(super) enum PerModuleState {
     Saturator {
         processor: Saturator,
     },
+    #[cfg(test)]
     Convolution {
         processors: Box<[Convolution]>,
     },
@@ -609,6 +611,7 @@ impl PerModuleState {
             ModuleKind::Saturator => PerModuleState::Saturator {
                 processor: Saturator::new(),
             },
+            #[cfg(test)]
             ModuleKind::Convolution => {
                 let ir = resources
                     .impulse_response
@@ -806,6 +809,7 @@ impl PerModuleState {
             | ModuleKind::NoteToControl
             | ModuleKind::NoteToRate
             | ModuleKind::MidiInput
+            | ModuleKind::Convolution
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
