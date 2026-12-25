@@ -1,7 +1,7 @@
 ## 1. Inventory and reference capture
 
-- [ ] 1.1 List every built-in control input with its declared default, range, the clamp its DSP function applies, and where the function samples it (per sample, per block, at note or trigger start); record disagreements between declared range and DSP clamp in this change.
-- [ ] 1.2 Grep every checked-in patch, example and fixture for explicit `update_timing` on public parameters and for cables into ranged control inputs; list any document the new alias-timing rule or clamping could affect.
+- [x] 1.1 List every built-in control input with its declared default, range, the clamp its DSP function applies, and where the function samples it (per sample, per block, at note or trigger start); record disagreements between declared range and DSP clamp in this change.
+- [x] 1.2 Grep every checked-in patch, example and fixture for explicit `update_timing` on public parameters and for cables into ranged control inputs; list any document the new alias-timing rule or clamping could affect.
 - [ ] 1.3 Render every checked-in patch and example through the kernel path and store signed reference hashes as the pre-change baseline for task 6.3.
 
 ## 2. Modulator scope and reset
