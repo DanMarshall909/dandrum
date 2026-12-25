@@ -33,3 +33,4 @@ pub(super) mod saturator;
 pub(super) mod script;
 pub(super) mod slew;
 pub(super) mod spectral_processor;
+pub(super) mod voice_intrinsics;

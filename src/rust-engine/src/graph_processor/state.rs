@@ -67,6 +67,7 @@ pub(super) enum PerModuleState {
     Poly,
     /// Compiler-injected source whose prepared output buffers/queue are filled
     /// directly by its owning poly runtime region.
+    #[cfg(test)]
     VoiceIntrinsics,
     #[cfg(test)]
     CompensationDelay {
@@ -473,6 +474,7 @@ impl PerModuleState {
             #[cfg(test)]
             ModuleKind::ControlToAudio => PerModuleState::ControlToAudio,
             ModuleKind::Poly => PerModuleState::Poly,
+            #[cfg(test)]
             ModuleKind::VoiceIntrinsics => PerModuleState::VoiceIntrinsics,
             #[cfg(test)]
             ModuleKind::CompensationDelay => {
@@ -819,6 +821,7 @@ impl PerModuleState {
             | ModuleKind::SampleMapPlayer
             | ModuleKind::SpectralProcessor
             | ModuleKind::Script
+            | ModuleKind::VoiceIntrinsics
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

@@ -1325,9 +1325,7 @@ pub(super) fn bind_prepared_step_executors(
             // inspect the state enum.
             let state = PerModuleState::new_compiled(node, sample_rate, sampler_assets);
             let executor: Box<dyn PreparedStepExecutor> = match state {
-                PerModuleState::Poly | PerModuleState::VoiceIntrinsics => {
-                    Box::new(GenericStepExecutor(step.processor))
-                }
+                PerModuleState::Poly => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
@@ -1362,6 +1360,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::SampleMapPlayer { .. }
                 | PerModuleState::SpectralProcessor { .. }
                 | PerModuleState::Script { .. }
+                | PerModuleState::VoiceIntrinsics
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1402,6 +1401,7 @@ pub(super) fn capture_bound_feedback_delays(
 /// render plan is built, before the callback can execute it.
 pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor {
     match kind {
+        #[cfg(test)]
         ModuleKind::VoiceIntrinsics => execute_noop_step,
         #[cfg(test)]
         ModuleKind::MidiInput => execute_noop_step,
@@ -1506,6 +1506,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::SampleMapPlayer
         | ModuleKind::SpectralProcessor
         | ModuleKind::Script
+        | ModuleKind::VoiceIntrinsics
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -1601,6 +1602,7 @@ stateless_step_processor!(
 #[cfg(test)]
 stateless_step_processor!(execute_saturator_step, arena_processing::process_saturator);
 
+#[cfg(test)]
 fn execute_noop_step(_: &mut PreparedStepContext<'_>, _: &RenderStep) {}
 
 fn execute_unsupported_step(_: &mut PreparedStepContext<'_>, step: &RenderStep) {
@@ -1907,9 +1909,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         #[cfg(test)]
         ModuleKind::AudioOutput => step.input_buffers.len() >= 2,
         ModuleKind::Poly => true,
-        ModuleKind::VoiceIntrinsics => {
-            step.input_buffers.is_empty() && step.output_buffers.len() == 2
-        }
         _ => false,
     }
 }
