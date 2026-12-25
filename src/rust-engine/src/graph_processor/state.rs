@@ -70,6 +70,7 @@ pub(super) enum PerModuleState {
     NoteToRate {
         rate: f32,
     },
+    #[cfg(test)]
     AudioMixer,
     // Intentionally monophonic until the engine has generic per-voice bus support.
     Sampler {
@@ -473,8 +474,7 @@ impl PerModuleState {
             ModuleKind::MidiInput => PerModuleState::MidiInput,
             ModuleKind::NoteToRate => PerModuleState::NoteToRate { rate: 1.0 },
             #[cfg(test)]
-            ModuleKind::AudioMixer => PerModuleState::AudioMixer,
-            ModuleKind::ControlMixer => PerModuleState::AudioMixer,
+            ModuleKind::AudioMixer | ModuleKind::ControlMixer => PerModuleState::AudioMixer,
             ModuleKind::Sampler => PerModuleState::Sampler {
                 sample: resources.sample.clone().or_else(|| {
                     sampler_assets
@@ -741,7 +741,8 @@ impl PerModuleState {
             | ModuleKind::Saturator
             | ModuleKind::Gain
             | ModuleKind::Multiply
-            | ModuleKind::AudioMixer => {
+            | ModuleKind::AudioMixer
+            | ModuleKind::ControlMixer => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

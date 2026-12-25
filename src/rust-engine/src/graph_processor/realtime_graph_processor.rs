@@ -2314,7 +2314,6 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Poly
                 | PerModuleState::VoiceIntrinsics
                 | PerModuleState::MidiInput
-                | PerModuleState::AudioMixer
                 | PerModuleState::Impulse => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
@@ -2322,7 +2321,8 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::Noise { .. }
                 | PerModuleState::Saturator { .. }
                 | PerModuleState::Vca
-                | PerModuleState::Multiply => {
+                | PerModuleState::Multiply
+                | PerModuleState::AudioMixer => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2366,8 +2366,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         #[cfg(test)]
         ModuleKind::AudioOutput => execute_noop_step,
         #[cfg(test)]
-        ModuleKind::AudioMixer => execute_mixer_step,
-        ModuleKind::ControlMixer => execute_mixer_step,
+        ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
         #[cfg(test)]
         ModuleKind::Noise => execute_noise_step,
         ModuleKind::Oscillator => execute_oscillator_step,
@@ -2411,7 +2410,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Saturator
         | ModuleKind::Gain
         | ModuleKind::Multiply
-        | ModuleKind::AudioMixer => execute_unsupported_step,
+        | ModuleKind::AudioMixer
+        | ModuleKind::ControlMixer => execute_unsupported_step,
     }
 }
 
@@ -2479,6 +2479,7 @@ stateful_step_processor!(
 stateful_step_processor!(execute_filter_step, arena_processing::process_filter);
 stateful_step_processor!(execute_echo_step, arena_processing::process_echo);
 stateful_step_processor!(execute_reverb_step, arena_processing::process_reverb);
+#[cfg(test)]
 stateless_step_processor!(execute_mixer_step, arena_processing::process_audio_mixer);
 #[cfg(test)]
 stateless_step_processor!(execute_gain_step, arena_processing::process_gain);
@@ -2844,7 +2845,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
         }
-        ModuleKind::ControlMixer => step.input_buffers.len() == step.output_buffers.len(),
         ModuleKind::Oscillator => step.input_buffers.len() <= 1 && !step.output_buffers.is_empty(),
         ModuleKind::Lfo => step.input_buffers.len() == 1 && step.output_buffers.len() == 1,
         ModuleKind::Slew => step.input_buffers.len() == 3 && step.output_buffers.len() == 1,
