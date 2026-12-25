@@ -879,3 +879,156 @@ fn full_capacity_poly_stealing_and_rejection_render_without_allocation() {
         );
     }
 }
+
+/// First eight xorshift32 samples of `noise` channel 0 with [`NOISE_SEED`],
+/// computed independently of the engine.
+const NOISE_SEED_CHANNEL_0: [f32; 8] = [
+    -0.845_128_1,
+    -0.135_759_35,
+    0.871_299_74,
+    0.559_201,
+    0.746_917_25,
+    0.029_578_447,
+    -0.539_978_4,
+    0.344_997_64,
+];
+/// Channel 1 of the same module, whose generator is seeded one higher.
+const NOISE_SEED_CHANNEL_1: [f32; 8] = [
+    -0.845_002_23,
+    -0.167_254_21,
+    -0.107_104_18,
+    0.670_119_9,
+    -0.364_138_13,
+    0.372_265_1,
+    -0.755_255,
+    0.420_470_83,
+];
+const NOISE_SEED: u32 = 1234;
+const CHARACTERIZATION_BLOCK_FRAMES: usize = 4;
+
+fn characterization_processor(yaml: &str) -> RealtimeGraphProcessor {
+    let patch = load_kernel_patch_str(yaml).expect("characterization patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: CHARACTERIZATION_BLOCK_FRAMES as u32,
+        duration_frames: CHARACTERIZATION_BLOCK_FRAMES as u64,
+    };
+    let prepared =
+        prepare_kernel_patch(&patch, &settings).expect("characterization patch prepares");
+    RealtimeGraphProcessor::from_compiled_patch(
+        prepared.compiled_patch().clone(),
+        48_000.0,
+        &PreparedSamplerAssets::empty(),
+        CHARACTERIZATION_BLOCK_FRAMES,
+    )
+}
+
+#[test]
+fn stereo_noise_renders_seeded_channels_and_resets_without_realtime_allocation() {
+    let mut processor = characterization_processor(&format!(
+        r#"
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 2, maps_from: source.audio }}
+modules:
+  - {{ id: source, type: noise, static: {{ channels: 2, seed: {NOISE_SEED} }} }}
+connections: []
+"#
+    ));
+    let mut outputs = vec![vec![vec![0.0; CHARACTERIZATION_BLOCK_FRAMES]; 2]];
+    let (first_0, second_0) = NOISE_SEED_CHANNEL_0.split_at(CHARACTERIZATION_BLOCK_FRAMES);
+    let (first_1, second_1) = NOISE_SEED_CHANNEL_1.split_at(CHARACTERIZATION_BLOCK_FRAMES);
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], first_0);
+        assert_eq!(outputs[0][1], first_1);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], second_0, "state continues across blocks");
+        assert_eq!(outputs[0][1], second_1, "state continues across blocks");
+        processor.reset();
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], first_0, "reset restores the static seed");
+        assert_eq!(outputs[0][1], first_1, "reset restores the static seed");
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn stolen_poly_noise_voice_restarts_its_seeded_sequence_without_realtime_allocation() {
+    let mut processor = characterization_processor(&format!(
+        r#"
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }}
+module_definitions:
+  - type: noise_voice
+    ports:
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: source.audio }}
+    modules:
+      - {{ id: source, type: noise, static: {{ seed: {NOISE_SEED} }} }}
+    connections: []
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: noise_voice, max_voices: 1, allocation: {} }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#,
+        crate::kernel::POLY_ALLOCATION_OLDEST_STEAL
+    ));
+    let mut outputs = vec![vec![vec![0.0; CHARACTERIZATION_BLOCK_FRAMES]]];
+    let (first, second) = NOISE_SEED_CHANNEL_0.split_at(CHARACTERIZATION_BLOCK_FRAMES);
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], first);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], second, "a held voice keeps its noise state");
+        processor.note_on(64, 100);
+        processor.render_root_outputs(&mut outputs);
+        assert_eq!(outputs[0][0], first, "a stolen voice restarts at its seed");
+    });
+
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn poly_saturator_child_renders_driven_signed_output_without_realtime_allocation() {
+    // -0.25 driven by 6 dB (0.125 of the 48 dB range) with zero bias into tanh.
+    const EXPECTED: f32 = -0.461_185_16;
+    let mut processor = characterization_processor(&format!(
+        r#"
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }}
+module_definitions:
+  - type: saturated_voice
+    ports:
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: sat.audio_out }}
+    modules:
+      - {{ id: source, type: control_to_audio, defaults: {{ in: -0.25 }} }}
+      - {{ id: sat, type: saturator, defaults: {{ drive: 0.125, bias: 0.5, curve_select: 0.0 }} }}
+    connections:
+      - {{ from: source.out, to: sat.audio_in }}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: saturated_voice, max_voices: 1, allocation: {} }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#,
+        crate::kernel::POLY_ALLOCATION_REJECT_NEW
+    ));
+    let mut outputs = vec![vec![vec![0.0; CHARACTERIZATION_BLOCK_FRAMES]]];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        processor.render_root_outputs(&mut outputs);
+    });
+
+    assert_eq!(allocations, 0);
+    for sample in &outputs[0][0] {
+        assert!(
+            (sample - EXPECTED).abs() < 1e-6,
+            "sample {sample} versus {EXPECTED}"
+        );
+    }
+}
