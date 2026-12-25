@@ -1158,6 +1158,7 @@ pub(super) fn process_oscillator_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_lfo(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Lfo { phase, sample_rate } = state else {
         unreachable!()

@@ -35,6 +35,7 @@ pub(super) enum PerModuleState {
         sample_rate: f32,
         waveform: Waveform,
     },
+    #[cfg(test)]
     Lfo {
         phase: f32,
         sample_rate: f32,
@@ -438,6 +439,7 @@ impl PerModuleState {
                 release_start_level: 0.0,
                 sample_rate,
             },
+            #[cfg(test)]
             ModuleKind::Lfo => PerModuleState::Lfo {
                 phase: 0.0,
                 sample_rate,
@@ -753,7 +755,8 @@ impl PerModuleState {
             | ModuleKind::ControlMixer
             | ModuleKind::CurveMapper
             | ModuleKind::CompensationDelay
-            | ModuleKind::Oscillator => {
+            | ModuleKind::Oscillator
+            | ModuleKind::Lfo => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

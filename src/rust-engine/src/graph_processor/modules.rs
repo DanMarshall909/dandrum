@@ -5,6 +5,7 @@ pub(super) mod compensation_delay;
 pub(super) mod control_mixer;
 pub(super) mod curve_mapper;
 pub(super) mod gain;
+pub(super) mod lfo;
 pub(super) mod multiply;
 pub(super) mod noise;
 pub(super) mod oscillator;
