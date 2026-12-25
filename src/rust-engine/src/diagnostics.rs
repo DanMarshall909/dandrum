@@ -115,6 +115,8 @@ pub mod error_codes {
     pub const KERNEL_DOCUMENT_LEGACY_PARAMETERS: &str = "kernel.document.legacy_parameters";
     pub const KERNEL_DOCUMENT_LEGACY_BINDING: &str = "kernel.document.legacy_binding";
     pub const KERNEL_DOCUMENT_LEGACY_ASSET_BINDINGS: &str = "kernel.document.legacy_asset_bindings";
+    pub const KERNEL_DOCUMENT_PARAMETER_TIMING_TOO_IMMEDIATE: &str =
+        "kernel.document.parameter_timing_too_immediate";
     pub const KERNEL_DEFINITION_IMPLEMENTATION_UNSUPPORTED: &str =
         "kernel.definition.implementation_unsupported";
     pub const KERNEL_SCRIPT_DEFINITION_INVALID: &str = "kernel.definition.script_invalid";

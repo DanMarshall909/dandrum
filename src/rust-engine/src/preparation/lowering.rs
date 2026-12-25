@@ -7,13 +7,16 @@ use super::{
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::{
     CompileError, CompiledConstruction, CompiledNodeData, CompiledPatch, CompiledPortSpan,
-    CompiledResourceHandles, CompiledRootPort, CompiledSampleZone, RootBusPlan,
+    CompiledResourceHandles, CompiledRootPort, CompiledSampleZone, ControlRange, RootBusPlan,
     SampleInterpolation, SampleResourceHandle, SampleSelectionMode,
 };
 use crate::diagnostics;
 use crate::diagnostics::{Diagnostic, Severity};
 use crate::graph::{Cable, Graph, ModuleId, ModuleNode, PortDirection, PortRef, SignalType};
+use crate::kernel::POLY_DEFINITION;
 use crate::kernel::StaticValue;
+use crate::kernel::builtins::UNCLAMPED_RANGED_INPUTS;
+use crate::kernel::flatten::AtomicNode;
 use crate::kernel::flatten::FlattenedGraph;
 use crate::kernel::latency::LatencyPlan;
 use crate::render_settings::SampleRate;
@@ -24,6 +27,33 @@ pub(super) struct LoweredKernelGraph {
     pub(super) graph: Graph,
     pub(super) node_data: BTreeMap<String, CompiledNodeData>,
     pub(super) root_outputs: BTreeMap<String, crate::kernel::PortRef>,
+}
+
+/// The declared range of each control input of `node` that the render path
+/// enforces. A `poly` boundary only forwards its inputs, so the voice modules
+/// behind it enforce their own.
+fn enforced_control_ranges(node: &AtomicNode) -> BTreeMap<String, ControlRange> {
+    if node.definition() == POLY_DEFINITION {
+        return BTreeMap::new();
+    }
+    node.ports()
+        .iter()
+        .filter(|port| {
+            port.direction() == PortDirection::Input
+                && port.signal_type() == SignalType::Control
+                && !UNCLAMPED_RANGED_INPUTS.contains(&(node.definition(), port.name()))
+        })
+        .filter_map(|port| {
+            let default = port.control_default()?;
+            (default.min().is_some() || default.max().is_some()).then(|| {
+                let range = ControlRange {
+                    min: default.min().map_or(f32::NEG_INFINITY, |min| min as f32),
+                    max: default.max().map_or(f32::INFINITY, |max| max as f32),
+                };
+                (port.name().to_string(), range)
+            })
+        })
+        .collect()
 }
 
 pub(super) fn lower_kernel_graph(
@@ -73,6 +103,7 @@ pub(super) fn lower_kernel_graph(
         .map_err(|error| {
             KernelPreparationError::from(diagnostics::Diagnostics::from(error.to_diagnostic()))
         })?;
+        data.control_ranges = enforced_control_ranges(node);
         data.resources = resources
             .get(node.id().as_str())
             .cloned()

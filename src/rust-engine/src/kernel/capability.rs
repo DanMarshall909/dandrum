@@ -76,13 +76,30 @@ pub enum ParameterEditScope {
     Module,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// When a change to a control value takes effect. Ordered from the most
+/// immediate to the least.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ParameterUpdateTiming {
     #[default]
     Live,
     NextEvent,
     Preparation,
+}
+
+impl ParameterUpdateTiming {
+    pub const LIVE_NAME: &'static str = "live";
+    pub const NEXT_EVENT_NAME: &'static str = "next_event";
+    pub const PREPARATION_NAME: &'static str = "preparation";
+
+    /// The name documents and hosts use.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Live => Self::LIVE_NAME,
+            Self::NextEvent => Self::NEXT_EVENT_NAME,
+            Self::Preparation => Self::PREPARATION_NAME,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

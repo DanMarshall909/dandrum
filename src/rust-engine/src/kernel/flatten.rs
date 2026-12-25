@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::builtins::module_types;
 use crate::diagnostics::{Diagnostic, Diagnostics, Severity, error_codes};
 use crate::graph::{PortDirection, SignalType};
+use crate::kernel::capability::ParameterUpdateTiming;
 
 use super::{
     CONTROL_TO_AUDIO_DEFINITION, Connection, DefinitionImplementation, DefinitionRegistry,
@@ -712,6 +713,7 @@ fn promotion_node(id: &NodeId, input_channels: u32, output_channels: u32) -> Ato
                 channels: input_channels,
                 multiplicity: Multiplicity::default(),
                 control_default: None,
+                update_timing: ParameterUpdateTiming::default(),
             },
             ResolvedPort {
                 name: PROMOTION_OUTPUT_PORT.to_string(),
@@ -720,6 +722,7 @@ fn promotion_node(id: &NodeId, input_channels: u32, output_channels: u32) -> Ato
                 channels: output_channels,
                 multiplicity: Multiplicity::default(),
                 control_default: None,
+                update_timing: ParameterUpdateTiming::default(),
             },
         ],
         latency: 0,

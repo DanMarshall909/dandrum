@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::builtins::{
@@ -19,6 +19,7 @@ use crate::builtins::{
 };
 use crate::convolution::Convolution;
 use crate::diagnostics::error_codes;
+use crate::kernel::capability::ParameterUpdateTiming;
 use crate::kernel::{
     GraphDefinition, Node, NodeId, ResourceKind, ResourceOrigin, ResourceRef, StaticArg,
     StaticType, StaticValue,
@@ -313,8 +314,17 @@ fn gain_declares_audio_ports_and_a_tunable_gain_control() {
         .control_default()
         .expect("gain carries a control default");
     assert_eq!(default.default(), 1.0);
-    assert_eq!(default.min(), Some(0.0));
-    assert_eq!(default.max(), Some(4.0));
+    assert_eq!(
+        default.min(),
+        Some(GAIN_MIN),
+        "a negative gain is ordinary polarity inversion"
+    );
+    assert_eq!(default.max(), Some(GAIN_MAX));
+    assert_eq!(
+        [GAIN_MIN, GAIN_MAX],
+        [-4.0, 4.0],
+        "four times either polarity"
+    );
 }
 
 #[test]
@@ -324,7 +334,7 @@ fn adsr_tunable_controls_carry_declared_defaults_and_ranges() {
 
     for (name, default, min, max) in [
         (ports::ATTACK, 5.0, 0.0, 500.0),
-        (ports::DECAY, 30.0, 1.0, 5000.0),
+        (ports::DECAY, 30.0, ADSR_DECAY_MIN, 5000.0),
         (ports::SUSTAIN, 0.7, 0.0, 1.0),
         (ports::RELEASE, 200.0, 0.0, 10000.0),
     ] {
@@ -1108,8 +1118,188 @@ fn semitones_to_ratio_declares_a_ranged_semitone_input_and_a_ratio_output() {
         (default.min(), default.max()),
         (Some(SEMITONES_TO_RATIO_MIN), Some(SEMITONES_TO_RATIO_MAX))
     );
+    assert_eq!(
+        [SEMITONES_TO_RATIO_MIN, SEMITONES_TO_RATIO_MAX],
+        [-128.0, 128.0],
+        "the whole MIDI note span in either direction"
+    );
+    assert_eq!(default.unit(), Some(ControlDefault::UNIT_SEMITONES));
     let output = port_of(converter, ports::RATIO, PortDirection::Output);
     assert_eq!(output.signal_type(), SignalType::Control);
     assert_eq!(converter.ports().len(), 2);
     assert!(converter.static_params().is_empty());
+}
+
+/// The ranged control inputs of `registry`, as `(definition, port, default)`.
+fn ranged_control_inputs(
+    registry: &DefinitionRegistry,
+) -> impl Iterator<Item = (&str, &str, &ControlDefault)> {
+    registry.definitions().flat_map(|definition| {
+        definition.ports().iter().filter_map(move |port| {
+            let default = port.control_default()?;
+            (port.direction() == PortDirection::Input
+                && port.signal_type() == SignalType::Control
+                && (default.min().is_some() || default.max().is_some()))
+            .then(|| (definition.name(), port.name(), default))
+        })
+    })
+}
+
+#[test]
+fn every_ranged_builtin_control_input_declares_a_unit() {
+    let registry = builtin_registry();
+
+    let lacking: Vec<String> = ranged_control_inputs(&registry)
+        .filter(|(definition, port, _)| !UNITLESS_RANGED_INPUTS.contains(&(*definition, *port)))
+        .filter(|(_, _, default)| {
+            !default
+                .unit()
+                .is_some_and(|unit| ControlDefault::UNITS.contains(&unit))
+        })
+        .map(|(definition, port, default)| format!("{definition}.{port} ({:?})", default.unit()))
+        .collect();
+
+    assert!(
+        lacking.is_empty(),
+        "a ranged control input must declare a unit from {:?}, or a host cannot tell what its \
+         range measures; lacking: {lacking:?}",
+        ControlDefault::UNITS
+    );
+}
+
+#[test]
+fn every_unit_exemption_names_a_ranged_input_that_has_no_unit() {
+    let registry = builtin_registry();
+
+    for exemption in UNITLESS_RANGED_INPUTS {
+        assert!(
+            ranged_control_inputs(&registry).any(|(definition, port, default)| (definition, port)
+                == exemption
+                && default.unit().is_none()),
+            "{exemption:?} is exempt only while it is ranged and has no unit"
+        );
+    }
+}
+
+#[test]
+fn every_clamp_exemption_names_a_ranged_builtin_control_input() {
+    let registry = builtin_registry();
+
+    let stale: Vec<String> = UNCLAMPED_RANGED_INPUTS
+        .iter()
+        .filter(|exemption| {
+            !ranged_control_inputs(&registry)
+                .any(|(definition, port, _)| (definition, port) == **exemption)
+        })
+        .map(|(definition, port)| format!("{definition}.{port}"))
+        .collect();
+
+    assert!(
+        stale.is_empty(),
+        "a clamp exemption must name a ranged control input of a built-in, because a renamed or \
+         misspelt entry silently exempts nothing; not ranged control inputs: {stale:?}"
+    );
+}
+
+#[test]
+fn capability_discovery_exposes_the_unit_of_a_builtin_control_input() {
+    let patch = crate::kernel::document::load_kernel_patch_str(
+        "ports:\n  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }\nmodules:\n  - { id: amp, type: gain }\nconnections: []\n",
+    )
+    .expect("gain patch loads");
+
+    let manifest = patch.discover_capabilities();
+
+    let gain = manifest
+        .module_types
+        .iter()
+        .find(|definition| definition.name() == names::GAIN)
+        .expect("discovery lists gain");
+    let unit = gain
+        .ports()
+        .iter()
+        .find(|port| port.name() == ports::GAIN)
+        .and_then(|port| port.control_default())
+        .and_then(ControlDefault::unit);
+    assert_eq!(unit, Some(ControlDefault::UNIT_GAIN));
+}
+
+/// The built-in control inputs whose DSP latches the value when a note or
+/// trigger starts, as `(definition, port)`.
+fn latched_inputs() -> BTreeSet<(String, String)> {
+    let mut latched: BTreeSet<(String, String)> = [
+        (names::SAMPLER, ports::START),
+        (names::SAMPLE_PLAYER, ports::START_OFFSET),
+        (names::SAMPLE_ZONE_SELECTOR, ports::VARIATION),
+        (names::SAMPLE_SLICER, ports::SLICE_INDEX),
+        (names::SAMPLE_MAP_PLAYER, ports::START_OFFSET),
+        (names::SAMPLE_MAP_PLAYER, ports::VARIATION),
+    ]
+    .map(|(definition, port)| (definition.to_string(), port.to_string()))
+    .into();
+    for group in 1..=names::SAMPLE_MAP_CONTROL_GROUPS {
+        for control in [ports::START_OFFSET, ports::VARIATION] {
+            latched.insert((
+                names::SAMPLE_MAP_PLAYER.to_string(),
+                format!("group_{group}_{control}"),
+            ));
+        }
+    }
+    latched
+}
+
+#[test]
+fn builtin_control_inputs_declare_next_event_exactly_where_the_dsp_latches_them() {
+    let registry = builtin_registry();
+    let timed = |timing| -> BTreeSet<(String, String)> {
+        registry
+            .definitions()
+            .flat_map(|definition| {
+                definition
+                    .ports()
+                    .iter()
+                    .filter(move |port| {
+                        port.direction() == PortDirection::Input
+                            && port.signal_type() == SignalType::Control
+                            && port.update_timing() == timing
+                    })
+                    .map(|port| (definition.name().to_string(), port.name().to_string()))
+            })
+            .collect()
+    };
+
+    assert_eq!(
+        timed(ParameterUpdateTiming::NextEvent),
+        latched_inputs(),
+        "these inputs are read only when a note starts, so claiming live would promise a host an \
+         audible change that never comes"
+    );
+    assert_eq!(
+        timed(ParameterUpdateTiming::Preparation),
+        BTreeSet::new(),
+        "no built-in control input is consumed at preparation"
+    );
+}
+
+#[test]
+fn every_timing_name_is_the_name_documents_use() {
+    for timing in [
+        ParameterUpdateTiming::Live,
+        ParameterUpdateTiming::NextEvent,
+        ParameterUpdateTiming::Preparation,
+    ] {
+        let written: ParameterUpdateTiming =
+            serde_yaml::from_str(timing.name()).expect("a timing name parses");
+        assert_eq!(written, timing);
+    }
+}
+
+#[test]
+fn the_normalised_unit_keeps_the_spelling_parameter_consumers_recognise() {
+    assert_eq!(
+        crate::kernel::ControlDefault::UNIT_NORMALIZED,
+        "normalised",
+        "because the Trigger parameter display hides the unit only for this exact spelling, \
+         and public parameters reported it before ports declared units"
+    );
 }

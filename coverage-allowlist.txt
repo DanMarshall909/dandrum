@@ -62,46 +62,46 @@ strict src/rust-engine/src/preparation/sample_assets.rs
 
 # The checked-in schema is compiled into the binary. Its construction failure
 # can occur only if that source asset is corrupted at build time.
-allow src/rust-engine/src/kernel/document.rs:1043 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:1045 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:1046 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:1048 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1050 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1052 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1053 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1055 embedded schema validator failure
 
 # The external schema rejects blank preset target names before alias resolution.
-allow src/rust-engine/src/kernel/document.rs:1100 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:1102 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:1105 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:1158 schema rejects blank asset alias
-allow src/rust-engine/src/kernel/document.rs:1160 schema rejects blank asset alias
-allow src/rust-engine/src/kernel/document.rs:1163 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1107 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1109 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1112 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1165 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1167 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1170 schema rejects blank asset alias
 
 # The resource arm is entered only after matching StaticType::Resource.
-allow src/rust-engine/src/kernel/document.rs:1179 resource type was already matched
+allow src/rust-engine/src/kernel/document.rs:1186 resource type was already matched
 
 # Legacy binding syntax is rejected by the earlier YAML-shape pass.
-allow src/rust-engine/src/kernel/document.rs:1614 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1615 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1616 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1617 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1618 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1619 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1620 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1621 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1627 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1628 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1629 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1630 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1631 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1632 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1633 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1634 earlier legacy binding validation
 
 # Declared root inputs always have an interface entry, including empty targets.
-allow src/rust-engine/src/kernel/flatten.rs:400 declared root input has interface entry
+allow src/rust-engine/src/kernel/flatten.rs:401 declared root input has interface entry
 
 # A validated built-in map player always has an integer max_voices default.
-allow src/rust-engine/src/kernel/flatten.rs:144 validated map player voice count is present
-allow src/rust-engine/src/kernel/flatten.rs:161 validated map player choke mode default is present
-allow src/rust-engine/src/kernel/flatten.rs:165 validated map player choke fade default is present
+allow src/rust-engine/src/kernel/flatten.rs:145 validated map player voice count is present
+allow src/rust-engine/src/kernel/flatten.rs:162 validated map player choke mode default is present
+allow src/rust-engine/src/kernel/flatten.rs:166 validated map player choke fade default is present
 
 # Poly static arguments and synthesized ports are checked before flattening.
-allow src/rust-engine/src/kernel/flatten.rs:553 validated poly port resolution
-allow src/rust-engine/src/kernel/flatten.rs:557 validated poly definition argument
-allow src/rust-engine/src/kernel/flatten.rs:562 validated positive poly voice count
-allow src/rust-engine/src/kernel/flatten.rs:564 validated poly voice count type
-allow src/rust-engine/src/kernel/flatten.rs:570 validated poly allocation policy
+allow src/rust-engine/src/kernel/flatten.rs:554 validated poly port resolution
+allow src/rust-engine/src/kernel/flatten.rs:558 validated poly definition argument
+allow src/rust-engine/src/kernel/flatten.rs:563 validated positive poly voice count
+allow src/rust-engine/src/kernel/flatten.rs:565 validated poly voice count type
+allow src/rust-engine/src/kernel/flatten.rs:571 validated poly allocation policy
 
 # Public package references have a UTF-8 package name; the remaining lines are
 # panic branches in tests that assert the successful package/resource path.

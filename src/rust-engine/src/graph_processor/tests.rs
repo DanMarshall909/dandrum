@@ -6566,6 +6566,7 @@ fn kernel_migrated_examples_load_and_prepare() {
         "examples/patches/minimal-event-osc-vca.yaml",
         "examples/patches/envelope-ducking.yaml",
         "examples/patches/envelope-filter-modulation.yaml",
+        "examples/patches/modulation-base-and-depth.yaml",
         "examples/patches/synthetic-hats.yaml",
         "examples/patches/synthetic-snare.yaml",
     ];
@@ -6582,6 +6583,63 @@ fn kernel_migrated_examples_load_and_prepare() {
             .unwrap_or_else(|e| panic!("{fixture} should parse as kernel patch: {e:?}"));
         prepare_kernel_patch(&patch, &settings)
             .unwrap_or_else(|e| panic!("{fixture} should prepare: {e:?}"));
+    }
+}
+
+#[test]
+fn modulation_example_swell_macro_adds_depth_to_the_sustain_parameter() {
+    const SAMPLE_RATE_HZ: u32 = 48_000;
+    const FRAMES: usize = 4_096;
+    // Past the 5 ms attack and 30 ms decay of the envelope.
+    const SUSTAINING: usize = 2_048;
+    const SUSTAIN: f32 = 0.5;
+    const SWELL_DEPTH: f32 = 0.4;
+    let yaml = read_repo_fixture("examples/patches/modulation-base-and-depth.yaml")
+        .expect("modulation example exists");
+    let patch = load_kernel_patch_str(&yaml).expect("modulation example loads");
+    let settings = RenderSettings {
+        sample_rate_hz: SAMPLE_RATE_HZ,
+        block_size_frames: 128,
+        duration_frames: FRAMES as u64,
+    };
+    let prepared = prepare_kernel_graph_with_buses(
+        patch.root(),
+        patch.registry(),
+        &settings,
+        &HostBuses::new()
+            .with_input("sustain", 1)
+            .with_input("swell", 1)
+            .with_output("master", 1),
+    )
+    .expect("modulation example prepares");
+    let render = |swell: f32| {
+        let inputs = BTreeMap::from([
+            ("sustain".to_string(), vec![vec![SUSTAIN; FRAMES]]),
+            ("swell".to_string(), vec![vec![swell; FRAMES]]),
+        ]);
+        render_kernel_offline_named_with_inputs(
+            &prepared,
+            vec![note_on_value(0, 60, 100)],
+            &PreparedSamplerAssets::empty(),
+            &inputs,
+        )
+        .expect("modulation example renders")
+        .remove(0)
+        .1
+        .remove(0)
+    };
+
+    let base = render(0.0);
+    let swelled = render(1.0);
+
+    assert!(base[SUSTAINING..].iter().any(|sample| sample.abs() > 0.05));
+    for (frame, (base, swelled)) in base.iter().zip(&swelled).enumerate().skip(SUSTAINING) {
+        let expected = base * (SUSTAIN + SWELL_DEPTH) / SUSTAIN;
+        assert!(
+            (swelled - expected).abs() < 1e-5,
+            "frame {frame}: the sustain reads 0.5 + 1.0 * 0.4 = 0.9 instead of 0.5, so {base} \
+             becomes {expected}, not {swelled}"
+        );
     }
 }
 

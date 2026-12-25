@@ -32,7 +32,14 @@ This change is the engine-only first slice of #8. The owner accepted its six des
 - Specify velocity as a raw linear source (`velocity / 127`) that has no effect on level unless a
   cable routes it; any response curve is an ordinary module in the graph.
 
-Not in this change: macro versus host-automation precedence (undecided), an engine read-out of
+- Specify the plugin convention `destination = clamp(base + source × depth)` as the documented
+  modulation form, built from `control_multiply` and `control_mixer`, and decide macro versus
+  host-automation precedence: they combine, the parameter as base and the macro as a source with
+  depth.
+- Widen `gain.gain`'s declared range to `-4.0..4.0` so that polarity inversion stays legal once
+  clamping applies.
+
+Not in this change: an engine read-out of
 effective modulated values, typed unit domains with preparation-time compatibility checks, Trigger
 UI presentation of base and effective values, and voice completion semantics (owned by #9).
 

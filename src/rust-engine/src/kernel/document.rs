@@ -993,6 +993,13 @@ fn load_kernel_document_str(
         &registry,
         &origin,
     )?;
+    for defined_module in &document.module_definitions {
+        if let Some(definition) = registry.get(&defined_module.definition_type) {
+            let derived = registry.with_derived_update_timing(definition);
+            registry = registry.with_definition(derived);
+        }
+    }
+    let root = registry.with_derived_update_timing(&root);
     if require_output
         && !root
             .ports()
@@ -1271,7 +1278,7 @@ fn resolve_alias_metadata(
         .unwrap_or_else(|| match leaf {
             "pitch_ratio" => "ratio".into(),
             "pan" => "pan".into(),
-            _ => "normalised".into(),
+            _ => ControlDefault::UNIT_NORMALIZED.into(),
         });
     let domain = alias.domain.unwrap_or_else(|| match leaf {
         "pan" => ParameterDomain::Pan,
@@ -1295,17 +1302,23 @@ fn resolve_alias_metadata(
         }
         _ => ParameterEditScope::Instrument,
     });
-    let update_timing = alias.update_timing.unwrap_or_else(|| {
-        if leaf == "start_offset"
-            || target.is_some_and(|port_ref| {
-                port_ref.port() == "start_offset" || port_ref.port().ends_with("_start_offset")
-            })
-        {
-            ParameterUpdateTiming::NextEvent
-        } else {
-            ParameterUpdateTiming::Live
-        }
-    });
+    let update_timing = alias.update_timing.unwrap_or(port.update_timing());
+    if update_timing < port.update_timing() {
+        return Err(Box::new(
+            Diagnostic::new(
+                error_codes::KERNEL_DOCUMENT_PARAMETER_TIMING_TOO_IMMEDIATE,
+                Severity::Error,
+                format!(
+                    "preset target {} declares update_timing {}, but the input it maps to applies a change at {}",
+                    alias.name,
+                    update_timing.name(),
+                    port.update_timing().name()
+                ),
+            )
+            .with_expected(port.update_timing().name())
+            .with_actual(update_timing.name()),
+        ));
+    }
     Ok(ParameterMetadata {
         id: alias.name.clone(),
         port_name: alias.maps_to.clone(),

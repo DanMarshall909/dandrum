@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::diagnostics::{Diagnostic, Diagnostics, Severity, error_codes};
 use crate::graph::{PortDirection, SignalType};
+use capability::ParameterUpdateTiming;
 
 /// Definition name of the feedback-delay primitive: the only node through which
 /// a routing cycle (audio or control) is legal.
@@ -374,6 +375,28 @@ pub struct ControlDefault {
 }
 
 impl ControlDefault {
+    pub const UNIT_HZ: &'static str = "hz";
+    pub const UNIT_MS: &'static str = "ms";
+    pub const UNIT_S: &'static str = "s";
+    pub const UNIT_DB: &'static str = "db";
+    pub const UNIT_RATIO: &'static str = "ratio";
+    pub const UNIT_SEMITONES: &'static str = "semitones";
+    pub const UNIT_NORMALIZED: &'static str = "normalised";
+    pub const UNIT_GAIN: &'static str = "gain";
+    pub const UNIT_SAMPLES: &'static str = "samples";
+    /// Every unit a built-in control input may declare.
+    pub const UNITS: [&'static str; 9] = [
+        Self::UNIT_HZ,
+        Self::UNIT_MS,
+        Self::UNIT_S,
+        Self::UNIT_DB,
+        Self::UNIT_RATIO,
+        Self::UNIT_SEMITONES,
+        Self::UNIT_NORMALIZED,
+        Self::UNIT_GAIN,
+        Self::UNIT_SAMPLES,
+    ];
+
     pub fn new(default: f64) -> Self {
         Self {
             default,
@@ -429,6 +452,7 @@ pub struct Port {
     channels: ChannelCount,
     multiplicity: Multiplicity,
     control_default: Option<ControlDefault>,
+    update_timing: ParameterUpdateTiming,
     maps_to: Vec<PortRef>,
     maps_from: Vec<PortRef>,
 }
@@ -446,6 +470,7 @@ impl Port {
             channels: channels.into(),
             multiplicity: Multiplicity::default(),
             control_default: None,
+            update_timing: ParameterUpdateTiming::default(),
             maps_to: Vec::new(),
             maps_from: Vec::new(),
         }
@@ -463,6 +488,7 @@ impl Port {
             channels: channels.into(),
             multiplicity: Multiplicity::default(),
             control_default: None,
+            update_timing: ParameterUpdateTiming::default(),
             maps_to: Vec::new(),
             maps_from: Vec::new(),
         }
@@ -470,6 +496,11 @@ impl Port {
 
     pub fn with_control_default(mut self, control_default: ControlDefault) -> Self {
         self.control_default = Some(control_default);
+        self
+    }
+
+    pub fn with_update_timing(mut self, update_timing: ParameterUpdateTiming) -> Self {
+        self.update_timing = update_timing;
         self
     }
 
@@ -521,6 +552,11 @@ impl Port {
     pub fn multiplicity(&self) -> Multiplicity {
         self.multiplicity
     }
+
+    /// When a change to this control input takes effect.
+    pub fn update_timing(&self) -> ParameterUpdateTiming {
+        self.update_timing
+    }
 }
 
 /// Public port facts shared by definition discovery and prepared-graph
@@ -534,6 +570,7 @@ pub struct PortMetadata {
     channels: ChannelCount,
     multiplicity: Multiplicity,
     control_default: Option<ControlDefault>,
+    update_timing: ParameterUpdateTiming,
 }
 
 impl PortMetadata {
@@ -545,6 +582,7 @@ impl PortMetadata {
             channels: port.channels().clone(),
             multiplicity: port.multiplicity(),
             control_default: port.control_default().cloned(),
+            update_timing: port.update_timing(),
         }
     }
 
@@ -556,6 +594,7 @@ impl PortMetadata {
             channels: ChannelCount::Literal(port.channels()),
             multiplicity: port.multiplicity(),
             control_default: port.control_default().cloned(),
+            update_timing: port.update_timing(),
         }
     }
 
@@ -577,6 +616,11 @@ impl PortMetadata {
 
     pub fn multiplicity(&self) -> Multiplicity {
         self.multiplicity
+    }
+
+    /// When a change to this control input takes effect.
+    pub fn update_timing(&self) -> ParameterUpdateTiming {
+        self.update_timing
     }
 
     pub fn control_default(&self) -> Option<&ControlDefault> {
@@ -897,6 +941,7 @@ pub struct ResolvedPort {
     channels: u32,
     multiplicity: Multiplicity,
     control_default: Option<ControlDefault>,
+    update_timing: ParameterUpdateTiming,
 }
 
 impl ResolvedPort {
@@ -922,6 +967,11 @@ impl ResolvedPort {
 
     pub fn multiplicity(&self) -> Multiplicity {
         self.multiplicity
+    }
+
+    /// When a change to this control input takes effect.
+    pub fn update_timing(&self) -> ParameterUpdateTiming {
+        self.update_timing
     }
 }
 
@@ -991,6 +1041,64 @@ impl DefinitionRegistry {
 
     pub fn discover(&self, name: &str) -> Option<DefinitionMetadata> {
         self.get(name).map(GraphDefinition::metadata)
+    }
+
+    /// `definition` with each control input's timing raised to that of the
+    /// inputs it forwards to, however deeply they nest.
+    pub(crate) fn with_derived_update_timing(
+        &self,
+        definition: &GraphDefinition,
+    ) -> GraphDefinition {
+        let mut derived = definition.clone();
+        for port in &mut derived.ports {
+            if port.direction == PortDirection::Input && port.signal_type == SignalType::Control {
+                port.update_timing =
+                    self.forwarded_update_timing(definition, port, &mut Vec::new());
+            }
+        }
+        derived
+    }
+
+    /// The least immediate timing among `port` and every input it forwards to.
+    /// `visiting` stops a recursive definition, which compilation rejects.
+    fn forwarded_update_timing<'a>(
+        &'a self,
+        definition: &'a GraphDefinition,
+        port: &'a Port,
+        visiting: &mut Vec<(&'a str, &'a str)>,
+    ) -> ParameterUpdateTiming {
+        let key = (definition.name(), port.name());
+        if visiting.contains(&key) {
+            return port.update_timing;
+        }
+        visiting.push(key);
+        let mut timing = port.update_timing;
+        for target in &port.maps_to {
+            let forwarded = definition
+                .node(target.node())
+                .and_then(|node| self.node_definition(node))
+                .and_then(|inner| {
+                    let port = inner.ports.iter().find(|port| {
+                        port.direction == PortDirection::Input && port.name == target.port()
+                    })?;
+                    Some(self.forwarded_update_timing(inner, port, visiting))
+                });
+            timing = timing.max(forwarded.unwrap_or_default());
+        }
+        visiting.pop();
+        timing
+    }
+
+    /// The definition whose ports `node` exposes: for a `poly` region, the one
+    /// it wraps.
+    fn node_definition(&self, node: &Node) -> Option<&GraphDefinition> {
+        if node.definition_ref != POLY_DEFINITION {
+            return self.get(&node.definition_ref);
+        }
+        match node.static_args.get(POLY_WRAPPED_DEFINITION_PARAM) {
+            Some(StaticArg::Literal(StaticValue::String(wrapped))) => self.get(wrapped),
+            _ => None,
+        }
     }
 
     /// Every registered definition, in name order. Capability discovery and
@@ -1311,6 +1419,7 @@ impl GraphDefinition {
                     channels,
                     multiplicity: port.multiplicity(),
                     control_default: port.control_default().cloned(),
+                    update_timing: port.update_timing(),
                 }
             })
             .collect()
@@ -1422,6 +1531,7 @@ impl GraphDefinition {
             channels: 1,
             multiplicity: Multiplicity::SingleSource,
             control_default: None,
+            update_timing: ParameterUpdateTiming::default(),
         }];
         seen.insert((true, POLY_NOTE_EVENTS_INPUT.to_string()));
 

@@ -5613,7 +5613,12 @@ fn kernel_cli_override_validates_builtin_control_range_boundaries() {
         "ports:\n  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }\nmodules:\n  - { id: amp, type: gain }\nconnections: []\n",
     )
     .expect("gain patch loads");
-    for value in ["0", "4"] {
+    let [minimum, maximum] = [
+        crate::kernel::builtins::GAIN_MIN,
+        crate::kernel::builtins::GAIN_MAX,
+    ];
+    for value in [minimum.to_string(), maximum.to_string()] {
+        let value = value.as_str();
         let mut candidate = patch.clone();
         candidate
             .apply_cli_override("amp", "gain", value, None)
@@ -5625,7 +5630,12 @@ fn kernel_cli_override_validates_builtin_control_range_boundaries() {
             Some(&value.parse::<f64>().unwrap())
         );
     }
-    for value in ["-0.1", "4.1", "NaN"] {
+    for value in [
+        (minimum - 0.1).to_string(),
+        (maximum + 0.1).to_string(),
+        "NaN".to_string(),
+    ] {
+        let value = value.as_str();
         let mut candidate = patch.clone();
         assert!(
             candidate
@@ -8442,5 +8452,247 @@ connections:
             load_kernel_patch_str(&invalid_yaml).is_err(),
             "expected invalid preset_surface metadata to fail:\n{invalid_alias}"
         );
+    }
+}
+
+mod parameter_update_timing {
+    //! Parameter timing comes from the input a parameter drives, never from
+    //! its name (`modulation-semantics`, issue #8).
+
+    use super::*;
+    use crate::kernel::capability::ParameterUpdateTiming;
+
+    /// A patch whose root control `control` drives `targets`, published as the
+    /// parameter `name` with `declared` appended to its alias.
+    fn timed_patch(name: &str, targets: &str, declared: &str) -> String {
+        format!(
+            r#"
+ports:
+  - {{ name: control, direction: input, signal: control, channels: 1, default: 0.0, min: 0.0, max: 1.0, maps_to: {targets} }}
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }}
+preset_surface:
+  parameters:
+    - {{ name: {name}, maps_to: control{declared} }}
+modules:
+  - {{ id: amp, type: gain }}
+  - {{ id: sampler, type: sampler, static: {{ sample: {{ kind: sample, path: hit.wav }} }} }}
+  - {{ id: player, type: sample_player, static: {{ source: hit, region: body, channels: 1 }} }}
+  - {{ id: slicer, type: sample_slicer, static: {{ source: hit, slice_table: hit, channels: 1 }} }}
+  - {{ id: map, type: sample_map_player, static: {{ sample_map: kit, channels: 1 }} }}
+connections: []
+"#
+        )
+    }
+
+    fn timing_of(yaml: &str) -> ParameterUpdateTiming {
+        load_kernel_patch_str(yaml)
+            .expect("timing patch loads")
+            .discover_parameters()[0]
+            .update_timing
+    }
+
+    fn declared(timing: ParameterUpdateTiming) -> String {
+        format!(", update_timing: {}", timing.name())
+    }
+
+    #[test]
+    fn a_parameter_on_a_latched_input_reports_next_event() {
+        for target in [
+            "sampler.start",
+            "player.start_offset",
+            "slicer.slice_index",
+            "map.start_offset",
+            "map.variation",
+            "map.group_1_variation",
+        ] {
+            assert_eq!(
+                timing_of(&timed_patch("opaque", target, "")),
+                ParameterUpdateTiming::NextEvent,
+                "{target} is read when a note starts"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parameter_name_does_not_decide_its_timing() {
+        for name in ["start_offset", "kick.start_offset"] {
+            assert_eq!(
+                timing_of(&timed_patch(name, "amp.gain", "")),
+                ParameterUpdateTiming::Live,
+                "{name} drives gain.gain, which is read every sample"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parameter_may_not_claim_a_more_immediate_timing_than_its_port() {
+        let failure = load_kernel_patch_str(&timed_patch(
+            "Sample Start",
+            "player.start_offset",
+            &declared(ParameterUpdateTiming::Live),
+        ))
+        .expect_err("live promises a change the engine only applies at the next note");
+
+        let diagnostic = failure.errors().next().expect("a diagnostic");
+        assert_eq!(
+            diagnostic.error_code(),
+            error_codes::KERNEL_DOCUMENT_PARAMETER_TIMING_TOO_IMMEDIATE
+        );
+        for named in [
+            "Sample Start",
+            ParameterUpdateTiming::LIVE_NAME,
+            ParameterUpdateTiming::NEXT_EVENT_NAME,
+        ] {
+            assert!(
+                diagnostic.message().contains(named),
+                "the author needs the parameter and both timings to fix it, but {named:?} is \
+                 missing from {:?}",
+                diagnostic.message()
+            );
+        }
+    }
+
+    #[test]
+    fn a_parameter_may_claim_its_port_timing_or_a_less_immediate_one() {
+        for (target, timing) in [
+            ("amp.gain", ParameterUpdateTiming::Live),
+            ("amp.gain", ParameterUpdateTiming::Preparation),
+            ("player.start_offset", ParameterUpdateTiming::NextEvent),
+            ("player.start_offset", ParameterUpdateTiming::Preparation),
+        ] {
+            assert_eq!(
+                timing_of(&timed_patch("opaque", target, &declared(timing))),
+                timing,
+                "{target} may be published as {}",
+                timing.name()
+            );
+        }
+    }
+
+    #[test]
+    fn a_fan_out_takes_the_least_immediate_timing_of_its_inputs() {
+        let targets = "[amp.gain, player.start_offset]";
+        assert_eq!(
+            timing_of(&timed_patch("opaque", targets, "")),
+            ParameterUpdateTiming::NextEvent,
+            "the change is only fully audible from the next note"
+        );
+        load_kernel_patch_str(&timed_patch(
+            "opaque",
+            targets,
+            &declared(ParameterUpdateTiming::Live),
+        ))
+        .expect_err("one of the two inputs cannot change live");
+    }
+
+    /// `level` and `offset` of a defined voice, reached through a `poly` region.
+    const NESTED_PATCH: &str = r#"
+ports:
+  - { name: offset, direction: input, signal: control, channels: 1, default: 0.0, min: 0.0, max: 1.0, maps_to: voices.offset }
+  - { name: level, direction: input, signal: control, channels: 1, default: 1.0, min: 0.0, max: 1.0, maps_to: voices.level }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }
+preset_surface:
+  parameters:
+    - { name: offset, maps_to: offset }
+    - { name: level, maps_to: level }
+module_definitions:
+  - type: outer_voice
+    ports:
+      - { name: offset, direction: input, signal: control, channels: 1, default: 0.0, maps_to: inner.offset }
+      - { name: level, direction: input, signal: control, channels: 1, default: 1.0, maps_to: inner.level }
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: inner.audio }
+    modules:
+      - { id: inner, type: inner_voice }
+    connections: []
+  - type: inner_voice
+    ports:
+      - { name: offset, direction: input, signal: control, channels: 1, default: 0.0, maps_to: player.start_offset }
+      - { name: level, direction: input, signal: control, channels: 1, default: 1.0, maps_to: player.level }
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: player.audio }
+    modules:
+      - { id: player, type: sample_player, static: { source: hit, region: body, channels: 1 } }
+    connections:
+      - { from: voice.gate, to: player.trigger }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: voices, type: poly, static: { definition: outer_voice, max_voices: 2, allocation: oldest_steal } }
+connections:
+  - { from: midi.events, to: voices.notes }
+"#;
+
+    #[test]
+    fn timing_is_derived_through_defined_modules_and_poly_regions() {
+        let patch = load_kernel_patch_str(NESTED_PATCH).expect("nested patch loads");
+
+        let timings: Vec<(String, ParameterUpdateTiming)> = patch
+            .discover_parameters()
+            .into_iter()
+            .map(|parameter| (parameter.id, parameter.update_timing))
+            .collect();
+
+        assert_eq!(
+            timings,
+            [
+                ("offset".to_string(), ParameterUpdateTiming::NextEvent),
+                ("level".to_string(), ParameterUpdateTiming::Live),
+            ]
+        );
+    }
+
+    #[test]
+    fn discovery_reports_the_derived_timing_of_a_defined_module_port() {
+        let patch = load_kernel_patch_str(NESTED_PATCH).expect("nested patch loads");
+        let manifest = patch.discover_capabilities();
+
+        for name in ["outer_voice", "inner_voice"] {
+            let definition = manifest
+                .module_types
+                .iter()
+                .find(|definition| definition.name() == name)
+                .expect("discovery lists the defined module");
+            let timing = |port_name: &str| {
+                definition
+                    .ports()
+                    .iter()
+                    .find(|port| port.name() == port_name)
+                    .expect("discovery lists the port")
+                    .update_timing()
+            };
+            assert_eq!(
+                timing("offset"),
+                ParameterUpdateTiming::NextEvent,
+                "{name}.offset only reaches a latched input"
+            );
+            assert_eq!(timing("level"), ParameterUpdateTiming::Live);
+        }
+    }
+
+    #[test]
+    fn checked_in_latched_parameters_report_next_event() {
+        for (document, parameter) in [
+            ("advanced-drum-kit.yaml", "drums.variation"),
+            ("advanced-drum-kit.yaml", "drums.snare.variation"),
+            ("advanced-drum-kit.yaml", "drums.open_hat.variation"),
+            ("advanced-break-slicer.yaml", "break.slice_index"),
+        ] {
+            let patch = load_kernel_patch_file(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../examples/patches")
+                    .join(document),
+            )
+            .expect("checked-in patch loads");
+
+            let discovered = patch
+                .discover_parameters()
+                .into_iter()
+                .find(|candidate| candidate.id == parameter)
+                .expect("parameter is published");
+
+            assert_eq!(
+                discovered.update_timing,
+                ParameterUpdateTiming::NextEvent,
+                "{document} {parameter} is latched by the DSP"
+            );
+        }
     }
 }

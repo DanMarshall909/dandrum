@@ -102,6 +102,18 @@ How to read the table:
 Latched inputs for the timing task: `sampler.start`, `sample_player.start_offset`,
 `sample_slicer.slice_index`, and `sample_map_player.start_offset`, `.variation`,
 `.group_N_start_offset`, `.group_N_variation`. `sampler.start` is not named in the design.
+`sample_zone_selector.variation` also declares `next_event`: nothing executes it, and a selector acts
+only on note events, so `live` would be the riskier claim.
+
+Derived timing limits:
+
+- A `$LIB` package instance is resolved at preparation, after parameter metadata is built, so a
+  parameter mapped into one reports `live` and no ordering check applies. The shipped packages
+  publish no control input that reaches a latched one.
+- Timing follows port mappings, not cables. A parameter that reaches a latched input through a cable
+  from another module takes the timing of the input it maps to.
+- `web/trigger/engine/kernel-projection.mjs` (`inferUpdateTiming`) still derives timing from names
+  for the browser preview, which does not read the engine metadata.
 
 ## 1.2 Documents the timing and clamping tasks could affect
 
@@ -159,3 +171,37 @@ proof.
 Documents with such cables: the patches under `examples/patches/` (including `drums/`), the two
 `drum_machine` and `drum_voice` entries in `src/rust-engine/module-library/1.0.0/`, and the frozen
 copies under `src/rust-engine/tests/fixtures/unify-graph-kernel/legacy/`.
+
+## 6.3 Render comparison after clamping
+
+`render_baseline_tests.rs` re-rendered every document in
+`src/rust-engine/tests/fixtures/modulation-baseline/render-digests.txt`, recorded at `d8d7c576` plus
+the test itself, after destination clamping landed. **No line differs**, so no patch was corrected,
+no range was widened for a document and no baseline line was re-recorded. Lowering `gain.gain`'s
+maximum to 1.0 as a fault injection changed 16 or more lines, so the comparison does see clamping.
+
+Limits of the comparison: 12288 frames per document at fixed notes; public controls only at their
+defaults and at both declared extremes; the 40 frozen `legacy/` documents do not load through the
+kernel path and are recorded only by their load diagnostic.
+Three documents render silence in every variant (`examples/patches/script-drum-event-router.yaml` and
+the standalone `drum_machine` and `drum_voice` library entries), so their hashes prove little. The
+hashes are of exact float bits and may be platform-specific.
+
+### Declared ranges that disagreed with the DSP
+
+| Port | Resolution |
+|---|---|
+| `adsr.decay` | Minimum corrected from 1 to 0: the DSP reads 0..1 as a normalized position, so clamping to 1 turned the shortest decay into the longest. |
+| `spectral_processor.threshold` | **Not clamped** (`UNCLAMPED_RANGED_INPUTS`). It declares -100..0 dB with a default of -40, and the DSP reads `value * 80 - 40` dB. Open: decide the port's real range and unit. |
+
+### Behaviour that clamping newly narrows (no checked-in document or test relies on it)
+
+- `curve_mapper.scale` and `.offset` stop at -64..64; the DSP accepted any value and limited only its
+  output to +/-1000000. A patch that mapped 0..1 onto milliseconds or hertz this way is now limited.
+- `sample_map_player.group_N_start_offset` and `.group_N_variation` stop at 0; a negative group
+  value used to act as a relative offset before the combined sum was clamped.
+- `oscillator.pitch` 0..64, `slew.time_ms` up to 5000, `decay.time_ms` 1..5000,
+  `sample_slicer.level` 0..4, `spectral_processor.mix` 0..1 and `curve_mapper.bias` -1..1 were
+  unclamped in the DSP.
+
+Infinite and NaN samples are not clamped: several DSP functions read them as "use the default".

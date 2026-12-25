@@ -999,6 +999,33 @@ modules:
     }
 
     #[test]
+    fn render_command_renders_the_modulation_example() {
+        const EXAMPLE: &str = "modulation-base-and-depth.yaml";
+        let patch_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/patches")
+            .join(EXAMPLE);
+        let output = temp_wav_path(EXAMPLE, "render");
+
+        let result = run([
+            "dandrum-cli".to_string(),
+            "render".to_string(),
+            patch_path.to_string_lossy().to_string(),
+            "--output".to_string(),
+            output.to_string_lossy().to_string(),
+            DURATION_FRAMES_FLAG.to_string(),
+            "48000".to_string(),
+        ]);
+
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let bytes = fs::read(&output).expect("WAV should be readable");
+        assert!(
+            bytes[WAV_HEADER_BYTES..].iter().any(|byte| *byte != 0),
+            "{EXAMPLE} should be audible for the CLI test note"
+        );
+        let _ = fs::remove_file(output);
+    }
+
+    #[test]
     fn render_command_rejects_legacy_patch_without_rendering_a_wav() {
         let patch_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/unify-graph-kernel/legacy/event-routing-drum-machine.yaml");

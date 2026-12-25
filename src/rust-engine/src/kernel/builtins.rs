@@ -44,6 +44,7 @@ use crate::convolution::Convolution;
 use crate::graph::SignalType;
 use crate::graph::builtin_ports as ports;
 
+use super::capability::ParameterUpdateTiming;
 use super::{
     ChannelCount, ControlDefault, DefinitionRegistry, GraphDefinition, LatencySpec, Multiplicity,
     POLY_ALLOCATION_OLDEST_STEAL, POLY_ALLOCATION_PARAM, POLY_ALLOCATION_QUIETEST_STEAL,
@@ -54,6 +55,30 @@ use super::{
 
 const MONO: u32 = 1;
 
+/// Ranged built-in control inputs that declare no unit, as `(definition,
+/// port)`. The ADSR times are read as milliseconds above 1 and as a normalized
+/// position otherwise, so neither unit is true until issue #62 decides.
+pub const UNITLESS_RANGED_INPUTS: [(&str, &str); 3] = [
+    (names::ADSR, ports::ATTACK),
+    (names::ADSR, ports::DECAY),
+    (names::ADSR, ports::RELEASE),
+];
+
+/// Ranged built-in control inputs whose values the engine passes through, as
+/// `(definition, port)`. `spectral_processor.threshold` declares -100..0 dB with
+/// a default of -40, but its DSP reads `value * 80 - 40` dB. Clamping to the
+/// declared range would pin every positive cabled value, the DSP's working
+/// 0..1, to 0, and declaring 0..1 would move the default gate threshold from
+/// -3240 dB to -40 dB. It stays as it is until that disagreement is decided.
+pub const UNCLAMPED_RANGED_INPUTS: [(&str, &str); 1] =
+    [(names::SPECTRAL_PROCESSOR, ports::THRESHOLD)];
+
+/// Lower bound of `adsr.decay`. Values up to 1 are a normalized position over
+/// the millisecond range, so 0 is the shortest decay.
+pub const ADSR_DECAY_MIN: f64 = 0.0;
+/// Declared range of `gain.gain`. A negative gain inverts polarity.
+pub const GAIN_MIN: f64 = -4.0;
+pub const GAIN_MAX: f64 = 4.0;
 /// Default of both `control_multiply` operands: the identity of a product.
 pub const CONTROL_MULTIPLY_DEFAULT_OPERAND: f64 = 1.0;
 /// Default and declared range of `semitones_to_ratio.semitones`.
@@ -111,14 +136,29 @@ fn event_out(name: &str) -> Port {
     Port::output(name, SignalType::Event, MONO)
 }
 
-/// A control input port carrying the default and range of the tunable parameter
-/// it replaces.
-fn tunable(name: &str, default: f64, min: f64, max: f64) -> Port {
-    control_in(name).with_control_default(ControlDefault::new(default).with_min(min).with_max(max))
+/// A control input port carrying the default, range and unit of the tunable
+/// parameter it replaces.
+fn tunable(name: &str, default: f64, min: f64, max: f64, unit: &str) -> Port {
+    control_in(name).with_control_default(bounded(default, min, max).with_unit(unit))
+}
+
+/// A ranged control input on [`UNITLESS_RANGED_INPUTS`].
+fn unitless(name: &str, default: f64, min: f64, max: f64) -> Port {
+    control_in(name).with_control_default(bounded(default, min, max))
+}
+
+fn bounded(default: f64, min: f64, max: f64) -> ControlDefault {
+    ControlDefault::new(default).with_min(min).with_max(max)
 }
 
 fn defaulted(name: &str, default: f64) -> Port {
     control_in(name).with_control_default(ControlDefault::new(default))
+}
+
+/// A control input the DSP latches when a note or trigger starts, so a change
+/// is heard from the next one.
+fn latched(port: Port) -> Port {
+    port.with_update_timing(ParameterUpdateTiming::NextEvent)
 }
 
 /// A zero-latency primitive. Stating latency at construction means no builtin is
@@ -172,11 +212,23 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     WAVEFORM_SQUARE,
                 ],
             ))
-            .with_port(tunable(ports::PITCH, 1.0, 0.0, 64.0))
+            .with_port(tunable(
+                ports::PITCH,
+                1.0,
+                0.0,
+                64.0,
+                ControlDefault::UNIT_RATIO,
+            ))
             .with_port(poly_audio_out(ports::AUDIO)),
         channel_primitive(names::GAIN)
             .with_port(poly_audio_in(ports::AUDIO_IN))
-            .with_port(tunable(ports::GAIN, 1.0, 0.0, 4.0))
+            .with_port(tunable(
+                ports::GAIN,
+                1.0,
+                GAIN_MIN,
+                GAIN_MAX,
+                ControlDefault::UNIT_GAIN,
+            ))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
         channel_primitive(names::AUDIO_MIXER)
             .with_port(poly_audio_in(ports::INPUTS).with_multiplicity(Multiplicity::Summing))
@@ -190,15 +242,27 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             .with_port(control_out(ports::VALUE)),
         primitive(names::ADSR)
             .with_port(event_in(ports::GATE))
-            .with_port(tunable(ports::ATTACK, 5.0, 0.0, 500.0))
-            .with_port(tunable(ports::DECAY, 30.0, 1.0, 5000.0))
-            .with_port(tunable(ports::SUSTAIN, 0.7, 0.0, 1.0))
-            .with_port(tunable(ports::RELEASE, 200.0, 0.0, 10000.0))
+            .with_port(unitless(ports::ATTACK, 5.0, 0.0, 500.0))
+            .with_port(unitless(ports::DECAY, 30.0, ADSR_DECAY_MIN, 5000.0))
+            .with_port(tunable(
+                ports::SUSTAIN,
+                0.7,
+                0.0,
+                1.0,
+                ControlDefault::UNIT_NORMALIZED,
+            ))
+            .with_port(unitless(ports::RELEASE, 200.0, 0.0, 10000.0))
             .with_port(control_out(ports::VALUE)),
         primitive(names::SLEW)
             .with_port(control_in(ports::VALUE))
             .with_port(defaulted(ports::GLIDE, 0.0))
-            .with_port(tunable(ports::TIME_MS, 60.0, 0.0, 5000.0))
+            .with_port(tunable(
+                ports::TIME_MS,
+                60.0,
+                0.0,
+                5000.0,
+                ControlDefault::UNIT_MS,
+            ))
             .with_port(control_out(ports::VALUE)),
         primitive(names::LFO)
             .with_port(defaulted(ports::RATE, 1.0))
@@ -259,7 +323,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             ))
             .with_port(event_in(ports::TRIGGER))
             .with_port(defaulted(ports::RATE, 1.0))
-            .with_port(control_in(ports::START))
+            .with_port(latched(control_in(ports::START)))
             .with_port(control_in(ports::LOOP_ENABLED))
             .with_port(control_in(ports::LOOP_START))
             .with_port(control_in(ports::LOOP_END))
@@ -279,10 +343,34 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             ))
             .with_port(event_in(ports::TRIGGER))
             .with_port(event_in(ports::GATE))
-            .with_port(tunable(ports::PITCH_RATIO, 1.0, 0.125, 8.0))
-            .with_port(tunable(ports::START_OFFSET, 0.0, 0.0, 1.0))
-            .with_port(tunable(ports::LEVEL, 1.0, 0.0, 4.0))
-            .with_port(tunable(ports::PAN, 0.0, -1.0, 1.0))
+            .with_port(tunable(
+                ports::PITCH_RATIO,
+                1.0,
+                0.125,
+                8.0,
+                ControlDefault::UNIT_RATIO,
+            ))
+            .with_port(latched(tunable(
+                ports::START_OFFSET,
+                0.0,
+                0.0,
+                1.0,
+                ControlDefault::UNIT_NORMALIZED,
+            )))
+            .with_port(tunable(
+                ports::LEVEL,
+                1.0,
+                0.0,
+                4.0,
+                ControlDefault::UNIT_GAIN,
+            ))
+            .with_port(tunable(
+                ports::PAN,
+                0.0,
+                -1.0,
+                1.0,
+                ControlDefault::UNIT_NORMALIZED,
+            ))
             .with_port(poly_audio_out(ports::AUDIO)),
         primitive(names::SAMPLE_ZONE_SELECTOR)
             .with_static_param(StaticParam::new("sample_map", StaticType::String))
@@ -301,15 +389,33 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     .with_default(StaticValue::Int(0)),
             )
             .with_port(event_in(ports::NOTE))
-            .with_port(tunable(ports::VARIATION, 0.0, 0.0, 1.0))
+            .with_port(latched(tunable(
+                ports::VARIATION,
+                0.0,
+                0.0,
+                1.0,
+                ControlDefault::UNIT_NORMALIZED,
+            )))
             .with_port(event_out(ports::SELECTED_ZONE)),
         mono_stereo_primitive(names::SAMPLE_SLICER)
             .with_static_param(StaticParam::new("source", StaticType::String))
             .with_static_param(StaticParam::new("slice_table", StaticType::String))
             .with_port(event_in(ports::TRIGGER))
-            .with_port(defaulted(ports::SLICE_INDEX, 0.0))
-            .with_port(tunable(ports::PITCH_RATIO, 1.0, 0.125, 8.0))
-            .with_port(tunable(ports::LEVEL, 1.0, 0.0, 4.0))
+            .with_port(latched(defaulted(ports::SLICE_INDEX, 0.0)))
+            .with_port(tunable(
+                ports::PITCH_RATIO,
+                1.0,
+                0.125,
+                8.0,
+                ControlDefault::UNIT_RATIO,
+            ))
+            .with_port(tunable(
+                ports::LEVEL,
+                1.0,
+                0.0,
+                4.0,
+                ControlDefault::UNIT_GAIN,
+            ))
             .with_port(poly_audio_out(ports::AUDIO)),
         {
             let mut player = mono_stereo_primitive(names::SAMPLE_MAP_PLAYER)
@@ -329,25 +435,87 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                         .with_default(StaticValue::Int(5)),
                 )
                 .with_port(event_in(ports::NOTE))
-                .with_port(tunable(ports::PITCH_RATIO, 1.0, 0.125, 8.0))
-                .with_port(tunable(ports::START_OFFSET, 0.0, 0.0, 1.0))
-                .with_port(tunable(ports::LEVEL, 1.0, 0.0, 4.0))
-                .with_port(tunable(ports::PAN, 0.0, -1.0, 1.0))
-                .with_port(tunable(ports::VARIATION, 0.0, 0.0, 1.0));
+                .with_port(tunable(
+                    ports::PITCH_RATIO,
+                    1.0,
+                    0.125,
+                    8.0,
+                    ControlDefault::UNIT_RATIO,
+                ))
+                .with_port(latched(tunable(
+                    ports::START_OFFSET,
+                    0.0,
+                    0.0,
+                    1.0,
+                    ControlDefault::UNIT_NORMALIZED,
+                )))
+                .with_port(tunable(
+                    ports::LEVEL,
+                    1.0,
+                    0.0,
+                    4.0,
+                    ControlDefault::UNIT_GAIN,
+                ))
+                .with_port(tunable(
+                    ports::PAN,
+                    0.0,
+                    -1.0,
+                    1.0,
+                    ControlDefault::UNIT_NORMALIZED,
+                ))
+                .with_port(latched(tunable(
+                    ports::VARIATION,
+                    0.0,
+                    0.0,
+                    1.0,
+                    ControlDefault::UNIT_NORMALIZED,
+                )));
             for group in 1..=names::SAMPLE_MAP_CONTROL_GROUPS {
-                for (control, default, min, max) in [
-                    (ports::PITCH_RATIO, 1.0, 0.125, 8.0),
-                    (ports::START_OFFSET, 0.0, 0.0, 1.0),
-                    (ports::LEVEL, 1.0, 0.0, 4.0),
-                    (ports::PAN, 0.0, -1.0, 1.0),
-                    (ports::VARIATION, 0.0, 0.0, 1.0),
+                for (control, default, min, max, unit, timing) in [
+                    (
+                        ports::PITCH_RATIO,
+                        1.0,
+                        0.125,
+                        8.0,
+                        ControlDefault::UNIT_RATIO,
+                        ParameterUpdateTiming::Live,
+                    ),
+                    (
+                        ports::START_OFFSET,
+                        0.0,
+                        0.0,
+                        1.0,
+                        ControlDefault::UNIT_NORMALIZED,
+                        ParameterUpdateTiming::NextEvent,
+                    ),
+                    (
+                        ports::LEVEL,
+                        1.0,
+                        0.0,
+                        4.0,
+                        ControlDefault::UNIT_GAIN,
+                        ParameterUpdateTiming::Live,
+                    ),
+                    (
+                        ports::PAN,
+                        0.0,
+                        -1.0,
+                        1.0,
+                        ControlDefault::UNIT_NORMALIZED,
+                        ParameterUpdateTiming::Live,
+                    ),
+                    (
+                        ports::VARIATION,
+                        0.0,
+                        0.0,
+                        1.0,
+                        ControlDefault::UNIT_NORMALIZED,
+                        ParameterUpdateTiming::NextEvent,
+                    ),
                 ] {
-                    player = player.with_port(tunable(
-                        &format!("group_{group}_{control}"),
-                        default,
-                        min,
-                        max,
-                    ));
+                    let port =
+                        tunable(&format!("group_{group}_{control}"), default, min, max, unit);
+                    player = player.with_port(port.with_update_timing(timing));
                 }
             }
             player.with_port(poly_audio_out(ports::AUDIO))
@@ -407,6 +575,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 SEMITONES_TO_RATIO_DEFAULT,
                 SEMITONES_TO_RATIO_MIN,
                 SEMITONES_TO_RATIO_MAX,
+                ControlDefault::UNIT_SEMITONES,
             ))
             .with_port(control_out(ports::RATIO)),
         convolution(),
@@ -507,10 +676,34 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 )),
             )
             .with_port(control_in(ports::VALUE))
-            .with_port(tunable(ports::AMOUNT, 1.0, 0.0, 1.0))
-            .with_port(tunable(ports::BIAS, 0.0, -1.0, 1.0))
-            .with_port(tunable(ports::SCALE, 1.0, -64.0, 64.0))
-            .with_port(tunable(ports::OFFSET, 0.0, -64.0, 64.0))
+            .with_port(tunable(
+                ports::AMOUNT,
+                1.0,
+                0.0,
+                1.0,
+                ControlDefault::UNIT_NORMALIZED,
+            ))
+            .with_port(tunable(
+                ports::BIAS,
+                0.0,
+                -1.0,
+                1.0,
+                ControlDefault::UNIT_NORMALIZED,
+            ))
+            .with_port(tunable(
+                ports::SCALE,
+                1.0,
+                -64.0,
+                64.0,
+                ControlDefault::UNIT_GAIN,
+            ))
+            .with_port(tunable(
+                ports::OFFSET,
+                0.0,
+                -64.0,
+                64.0,
+                ControlDefault::UNIT_NORMALIZED,
+            ))
             .with_port(control_out(ports::VALUE)),
         primitive(names::DECAY)
             .with_static_param(enum_param(
@@ -519,7 +712,13 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 &[CURVE_LINEAR, CURVE_EXPONENTIAL],
             ))
             .with_port(event_in(ports::TRIGGER))
-            .with_port(tunable(ports::TIME_MS, 100.0, 1.0, 5000.0))
+            .with_port(tunable(
+                ports::TIME_MS,
+                100.0,
+                1.0,
+                5000.0,
+                ControlDefault::UNIT_MS,
+            ))
             .with_port(control_out(ports::VALUE)),
         // Compiler-generated by flattening (§2.5); declared here so the bridge
         // can lower it and so an authored instance validates like any other.
@@ -584,8 +783,20 @@ fn spectral_processor() -> GraphDefinition {
             minus: SPECTRAL_LATENCY_OFFSET,
         })
         .with_port(poly_audio_in(ports::AUDIO_IN))
-        .with_port(tunable(ports::THRESHOLD, -40.0, -100.0, 0.0))
-        .with_port(tunable(ports::MIX, 1.0, 0.0, 1.0))
+        .with_port(tunable(
+            ports::THRESHOLD,
+            -40.0,
+            -100.0,
+            0.0,
+            ControlDefault::UNIT_DB,
+        ))
+        .with_port(tunable(
+            ports::MIX,
+            1.0,
+            0.0,
+            1.0,
+            ControlDefault::UNIT_NORMALIZED,
+        ))
         .with_port(poly_audio_out(ports::AUDIO_OUT))
 }
 
