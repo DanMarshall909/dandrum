@@ -163,7 +163,8 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/audio_arena.rs"
         "src/rust-engine/src/graph_processor/event_queue.rs"
         "src/rust-engine/src/synth.rs"
-        "src/rust-engine/src/ffi.rs")
+        "src/rust-engine/src/ffi.rs"
+        "src/rust-engine/src/ffi/ui.rs")
     read_source_relative(realtime_source_text "${realtime_rust_source}")
     strip_trailing_rust_test_module(realtime_production_source "${realtime_source_text}")
     if (realtime_production_source MATCHES "${rust_offline_operation_pattern}")

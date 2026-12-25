@@ -55,6 +55,7 @@ strict src/rust-engine/src/kernel/document.rs
 strict src/rust-engine/src/kernel/flatten.rs
 strict src/rust-engine/src/kernel/latency.rs
 strict src/rust-engine/src/module_package.rs
+strict src/rust-engine/src/ffi/ui.rs
 strict src/rust-engine/src/preparation/sample_assets.rs
 
 # The checked-in schema is compiled into the binary. Its construction failure
