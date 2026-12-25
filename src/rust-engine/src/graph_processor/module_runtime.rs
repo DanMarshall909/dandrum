@@ -25,6 +25,10 @@
 //!    `modules/foo.rs` unchanged. A kind bound to `GenericStepExecutor` has none:
 //!    write one whose `execute` is the body of its `execute_foo_step`. Leave the
 //!    DSP function itself in `arena_processing.rs`.
+//!    A unit-struct executor has no heap allocation, so
+//!    `state_instance_address` cannot tell two voices' instances apart. The
+//!    nested poly test probes a `control_to_audio` node that way, which is why
+//!    that kind is still legacy.
 //! 4. **Write `supports_step`** from the kind's arm in RGP
 //!    `render_plan_supports_root_buses`, or `is_channel_arena_supported` if it
 //!    has no arm there. Compare with `polyphony.rs`
@@ -47,6 +51,10 @@
 //!      (and any import only they use);
 //!    - `arena_processing.rs`: `process_foo`, if it takes `PerModuleState`;
 //!    - RGP: `execute_foo_step` and its arm in `resolve_step_processor`.
+//!
+//!    Where kinds share an arm, a state variant or a step function, split the arm
+//!    and fence only this kind's part; fence what is shared (including a
+//!    `*_step_processor!` macro) together with its last user.
 //!
 //!    Then add the kind to the registered-kinds arm that ends each of those
 //!    exhaustive matches: `from_kind` and `resolve_step_processor`
