@@ -25,7 +25,7 @@ use crate::kernel::{
 };
 
 /// Every builtin the kernel registry must declare.
-const EXPECTED: [&str; 40] = [
+const EXPECTED: [&str; 41] = [
     names::MIDI_INPUT,
     names::OSCILLATOR,
     names::GAIN,
@@ -48,6 +48,7 @@ const EXPECTED: [&str; 40] = [
     names::NOTE_TO_RATE,
     names::DYNAMICS_PROCESSOR,
     names::SATURATOR,
+    names::SEMITONES_TO_RATIO,
     names::CONVOLUTION,
     names::ECHO,
     names::REVERB,
@@ -1091,4 +1092,24 @@ fn control_multiply_declares_two_unranged_unity_operands_and_one_control_output(
     assert_eq!(output.signal_type(), SignalType::Control);
     assert_eq!(multiply.ports().len(), 3);
     assert!(multiply.static_params().is_empty());
+}
+
+#[test]
+fn semitones_to_ratio_declares_a_ranged_semitone_input_and_a_ratio_output() {
+    let registry = builtin_registry();
+    let converter = registry
+        .get(names::SEMITONES_TO_RATIO)
+        .expect("semitones_to_ratio builtin declared");
+    let input = port_of(converter, ports::SEMITONES, PortDirection::Input);
+    assert_eq!(input.signal_type(), SignalType::Control);
+    let default = input.control_default().expect("semitones has a default");
+    assert_eq!(default.default(), SEMITONES_TO_RATIO_DEFAULT);
+    assert_eq!(
+        (default.min(), default.max()),
+        (Some(SEMITONES_TO_RATIO_MIN), Some(SEMITONES_TO_RATIO_MAX))
+    );
+    let output = port_of(converter, ports::RATIO, PortDirection::Output);
+    assert_eq!(output.signal_type(), SignalType::Control);
+    assert_eq!(converter.ports().len(), 2);
+    assert!(converter.static_params().is_empty());
 }

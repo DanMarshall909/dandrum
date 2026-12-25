@@ -137,6 +137,7 @@ fn every_kind() -> impl Iterator<Item = ModuleKind> {
         NoteToRate,
         DynamicsProcessor,
         Saturator,
+        SemitonesToRatio,
         Convolution,
         Echo,
         Reverb,

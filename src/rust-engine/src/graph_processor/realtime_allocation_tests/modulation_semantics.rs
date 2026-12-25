@@ -272,3 +272,90 @@ fn control_multiply_multiplies_inside_a_poly_voice() {
     assert_signal(&held, &expected);
     assert_signal(&stolen, &expected);
 }
+
+#[test]
+fn semitones_to_ratio_converts_known_values_without_realtime_allocation() {
+    let patch = format!(
+        "ports:\n  - {{ name: offset, direction: input, signal: control, channels: 1, maps_to: convert.{} }}\n  - {{ name: master, direction: output, signal: control, channels: 1, maps_from: convert.{} }}\nmodules:\n  - {{ id: convert, type: {} }}\nconnections: []\n",
+        builtin_ports::SEMITONES,
+        builtin_ports::RATIO,
+        module_types::SEMITONES_TO_RATIO
+    );
+
+    let outputs =
+        render_characterization_buses(&patch, &[("offset", &[[12.0, -12.0, 7.0, 0.0]])], 1);
+
+    assert_signal(&outputs[0], &[2.0, 0.5, 1.498_307, 1.0]);
+}
+
+/// Note 48 is half the oscillator base ratio, 110 Hz, so at this rate one saw
+/// cycle takes sixteen frames and the doubled pitch eight.
+const PITCH_PROBE_RATE_HZ: u32 = 1_760;
+
+/// One block of a voice whose pitch is its note ratio times the ratio of
+/// `fixed + bend` semitones summed in a `control_mixer`.
+fn pitched_voice_block(fixed: f32, bend: f32) -> [f32; BLOCK] {
+    let patch = load_kernel_patch_str(&event_voice_patch(
+        "",
+        "audio",
+        "osc.audio",
+        &format!(
+            r#"    modules:
+      - {{ id: fixed, type: curve_mapper, defaults: {{ scale: 0.0, offset: {fixed} }} }}
+      - {{ id: bend, type: curve_mapper, defaults: {{ scale: 0.0, offset: {bend} }} }}
+      - {{ id: sum, type: control_mixer }}
+      - {{ id: convert, type: semitones_to_ratio }}
+      - {{ id: pitch, type: control_multiply }}
+      - {{ id: osc, type: oscillator, static: {{ waveform: saw }} }}
+    connections:
+      - {{ from: fixed.value, to: sum.inputs }}
+      - {{ from: bend.value, to: sum.inputs }}
+      - {{ from: sum.sum, to: convert.semitones }}
+      - {{ from: voice.note, to: pitch.base }}
+      - {{ from: convert.ratio, to: pitch.factor }}
+      - {{ from: pitch.value, to: osc.pitch }}"#
+        ),
+    ))
+    .expect("pitched voice patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: PITCH_PROBE_RATE_HZ,
+        block_size_frames: BLOCK as u32,
+        duration_frames: BLOCK as u64,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("pitched voice patch prepares");
+    let mut processor = RealtimeGraphProcessor::from_compiled_patch(
+        prepared.compiled_patch().clone(),
+        PITCH_PROBE_RATE_HZ as f32,
+        &PreparedSamplerAssets::empty(),
+        BLOCK,
+    );
+    let mut outputs = block_buses(1, BLOCK);
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(48, 100);
+        render_block(&mut processor, &mut outputs);
+    });
+
+    assert_eq!(allocations, 0);
+    std::array::from_fn(|frame| outputs[0][0][frame])
+}
+
+#[test]
+fn a_summed_offset_and_bend_of_twelve_semitones_doubles_the_oscillator_frequency() {
+    let saw = |period: usize| {
+        voice_ramp(0, |frame| {
+            (frame % period) as f32 / period as f32 * 2.0 - 1.0
+        })
+    };
+
+    assert_eq!(
+        pitched_voice_block(0.0, 0.0),
+        saw(16),
+        "110 Hz at 1760 Hz repeats every 1760 / 110 frames"
+    );
+    assert_eq!(
+        pitched_voice_block(7.0, 5.0),
+        saw(8),
+        "2^((7 + 5) / 12) = 2, so 220 Hz repeats every 1760 / 220 frames"
+    );
+}

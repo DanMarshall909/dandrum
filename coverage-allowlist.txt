@@ -13,6 +13,7 @@ strict src/rust-engine/src/render_settings.rs
 strict src/rust-engine/src/graph_processor/module_runtime.rs
 strict src/rust-engine/src/graph_processor/modules/noise.rs
 strict src/rust-engine/src/graph_processor/modules/saturator.rs
+strict src/rust-engine/src/graph_processor/modules/semitones_to_ratio.rs
 strict src/rust-engine/src/graph_processor/modules/gain.rs
 strict src/rust-engine/src/graph_processor/modules/multiply.rs
 strict src/rust-engine/src/graph_processor/modules/audio_mixer.rs

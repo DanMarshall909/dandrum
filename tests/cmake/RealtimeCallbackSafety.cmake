@@ -124,6 +124,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules.rs"
         "src/rust-engine/src/graph_processor/modules/noise.rs"
         "src/rust-engine/src/graph_processor/modules/saturator.rs"
+        "src/rust-engine/src/graph_processor/modules/semitones_to_ratio.rs"
         "src/rust-engine/src/graph_processor/modules/gain.rs"
         "src/rust-engine/src/graph_processor/modules/multiply.rs"
         "src/rust-engine/src/graph_processor/modules/audio_mixer.rs"

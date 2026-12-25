@@ -24,6 +24,7 @@ pub const SAMPLE_MAP_CONTROL_INPUTS: usize =
 pub const NOTE_TO_RATE: &str = "note_to_rate";
 pub const DYNAMICS_PROCESSOR: &str = "dynamics-processor";
 pub const SATURATOR: &str = "saturator";
+pub const SEMITONES_TO_RATIO: &str = "semitones_to_ratio";
 pub const CONVOLUTION: &str = "convolution";
 pub const ECHO: &str = "echo";
 pub const REVERB: &str = "reverb";

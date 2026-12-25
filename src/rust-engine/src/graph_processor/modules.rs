@@ -36,6 +36,7 @@ pub(super) mod sample_slicer;
 pub(super) mod sampler;
 pub(super) mod saturator;
 pub(super) mod script;
+pub(super) mod semitones_to_ratio;
 pub(super) mod slew;
 pub(super) mod spectral_processor;
 pub(super) mod voice_intrinsics;
