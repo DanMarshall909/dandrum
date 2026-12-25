@@ -18,7 +18,7 @@
 - [x] 3.5 Write and pass the base-and-depth tests on existing primitives: a cable replaces a destination default; `curve_mapper` linear with value 0.5, scale 0.4, offset 0.3 gives 0.5; scale -0.4 gives 0.1; a unipolar `lfo` through scale 2.0 and offset -1.0 spans -1.0 to 1.0.
 - [x] 3.6 Write and pass the chained product test: base 0.5 × envelope 0.8 × velocity 100/127 into `gain.gain` over a constant 1.0 signal.
 
-- [ ] 3.7 Write and pass the base-plus-depth tests through the kernel path using existing `control_mixer` and `control_multiply`: base 0.5 + source -0.5 × depth 0.4 reads 0.3; a parameter base 0.5 and a macro 0.5 at depth 0.4 read 0.7, macro 0.0 reads 0.5, parameter 0.2 reads 0.4. Record whether any production change was needed (none is expected).
+- [x] 3.7 Write and pass the base-plus-depth tests through the kernel path using existing `control_mixer` and `control_multiply`: base 0.5 + source -0.5 × depth 0.4 reads 0.3; a parameter base 0.5 and a macro 0.5 at depth 0.4 read 0.7, macro 0.0 reads 0.5, parameter 0.2 reads 0.4. Record whether any production change was needed (none is expected). (Both tests passed with no production change.)
 
 ## 4. Units and destination clamping
 

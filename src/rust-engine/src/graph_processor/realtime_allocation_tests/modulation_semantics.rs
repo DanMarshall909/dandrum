@@ -634,3 +634,63 @@ fn velocity_holds_through_the_release_until_the_voice_is_freed() {
         .collect();
     assert_signal(&released, &expected);
 }
+
+/// One block of `base + source * depth` as `gain.gain` reads it over a unity
+/// signal, with all three operands arriving as public values.
+fn base_plus_depth(base: f32, source: f32, depth: f32) -> Vec<f32> {
+    let constant = |sample: f32| [[sample; CHARACTERIZATION_BLOCK_FRAMES]];
+    render_characterization_buses(
+        r#"
+ports:
+  - { name: unity, direction: input, signal: audio, channels: 1, maps_to: vca.audio_in }
+  - { name: base, direction: input, signal: control, channels: 1, maps_to: total.inputs }
+  - { name: source, direction: input, signal: control, channels: 1, maps_to: amount.base }
+  - { name: depth, direction: input, signal: control, channels: 1, maps_to: amount.factor }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: vca.audio_out }
+modules:
+  - { id: amount, type: control_multiply }
+  - { id: total, type: control_mixer }
+  - { id: vca, type: gain }
+connections:
+  - { from: amount.value, to: total.inputs }
+  - { from: total.sum, to: vca.gain }
+"#,
+        &[
+            ("unity", &constant(1.0)),
+            ("base", &constant(base)),
+            ("source", &constant(source)),
+            ("depth", &constant(depth)),
+        ],
+        1,
+    )
+    .remove(0)
+}
+
+#[test]
+fn a_bipolar_source_with_depth_moves_the_destination_around_its_base() {
+    assert_eq!(
+        base_plus_depth(0.5, -0.5, 0.4),
+        [0.3; CHARACTERIZATION_BLOCK_FRAMES],
+        "0.5 + (-0.5 * 0.4) = 0.3"
+    );
+}
+
+#[test]
+fn a_macro_and_an_automated_parameter_combine_without_overriding_each_other() {
+    let [parameter, automated] = [0.5, 0.2];
+    let [macro_up, macro_down] = [0.5, 0.0];
+    let depth = 0.4;
+
+    assert_signal(
+        &base_plus_depth(parameter, macro_up, depth),
+        &[0.7; CHARACTERIZATION_BLOCK_FRAMES], // 0.5 + 0.5 * 0.4
+    );
+    assert_signal(
+        &base_plus_depth(parameter, macro_down, depth),
+        &[0.5; CHARACTERIZATION_BLOCK_FRAMES], // 0.5 + 0.0 * 0.4
+    );
+    assert_signal(
+        &base_plus_depth(automated, macro_up, depth),
+        &[0.4; CHARACTERIZATION_BLOCK_FRAMES], // 0.2 + 0.5 * 0.4
+    );
+}
