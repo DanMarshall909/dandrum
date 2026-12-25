@@ -500,3 +500,64 @@ fn base_gain_envelope_and_velocity_multiply_to_a_known_level() {
     // The 2 ms attack and 10 ms decay are over before the second block.
     assert_signal(&rendered[BLOCK..], &[0.5 * 0.8 * (100.0 / 127.0); BLOCK]);
 }
+
+#[test]
+fn unrouted_velocity_does_not_change_level() {
+    let quiet = play(&mut vca_voice("", ""), 32, 2);
+    let loud = play(&mut vca_voice("", ""), 127, 2);
+
+    assert_eq!(quiet, loud);
+    assert_eq!(loud, [1.0; 2 * BLOCK], "the unity source at default gain 1");
+}
+
+#[test]
+fn routed_velocity_scales_level_linearly() {
+    let mut processor = vca_voice("", "      - { from: voice.velocity, to: vca.gain }");
+
+    let rendered = play(&mut processor, 100, 2);
+
+    assert_signal(&rendered, &[100.0 / 127.0; 2 * BLOCK]);
+}
+
+#[test]
+fn a_velocity_response_curve_is_an_explicit_module() {
+    let mut processor = vca_voice(
+        "      - { id: response, type: curve_mapper, static: { curve: exponential } }",
+        "      - { from: voice.velocity, to: response.value }\n      - { from: response.value, to: vca.gain }",
+    );
+
+    let rendered = play(&mut processor, 64, 1);
+
+    assert_signal(&rendered, &[(64.0 / 127.0) * (64.0 / 127.0); BLOCK]);
+}
+
+#[test]
+fn velocity_holds_through_the_release_until_the_voice_is_freed() {
+    let mut processor = vca_voice(
+        r#"      - { id: env, type: adsr, defaults: { attack: 2.0, decay: 10.0, sustain: 1.0, release: 32.0 } }
+      - { id: by_velocity, type: control_multiply }"#,
+        r#"      - { from: voice.gate, to: env.gate }
+      - { from: env.value, to: by_velocity.base }
+      - { from: voice.velocity, to: by_velocity.factor }
+      - { from: by_velocity.value, to: vca.gain }"#,
+    );
+    play(&mut processor, 100, 1);
+    let mut outputs = block_buses(1, BLOCK);
+    let mut released = [0.0; 3 * BLOCK];
+
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_off(60);
+        for block in released.chunks_exact_mut(BLOCK) {
+            render_block(&mut processor, &mut outputs);
+            block.copy_from_slice(&outputs[0][0]);
+        }
+    });
+
+    assert_eq!(allocations, 0);
+    // A 32 ms release falls from sustain by 1/32 per frame, scaled by 100/127
+    // until it ends; the voice then renders silence.
+    let expected: Vec<f32> = (0..3 * BLOCK)
+        .map(|frame| (1.0 - frame as f32 / 32.0).max(0.0) * (100.0 / 127.0))
+        .collect();
+    assert_signal(&released, &expected);
+}
