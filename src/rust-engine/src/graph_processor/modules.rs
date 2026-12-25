@@ -10,3 +10,4 @@ pub(super) mod multiply;
 pub(super) mod noise;
 pub(super) mod oscillator;
 pub(super) mod saturator;
+pub(super) mod slew;

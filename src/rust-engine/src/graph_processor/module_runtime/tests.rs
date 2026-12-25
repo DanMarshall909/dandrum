@@ -76,7 +76,6 @@ const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::NoteToControl,
     ModuleKind::EventFilter,
     ModuleKind::EnvelopeFollower,
-    ModuleKind::Slew,
     ModuleKind::Decay,
     ModuleKind::ControlToAudio,
     ModuleKind::FeedbackDelay,

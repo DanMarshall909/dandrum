@@ -1181,6 +1181,7 @@ pub(super) fn process_lfo_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_slew(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Slew {
         current,

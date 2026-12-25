@@ -1397,31 +1397,6 @@ impl PreparedStepExecutor for FeedbackDelayStepExecutor {
     }
 }
 
-struct SlewStepExecutor {
-    current: f32,
-    sample_rate: f32,
-}
-
-impl PreparedStepExecutor for SlewStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_slew_state(
-            &mut self.current,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.current = 0.0;
-    }
-}
-
 struct DynamicsStepExecutor {
     processors: Box<[crate::dynamics_processor::DynamicsProcessor]>,
 }
@@ -2043,13 +2018,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::FeedbackDelay { samples, position } => {
                     Box::new(FeedbackDelayStepExecutor { samples, position })
                 }
-                PerModuleState::Slew {
-                    current,
-                    sample_rate,
-                } => Box::new(SlewStepExecutor {
-                    current,
-                    sample_rate,
-                }),
                 PerModuleState::DynamicsProcessor { processors } => {
                     Box::new(DynamicsStepExecutor { processors })
                 }
@@ -2212,7 +2180,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::CurveMapper { .. }
                 | PerModuleState::CompensationDelay { .. }
                 | PerModuleState::Oscillator { .. }
-                | PerModuleState::Lfo { .. } => {
+                | PerModuleState::Lfo { .. }
+                | PerModuleState::Slew { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2263,6 +2232,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Oscillator => execute_oscillator_step,
         #[cfg(test)]
         ModuleKind::Lfo => execute_lfo_step,
+        #[cfg(test)]
         ModuleKind::Slew => execute_slew_step,
         ModuleKind::DynamicsProcessor => execute_dynamics_step,
         #[cfg(test)]
@@ -2309,7 +2279,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::CurveMapper
         | ModuleKind::CompensationDelay
         | ModuleKind::Oscillator
-        | ModuleKind::Lfo => execute_unsupported_step,
+        | ModuleKind::Lfo
+        | ModuleKind::Slew => execute_unsupported_step,
     }
 }
 
@@ -2350,6 +2321,7 @@ stateful_step_processor!(
 );
 #[cfg(test)]
 stateful_step_processor!(execute_lfo_step, arena_processing::process_lfo);
+#[cfg(test)]
 stateful_step_processor!(execute_slew_step, arena_processing::process_slew);
 stateful_step_processor!(execute_dynamics_step, arena_processing::process_dynamics);
 #[cfg(test)]
@@ -2747,7 +2719,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::VoiceIntrinsics => {
             step.input_buffers.is_empty() && step.output_buffers.len() == 2
         }
-        ModuleKind::Slew => step.input_buffers.len() == 3 && step.output_buffers.len() == 1,
         ModuleKind::DynamicsProcessor => step.input_buffers.len() == step.output_buffers.len() + 10,
         ModuleKind::EnvelopeFollower => {
             step.input_buffers.len() == 6 && step.output_buffers.len() == 1

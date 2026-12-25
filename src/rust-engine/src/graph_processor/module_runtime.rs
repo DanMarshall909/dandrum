@@ -75,7 +75,7 @@
 
 use super::modules::{
     audio_mixer, compensation_delay, control_mixer, curve_mapper, gain, lfo, multiply, noise,
-    oscillator, saturator,
+    oscillator, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -122,6 +122,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::CompensationDelay => Some(&compensation_delay::RUNTIME),
         ModuleKind::Oscillator => Some(&oscillator::RUNTIME),
         ModuleKind::Lfo => Some(&lfo::RUNTIME),
+        ModuleKind::Slew => Some(&slew::RUNTIME),
         _ => None,
     }
 }

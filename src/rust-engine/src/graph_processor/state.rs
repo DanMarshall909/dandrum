@@ -49,6 +49,7 @@ pub(super) enum PerModuleState {
     },
     #[cfg(test)]
     Vca,
+    #[cfg(test)]
     Slew {
         current: f32,
         sample_rate: f32,
@@ -446,6 +447,7 @@ impl PerModuleState {
             },
             #[cfg(test)]
             ModuleKind::Gain => PerModuleState::Vca,
+            #[cfg(test)]
             ModuleKind::Slew => PerModuleState::Slew {
                 current: 0.0,
                 sample_rate,
@@ -756,7 +758,8 @@ impl PerModuleState {
             | ModuleKind::CurveMapper
             | ModuleKind::CompensationDelay
             | ModuleKind::Oscillator
-            | ModuleKind::Lfo => {
+            | ModuleKind::Lfo
+            | ModuleKind::Slew => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
