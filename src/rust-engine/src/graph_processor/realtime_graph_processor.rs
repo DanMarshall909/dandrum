@@ -1778,34 +1778,6 @@ impl PreparedStepExecutor for FilterStepExecutor {
     }
 }
 
-struct CompensationDelayStepExecutor {
-    samples: Box<[Box<[f32]>]>,
-    positions: Box<[usize]>,
-}
-
-impl PreparedStepExecutor for CompensationDelayStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_compensation_delay_states(
-            &mut self.samples,
-            &mut self.positions,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for channel in self.samples.iter_mut() {
-            channel.fill(0.0);
-        }
-        self.positions.fill(0);
-    }
-}
-
 struct ConvolutionStepExecutor {
     processors: Box<[crate::convolution::Convolution]>,
 }
@@ -2229,9 +2201,6 @@ pub(super) fn bind_prepared_step_executors(
                     filters,
                     sample_rate,
                 }),
-                PerModuleState::CompensationDelay { samples, positions } => {
-                    Box::new(CompensationDelayStepExecutor { samples, positions })
-                }
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
@@ -2304,7 +2273,8 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Vca
                 | PerModuleState::Multiply
                 | PerModuleState::AudioMixer
-                | PerModuleState::CurveMapper { .. } => {
+                | PerModuleState::CurveMapper { .. }
+                | PerModuleState::CompensationDelay { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
             };
@@ -2358,6 +2328,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         #[cfg(test)]
         ModuleKind::Gain | ModuleKind::Multiply => execute_gain_step,
         ModuleKind::ControlToAudio => execute_control_to_audio_step,
+        #[cfg(test)]
         ModuleKind::CompensationDelay => execute_compensation_delay_step,
         ModuleKind::FeedbackDelay => execute_feedback_delay_step,
         ModuleKind::Convolution => execute_convolution_step,
@@ -2395,7 +2366,8 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Multiply
         | ModuleKind::AudioMixer
         | ModuleKind::ControlMixer
-        | ModuleKind::CurveMapper => execute_unsupported_step,
+        | ModuleKind::CurveMapper
+        | ModuleKind::CompensationDelay => execute_unsupported_step,
     }
 }
 
@@ -2436,6 +2408,7 @@ stateful_step_processor!(
 stateful_step_processor!(execute_lfo_step, arena_processing::process_lfo);
 stateful_step_processor!(execute_slew_step, arena_processing::process_slew);
 stateful_step_processor!(execute_dynamics_step, arena_processing::process_dynamics);
+#[cfg(test)]
 stateful_step_processor!(
     execute_compensation_delay_step,
     arena_processing::process_compensation_delay
@@ -2838,9 +2811,7 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
             step.input_buffers.len() == 6 && step.output_buffers.len() == 1
         }
         ModuleKind::Filter => step.input_buffers.len() == step.output_buffers.len() + 3,
-        ModuleKind::ControlToAudio | ModuleKind::CompensationDelay => {
-            step.input_buffers.len() == step.output_buffers.len()
-        }
+        ModuleKind::ControlToAudio => step.input_buffers.len() == step.output_buffers.len(),
         ModuleKind::FeedbackDelay => {
             step.input_buffers.len() == step.output_buffers.len() && step.output_buffers.len() >= 2
         }

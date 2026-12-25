@@ -57,6 +57,7 @@ pub(super) enum PerModuleState {
     /// Compiler-injected source whose prepared output buffers/queue are filled
     /// directly by its owning poly runtime region.
     VoiceIntrinsics,
+    #[cfg(test)]
     CompensationDelay {
         samples: Box<[Box<[f32]>]>,
         positions: Box<[usize]>,
@@ -447,6 +448,7 @@ impl PerModuleState {
             ModuleKind::ControlToAudio => PerModuleState::ControlToAudio,
             ModuleKind::Poly => PerModuleState::Poly,
             ModuleKind::VoiceIntrinsics => PerModuleState::VoiceIntrinsics,
+            #[cfg(test)]
             ModuleKind::CompensationDelay => {
                 let CompiledConstruction::CompensationDelay { samples } = construction else {
                     panic!("compensation delay module {module_id} has mismatched construction data")
@@ -746,7 +748,8 @@ impl PerModuleState {
             | ModuleKind::Multiply
             | ModuleKind::AudioMixer
             | ModuleKind::ControlMixer
-            | ModuleKind::CurveMapper => {
+            | ModuleKind::CurveMapper
+            | ModuleKind::CompensationDelay => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }

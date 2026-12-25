@@ -1,6 +1,7 @@
 //! Built-in DSP primitives, one file each, registered in `module_runtime`.
 
 pub(super) mod audio_mixer;
+pub(super) mod compensation_delay;
 pub(super) mod control_mixer;
 pub(super) mod curve_mapper;
 pub(super) mod gain;

@@ -1488,6 +1488,7 @@ pub(super) fn process_control_to_audio(context: &mut ProcessContext<'_>) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_compensation_delay(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
