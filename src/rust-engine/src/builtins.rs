@@ -752,8 +752,8 @@ fn impulse_definition() -> BuiltInModuleDefinition {
 #[cfg(test)]
 fn multiply_definition() -> BuiltInModuleDefinition {
     // Multiply is audio-only. Both inputs accept audio signals and produce
-    // an audio-rate product. Control-rate multiplication is deferred until
-    // polymorphic port support or a dedicated control_multiply primitive.
+    // an audio-rate product. Control-rate multiplication is the separate
+    // `control_multiply` primitive, declared in `kernel/builtins.rs`.
     BuiltInModuleDefinition::new(MULTIPLY)
         .with_inputs([(AUDIO_IN, Audio), (builtin_ports::GAIN, Audio)])
         .with_output(Port::output(AUDIO_OUT, Audio))

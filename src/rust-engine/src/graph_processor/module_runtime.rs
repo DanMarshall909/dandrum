@@ -13,21 +13,23 @@
 //! 1. `builtins/module_types.rs`: a `FOO` name constant.
 //! 2. `builtins/module_kind.rs`: a `ModuleKind::Foo` variant and its `from_str`
 //!    arm.
-//! 3. `kernel/builtins.rs`: the definition, with its ports, static parameters
+//! 3. `graph/builtin_ports.rs`: a constant for each port name that does not
+//!    have one yet.
+//! 4. `kernel/builtins.rs`: the definition, with its ports, static parameters
 //!    and latency; `kernel/builtins/tests.rs` lists every definition name.
-//! 4. `compiled_patch.rs`, only if `foo` has static arguments: a
+//! 5. `compiled_patch.rs`, only if `foo` has static arguments: a
 //!    [`CompiledConstruction`](crate::compiled_patch::CompiledConstruction)
 //!    variant and its arm in `construction_from_static_values`. Samples and
 //!    impulse responses are resolved in `preparation.rs`.
-//! 5. `graph_processor/modules/foo.rs`, declared in `modules.rs`: the executor
+//! 6. `graph_processor/modules/foo.rs`, declared in `modules.rs`: the executor
 //!    and a `RUNTIME`. Copy `noise.rs` (state and a static argument),
 //!    `saturator.rs` (stateless) or `impulse.rs` (events, different root and
 //!    poly shapes). Report a wrong construction with
 //!    [`ModuleBindContext::construction_mismatch`].
-//! 6. [`module_runtime`]: the arm for `Foo`, which the compiler demands.
-//! 7. `module_runtime/tests.rs`: `every_kind`, which the compiler demands, and
-//!    `CONSTRUCTION_DEPENDENT_KINDS` if step 4 applied, which a test demands.
-//! 8. The guards: `modules/foo.rs` in `tests/cmake/RealtimeCallbackSafety.cmake`
+//! 7. [`module_runtime`]: the arm for `Foo`, which the compiler demands.
+//! 8. `module_runtime/tests.rs`: `every_kind`, which the compiler demands, and
+//!    `CONSTRUCTION_DEPENDENT_KINDS` if step 5 applied, which a test demands.
+//! 9. The guards: `modules/foo.rs` in `tests/cmake/RealtimeCallbackSafety.cmake`
 //!    and as `strict` in `coverage-allowlist.txt`.
 //!
 //! The test-only legacy renderer (`state.rs`, `dispatch.rs`, the step functions

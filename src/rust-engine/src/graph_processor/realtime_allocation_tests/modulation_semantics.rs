@@ -337,6 +337,22 @@ fn semitones_to_ratio_converts_known_values_without_realtime_allocation() {
     assert_signal(&outputs[0], &[2.0, 0.5, 1.498_307, 1.0]);
 }
 
+#[test]
+fn unconnected_semitones_give_a_ratio_of_exactly_one() {
+    let patch = format!(
+        "ports:\n  - {{ name: master, direction: output, signal: control, channels: 1, maps_from: convert.{} }}\nmodules:\n  - {{ id: convert, type: {} }}\nconnections: []\n",
+        builtin_ports::RATIO,
+        module_types::SEMITONES_TO_RATIO
+    );
+
+    let outputs = render_characterization_buses(&patch, &[], 1);
+
+    assert_eq!(
+        outputs[0], [1.0; CHARACTERIZATION_BLOCK_FRAMES],
+        "2^(0 / 12), the default offset of no semitones"
+    );
+}
+
 /// Note 48 is half the oscillator base ratio, 110 Hz, so at this rate one saw
 /// cycle takes sixteen frames and the doubled pitch eight.
 const PITCH_PROBE_RATE_HZ: u32 = 1_760;

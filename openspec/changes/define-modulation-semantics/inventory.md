@@ -88,7 +88,7 @@ How to read the table:
 | `envelope_follower.attack`, `.release` | 5, 50 | - | at least 0 ms | per sample |
 | `envelope_follower.amount`, `.offset` | 1, 0 | - | none on the input; the output is clamped 0..1 | per sample |
 | `envelope_follower.invert` | 0 | - | switch at > 0.5 | per sample |
-| `curve_mapper.value` | - | - | none | per sample |
+| `curve_mapper.value` | - | - | none on the input; value + bias is clamped 0..1 before the curve. The raw value is also mixed in, unclamped, when `amount` < 1 | per sample |
 | `curve_mapper.amount` | 1 | 0..1 | 0..1 | per sample |
 | `curve_mapper.bias` | 0 | -1..1 | none on the input; value + bias is clamped 0..1. **DISAGREES** | per sample |
 | `curve_mapper.scale`, `.offset` | 1, 0 | -64..64 | none; the output is clamped to +/-1000000. **DISAGREES** | per sample |
@@ -128,11 +128,23 @@ Parameters that would change from `live` to `next_event` under derived timing:
 | Document | Path | Effect of clamping |
 |---|---|---|
 | `tests/fixtures/plugin-ui-knob.yaml` | `level` (-1..1) to `gain.gain` (0..4) | **Breaks**: negative levels would render silence. `tests/cpp/PluginLiveProcessorTest.cpp` asserts a signed -0.5 output; four other C++ tests load the fixture (effect on them undetermined). |
-| `examples/patches/module-hidden-internals.yaml` | `bend` (no min or max) to `oscillator.pitch` (0..64) | A host value outside 0..64 would be clamped. The default, 1, is inside. |
 | `examples/patches/synthetic-808-kick.yaml` | `decay_ms` (50..2000) to `adsr.decay` | In the declared range; the DSP already caps at 1000 ms (#62). |
 | `examples/patches/tb303-acid.yaml` | `filter_decay_ms` (50..3000) to `adsr.decay` | Same. |
 
 Every other public port that maps to a ranged input has bounds inside the port's range.
+
+### Unbounded definition ports that map to ranged inputs
+
+These ports belong to inner definitions and are not exposed at the root, so no host value reaches
+them. Only a default or a cable inside the patch feeds the ranged input.
+
+| Document | Path | What feeds it |
+|---|---|---|
+| `examples/patches/module-hidden-internals.yaml` | `plucked_cell.bend` to `oscillator.pitch` (0..64) | Nothing is cabled; the default, 1, is inside. |
+| `examples/patches/module-velocity-vca.yaml` | `velocity_vca.envelope` to `gain.gain` (0..4) | An `adsr` envelope (0..1), inside. |
+
+The frozen legacy copies of these two patches under
+`src/rust-engine/tests/fixtures/unify-graph-kernel/legacy/` declare the same two ports.
 
 ### Cables into ranged inputs
 
