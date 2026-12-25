@@ -1788,8 +1788,7 @@ pub(super) fn bind_prepared_step_executors(
                 }),
                 PerModuleState::ControlToAudio
                 | PerModuleState::Poly
-                | PerModuleState::VoiceIntrinsics
-                | PerModuleState::MidiInput => Box::new(GenericStepExecutor(step.processor)),
+                | PerModuleState::VoiceIntrinsics => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
@@ -1814,6 +1813,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Impulse
                 | PerModuleState::NoteToControl { .. }
                 | PerModuleState::NoteToRate { .. }
+                | PerModuleState::MidiInput
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1854,7 +1854,9 @@ pub(super) fn capture_bound_feedback_delays(
 /// render plan is built, before the callback can execute it.
 pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor {
     match kind {
-        ModuleKind::MidiInput | ModuleKind::VoiceIntrinsics => execute_noop_step,
+        ModuleKind::VoiceIntrinsics => execute_noop_step,
+        #[cfg(test)]
+        ModuleKind::MidiInput => execute_noop_step,
         #[cfg(test)]
         ModuleKind::AudioOutput => execute_noop_step,
         #[cfg(test)]
@@ -1937,6 +1939,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::Impulse
         | ModuleKind::NoteToControl
         | ModuleKind::NoteToRate
+        | ModuleKind::MidiInput
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2304,11 +2307,6 @@ fn render_plan_supports_root_buses(
             return (runtime.supports_root_step)(step);
         }
         match step.module_kind {
-            ModuleKind::MidiInput => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.is_empty()
-                    && step.event_outputs.len() == 1
-            }
             ModuleKind::Sampler => {
                 step.input_buffers.len() == 5
                     && !step.output_buffers.is_empty()

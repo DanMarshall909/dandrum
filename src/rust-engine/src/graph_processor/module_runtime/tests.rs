@@ -63,7 +63,6 @@ fn registered_kinds_reject_mismatched_construction_data() {
 /// Renderable kinds that still use the legacy matches. This list only shrinks:
 /// a new primitive belongs in [`module_runtime`] from the start.
 const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
-    ModuleKind::MidiInput,
     ModuleKind::AudioOutput,
     ModuleKind::Script,
     ModuleKind::Sampler,
