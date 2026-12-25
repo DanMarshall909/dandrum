@@ -159,7 +159,7 @@ resolved, so they declare none and are held on one named exemption list. A finit
 to a ranged input by a cable, a default or an override SHALL be clamped to the declared range
 before the module reads it, during rendering, without allocation. A non-finite value (NaN or an
 infinity) SHALL be delivered unchanged, so that the module's own handling applies: some modules,
-such as `sample_slicer`, use their default for it, and others, such as `gain`, pass it through. A
+such as `sample_player`, use their default for it, and others, such as `gain`, pass it through. A
 control input that declares no range SHALL NOT be clamped. `spectral_processor.threshold` is the only
 ranged input not clamped: its declared decibel range disagrees with the normalised value its DSP
 reads (issue #62), so it is held on one named exemption list until that is corrected. Unit

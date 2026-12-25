@@ -140,7 +140,7 @@ can still declare a non-negative range of its own.
 - Clamping is applied once, where a control input's buffer is finalised for a step (after cables
   are routed and defaults filled), using the range captured in the render plan at preparation. It
   is one pass over the block with no allocation and no per-kind dispatch. Non-finite values are
-  left alone, because modules such as `sample_slicer` read NaN and the infinities as "use the
+  left alone, because modules such as `sample_player` read NaN and the infinities as "use the
   default". `spectral_processor.threshold` is skipped by a named list until #62 corrects its
   declared range.
 - Inputs with no declared range are not clamped by this rule, so `control_multiply` chains can
