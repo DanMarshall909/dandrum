@@ -56,6 +56,8 @@ def main() -> None:
     test_only("compiled_patch.rs", "audio_output_index: Option<usize>")
     test_only("graph_processor/render_plan.rs", "audio_output: Option<AudioOutputBinding>")
     test_only("graph_processor/realtime_graph_processor.rs", "allocator: VoiceAllocator")
+    test_only("graph_processor/mod.rs", "mod state;")
+    test_only("graph_processor/realtime_graph_processor.rs", "fn resolve_step_processor(")
     test_only("patch.rs", "pub struct PatchDocument {")
     test_only("builtins.rs", "fn audio_output_definition()")
     test_only("lib.rs", "pub(crate) mod voice_allocator;")

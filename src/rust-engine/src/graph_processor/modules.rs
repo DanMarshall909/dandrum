@@ -1,0 +1,40 @@
+//! Built-in DSP primitives, one file each, registered in `module_runtime`.
+
+pub(super) mod adsr;
+pub(super) mod audio_mixer;
+#[cfg(test)]
+pub(super) mod audio_output;
+pub(super) mod compensation_delay;
+pub(super) mod control_mixer;
+pub(super) mod control_to_audio;
+pub(super) mod convolution;
+pub(super) mod curve_mapper;
+pub(super) mod decay;
+pub(super) mod dynamics_processor;
+pub(super) mod echo;
+pub(super) mod envelope_follower;
+pub(super) mod event_filter;
+pub(super) mod feedback_delay;
+pub(super) mod filter;
+pub(super) mod frequency_splitter;
+pub(super) mod gain;
+pub(super) mod impulse;
+pub(super) mod lfo;
+pub(super) mod midi_input;
+pub(super) mod multiply;
+pub(super) mod noise;
+pub(super) mod note_to_control;
+pub(super) mod note_to_rate;
+pub(super) mod oscillator;
+pub(super) mod poly;
+pub(super) mod retired_delay;
+pub(super) mod reverb;
+pub(super) mod sample_map_player;
+pub(super) mod sample_player;
+pub(super) mod sample_slicer;
+pub(super) mod sampler;
+pub(super) mod saturator;
+pub(super) mod script;
+pub(super) mod slew;
+pub(super) mod spectral_processor;
+pub(super) mod voice_intrinsics;

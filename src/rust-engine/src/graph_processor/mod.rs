@@ -8,6 +8,8 @@ mod event_queue;
 mod helpers;
 #[cfg(test)]
 mod input_provider;
+mod module_runtime;
+mod modules;
 mod offline;
 mod outputs;
 mod polyphony;
@@ -15,6 +17,7 @@ mod process_context;
 mod processing;
 mod realtime_graph_processor;
 mod render_plan;
+#[cfg(test)]
 mod state;
 
 /// A short host block may still contain a full drum chord at one sample.

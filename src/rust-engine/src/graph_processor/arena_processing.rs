@@ -2,6 +2,7 @@ use super::event_queue::BoundedEventQueue;
 use super::helpers::{normalized_end_position, normalized_position};
 use super::outputs::BlockEvent;
 use super::process_context::ProcessContext;
+#[cfg(test)]
 use super::state::PerModuleState;
 use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
@@ -20,6 +21,7 @@ pub(super) fn process_audio_mixer(context: &mut ProcessContext<'_>) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_noise(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let rng_states = match state {
         PerModuleState::Noise { states, .. } => states,
@@ -44,6 +46,7 @@ pub(super) fn process_noise_states(rng_states: &mut [u32], context: &mut Process
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_sampler(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -798,6 +801,7 @@ pub(super) fn select_sample_map_zone(
     Some(first)
 }
 
+#[cfg(test)]
 pub(super) fn process_sample_map_player(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -838,6 +842,7 @@ pub(super) fn process_sample_map_player(
     );
 }
 
+#[cfg(test)]
 pub(super) fn process_sample_player(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -870,6 +875,7 @@ pub(super) fn process_sample_player(
     );
 }
 
+#[cfg(test)]
 pub(super) fn process_sample_slicer(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -898,6 +904,7 @@ pub(super) fn process_sample_slicer(
     );
 }
 
+#[cfg(test)]
 pub(super) fn process_note_to_rate(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -928,6 +935,7 @@ pub(super) fn process_note_to_rate_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_note_to_control(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1030,6 +1038,7 @@ pub(super) fn process_impulse(context: &mut ProcessContext<'_>, events: &[BlockE
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_decay(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1095,6 +1104,7 @@ pub(super) fn process_decay_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_spectral_processor(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1121,6 +1131,7 @@ pub(super) fn process_spectral_processor_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_oscillator(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let (phase, sample_rate, waveform) = match state {
         PerModuleState::Oscillator {
@@ -1156,6 +1167,7 @@ pub(super) fn process_oscillator_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_lfo(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Lfo { phase, sample_rate } = state else {
         unreachable!()
@@ -1178,6 +1190,7 @@ pub(super) fn process_lfo_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_slew(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Slew {
         current,
@@ -1205,6 +1218,7 @@ pub(super) fn process_slew_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_dynamics(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::DynamicsProcessor { processors, .. } = state else {
         unreachable!()
@@ -1255,6 +1269,7 @@ pub(super) fn process_gain(context: &mut ProcessContext<'_>) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_adsr(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1353,6 +1368,7 @@ pub(super) fn process_adsr_state(
     *level = final_level;
 }
 
+#[cfg(test)]
 pub(super) fn process_envelope_follower(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1394,6 +1410,7 @@ pub(super) fn process_envelope_follower_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_curve_mapper(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let mapper = match state {
         PerModuleState::CurveMapper { mapper } => mapper,
@@ -1421,6 +1438,7 @@ pub(super) fn process_curve_mapper_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_filter(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let (filters, sample_rate) = match state {
         PerModuleState::Filter {
@@ -1486,6 +1504,7 @@ pub(super) fn process_control_to_audio(context: &mut ProcessContext<'_>) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_compensation_delay(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1512,9 +1531,7 @@ pub(super) fn process_compensation_delay_states(
     }
 }
 
-/// Emit the prior samples before the forward schedule evaluates the feedback
-/// tap. `delay_samples` is at least the prepared block size, so the tap can be
-/// captured after the schedule without changing any sample emitted here.
+#[cfg(test)]
 pub(super) fn emit_feedback_delay(state: &PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::FeedbackDelay { samples, position } = state else {
         unreachable!()
@@ -1522,6 +1539,9 @@ pub(super) fn emit_feedback_delay(state: &PerModuleState, context: &mut ProcessC
     emit_feedback_delay_parts(samples, *position, context);
 }
 
+/// Emit the prior samples before the forward schedule evaluates the feedback
+/// tap. `delay_samples` is at least the prepared block size, so the tap can be
+/// captured after the schedule without changing any sample emitted here.
 pub(super) fn emit_feedback_delay_parts(
     samples: &[Box<[f32]>],
     position: usize,
@@ -1551,6 +1571,7 @@ pub(super) fn capture_feedback_delay_parts(
     *position = (start + context.frames()) % samples[0].len();
 }
 
+#[cfg(test)]
 pub(super) fn process_convolution(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Convolution { processors } = state else {
         unreachable!()
@@ -1572,6 +1593,7 @@ pub(super) fn process_convolution_processors(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_frequency_splitter(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
@@ -1615,6 +1637,7 @@ pub(super) fn process_frequency_splitter_states(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_echo(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Echo { processor, .. } = state else {
         unreachable!()
@@ -1671,6 +1694,7 @@ pub(super) fn process_echo_state(
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_reverb(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let PerModuleState::Reverb { processor, .. } = state else {
         unreachable!()

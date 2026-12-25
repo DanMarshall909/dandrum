@@ -1,10 +1,10 @@
+//! Enum state of the test-only legacy renderer. Kernel executors own theirs.
+
 use crate::builtins::module_kind::ModuleKind;
-#[cfg(test)]
-use crate::compiled_patch::CompiledNodeData;
 use crate::compiled_patch::{
-    CompiledConstruction, CompiledFilterAlgorithm, CompiledNode, CompiledResourceHandles,
-    CompiledSampleZone, CompiledScriptLanguage, SampleInterpolation, SampleMapKeyLookup,
-    SampleResourceHandle, SampleSelectionMode,
+    CompiledConstruction, CompiledFilterAlgorithm, CompiledNode, CompiledNodeData,
+    CompiledResourceHandles, CompiledSampleZone, CompiledScriptLanguage, SampleInterpolation,
+    SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
 };
 use crate::convolution::Convolution;
 use crate::crossover::LinkwitzRiley4;
@@ -14,14 +14,15 @@ use crate::dynamics_processor::DynamicsProcessor;
 use crate::echo::Echo;
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
 use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
-#[cfg(test)]
 use crate::graph::ModuleNode;
 use crate::graph::SignalType;
+use crate::graph_processor::modules::{
+    dynamics_processor, envelope_follower, filter, frequency_splitter,
+};
 use crate::kernel::document::{SampleRegion, SampleSlice};
 use crate::oscillator::Waveform;
 use crate::reverb::Reverb;
 use crate::sample::PreparedSamplerAssets;
-#[cfg(test)]
 use crate::saturator::Saturator;
 use crate::script::{RhaiScriptRuntime, ScriptModuleState, ScriptRuntimeLimits};
 use crate::spectral::SpectralProcessor;
@@ -50,11 +51,8 @@ pub(super) enum PerModuleState {
     },
     /// Stateless control→audio promotion (see `unify-graph-kernel` §2.5).
     ControlToAudio,
-    /// Structural boundary; child processing starts in task 4.3.
-    Poly,
-    /// Compiler-injected source whose prepared output buffers/queue are filled
-    /// directly by its owning poly runtime region.
-    VoiceIntrinsics,
+    /// A kind that only the kernel path renders; its executor owns any state.
+    KernelOnly,
     CompensationDelay {
         samples: Box<[Box<[f32]>]>,
         positions: Box<[usize]>,
@@ -63,7 +61,6 @@ pub(super) enum PerModuleState {
         samples: Box<[Box<[f32]>]>,
         position: usize,
     },
-    #[cfg(test)]
     AudioOutput,
     MidiInput,
     NoteToRate {
@@ -111,7 +108,6 @@ pub(super) enum PerModuleState {
         processors: Box<[DynamicsProcessor]>,
     },
     Saturator {
-        #[cfg(test)]
         processor: Saturator,
     },
     Convolution {
@@ -123,12 +119,10 @@ pub(super) enum PerModuleState {
     },
     Echo {
         processor: Echo,
-        #[cfg(test)]
         sample_rate: f64,
     },
     Reverb {
         processor: Box<Reverb>,
-        #[cfg(test)]
         sample_rate: f64,
     },
     FrequencySplitter {
@@ -172,13 +166,11 @@ pub(super) enum PerModuleState {
     Script {
         runtime: Box<RhaiScriptRuntime>,
         state: ScriptModuleState,
-        #[cfg(test)]
         control_inputs: Vec<String>,
     },
 }
 
 impl PerModuleState {
-    #[cfg(test)]
     pub(super) fn reset_voice(&mut self) {
         match self {
             Self::Adsr {
@@ -311,8 +303,7 @@ impl PerModuleState {
             Self::Oscillator { .. }
             | Self::Vca
             | Self::ControlToAudio
-            | Self::Poly
-            | Self::VoiceIntrinsics
+            | Self::KernelOnly
             | Self::MidiInput
             | Self::AudioMixer
             | Self::Saturator { .. }
@@ -320,12 +311,10 @@ impl PerModuleState {
             | Self::Multiply
             | Self::EventFilter { .. }
             | Self::CurveMapper { .. } => {}
-            #[cfg(test)]
             Self::AudioOutput => {}
         }
     }
 
-    #[cfg(test)]
     pub(super) fn reset_all(&mut self) {
         self.reset_voice();
         if let Self::Oscillator { phase, .. } = self {
@@ -333,7 +322,6 @@ impl PerModuleState {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn new(
         module: &ModuleNode,
         sample_rate: f32,
@@ -372,16 +360,9 @@ impl PerModuleState {
             sample_rate,
             sampler_assets,
             if node.module_kind == ModuleKind::FeedbackDelay {
-                node.output_port_spans
-                    .iter()
-                    .map(|span| span.channel_count)
-                    .sum()
+                node.total_output_channel_count()
             } else {
-                node.output_port_spans
-                    .iter()
-                    .map(|span| span.channel_count)
-                    .max()
-                    .unwrap_or(1)
+                node.widest_output_channel_count()
             },
         )
     }
@@ -411,7 +392,6 @@ impl PerModuleState {
                 PerModuleState::Script {
                     runtime: Box::new(runtime),
                     state: ScriptModuleState::default(),
-                    #[cfg(test)]
                     control_inputs: Vec::new(),
                 }
             }
@@ -442,8 +422,6 @@ impl PerModuleState {
                 sample_rate,
             },
             ModuleKind::ControlToAudio => PerModuleState::ControlToAudio,
-            ModuleKind::Poly => PerModuleState::Poly,
-            ModuleKind::VoiceIntrinsics => PerModuleState::VoiceIntrinsics,
             ModuleKind::CompensationDelay => {
                 let CompiledConstruction::CompensationDelay { samples } = construction else {
                     panic!("compensation delay module {module_id} has mismatched construction data")
@@ -468,7 +446,6 @@ impl PerModuleState {
                     position: 0,
                 }
             }
-            #[cfg(test)]
             ModuleKind::AudioOutput => PerModuleState::AudioOutput,
             ModuleKind::MidiInput => PerModuleState::MidiInput,
             ModuleKind::NoteToRate => PerModuleState::NoteToRate { rate: 1.0 },
@@ -558,7 +535,11 @@ impl PerModuleState {
                 };
                 let processors = (0..channels)
                     .map(|_| {
-                        let mut processor = DynamicsProcessor::new(sample_rate as f64, 5.0, 50.0);
+                        let mut processor = DynamicsProcessor::new(
+                            sample_rate as f64,
+                            dynamics_processor::INITIAL_ATTACK_MS,
+                            dynamics_processor::INITIAL_RELEASE_MS,
+                        );
                         processor.set_mode(*mode);
                         processor.set_detection(*detection);
                         processor.set_topology(*topology);
@@ -568,7 +549,6 @@ impl PerModuleState {
                 PerModuleState::DynamicsProcessor { processors }
             }
             ModuleKind::Saturator => PerModuleState::Saturator {
-                #[cfg(test)]
                 processor: Saturator::new(),
             },
             ModuleKind::Convolution => {
@@ -603,22 +583,26 @@ impl PerModuleState {
                     match algorithm {
                         CompiledFilterAlgorithm::Moog => Box::new(MoogLadder::new(sample_rate_f64)),
                         CompiledFilterAlgorithm::Biquad(bq_mode) => {
-                            let norm = 1000.0 / sample_rate_f64;
+                            let norm = filter::INITIAL_BIQUAD_HZ / sample_rate_f64;
                             match bq_mode {
-                                BiquadMode::Peaking => {
-                                    Box::new(BiquadFilter::new_peaking(norm, 0.707, 0.0))
-                                }
-                                BiquadMode::Highpass => {
-                                    Box::new(BiquadFilter::new_highpass(norm, 0.707))
-                                }
-                                BiquadMode::Lowpass => {
-                                    Box::new(BiquadFilter::new_lowpass(norm, 0.707))
-                                }
+                                BiquadMode::Peaking => Box::new(BiquadFilter::new_peaking(
+                                    norm,
+                                    filter::INITIAL_BIQUAD_Q,
+                                    filter::INITIAL_PEAKING_GAIN_DB,
+                                )),
+                                BiquadMode::Highpass => Box::new(BiquadFilter::new_highpass(
+                                    norm,
+                                    filter::INITIAL_BIQUAD_Q,
+                                )),
+                                BiquadMode::Lowpass => Box::new(BiquadFilter::new_lowpass(
+                                    norm,
+                                    filter::INITIAL_BIQUAD_Q,
+                                )),
                             }
                         }
                         CompiledFilterAlgorithm::Comb(comb_type) => Box::new(CombFilter::new(
-                            (sample_rate_f64 / 440.0) as usize,
-                            0.5,
+                            (sample_rate_f64 / filter::INITIAL_COMB_HZ) as usize,
+                            filter::INITIAL_COMB_GAIN,
                             *comb_type,
                         )),
                     }
@@ -639,7 +623,6 @@ impl PerModuleState {
                 processor.set_interpolation(*interpolation);
                 PerModuleState::Echo {
                     processor,
-                    #[cfg(test)]
                     sample_rate: sample_rate as f64,
                 }
             }
@@ -651,13 +634,17 @@ impl PerModuleState {
                 processor.set_interpolation(*interpolation);
                 PerModuleState::Reverb {
                     processor: Box::new(processor),
-                    #[cfg(test)]
                     sample_rate: sample_rate as f64,
                 }
             }
             ModuleKind::FrequencySplitter => PerModuleState::FrequencySplitter {
                 filters: (0..channels)
-                    .map(|_| (LinkwitzRiley4::new(0.02), LinkwitzRiley4::new(0.08)))
+                    .map(|_| {
+                        (
+                            LinkwitzRiley4::new(frequency_splitter::INITIAL_LOW_CROSSOVER),
+                            LinkwitzRiley4::new(frequency_splitter::INITIAL_HIGH_CROSSOVER),
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
                 sample_rate: sample_rate as f64,
@@ -704,7 +691,12 @@ impl PerModuleState {
                     panic!("envelope follower module {module_id} has mismatched construction data")
                 };
                 PerModuleState::EnvelopeFollower {
-                    detector: EnvelopeFollower::new(sample_rate as f64, 5.0, 50.0, *mode),
+                    detector: EnvelopeFollower::new(
+                        sample_rate as f64,
+                        envelope_follower::INITIAL_ATTACK_MS,
+                        envelope_follower::INITIAL_RELEASE_MS,
+                        *mode,
+                    ),
                     mode: *mode,
                 }
             }
@@ -731,6 +723,7 @@ impl PerModuleState {
             ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
                 panic!("module kind {kind:?} does not have a per-module state variant")
             }
+            _ => PerModuleState::KernelOnly,
         }
     }
 
@@ -741,21 +734,6 @@ impl PerModuleState {
                 node.id.as_str()
             )
         };
-        let event_outputs: Vec<String> = node
-            .output_port_names
-            .iter()
-            .zip(node.output_port_types.iter())
-            .filter(|(_, signal_type)| **signal_type == SignalType::Event)
-            .map(|(name, _)| name.clone())
-            .collect();
-        let control_outputs: Vec<String> = node
-            .output_port_names
-            .iter()
-            .zip(node.output_port_types.iter())
-            .filter(|(_, signal_type)| **signal_type == SignalType::Control)
-            .map(|(name, _)| name.clone())
-            .collect();
-        #[cfg(test)]
         let control_inputs: Vec<String> = node
             .input_port_names
             .iter()
@@ -764,25 +742,11 @@ impl PerModuleState {
             .map(|(name, _)| name.clone())
             .collect();
 
-        let runtime = match language {
-            CompiledScriptLanguage::Rhai => RhaiScriptRuntime::compile_with_output_ports(
-                source,
-                ScriptRuntimeLimits::default(),
-                event_outputs,
-                control_outputs,
-            ),
-        }
-        .unwrap_or_else(|error| {
-            panic!(
-                "script module {} failed to prepare: {error}",
-                node.id.as_str()
-            )
-        });
+        let runtime = super::modules::script::compile_runtime(node, *language, source);
 
         PerModuleState::Script {
             runtime: Box::new(runtime),
             state: ScriptModuleState::default(),
-            #[cfg(test)]
             control_inputs,
         }
     }

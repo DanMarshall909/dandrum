@@ -517,8 +517,6 @@ impl PreparedPolyRuntimeRegion {
                 arena: &mut *arena,
                 #[cfg(test)]
                 states: &mut *states,
-                #[cfg(not(test))]
-                states: &mut [],
                 poly_regions: &mut self.nested_regions[voice],
                 event_queues: &mut self.voice_event_queues[voice],
                 compiled: &self.child_patch,
@@ -859,6 +857,11 @@ impl PreparedPolyRuntimeRegion {
         &self.child_module_kinds
     }
 
+    /// An address owned by one voice's instance of a child module.
+    ///
+    /// Stateful executors answer with their heap state. A stateless executor
+    /// is zero-sized, so its box never allocates; its owning slot in the
+    /// voice's executor table identifies that instance instead.
     pub fn state_instance_address(&self, voice: usize, child_node: usize) -> Option<usize> {
         let step_index = self
             .child_render_plan
@@ -868,7 +871,13 @@ impl PreparedPolyRuntimeRegion {
         self.prepared_step_executors
             .get(voice)?
             .get(step_index)
-            .map(|executor| std::ptr::from_ref(executor.as_ref()).cast::<()>().addr())
+            .map(|executor| {
+                if std::mem::size_of_val(executor.as_ref()) == 0 {
+                    std::ptr::from_ref(executor).addr()
+                } else {
+                    std::ptr::from_ref(executor.as_ref()).cast::<()>().addr()
+                }
+            })
     }
 
     pub fn voice_arena_count(&self) -> usize {
@@ -997,56 +1006,8 @@ impl PreparedPolyRuntimeRegion {
 }
 
 fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
-    match step.module_kind {
-        ModuleKind::EventFilter => {
-            step.input_buffers.is_empty()
-                && step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-                && step.event_outputs.len() == 1
-        }
-        ModuleKind::Adsr => {
-            step.input_buffers.len() == 4
-                && step.output_buffers.len() == 1
-                && step.event_inputs.len() == 1
-        }
-        ModuleKind::Decay => {
-            step.input_buffers.len() == 1
-                && step.output_buffers.len() == 1
-                && step.event_inputs.len() == 1
-        }
-        ModuleKind::Impulse => {
-            step.input_buffers.is_empty()
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-        }
-        ModuleKind::Sampler => {
-            step.input_buffers.len() == 5
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-        }
-        ModuleKind::SamplePlayer => {
-            step.input_buffers.len() == 4
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 2
-        }
-        ModuleKind::SampleSlicer => {
-            step.input_buffers.len() == 3
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-        }
-        ModuleKind::SampleMapPlayer => {
-            step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 1
-        }
-        ModuleKind::NoteToControl => {
-            step.input_buffers.is_empty()
-                && step.output_buffers.len() == 4
-                && step.event_inputs.len() == 1
-                && step.event_outputs.len() == 1
-        }
-        _ => super::realtime_graph_processor::is_channel_arena_supported(step),
-    }
+    let runtime = super::module_runtime::module_runtime(step.module_kind);
+    (runtime.supports_poly_child_step)(step)
 }
 
 pub(crate) fn first_unrenderable_poly_child(

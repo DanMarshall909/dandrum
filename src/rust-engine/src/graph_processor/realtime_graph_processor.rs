@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
 #[cfg(test)]
 use std::collections::HashMap;
 
+#[cfg(test)]
 use crate::builtins::module_kind::ModuleKind;
 #[cfg(test)]
 use crate::compiled_patch;
@@ -15,6 +15,7 @@ use crate::script::ScriptEvent;
 #[cfg(test)]
 use crate::voice_allocator::VoiceAllocator;
 
+#[cfg(test)]
 use super::arena_processing;
 use super::audio_arena::AudioArena;
 #[cfg(test)]
@@ -24,6 +25,7 @@ use super::dispatch::process_module;
 use super::event_queue::{BoundedEventQueue, PreparedEventQueues};
 #[cfg(test)]
 use super::input_provider::CompiledInputProvider;
+use super::module_runtime::{ModuleBindContext, module_runtime};
 use super::outputs::BlockEvent;
 #[cfg(test)]
 use super::outputs::ModuleOutputs;
@@ -31,7 +33,10 @@ use super::polyphony::PreparedPolyRuntimeRegion;
 #[cfg(test)]
 use super::polyphony::build_polyphonic_states_from_compiled;
 use super::process_context::ProcessContext;
-use super::render_plan::{CompiledEventEdge, RenderPlan, RenderStep};
+#[cfg(test)]
+use super::render_plan::CompiledEventEdge;
+use super::render_plan::{RenderPlan, RenderStep};
+#[cfg(test)]
 use super::state::PerModuleState;
 
 pub struct RealtimeGraphProcessor {
@@ -701,8 +706,6 @@ impl RealtimeGraphProcessor {
             arena: &mut self.audio_arena,
             #[cfg(test)]
             states: &mut self.states[0],
-            #[cfg(not(test))]
-            states: &mut [],
             poly_regions: &mut self.prepared_poly_runtime_regions,
             event_queues: &mut self.prepared_event_queues,
             compiled: &self.compiled,
@@ -1250,77 +1253,9 @@ fn route_step_outputs_to_global_event_queues(
     }
 }
 
-fn process_offline_script_step(
-    arena: &mut AudioArena,
-    runtime: &mut crate::script::RhaiScriptRuntime,
-    script_state: &mut crate::script::ScriptModuleState,
-    event_queues: &mut PreparedEventQueues,
-    step: &RenderStep,
-    frames: usize,
-    compiled: &CompiledPatch,
-) {
-    let node = &compiled.nodes()[step.module_index];
-    let mut controls = BTreeMap::new();
-    let mut input_buffer = 0;
-    for (name, span) in node
-        .input_port_names
-        .iter()
-        .zip(node.input_port_spans.iter())
-    {
-        if span.channel_count > 0 {
-            controls.insert(
-                name.clone(),
-                arena.sample(step.input_buffers[input_buffer], 0),
-            );
-            input_buffer += span.channel_count;
-        }
-    }
-    let mut events = Vec::new();
-    for queue_id in step.event_inputs.iter() {
-        if let Some(queue) = event_queues.queue_ref(queue_id.0) {
-            events.extend_from_slice(queue.events());
-        }
-    }
-    let rendered =
-        super::processing::process_script_state(runtime, script_state, &events, controls, frames);
-    let mut output_buffer = 0;
-    let mut event_output = 0;
-    for (name, span) in node
-        .output_port_names
-        .iter()
-        .zip(node.output_port_spans.iter())
-    {
-        if span.channel_count > 0 {
-            let samples = rendered.control.get(name);
-            for channel in 0..span.channel_count {
-                let buffer = step.output_buffers[output_buffer + channel];
-                for frame in 0..frames {
-                    arena.set_sample(
-                        buffer,
-                        frame,
-                        samples
-                            .and_then(|samples| samples.get(frame))
-                            .copied()
-                            .unwrap_or(0.0),
-                    );
-                }
-            }
-            output_buffer += span.channel_count;
-        } else {
-            if let Some(output_events) = rendered.event_ports.get(name)
-                && let Some(queue) = event_queues.queue_mut(step.event_outputs[event_output].0)
-            {
-                for event in output_events {
-                    let _ = queue.push_at(event.event.clone(), event.frame_offset);
-                }
-            }
-            event_output += 1;
-        }
-    }
-}
-
 pub(super) struct PreparedStepContext<'a> {
     pub(super) arena: &'a mut AudioArena,
+    #[cfg(test)]
     pub(super) states: &'a mut [PerModuleState],
     pub(super) poly_regions: &'a mut [PreparedPolyRuntimeRegion],
     pub(super) event_queues: &'a mut PreparedEventQueues,
@@ -1329,6 +1264,7 @@ pub(super) struct PreparedStepContext<'a> {
     pub(super) block_start_frame: u64,
 }
 
+#[cfg(test)]
 pub(super) type PreparedStepProcessor = fn(&mut PreparedStepContext<'_>, &RenderStep);
 
 #[cfg(test)]
@@ -1352,785 +1288,6 @@ pub(super) trait PreparedStepExecutor: Send {
     }
 }
 
-struct GenericStepExecutor(PreparedStepProcessor);
-
-impl PreparedStepExecutor for GenericStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        (self.0)(context, step);
-    }
-}
-
-struct FeedbackDelayStepExecutor {
-    samples: Box<[Box<[f32]>]>,
-    position: usize,
-}
-
-impl PreparedStepExecutor for FeedbackDelayStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::emit_feedback_delay_parts(
-            &self.samples,
-            self.position,
-            &mut process_context,
-        );
-    }
-
-    fn capture(&mut self, context: &ProcessContext<'_>) {
-        arena_processing::capture_feedback_delay_parts(
-            &mut self.samples,
-            &mut self.position,
-            context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for channel in self.samples.iter_mut() {
-            channel.fill(0.0);
-        }
-        self.position = 0;
-    }
-}
-
-struct NoiseStepExecutor {
-    states: Box<[u32]>,
-    initial_seed: u32,
-}
-
-impl PreparedStepExecutor for NoiseStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_noise_states(&mut self.states, &mut process_context);
-    }
-
-    fn reset_voice(&mut self) {
-        for (channel, state) in self.states.iter_mut().enumerate() {
-            *state = self.initial_seed.wrapping_add(channel as u32);
-        }
-    }
-}
-
-struct OscillatorStepExecutor {
-    phase: f32,
-    sample_rate: f32,
-    waveform: crate::oscillator::Waveform,
-}
-
-struct LfoStepExecutor {
-    phase: f32,
-    sample_rate: f32,
-}
-
-impl PreparedStepExecutor for LfoStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_lfo_state(
-            &mut self.phase,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.phase = 0.0;
-    }
-}
-
-struct SlewStepExecutor {
-    current: f32,
-    sample_rate: f32,
-}
-
-impl PreparedStepExecutor for SlewStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_slew_state(
-            &mut self.current,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.current = 0.0;
-    }
-}
-
-struct DynamicsStepExecutor {
-    processors: Box<[crate::dynamics_processor::DynamicsProcessor]>,
-}
-
-impl PreparedStepExecutor for DynamicsStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_dynamics_processors(&mut self.processors, &mut process_context);
-    }
-
-    fn reset_voice(&mut self) {
-        for processor in self.processors.iter_mut() {
-            processor.reset();
-        }
-    }
-}
-
-struct SpectralStepExecutor {
-    processor: crate::spectral::SpectralProcessor,
-}
-
-struct SamplerStepExecutor {
-    sample: Option<crate::compiled_patch::SampleResourceHandle>,
-    position: f32,
-    active: bool,
-}
-
-impl PreparedStepExecutor for SamplerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sampler_state(
-            &self.sample,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-}
-
-struct SamplePlayerStepExecutor {
-    sample: Option<crate::compiled_patch::SampleResourceHandle>,
-    region: crate::kernel::document::SampleRegion,
-    mode: String,
-    interpolation: crate::compiled_patch::SampleInterpolation,
-    playback_rate_scale: f64,
-    position: f64,
-    active: bool,
-}
-
-struct SampleSlicerStepExecutor {
-    sample: Option<crate::compiled_patch::SampleResourceHandle>,
-    slices: Box<[crate::kernel::document::SampleSlice]>,
-    playback_rate_scale: f64,
-    selected_slice: usize,
-    position: f64,
-    active: bool,
-}
-
-impl PreparedStepExecutor for SampleSlicerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sample_slicer_state(
-            &self.sample,
-            &self.slices,
-            self.playback_rate_scale,
-            &mut self.selected_slice,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.selected_slice = 0;
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-}
-
-impl PreparedStepExecutor for SamplePlayerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let gate_events = context
-            .event_queues
-            .queue_ref(step.event_inputs[1].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sample_player_state(
-            &self.sample,
-            &self.region,
-            &self.mode,
-            self.interpolation,
-            self.playback_rate_scale,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-            gate_events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-}
-
-struct SampleMapPlayerStepExecutor {
-    zones: Box<[crate::compiled_patch::CompiledSampleZone]>,
-    key_candidates: crate::compiled_patch::SampleMapKeyLookup,
-    selection_mode: crate::compiled_patch::SampleSelectionMode,
-    reject_new_while_active: bool,
-    round_robin_counters: Box<[usize]>,
-    initial_seed: u64,
-    rng_state: u64,
-    selected_zone: Option<usize>,
-    selected_note: Option<u8>,
-    selected_pitch_ratio: f64,
-    position: f64,
-    active: bool,
-    queued_choices: Vec<Option<usize>>,
-}
-
-impl PreparedStepExecutor for SampleMapPlayerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_sample_map_player_state(
-            &self.zones,
-            &self.key_candidates,
-            self.selection_mode,
-            self.reject_new_while_active,
-            &mut self.round_robin_counters,
-            &mut self.rng_state,
-            (!self.queued_choices.is_empty()).then_some(self.queued_choices.as_slice()),
-            &mut self.selected_zone,
-            &mut self.selected_note,
-            &mut self.selected_pitch_ratio,
-            &mut self.position,
-            &mut self.active,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn begin_block(&mut self) {
-        self.queued_choices.clear();
-    }
-
-    fn queue_sample_zone_choice(&mut self, choice: Option<usize>) {
-        if self.queued_choices.len() < self.queued_choices.capacity() {
-            self.queued_choices.push(choice);
-        }
-    }
-
-    fn reset_voice(&mut self) {
-        self.round_robin_counters.fill(0);
-        self.rng_state = self.initial_seed;
-        self.selected_zone = None;
-        self.selected_note = None;
-        self.selected_pitch_ratio = 1.0;
-        self.position = 0.0;
-        self.active = false;
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-
-    fn reset_all(&mut self) {
-        self.reset_voice();
-        self.queued_choices.clear();
-    }
-}
-
-struct NoteToRateStepExecutor {
-    rate: f32,
-}
-
-impl PreparedStepExecutor for NoteToRateStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_note_to_rate_state(&mut self.rate, &mut process_context, events);
-    }
-
-    fn reset_voice(&mut self) {
-        self.rate = 1.0;
-    }
-}
-
-struct EventFilterStepExecutor {
-    note: Option<u8>,
-}
-
-impl PreparedStepExecutor for EventFilterStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let edge = CompiledEventEdge {
-            source: step.event_inputs[0],
-            destination: step.event_outputs[0],
-        };
-        let _ = context
-            .event_queues
-            .route_filtered_event_edge(edge, self.note);
-    }
-}
-
-struct EnvelopeFollowerStepExecutor {
-    detector: crate::envelope_follower::EnvelopeFollower,
-    mode: crate::envelope_follower::DetectionMode,
-}
-
-impl PreparedStepExecutor for EnvelopeFollowerStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_envelope_follower_state(
-            &mut self.detector,
-            self.mode,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.detector.reset();
-    }
-}
-
-struct CurveMapperStepExecutor {
-    mapper: crate::curve_mapper::CurveMapper,
-}
-
-impl PreparedStepExecutor for CurveMapperStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_curve_mapper_state(&mut self.mapper, &mut process_context);
-    }
-}
-
-struct FilterStepExecutor {
-    filters: Box<[Box<dyn crate::filter::FilterAlgorithm>]>,
-    sample_rate: f64,
-}
-
-impl PreparedStepExecutor for FilterStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_filter_states(
-            &mut self.filters,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for filter in self.filters.iter_mut() {
-            filter.reset();
-        }
-    }
-}
-
-struct CompensationDelayStepExecutor {
-    samples: Box<[Box<[f32]>]>,
-    positions: Box<[usize]>,
-}
-
-impl PreparedStepExecutor for CompensationDelayStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_compensation_delay_states(
-            &mut self.samples,
-            &mut self.positions,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for channel in self.samples.iter_mut() {
-            channel.fill(0.0);
-        }
-        self.positions.fill(0);
-    }
-}
-
-struct ConvolutionStepExecutor {
-    processors: Box<[crate::convolution::Convolution]>,
-}
-
-impl PreparedStepExecutor for ConvolutionStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_convolution_processors(
-            &mut self.processors,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for processor in self.processors.iter_mut() {
-            processor.reset();
-        }
-    }
-}
-
-struct FrequencySplitterStepExecutor {
-    filters: Box<
-        [(
-            crate::crossover::LinkwitzRiley4,
-            crate::crossover::LinkwitzRiley4,
-        )],
-    >,
-    sample_rate: f64,
-}
-
-impl PreparedStepExecutor for FrequencySplitterStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_frequency_splitter_states(
-            &mut self.filters,
-            self.sample_rate,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        for (low, high) in self.filters.iter_mut() {
-            low.reset();
-            high.reset();
-        }
-    }
-}
-
-struct EchoStepExecutor {
-    processor: crate::echo::Echo,
-}
-
-impl PreparedStepExecutor for EchoStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_echo_state(&mut self.processor, &mut process_context);
-    }
-
-    fn reset_voice(&mut self) {
-        self.processor.reset();
-    }
-}
-
-struct ReverbStepExecutor {
-    processor: crate::reverb::Reverb,
-}
-
-struct AdsrStepExecutor {
-    level: f32,
-    gate_active: bool,
-    release_start_frame: u64,
-    release_start_level: f32,
-    sample_rate: f32,
-}
-
-impl PreparedStepExecutor for AdsrStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_adsr_state(
-            &mut self.level,
-            &mut self.gate_active,
-            &mut self.release_start_frame,
-            &mut self.release_start_level,
-            self.sample_rate,
-            &mut process_context,
-            events,
-            context.block_start_frame,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.level = 0.0;
-        self.gate_active = false;
-        self.release_start_frame = 0;
-        self.release_start_level = 0.0;
-    }
-
-    fn is_active(&self) -> bool {
-        self.gate_active || self.level > 0.001
-    }
-}
-
-struct NoteToControlStepExecutor {
-    gate_active: bool,
-    current_note: Option<u8>,
-    current_velocity: f32,
-    current_frequency: f32,
-    current_pitch_ratio: f32,
-    current_slide: bool,
-}
-
-impl PreparedStepExecutor for NoteToControlStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let (input, output) = context
-            .event_queues
-            .queue_pair(step.event_inputs[0], step.event_outputs[0])
-            .expect("compiled note_to_control queues are distinct and valid");
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_note_to_control_state(
-            &mut self.gate_active,
-            &mut self.current_note,
-            &mut self.current_velocity,
-            &mut self.current_frequency,
-            &mut self.current_pitch_ratio,
-            &mut self.current_slide,
-            &mut process_context,
-            input.events(),
-            output,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.gate_active = false;
-        self.current_note = None;
-        self.current_velocity = 0.0;
-        self.current_frequency = 0.0;
-        self.current_pitch_ratio = 0.0;
-        self.current_slide = false;
-    }
-}
-
-struct DecayStepExecutor {
-    level: f32,
-    triggered: bool,
-    elapsed_frames: u64,
-    sample_rate: f32,
-    curve: crate::decay::DecayCurve,
-}
-
-struct ScriptStepExecutor {
-    runtime: crate::script::RhaiScriptRuntime,
-    state: crate::script::ScriptModuleState,
-}
-
-impl PreparedStepExecutor for ScriptStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        process_offline_script_step(
-            context.arena,
-            &mut self.runtime,
-            &mut self.state,
-            context.event_queues,
-            step,
-            context.frames,
-            context.compiled,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.state = crate::script::ScriptModuleState::default();
-    }
-}
-
-impl PreparedStepExecutor for DecayStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_decay_state(
-            &mut self.level,
-            &mut self.triggered,
-            &mut self.elapsed_frames,
-            self.sample_rate,
-            self.curve,
-            &mut process_context,
-            events,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.level = 0.0;
-        self.triggered = false;
-        self.elapsed_frames = 0;
-    }
-}
-
-impl PreparedStepExecutor for ReverbStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_reverb_state(&mut self.processor, &mut process_context);
-    }
-
-    fn reset_voice(&mut self) {
-        self.processor.reset();
-    }
-}
-
-impl PreparedStepExecutor for SpectralStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_spectral_processor_state(
-            &mut self.processor,
-            &mut process_context,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.processor.reset();
-    }
-}
-
-impl PreparedStepExecutor for OscillatorStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_oscillator_state(
-            &mut self.phase,
-            self.sample_rate,
-            self.waveform,
-            &mut process_context,
-        );
-    }
-
-    fn reset_all(&mut self) {
-        self.phase = 0.0;
-    }
-}
-
 pub(super) fn bind_prepared_step_executors(
     compiled: &CompiledPatch,
     plan: &RenderPlan,
@@ -2140,218 +1297,13 @@ pub(super) fn bind_prepared_step_executors(
     plan.global_steps
         .iter()
         .map(|step| {
-            // Legacy delay kinds are rejected by preparation. Keep their
-            // diagnostic callable available to tests that construct a plan.
-            if matches!(
-                step.module_kind,
-                ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay
-            ) {
-                return Box::new(GenericStepExecutor(step.processor))
-                    as Box<dyn PreparedStepExecutor>;
-            }
-            // This exhaustive state match runs during preparation. Each arm
-            // moves concrete state into one executor, so render blocks never
-            // inspect the state enum.
-            let state = PerModuleState::new_compiled(
-                &compiled.nodes()[step.module_index],
+            let node = &compiled.nodes()[step.module_index];
+            (module_runtime(step.module_kind).bind)(&ModuleBindContext {
+                node,
                 sample_rate,
                 sampler_assets,
-            );
-            let executor: Box<dyn PreparedStepExecutor> = match state {
-                PerModuleState::FeedbackDelay { samples, position } => {
-                    Box::new(FeedbackDelayStepExecutor { samples, position })
-                }
-                PerModuleState::Noise {
-                    states,
-                    initial_seed,
-                } => Box::new(NoiseStepExecutor {
-                    states,
-                    initial_seed,
-                }),
-                PerModuleState::Oscillator {
-                    phase,
-                    sample_rate,
-                    waveform,
-                } => Box::new(OscillatorStepExecutor {
-                    phase,
-                    sample_rate,
-                    waveform,
-                }),
-                PerModuleState::Lfo { phase, sample_rate } => {
-                    Box::new(LfoStepExecutor { phase, sample_rate })
-                }
-                PerModuleState::Slew {
-                    current,
-                    sample_rate,
-                } => Box::new(SlewStepExecutor {
-                    current,
-                    sample_rate,
-                }),
-                PerModuleState::DynamicsProcessor { processors } => {
-                    Box::new(DynamicsStepExecutor { processors })
-                }
-                PerModuleState::SpectralProcessor { processor } => {
-                    Box::new(SpectralStepExecutor { processor })
-                }
-                PerModuleState::Sampler {
-                    sample,
-                    position,
-                    active,
-                } => Box::new(SamplerStepExecutor {
-                    sample,
-                    position,
-                    active,
-                }),
-                PerModuleState::SamplePlayer {
-                    sample,
-                    region,
-                    mode,
-                    interpolation,
-                    playback_rate_scale,
-                    position,
-                    active,
-                } => Box::new(SamplePlayerStepExecutor {
-                    sample,
-                    region,
-                    mode,
-                    interpolation,
-                    playback_rate_scale,
-                    position,
-                    active,
-                }),
-                PerModuleState::SampleSlicer {
-                    sample,
-                    slices,
-                    playback_rate_scale,
-                    selected_slice,
-                    position,
-                    active,
-                } => Box::new(SampleSlicerStepExecutor {
-                    sample,
-                    slices,
-                    playback_rate_scale,
-                    selected_slice,
-                    position,
-                    active,
-                }),
-                PerModuleState::SampleMapPlayer {
-                    zones,
-                    key_candidates,
-                    selection_mode,
-                    reject_new_while_active,
-                    round_robin_counters,
-                    initial_seed,
-                    rng_state,
-                    selected_zone,
-                    selected_note,
-                    selected_pitch_ratio,
-                    position,
-                    active,
-                } => Box::new(SampleMapPlayerStepExecutor {
-                    zones,
-                    key_candidates,
-                    selection_mode,
-                    reject_new_while_active,
-                    round_robin_counters,
-                    initial_seed,
-                    rng_state,
-                    selected_zone,
-                    selected_note,
-                    selected_pitch_ratio,
-                    position,
-                    active,
-                    queued_choices: Vec::with_capacity(plan.event_queues.queue_capacity),
-                }),
-                PerModuleState::NoteToRate { rate } => Box::new(NoteToRateStepExecutor { rate }),
-                PerModuleState::EventFilter { note } => Box::new(EventFilterStepExecutor { note }),
-                PerModuleState::EnvelopeFollower { detector, mode } => {
-                    Box::new(EnvelopeFollowerStepExecutor { detector, mode })
-                }
-                PerModuleState::CurveMapper { mapper } => {
-                    Box::new(CurveMapperStepExecutor { mapper })
-                }
-                PerModuleState::Filter {
-                    filters,
-                    sample_rate,
-                } => Box::new(FilterStepExecutor {
-                    filters,
-                    sample_rate,
-                }),
-                PerModuleState::CompensationDelay { samples, positions } => {
-                    Box::new(CompensationDelayStepExecutor { samples, positions })
-                }
-                PerModuleState::Convolution { processors } => {
-                    Box::new(ConvolutionStepExecutor { processors })
-                }
-                PerModuleState::FrequencySplitter {
-                    filters,
-                    sample_rate,
-                } => Box::new(FrequencySplitterStepExecutor {
-                    filters,
-                    sample_rate,
-                }),
-                PerModuleState::Echo { processor, .. } => Box::new(EchoStepExecutor { processor }),
-                PerModuleState::Reverb { processor, .. } => Box::new(ReverbStepExecutor {
-                    processor: *processor,
-                }),
-                PerModuleState::Adsr {
-                    level,
-                    gate_active,
-                    release_start_frame,
-                    release_start_level,
-                    sample_rate,
-                } => Box::new(AdsrStepExecutor {
-                    level,
-                    gate_active,
-                    release_start_frame,
-                    release_start_level,
-                    sample_rate,
-                }),
-                PerModuleState::NoteToControl {
-                    gate_active,
-                    current_note,
-                    current_velocity,
-                    current_frequency,
-                    current_pitch_ratio,
-                    current_slide,
-                } => Box::new(NoteToControlStepExecutor {
-                    gate_active,
-                    current_note,
-                    current_velocity,
-                    current_frequency,
-                    current_pitch_ratio,
-                    current_slide,
-                }),
-                PerModuleState::Decay {
-                    level,
-                    triggered,
-                    elapsed_frames,
-                    sample_rate,
-                    curve,
-                } => Box::new(DecayStepExecutor {
-                    level,
-                    triggered,
-                    elapsed_frames,
-                    sample_rate,
-                    curve,
-                }),
-                PerModuleState::Script { runtime, state, .. } => Box::new(ScriptStepExecutor {
-                    runtime: *runtime,
-                    state,
-                }),
-                PerModuleState::Vca
-                | PerModuleState::ControlToAudio
-                | PerModuleState::Poly
-                | PerModuleState::VoiceIntrinsics
-                | PerModuleState::MidiInput
-                | PerModuleState::AudioMixer
-                | PerModuleState::Saturator { .. }
-                | PerModuleState::Impulse
-                | PerModuleState::Multiply => Box::new(GenericStepExecutor(step.processor)),
-                #[cfg(test)]
-                PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
-            };
-            executor
+                event_queue_capacity: plan.event_queues.queue_capacity,
+            })
         })
         .collect::<Vec<_>>()
         .into_boxed_slice()
@@ -2383,13 +1335,14 @@ pub(super) fn capture_bound_feedback_delays(
     }
 }
 
-/// The only module-kind dispatch for a kernel render step happens while its
-/// render plan is built, before the callback can execute it.
+/// Steps of the test-only legacy renderer, which keeps state in an enum beside
+/// the graph. Kernel steps run the executor that `module_runtime` binds.
+#[cfg(test)]
 pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor {
     match kind {
-        ModuleKind::MidiInput | ModuleKind::VoiceIntrinsics => execute_noop_step,
-        #[cfg(test)]
-        ModuleKind::AudioOutput => execute_noop_step,
+        ModuleKind::VoiceIntrinsics | ModuleKind::MidiInput | ModuleKind::AudioOutput => {
+            execute_noop_step
+        }
         ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
         ModuleKind::Noise => execute_noise_step,
         ModuleKind::Oscillator => execute_oscillator_step,
@@ -2420,13 +1373,13 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Impulse => execute_impulse_step,
         ModuleKind::Decay => execute_decay_step,
         ModuleKind::Script => execute_script_step,
-        ModuleKind::Poly => execute_poly_step,
-        ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
-            execute_unsupported_step
-        }
+        ModuleKind::Poly => super::modules::poly::execute_poly_step,
+        // Retired kinds, and any kind that only the kernel path renders.
+        _ => execute_unsupported_step,
     }
 }
 
+#[cfg(test)]
 macro_rules! stateful_step_processor {
     ($name:ident, $processor:path) => {
         fn $name(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
@@ -2441,6 +1394,7 @@ macro_rules! stateful_step_processor {
     };
 }
 
+#[cfg(test)]
 macro_rules! stateless_step_processor {
     ($name:ident, $processor:path) => {
         fn $name(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
@@ -2455,55 +1409,76 @@ macro_rules! stateless_step_processor {
     };
 }
 
+#[cfg(test)]
 stateful_step_processor!(execute_noise_step, arena_processing::process_noise);
+#[cfg(test)]
 stateful_step_processor!(
     execute_oscillator_step,
     arena_processing::process_oscillator
 );
+#[cfg(test)]
 stateful_step_processor!(execute_lfo_step, arena_processing::process_lfo);
+#[cfg(test)]
 stateful_step_processor!(execute_slew_step, arena_processing::process_slew);
+#[cfg(test)]
 stateful_step_processor!(execute_dynamics_step, arena_processing::process_dynamics);
+#[cfg(test)]
 stateful_step_processor!(
     execute_compensation_delay_step,
     arena_processing::process_compensation_delay
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_convolution_step,
     arena_processing::process_convolution
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_spectral_step,
     arena_processing::process_spectral_processor
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_splitter_step,
     arena_processing::process_frequency_splitter
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_envelope_follower_step,
     arena_processing::process_envelope_follower
 );
+#[cfg(test)]
 stateful_step_processor!(
     execute_curve_mapper_step,
     arena_processing::process_curve_mapper
 );
+#[cfg(test)]
 stateful_step_processor!(execute_filter_step, arena_processing::process_filter);
+#[cfg(test)]
 stateful_step_processor!(execute_echo_step, arena_processing::process_echo);
+#[cfg(test)]
 stateful_step_processor!(execute_reverb_step, arena_processing::process_reverb);
+#[cfg(test)]
 stateless_step_processor!(execute_mixer_step, arena_processing::process_audio_mixer);
+#[cfg(test)]
 stateless_step_processor!(execute_gain_step, arena_processing::process_gain);
+#[cfg(test)]
 stateless_step_processor!(
     execute_control_to_audio_step,
     arena_processing::process_control_to_audio
 );
+#[cfg(test)]
 stateless_step_processor!(execute_saturator_step, arena_processing::process_saturator);
 
+#[cfg(test)]
 fn execute_noop_step(_: &mut PreparedStepContext<'_>, _: &RenderStep) {}
 
+#[cfg(test)]
 fn execute_unsupported_step(_: &mut PreparedStepContext<'_>, step: &RenderStep) {
     panic!("unsupported kernel render step: {:?}", step.module_kind);
 }
 
+#[cfg(test)]
 fn execute_feedback_delay_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let mut process_context = ProcessContext::new(
         context.arena,
@@ -2514,6 +1489,7 @@ fn execute_feedback_delay_step(context: &mut PreparedStepContext<'_>, step: &Ren
     arena_processing::emit_feedback_delay(&context.states[step.module_index], &mut process_context);
 }
 
+#[cfg(test)]
 fn execute_event_filter_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let PerModuleState::EventFilter { note } = &context.states[step.module_index] else {
         unreachable!()
@@ -2525,6 +1501,7 @@ fn execute_event_filter_step(context: &mut PreparedStepContext<'_>, step: &Rende
     let _ = context.event_queues.route_filtered_event_edge(edge, *note);
 }
 
+#[cfg(test)]
 fn execute_adsr_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2544,6 +1521,7 @@ fn execute_adsr_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     );
 }
 
+#[cfg(test)]
 fn execute_note_to_control_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let (input, output) = context
         .event_queues
@@ -2563,6 +1541,7 @@ fn execute_note_to_control_step(context: &mut PreparedStepContext<'_>, step: &Re
     );
 }
 
+#[cfg(test)]
 fn execute_sampler_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2581,6 +1560,7 @@ fn execute_sampler_step(context: &mut PreparedStepContext<'_>, step: &RenderStep
     );
 }
 
+#[cfg(test)]
 fn execute_sample_player_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2604,6 +1584,7 @@ fn execute_sample_player_step(context: &mut PreparedStepContext<'_>, step: &Rend
     );
 }
 
+#[cfg(test)]
 fn execute_sample_slicer_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2622,6 +1603,7 @@ fn execute_sample_slicer_step(context: &mut PreparedStepContext<'_>, step: &Rend
     );
 }
 
+#[cfg(test)]
 fn execute_sample_map_player_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2640,6 +1622,7 @@ fn execute_sample_map_player_step(context: &mut PreparedStepContext<'_>, step: &
     );
 }
 
+#[cfg(test)]
 fn execute_note_to_rate_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2658,6 +1641,7 @@ fn execute_note_to_rate_step(context: &mut PreparedStepContext<'_>, step: &Rende
     );
 }
 
+#[cfg(test)]
 fn execute_impulse_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2672,6 +1656,7 @@ fn execute_impulse_step(context: &mut PreparedStepContext<'_>, step: &RenderStep
     arena_processing::process_impulse(&mut process_context, events);
 }
 
+#[cfg(test)]
 fn execute_decay_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2690,12 +1675,13 @@ fn execute_decay_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) 
     );
 }
 
+#[cfg(test)]
 fn execute_script_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let PerModuleState::Script { runtime, state, .. } = &mut context.states[step.module_index]
     else {
         unreachable!()
     };
-    process_offline_script_step(
+    super::modules::script::process_offline_script_step(
         context.arena,
         runtime,
         state,
@@ -2703,30 +1689,6 @@ fn execute_script_step(context: &mut PreparedStepContext<'_>, step: &RenderStep)
         step,
         context.frames,
         context.compiled,
-    );
-}
-
-fn execute_poly_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-    let events = step
-        .event_inputs
-        .first()
-        .and_then(|queue| context.event_queues.queue_ref(queue.0))
-        .map_or(&[][..], |queue| queue.events());
-    let region = context
-        .poly_regions
-        .get_mut(
-            step.poly_region_index
-                .expect("poly step has a region index"),
-        )
-        .expect("prepared poly region exists");
-    region.route_note_events(events, context.frames);
-    region.render_into(
-        context.arena,
-        &step.input_buffers,
-        &step.event_inputs,
-        context.event_queues,
-        &step.output_buffers,
-        context.frames,
     );
 }
 
@@ -2758,131 +1720,27 @@ fn route_prepared_event_edges(queues: &mut PreparedEventQueues, step: &RenderSte
 
 fn render_plan_supports_root_buses(
     render_plan: &RenderPlan,
-    allow_scripts: bool,
+    allow_offline_only: bool,
     max_voices: usize,
 ) -> bool {
     if cfg!(test) && max_voices > 1 {
         return false;
     }
-    render_plan
-        .global_steps
-        .iter()
-        .all(|step| match step.module_kind {
-            ModuleKind::MidiInput => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.is_empty()
-                    && step.event_outputs.len() == 1
-            }
-            ModuleKind::EventFilter => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-                    && step.event_outputs.len() == 1
-            }
-            ModuleKind::Adsr => {
-                step.input_buffers.len() == 4
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::NoteToControl => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 4
-                    && step.event_inputs.len() == 1
-                    && step.event_outputs.len() == 1
-            }
-            ModuleKind::Sampler => {
-                step.input_buffers.len() == 5
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::SamplePlayer => {
-                step.input_buffers.len() == 4
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 2
-            }
-            ModuleKind::SampleSlicer => {
-                step.input_buffers.len() == 3
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::SampleMapPlayer => {
-                step.input_buffers.len() == crate::builtins::module_types::SAMPLE_MAP_CONTROL_INPUTS
-                    && !step.output_buffers.is_empty()
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::NoteToRate => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::Impulse => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::Decay => {
-                step.input_buffers.len() == 1
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::Script => allow_scripts,
-            _ => is_channel_arena_supported(step),
-        })
+    render_plan.global_steps.iter().all(|step| {
+        let runtime = module_runtime(step.module_kind);
+        (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
+    })
 }
 
 #[cfg(test)]
 fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
-    is_channel_arena_supported(step)
-}
-
-pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
-    match step.module_kind {
-        #[cfg(test)]
-        ModuleKind::AudioOutput => step.input_buffers.len() >= 2,
-        ModuleKind::Poly => true,
-        ModuleKind::VoiceIntrinsics => {
-            step.input_buffers.is_empty() && step.output_buffers.len() == 2
-        }
-        ModuleKind::AudioMixer | ModuleKind::ControlMixer => {
-            step.input_buffers.len() == step.output_buffers.len()
-        }
-        ModuleKind::Noise => step.input_buffers.is_empty() && !step.output_buffers.is_empty(),
-        ModuleKind::Oscillator => step.input_buffers.len() <= 1 && !step.output_buffers.is_empty(),
-        ModuleKind::Lfo => step.input_buffers.len() == 1 && step.output_buffers.len() == 1,
-        ModuleKind::Slew => step.input_buffers.len() == 3 && step.output_buffers.len() == 1,
-        ModuleKind::DynamicsProcessor => step.input_buffers.len() == step.output_buffers.len() + 10,
-        ModuleKind::Gain => step.input_buffers.len() == step.output_buffers.len() + 1,
-        ModuleKind::Multiply => step.input_buffers.len() == step.output_buffers.len() * 2,
-        ModuleKind::EnvelopeFollower => {
-            step.input_buffers.len() == 6 && step.output_buffers.len() == 1
-        }
-        ModuleKind::CurveMapper => step.input_buffers.len() == 5 && step.output_buffers.len() == 1,
-        ModuleKind::Filter => step.input_buffers.len() == step.output_buffers.len() + 3,
-        ModuleKind::Saturator => step.input_buffers.len() == step.output_buffers.len() + 3,
-        ModuleKind::ControlToAudio | ModuleKind::CompensationDelay => {
-            step.input_buffers.len() == step.output_buffers.len()
-        }
-        ModuleKind::FeedbackDelay => {
-            step.input_buffers.len() == step.output_buffers.len() && step.output_buffers.len() >= 2
-        }
-        ModuleKind::Convolution => step.input_buffers.len() == step.output_buffers.len() + 1,
-        ModuleKind::SpectralProcessor => {
-            step.input_buffers.len() == 3 && step.output_buffers.len() == 1
-        }
-        ModuleKind::FrequencySplitter => {
-            step.output_buffers.len().is_multiple_of(3)
-                && step.input_buffers.len() == step.output_buffers.len() / 3 + 1
-        }
-        ModuleKind::Echo => {
-            matches!(step.output_buffers.len(), 1 | 2)
-                && step.input_buffers.len() == step.output_buffers.len() + 8
-        }
-        ModuleKind::Reverb => {
-            matches!(step.output_buffers.len(), 1 | 2)
-                && step.input_buffers.len() == step.output_buffers.len() + 8
-        }
-        _ => false,
-    }
+    // Patches with event-driven kinds keep rendering through the legacy path,
+    // except poly: it has no legacy renderer and takes its notes here.
+    let event_free = step.event_inputs.is_empty() && step.event_outputs.is_empty();
+    let runtime = module_runtime(step.module_kind);
+    !runtime.offline_only
+        && (event_free || step.module_kind == ModuleKind::Poly)
+        && (runtime.supports_root_step)(step)
 }
 
 #[cfg(test)]
@@ -3087,3 +1945,6 @@ connections:
         assert!((reconstructed + 0.25).abs() < 0.005, "{reconstructed}");
     }
 }
+
+#[cfg(test)]
+mod prepared_executor_tests;

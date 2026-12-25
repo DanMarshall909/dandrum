@@ -1353,6 +1353,102 @@ fn packaged_sample_source_prepares_from_its_version_root() {
 }
 
 #[test]
+fn packaged_sample_source_reports_a_missing_file_under_its_version_root() {
+    let package = tempfile::tempdir().expect("package root");
+    let document = tempfile::tempdir().expect("separate document root");
+    let patch = load_kernel_definition_str(
+        SAMPLE_ASSET_PATCH,
+        "packaged_sample",
+        ResourceOrigin::Package(package.path().to_path_buf()),
+    )
+    .expect("packaged declaration loads");
+
+    let error = sample_preparation_failure(&patch, document.path());
+
+    let diagnostic = error.diagnostics().errors().next().unwrap();
+    assert_eq!(
+        diagnostic.error_code(),
+        error_codes::KERNEL_SAMPLE_MISSING_FILE
+    );
+    assert!(
+        diagnostic
+            .message()
+            .contains(&package.path().display().to_string()),
+        "the diagnostic should locate the file under the package root: {}",
+        diagnostic.message()
+    );
+}
+
+#[test]
+fn sample_source_that_exists_but_cannot_be_read_reports_a_load_failure() {
+    let directory = tempfile::tempdir().expect("temporary sample root");
+    fs::create_dir_all(directory.path().join("samples/break.wav"))
+        .expect("a directory where the sample file should be");
+    let patch = load_kernel_patch_str(SAMPLE_ASSET_PATCH).expect("sample declaration loads");
+
+    let error = sample_preparation_failure(&patch, directory.path());
+
+    assert_eq!(
+        error.diagnostics().errors().next().unwrap().error_code(),
+        error_codes::KERNEL_RESOURCE_LOAD_FAILED
+    );
+}
+
+#[test]
+fn sample_zone_region_window_shorter_than_its_inherited_fades_is_rejected() {
+    let directory = tempfile::tempdir().expect("temporary sample root");
+    fs::create_dir(directory.path().join("samples")).expect("sample directory");
+    let frames = vec![0.25; 96_000];
+    crate::wav::write_wav_stereo_i16(
+        fs::File::create(directory.path().join("samples/break.wav")).unwrap(),
+        48_000,
+        &frames,
+        &frames,
+    )
+    .expect("write sample");
+    // The 2 ms and 3 ms fades need 240 frames at 48 kHz.
+    let yaml = SAMPLE_ASSET_PATCH
+        .replacen(
+            "          loop: { mode: forward, start_frame: 24000, end_frame: 48000, crossfade_ms: 5 }\n",
+            "",
+            1,
+        )
+        .replacen(
+            "id: soft, region: break.full,",
+            "id: soft, region: break.full, region_override: { start_frame: 0, end_frame: 239 },",
+            1,
+        );
+    let patch = load_kernel_patch_str(&yaml).expect("region window shape loads");
+
+    let error = sample_preparation_failure(&patch, directory.path());
+
+    let diagnostic = error.diagnostics().errors().next().unwrap();
+    assert_eq!(
+        diagnostic.error_code(),
+        error_codes::KERNEL_SAMPLE_INVALID_ZONE
+    );
+    assert!(
+        diagnostic
+            .message()
+            .contains("shorter than its inherited fades")
+    );
+}
+
+fn sample_preparation_failure(
+    patch: &super::KernelPatch,
+    document_root: &std::path::Path,
+) -> crate::preparation::KernelPreparationError {
+    let context = PreparationContext::new(document_root, 48_000);
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 16,
+        duration_frames: 16,
+    };
+    prepare_kernel_patch_with_context(patch, &settings, &context)
+        .expect_err("invalid sample declaration must fail preparation")
+}
+
+#[test]
 fn unknown_sampling_asset_fields_fail_schema_validation() {
     for (target, replacement) in [
         (
