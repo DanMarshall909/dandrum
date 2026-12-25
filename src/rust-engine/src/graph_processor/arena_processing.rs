@@ -20,6 +20,7 @@ pub(super) fn process_audio_mixer(context: &mut ProcessContext<'_>) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_noise(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
     let rng_states = match state {
         PerModuleState::Noise { states, .. } => states,

@@ -138,6 +138,7 @@ pub(super) enum PerModuleState {
     SpectralProcessor {
         processor: SpectralProcessor,
     },
+    #[cfg(test)]
     Noise {
         states: Box<[u32]>,
         initial_seed: u32,
@@ -377,11 +378,7 @@ impl PerModuleState {
                     .map(|span| span.channel_count)
                     .sum()
             } else {
-                node.output_port_spans
-                    .iter()
-                    .map(|span| span.channel_count)
-                    .max()
-                    .unwrap_or(1)
+                node.widest_output_channel_count()
             },
         )
     }
@@ -671,6 +668,7 @@ impl PerModuleState {
                     processor: SpectralProcessor::new(*fft_size, *mode),
                 }
             }
+            #[cfg(test)]
             ModuleKind::Noise => {
                 let CompiledConstruction::Noise { seed } = construction else {
                     panic!("noise module {module_id} has mismatched construction data")
@@ -730,6 +728,11 @@ impl PerModuleState {
             }
             ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
                 panic!("module kind {kind:?} does not have a per-module state variant")
+            }
+            // Only the test-only legacy path keeps enum state for these.
+            #[cfg(not(test))]
+            ModuleKind::Noise => {
+                unreachable!("registered module kind {kind:?} binds through module_runtime")
             }
         }
     }

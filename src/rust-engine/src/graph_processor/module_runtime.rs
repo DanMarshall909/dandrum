@@ -1,0 +1,109 @@
+//! The per-kind runtime registry: one entry per built-in DSP primitive.
+//!
+//! [`module_runtime`] is the single lookup from a [`ModuleKind`] to everything
+//! the production kernel path needs from a primitive: which prepared step
+//! shapes it can render, and how to bind its state into an executor. It is
+//! consulted only while preparing; the audio callback calls the bound
+//! [`PreparedStepExecutor`] and never looks at the kind again.
+//!
+//! `None` means "not migrated yet": callers fall back to their legacy match.
+//!
+//! # Migration recipe
+//!
+//! Moves one primitive, `Foo` (`foo` in snake case), without changing
+//! behaviour. `modules/noise.rs` (state and static arguments) and
+//! `modules/saturator.rs` (stateless) are the worked examples. `RGP` is
+//! `realtime_graph_processor.rs`.
+//!
+//! 1. **Pin behaviour first.** A test must assert known signed output values
+//!    for `foo` through `RealtimeGraphProcessor::render_root_outputs` or
+//!    `render_root_buses` with zero allocations, plus a stolen poly voice
+//!    restarting if `foo` has state. Add what is missing to
+//!    `realtime_allocation_tests.rs`, see it pass, and commit it on its own.
+//! 2. **Create `modules/foo.rs`** and add `pub(super) mod foo;` to `modules.rs`.
+//! 3. **Move the executor.** Cut `FooStepExecutor` and its impl from RGP into
+//!    `modules/foo.rs` unchanged. A kind bound to `GenericStepExecutor` has none:
+//!    write one whose `execute` is the body of its `execute_foo_step`. Leave the
+//!    DSP function itself in `arena_processing.rs`.
+//! 4. **Write `supports_step`** from the kind's arm in RGP
+//!    `render_plan_supports_root_buses`, or `is_channel_arena_supported` if it
+//!    has no arm there. Compare with `polyphony.rs`
+//!    `is_poly_child_arena_supported`; a kind with no arm in either that function
+//!    or `is_channel_arena_supported` is rejected inside poly. If the rules
+//!    differ, write a second function for `supports_poly_child_step`. Then
+//!    delete the kind's arms from all three tables.
+//! 5. **Write `bind`** from the kind's arm in `state.rs`
+//!    `PerModuleState::from_kind`, building `FooStepExecutor` directly. Report a
+//!    wrong `CompiledConstruction` with [`ModuleBindContext::construction_mismatch`]
+//!    and add the kind to `CONSTRUCTION_DEPENDENT_KINDS` in
+//!    `module_runtime/tests.rs`. If `bind` needs a value [`ModuleBindContext`]
+//!    lacks, add that field here and fill it in RGP `bind_prepared_step_executors`.
+//! 6. **Register it**: declare `RUNTIME` in `modules/foo.rs`, add the arm to
+//!    [`module_runtime`], and delete the kind from `LEGACY_UNMIGRATED_KINDS` in
+//!    `module_runtime/tests.rs`.
+//! 7. **Fence the legacy leftovers.** The test-only legacy renderer still needs
+//!    these, so mark each `#[cfg(test)]`; they retire with the legacy path:
+//!    - `state.rs`: the `PerModuleState::Foo` variant and its `from_kind` arm
+//!      (and any import only they use);
+//!    - `arena_processing.rs`: `process_foo`, if it takes `PerModuleState`;
+//!    - RGP: `execute_foo_step` and its arm in `resolve_step_processor`.
+//!
+//!    Then add the kind to the registered-kinds arm that ends each of those
+//!    exhaustive matches: `from_kind` and `resolve_step_processor`
+//!    (`#[cfg(not(test))]`), and the state match in
+//!    `bind_prepared_step_executors` (`#[cfg(test)]`, replacing its old arm).
+//! 8. **Update the guards**: list `modules/foo.rs` in
+//!    `tests/cmake/RealtimeCallbackSafety.cmake` and as `strict` in
+//!    `coverage-allowlist.txt`. Lines moved within `polyphony.rs` also move its
+//!    `allow` entries there.
+//! 9. **Format** only the files the move touches; `rustfmt` follows `mod`
+//!    declarations and `arena_processing.rs` is not rustfmt-clean, so never run
+//!    it on `lib.rs` or `mod.rs`, and check `git diff` for unrelated changes.
+//! 10. **Verify** with the full test suite, `clippy --all-targets` (it also
+//!     builds the non-test library, where dead legacy code is an error),
+//!     `scripts/check-rust-coverage` and the realtime safety script.
+//!
+//! Stop and ask rather than improvise if a step does not fit the primitive.
+
+use super::modules::noise;
+use super::realtime_graph_processor::PreparedStepExecutor;
+use super::render_plan::RenderStep;
+use crate::builtins::module_kind::ModuleKind;
+use crate::compiled_patch::CompiledNode;
+
+/// Everything a primitive may read while it prepares one executor.
+pub(super) struct ModuleBindContext<'a> {
+    pub(super) node: &'a CompiledNode,
+}
+
+impl ModuleBindContext<'_> {
+    /// Report a node whose compiled construction belongs to another kind.
+    pub(super) fn construction_mismatch(&self) -> ! {
+        panic!(
+            "{} module {} has mismatched construction data",
+            self.node.module_type,
+            self.node.id.as_str()
+        )
+    }
+}
+
+/// One primitive's preparation-time entry points. Processing, events and reset
+/// belong to the [`PreparedStepExecutor`] that `bind` returns.
+pub(super) struct ModuleRuntime {
+    /// Whether the kernel can render this port shape in the root graph.
+    pub(super) supports_root_step: fn(&RenderStep) -> bool,
+    /// The same question inside a poly voice, where some kinds differ.
+    pub(super) supports_poly_child_step: fn(&RenderStep) -> bool,
+    /// Allocate fresh state and move it into an executor.
+    pub(super) bind: fn(&ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor>,
+}
+
+pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime> {
+    match kind {
+        ModuleKind::Noise => Some(&noise::RUNTIME),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

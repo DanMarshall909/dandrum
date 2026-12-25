@@ -997,6 +997,9 @@ impl PreparedPolyRuntimeRegion {
 }
 
 fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
+    if let Some(runtime) = super::module_runtime::module_runtime(step.module_kind) {
+        return (runtime.supports_poly_child_step)(step);
+    }
     match step.module_kind {
         ModuleKind::EventFilter => {
             step.input_buffers.is_empty()

@@ -223,6 +223,17 @@ pub struct CompiledNode {
     pub parameter_slot_indices: BTreeMap<String, usize>,
 }
 
+impl CompiledNode {
+    /// Channels that per-channel DSP state must cover; one for a node without outputs.
+    pub(crate) fn widest_output_channel_count(&self) -> usize {
+        self.output_port_spans
+            .iter()
+            .map(|span| span.channel_count)
+            .max()
+            .unwrap_or(1)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ControlSlotId(usize);
 

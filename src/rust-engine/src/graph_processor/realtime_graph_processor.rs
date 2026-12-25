@@ -24,6 +24,7 @@ use super::dispatch::process_module;
 use super::event_queue::{BoundedEventQueue, PreparedEventQueues};
 #[cfg(test)]
 use super::input_provider::CompiledInputProvider;
+use super::module_runtime::{ModuleBindContext, module_runtime};
 use super::outputs::BlockEvent;
 #[cfg(test)]
 use super::outputs::ModuleOutputs;
@@ -1396,29 +1397,6 @@ impl PreparedStepExecutor for FeedbackDelayStepExecutor {
     }
 }
 
-struct NoiseStepExecutor {
-    states: Box<[u32]>,
-    initial_seed: u32,
-}
-
-impl PreparedStepExecutor for NoiseStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_noise_states(&mut self.states, &mut process_context);
-    }
-
-    fn reset_voice(&mut self) {
-        for (channel, state) in self.states.iter_mut().enumerate() {
-            *state = self.initial_seed.wrapping_add(channel as u32);
-        }
-    }
-}
-
 struct OscillatorStepExecutor {
     phase: f32,
     sample_rate: f32,
@@ -2140,6 +2118,10 @@ pub(super) fn bind_prepared_step_executors(
     plan.global_steps
         .iter()
         .map(|step| {
+            let node = &compiled.nodes()[step.module_index];
+            if let Some(runtime) = module_runtime(step.module_kind) {
+                return (runtime.bind)(&ModuleBindContext { node });
+            }
             // Legacy delay kinds are rejected by preparation. Keep their
             // diagnostic callable available to tests that construct a plan.
             if matches!(
@@ -2152,22 +2134,11 @@ pub(super) fn bind_prepared_step_executors(
             // This exhaustive state match runs during preparation. Each arm
             // moves concrete state into one executor, so render blocks never
             // inspect the state enum.
-            let state = PerModuleState::new_compiled(
-                &compiled.nodes()[step.module_index],
-                sample_rate,
-                sampler_assets,
-            );
+            let state = PerModuleState::new_compiled(node, sample_rate, sampler_assets);
             let executor: Box<dyn PreparedStepExecutor> = match state {
                 PerModuleState::FeedbackDelay { samples, position } => {
                     Box::new(FeedbackDelayStepExecutor { samples, position })
                 }
-                PerModuleState::Noise {
-                    states,
-                    initial_seed,
-                } => Box::new(NoiseStepExecutor {
-                    states,
-                    initial_seed,
-                }),
                 PerModuleState::Oscillator {
                     phase,
                     sample_rate,
@@ -2350,6 +2321,10 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::Multiply => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
+                #[cfg(test)]
+                PerModuleState::Noise { .. } => {
+                    unreachable!("registered module kinds bind through module_runtime")
+                }
             };
             executor
         })
@@ -2391,6 +2366,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         #[cfg(test)]
         ModuleKind::AudioOutput => execute_noop_step,
         ModuleKind::AudioMixer | ModuleKind::ControlMixer => execute_mixer_step,
+        #[cfg(test)]
         ModuleKind::Noise => execute_noise_step,
         ModuleKind::Oscillator => execute_oscillator_step,
         ModuleKind::Lfo => execute_lfo_step,
@@ -2424,6 +2400,10 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {
             execute_unsupported_step
         }
+        // Registered kinds render through their bound executor; only the
+        // test-only legacy path calls a step processor for them.
+        #[cfg(not(test))]
+        ModuleKind::Noise => execute_unsupported_step,
     }
 }
 
@@ -2455,6 +2435,7 @@ macro_rules! stateless_step_processor {
     };
 }
 
+#[cfg(test)]
 stateful_step_processor!(execute_noise_step, arena_processing::process_noise);
 stateful_step_processor!(
     execute_oscillator_step,
@@ -2764,10 +2745,11 @@ fn render_plan_supports_root_buses(
     if cfg!(test) && max_voices > 1 {
         return false;
     }
-    render_plan
-        .global_steps
-        .iter()
-        .all(|step| match step.module_kind {
+    render_plan.global_steps.iter().all(|step| {
+        if let Some(runtime) = module_runtime(step.module_kind) {
+            return (runtime.supports_root_step)(step);
+        }
+        match step.module_kind {
             ModuleKind::MidiInput => {
                 step.input_buffers.is_empty()
                     && step.output_buffers.is_empty()
@@ -2827,14 +2809,23 @@ fn render_plan_supports_root_buses(
             }
             ModuleKind::Script => allow_scripts,
             _ => is_channel_arena_supported(step),
-        })
+        }
+    })
 }
 
 #[cfg(test)]
 fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
+    if let Some(runtime) = module_runtime(step.module_kind) {
+        // Patches with event-driven kinds keep rendering through the legacy path.
+        return step.event_inputs.is_empty()
+            && step.event_outputs.is_empty()
+            && (runtime.supports_root_step)(step);
+    }
     is_channel_arena_supported(step)
 }
 
+/// Port-shape rules shared by root and poly steps of kinds that
+/// `module_runtime` does not register yet.
 pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
     match step.module_kind {
         #[cfg(test)]
@@ -2846,7 +2837,6 @@ pub(super) fn is_channel_arena_supported(step: &RenderStep) -> bool {
         ModuleKind::AudioMixer | ModuleKind::ControlMixer => {
             step.input_buffers.len() == step.output_buffers.len()
         }
-        ModuleKind::Noise => step.input_buffers.is_empty() && !step.output_buffers.is_empty(),
         ModuleKind::Oscillator => step.input_buffers.len() <= 1 && !step.output_buffers.is_empty(),
         ModuleKind::Lfo => step.input_buffers.len() == 1 && step.output_buffers.len() == 1,
         ModuleKind::Slew => step.input_buffers.len() == 3 && step.output_buffers.len() == 1,

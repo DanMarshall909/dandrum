@@ -8,6 +8,8 @@ mod event_queue;
 mod helpers;
 #[cfg(test)]
 mod input_provider;
+mod module_runtime;
+mod modules;
 mod offline;
 mod outputs;
 mod polyphony;

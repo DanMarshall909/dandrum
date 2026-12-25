@@ -10,6 +10,8 @@
 
 strict src/rust-engine/src/voice_allocator.rs
 strict src/rust-engine/src/render_settings.rs
+strict src/rust-engine/src/graph_processor/module_runtime.rs
+strict src/rust-engine/src/graph_processor/modules/noise.rs
 strict src/rust-engine/src/graph_processor/polyphony.rs
 strict src/rust-engine/src/kernel/builtins.rs
 strict src/rust-engine/src/kernel/capability.rs
