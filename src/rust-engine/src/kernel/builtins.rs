@@ -44,6 +44,7 @@ use crate::convolution::Convolution;
 use crate::graph::SignalType;
 use crate::graph::builtin_ports as ports;
 
+use super::capability::ParameterUpdateTiming;
 use super::{
     ChannelCount, ControlDefault, DefinitionRegistry, GraphDefinition, LatencySpec, Multiplicity,
     POLY_ALLOCATION_OLDEST_STEAL, POLY_ALLOCATION_PARAM, POLY_ALLOCATION_QUIETEST_STEAL,
@@ -152,6 +153,12 @@ fn bounded(default: f64, min: f64, max: f64) -> ControlDefault {
 
 fn defaulted(name: &str, default: f64) -> Port {
     control_in(name).with_control_default(ControlDefault::new(default))
+}
+
+/// A control input the DSP latches when a note or trigger starts, so a change
+/// is heard from the next one.
+fn latched(port: Port) -> Port {
+    port.with_update_timing(ParameterUpdateTiming::NextEvent)
 }
 
 /// A zero-latency primitive. Stating latency at construction means no builtin is
@@ -316,7 +323,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             ))
             .with_port(event_in(ports::TRIGGER))
             .with_port(defaulted(ports::RATE, 1.0))
-            .with_port(control_in(ports::START))
+            .with_port(latched(control_in(ports::START)))
             .with_port(control_in(ports::LOOP_ENABLED))
             .with_port(control_in(ports::LOOP_START))
             .with_port(control_in(ports::LOOP_END))
@@ -343,13 +350,13 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 8.0,
                 ControlDefault::UNIT_RATIO,
             ))
-            .with_port(tunable(
+            .with_port(latched(tunable(
                 ports::START_OFFSET,
                 0.0,
                 0.0,
                 1.0,
                 ControlDefault::UNIT_NORMALIZED,
-            ))
+            )))
             .with_port(tunable(
                 ports::LEVEL,
                 1.0,
@@ -382,19 +389,19 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     .with_default(StaticValue::Int(0)),
             )
             .with_port(event_in(ports::NOTE))
-            .with_port(tunable(
+            .with_port(latched(tunable(
                 ports::VARIATION,
                 0.0,
                 0.0,
                 1.0,
                 ControlDefault::UNIT_NORMALIZED,
-            ))
+            )))
             .with_port(event_out(ports::SELECTED_ZONE)),
         mono_stereo_primitive(names::SAMPLE_SLICER)
             .with_static_param(StaticParam::new("source", StaticType::String))
             .with_static_param(StaticParam::new("slice_table", StaticType::String))
             .with_port(event_in(ports::TRIGGER))
-            .with_port(defaulted(ports::SLICE_INDEX, 0.0))
+            .with_port(latched(defaulted(ports::SLICE_INDEX, 0.0)))
             .with_port(tunable(
                 ports::PITCH_RATIO,
                 1.0,
@@ -435,13 +442,13 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     8.0,
                     ControlDefault::UNIT_RATIO,
                 ))
-                .with_port(tunable(
+                .with_port(latched(tunable(
                     ports::START_OFFSET,
                     0.0,
                     0.0,
                     1.0,
                     ControlDefault::UNIT_NORMALIZED,
-                ))
+                )))
                 .with_port(tunable(
                     ports::LEVEL,
                     1.0,
@@ -456,21 +463,22 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     1.0,
                     ControlDefault::UNIT_NORMALIZED,
                 ))
-                .with_port(tunable(
+                .with_port(latched(tunable(
                     ports::VARIATION,
                     0.0,
                     0.0,
                     1.0,
                     ControlDefault::UNIT_NORMALIZED,
-                ));
+                )));
             for group in 1..=names::SAMPLE_MAP_CONTROL_GROUPS {
-                for (control, default, min, max, unit) in [
+                for (control, default, min, max, unit, timing) in [
                     (
                         ports::PITCH_RATIO,
                         1.0,
                         0.125,
                         8.0,
                         ControlDefault::UNIT_RATIO,
+                        ParameterUpdateTiming::Live,
                     ),
                     (
                         ports::START_OFFSET,
@@ -478,24 +486,36 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                         0.0,
                         1.0,
                         ControlDefault::UNIT_NORMALIZED,
+                        ParameterUpdateTiming::NextEvent,
                     ),
-                    (ports::LEVEL, 1.0, 0.0, 4.0, ControlDefault::UNIT_GAIN),
-                    (ports::PAN, 0.0, -1.0, 1.0, ControlDefault::UNIT_NORMALIZED),
+                    (
+                        ports::LEVEL,
+                        1.0,
+                        0.0,
+                        4.0,
+                        ControlDefault::UNIT_GAIN,
+                        ParameterUpdateTiming::Live,
+                    ),
+                    (
+                        ports::PAN,
+                        0.0,
+                        -1.0,
+                        1.0,
+                        ControlDefault::UNIT_NORMALIZED,
+                        ParameterUpdateTiming::Live,
+                    ),
                     (
                         ports::VARIATION,
                         0.0,
                         0.0,
                         1.0,
                         ControlDefault::UNIT_NORMALIZED,
+                        ParameterUpdateTiming::NextEvent,
                     ),
                 ] {
-                    player = player.with_port(tunable(
-                        &format!("group_{group}_{control}"),
-                        default,
-                        min,
-                        max,
-                        unit,
-                    ));
+                    let port =
+                        tunable(&format!("group_{group}_{control}"), default, min, max, unit);
+                    player = player.with_port(port.with_update_timing(timing));
                 }
             }
             player.with_port(poly_audio_out(ports::AUDIO))

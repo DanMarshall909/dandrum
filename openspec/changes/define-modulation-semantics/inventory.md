@@ -102,6 +102,18 @@ How to read the table:
 Latched inputs for the timing task: `sampler.start`, `sample_player.start_offset`,
 `sample_slicer.slice_index`, and `sample_map_player.start_offset`, `.variation`,
 `.group_N_start_offset`, `.group_N_variation`. `sampler.start` is not named in the design.
+`sample_zone_selector.variation` also declares `next_event`: nothing executes it, and a selector acts
+only on note events, so `live` would be the riskier claim.
+
+Derived timing limits:
+
+- A `$LIB` package instance is resolved at preparation, after parameter metadata is built, so a
+  parameter mapped into one reports `live` and no ordering check applies. The shipped packages
+  publish no control input that reaches a latched one.
+- Timing follows port mappings, not cables. A parameter that reaches a latched input through a cable
+  from another module takes the timing of the input it maps to.
+- `web/trigger/engine/kernel-projection.mjs` (`inferUpdateTiming`) still derives timing from names
+  for the browser preview, which does not read the engine metadata.
 
 ## 1.2 Documents the timing and clamping tasks could affect
 

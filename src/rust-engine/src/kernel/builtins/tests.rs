@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::builtins::{
@@ -19,6 +19,7 @@ use crate::builtins::{
 };
 use crate::convolution::Convolution;
 use crate::diagnostics::error_codes;
+use crate::kernel::capability::ParameterUpdateTiming;
 use crate::kernel::{
     GraphDefinition, Node, NodeId, ResourceKind, ResourceOrigin, ResourceRef, StaticArg,
     StaticType, StaticValue,
@@ -1201,4 +1202,74 @@ fn capability_discovery_exposes_the_unit_of_a_builtin_control_input() {
         .and_then(|port| port.control_default())
         .and_then(ControlDefault::unit);
     assert_eq!(unit, Some(ControlDefault::UNIT_GAIN));
+}
+
+/// The built-in control inputs whose DSP latches the value when a note or
+/// trigger starts, as `(definition, port)`.
+fn latched_inputs() -> BTreeSet<(String, String)> {
+    let mut latched: BTreeSet<(String, String)> = [
+        (names::SAMPLER, ports::START),
+        (names::SAMPLE_PLAYER, ports::START_OFFSET),
+        (names::SAMPLE_ZONE_SELECTOR, ports::VARIATION),
+        (names::SAMPLE_SLICER, ports::SLICE_INDEX),
+        (names::SAMPLE_MAP_PLAYER, ports::START_OFFSET),
+        (names::SAMPLE_MAP_PLAYER, ports::VARIATION),
+    ]
+    .map(|(definition, port)| (definition.to_string(), port.to_string()))
+    .into();
+    for group in 1..=names::SAMPLE_MAP_CONTROL_GROUPS {
+        for control in [ports::START_OFFSET, ports::VARIATION] {
+            latched.insert((
+                names::SAMPLE_MAP_PLAYER.to_string(),
+                format!("group_{group}_{control}"),
+            ));
+        }
+    }
+    latched
+}
+
+#[test]
+fn builtin_control_inputs_declare_next_event_exactly_where_the_dsp_latches_them() {
+    let registry = builtin_registry();
+    let timed = |timing| -> BTreeSet<(String, String)> {
+        registry
+            .definitions()
+            .flat_map(|definition| {
+                definition
+                    .ports()
+                    .iter()
+                    .filter(move |port| {
+                        port.direction() == PortDirection::Input
+                            && port.signal_type() == SignalType::Control
+                            && port.update_timing() == timing
+                    })
+                    .map(|port| (definition.name().to_string(), port.name().to_string()))
+            })
+            .collect()
+    };
+
+    assert_eq!(
+        timed(ParameterUpdateTiming::NextEvent),
+        latched_inputs(),
+        "these inputs are read only when a note starts, so claiming live would promise a host an \
+         audible change that never comes"
+    );
+    assert_eq!(
+        timed(ParameterUpdateTiming::Preparation),
+        BTreeSet::new(),
+        "no built-in control input is consumed at preparation"
+    );
+}
+
+#[test]
+fn every_timing_name_is_the_name_documents_use() {
+    for timing in [
+        ParameterUpdateTiming::Live,
+        ParameterUpdateTiming::NextEvent,
+        ParameterUpdateTiming::Preparation,
+    ] {
+        let written: ParameterUpdateTiming =
+            serde_yaml::from_str(timing.name()).expect("a timing name parses");
+        assert_eq!(written, timing);
+    }
 }
