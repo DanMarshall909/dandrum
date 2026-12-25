@@ -46,6 +46,7 @@ pub(super) enum PerModuleState {
         phase: f32,
         sample_rate: f32,
     },
+    #[cfg(test)]
     Adsr {
         level: f32,
         gate_active: bool,
@@ -446,6 +447,7 @@ impl PerModuleState {
                     waveform: *waveform,
                 }
             }
+            #[cfg(test)]
             ModuleKind::Adsr => PerModuleState::Adsr {
                 level: 0.0,
                 gate_active: false,
@@ -786,6 +788,7 @@ impl PerModuleState {
             | ModuleKind::FrequencySplitter
             | ModuleKind::Echo
             | ModuleKind::EventFilter
+            | ModuleKind::Adsr
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

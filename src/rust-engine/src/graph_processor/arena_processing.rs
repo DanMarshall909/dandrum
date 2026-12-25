@@ -1260,6 +1260,7 @@ pub(super) fn process_gain(context: &mut ProcessContext<'_>) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn process_adsr(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,

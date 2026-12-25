@@ -64,7 +64,6 @@ fn registered_kinds_reject_mismatched_construction_data() {
 const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::MidiInput,
     ModuleKind::AudioOutput,
-    ModuleKind::Adsr,
     ModuleKind::Script,
     ModuleKind::Sampler,
     ModuleKind::SamplePlayer,

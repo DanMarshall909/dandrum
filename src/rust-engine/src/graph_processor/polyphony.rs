@@ -1001,11 +1001,6 @@ fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
         return (runtime.supports_poly_child_step)(step);
     }
     match step.module_kind {
-        ModuleKind::Adsr => {
-            step.input_buffers.len() == 4
-                && step.output_buffers.len() == 1
-                && step.event_inputs.len() == 1
-        }
         ModuleKind::Decay => {
             step.input_buffers.len() == 1
                 && step.output_buffers.len() == 1

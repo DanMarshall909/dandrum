@@ -1659,50 +1659,6 @@ impl PreparedStepExecutor for ConvolutionStepExecutor {
     }
 }
 
-struct AdsrStepExecutor {
-    level: f32,
-    gate_active: bool,
-    release_start_frame: u64,
-    release_start_level: f32,
-    sample_rate: f32,
-}
-
-impl PreparedStepExecutor for AdsrStepExecutor {
-    fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        let events = context
-            .event_queues
-            .queue_ref(step.event_inputs[0].0)
-            .map_or(&[][..], |queue| queue.events());
-        let mut process_context = ProcessContext::new(
-            context.arena,
-            &step.input_buffers,
-            &step.output_buffers,
-            context.frames,
-        );
-        arena_processing::process_adsr_state(
-            &mut self.level,
-            &mut self.gate_active,
-            &mut self.release_start_frame,
-            &mut self.release_start_level,
-            self.sample_rate,
-            &mut process_context,
-            events,
-            context.block_start_frame,
-        );
-    }
-
-    fn reset_voice(&mut self) {
-        self.level = 0.0;
-        self.gate_active = false;
-        self.release_start_frame = 0;
-        self.release_start_level = 0.0;
-    }
-
-    fn is_active(&self) -> bool {
-        self.gate_active || self.level > 0.001
-    }
-}
-
 struct NoteToControlStepExecutor {
     gate_active: bool,
     current_note: Option<u8>,
@@ -1933,19 +1889,6 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::Convolution { processors } => {
                     Box::new(ConvolutionStepExecutor { processors })
                 }
-                PerModuleState::Adsr {
-                    level,
-                    gate_active,
-                    release_start_frame,
-                    release_start_level,
-                    sample_rate,
-                } => Box::new(AdsrStepExecutor {
-                    level,
-                    gate_active,
-                    release_start_frame,
-                    release_start_level,
-                    sample_rate,
-                }),
                 PerModuleState::NoteToControl {
                     gate_active,
                     current_note,
@@ -2002,6 +1945,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::FrequencySplitter { .. }
                 | PerModuleState::Echo { .. }
                 | PerModuleState::EventFilter { .. }
+                | PerModuleState::Adsr { .. }
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -2081,6 +2025,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::Reverb => execute_reverb_step,
         #[cfg(test)]
         ModuleKind::EventFilter => execute_event_filter_step,
+        #[cfg(test)]
         ModuleKind::Adsr => execute_adsr_step,
         ModuleKind::NoteToControl => execute_note_to_control_step,
         ModuleKind::Sampler => execute_sampler_step,
@@ -2115,6 +2060,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::FrequencySplitter
         | ModuleKind::Echo
         | ModuleKind::EventFilter
+        | ModuleKind::Adsr
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2233,6 +2179,7 @@ fn execute_event_filter_step(context: &mut PreparedStepContext<'_>, step: &Rende
     let _ = context.event_queues.route_filtered_event_edge(edge, *note);
 }
 
+#[cfg(test)]
 fn execute_adsr_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2481,11 +2428,6 @@ fn render_plan_supports_root_buses(
                 step.input_buffers.is_empty()
                     && step.output_buffers.is_empty()
                     && step.event_outputs.len() == 1
-            }
-            ModuleKind::Adsr => {
-                step.input_buffers.len() == 4
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
             }
             ModuleKind::NoteToControl => {
                 step.input_buffers.is_empty()
