@@ -22,7 +22,8 @@ use crate::preparation::{
 use crate::sample::PreparedSamplerAssets;
 use crate::script::ScriptEvent;
 
-/// Set to re-record the baseline from the current renderer.
+/// Set to re-record the baseline from the current renderer. That run fails, so
+/// the variable cannot stay set unnoticed.
 const UPDATE_BASELINE_ENV: &str = "DANDRUM_UPDATE_RENDER_BASELINE";
 const BASELINE_PATH: &str = "tests/fixtures/modulation-baseline/render-digests.txt";
 /// Repository directories searched for graph documents when recording.
@@ -293,6 +294,10 @@ fn checked_in_documents_render_as_recorded_in_the_baseline() {
             .flat_map(|document| document_lines(document))
             .collect();
         fs::write(&baseline_path, lines.join("\n") + "\n").expect("baseline is writable");
+        panic!(
+            "the baseline was re-recorded, so this run compared nothing; review the diff of \
+             {BASELINE_PATH}, then unset {UPDATE_BASELINE_ENV} and run again"
+        );
     }
 
     let baseline = fs::read_to_string(&baseline_path).expect("baseline exists");

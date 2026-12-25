@@ -1016,3 +1016,72 @@ fn a_live_level_change_is_heard_in_the_block_it_arrives_in() {
         );
     }
 }
+
+/// Large enough that multiplying it by itself overflows `f32` to an infinity.
+const OVERFLOWING_OPERAND: f32 = 1.0e38;
+
+/// Recognises the value a case's cable must deliver.
+type Delivered = fn(f32) -> bool;
+
+/// `sample_player.level` declares 0..4 and reads a non-finite value as 1. A
+/// clamp that caught one would render 4 for `+inf` and silence for the others.
+#[test]
+fn a_non_finite_cable_reaches_a_ranged_input_unchanged() {
+    let overflow = |id: &str, base: f32| {
+        format!(
+            "  - {{ id: {id}, type: control_multiply, defaults: {{ base: {base:e}, factor: {OVERFLOWING_OPERAND:e} }} }}\n"
+        )
+    };
+    // An infinity times zero is NaN.
+    let not_a_number = format!(
+        "{}  - {{ id: drive, type: control_multiply, defaults: {{ factor: 0.0 }} }}\n",
+        overflow("huge", OVERFLOWING_OPERAND)
+    );
+    let cases: [(String, &str, Delivered); 3] = [
+        (overflow("drive", OVERFLOWING_OPERAND), "", |value| {
+            value == f32::INFINITY
+        }),
+        (overflow("drive", -OVERFLOWING_OPERAND), "", |value| {
+            value == f32::NEG_INFINITY
+        }),
+        (
+            not_a_number,
+            "  - { from: huge.value, to: drive.base }\n",
+            f32::is_nan,
+        ),
+    ];
+    let (directory, _) = sample_fixture("probe", &long_sample());
+    for (modules, source_cable, is_delivered) in cases {
+        let mut processor = event_processor(
+            &midi_patch(
+                TIMING_ASSETS,
+                &format!("  - {PLAYER_PROBE}\n{modules}"),
+                &["probe.audio", "drive.value"],
+                &format!(
+                    "  - {{ from: midi.events, to: probe.trigger }}\n  - {{ from: drive.value, to: probe.level }}\n{source_cable}"
+                ),
+            ),
+            BLOCK,
+            directory.path(),
+            &PreparedSamplerAssets::empty(),
+        );
+        let mut outputs = block_buses(2, BLOCK);
+
+        let allocations = count_current_thread_allocations(|| {
+            processor.note_on(60, 100);
+            render_block(&mut processor, &mut outputs);
+        });
+
+        assert_eq!(allocations, 0);
+        assert!(
+            outputs[1][0].iter().all(|&value| is_delivered(value)),
+            "the case only proves pass-through if the cable carries the non-finite value: {:?}",
+            outputs[1][0]
+        );
+        assert_eq!(
+            outputs[0][0],
+            sample_block(0, 1.0),
+            "the player reads the unclamped non-finite level as 1, so the sample plays as recorded"
+        );
+    }
+}

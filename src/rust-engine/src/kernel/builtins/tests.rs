@@ -1182,6 +1182,26 @@ fn every_unit_exemption_names_a_ranged_input_that_has_no_unit() {
 }
 
 #[test]
+fn every_clamp_exemption_names_a_ranged_builtin_control_input() {
+    let registry = builtin_registry();
+
+    let stale: Vec<String> = UNCLAMPED_RANGED_INPUTS
+        .iter()
+        .filter(|exemption| {
+            !ranged_control_inputs(&registry)
+                .any(|(definition, port, _)| (definition, port) == **exemption)
+        })
+        .map(|(definition, port)| format!("{definition}.{port}"))
+        .collect();
+
+    assert!(
+        stale.is_empty(),
+        "a clamp exemption must name a ranged control input of a built-in, because a renamed or \
+         misspelt entry silently exempts nothing; not ranged control inputs: {stale:?}"
+    );
+}
+
+#[test]
 fn capability_discovery_exposes_the_unit_of_a_builtin_control_input() {
     let patch = crate::kernel::document::load_kernel_patch_str(
         "ports:\n  - { name: master, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }\nmodules:\n  - { id: amp, type: gain }\nconnections: []\n",
