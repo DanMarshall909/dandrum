@@ -1873,8 +1873,7 @@ pub(super) fn bind_prepared_step_executors(
                 PerModuleState::ControlToAudio
                 | PerModuleState::Poly
                 | PerModuleState::VoiceIntrinsics
-                | PerModuleState::MidiInput
-                | PerModuleState::Impulse => Box::new(GenericStepExecutor(step.processor)),
+                | PerModuleState::MidiInput => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
                 PerModuleState::AudioOutput => Box::new(GenericStepExecutor(step.processor)),
                 #[cfg(test)]
@@ -1896,6 +1895,7 @@ pub(super) fn bind_prepared_step_executors(
                 | PerModuleState::EventFilter { .. }
                 | PerModuleState::Adsr { .. }
                 | PerModuleState::Decay { .. }
+                | PerModuleState::Impulse
                 | PerModuleState::Reverb { .. } => {
                     unreachable!("registered module kinds bind through module_runtime")
                 }
@@ -1983,6 +1983,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         ModuleKind::SampleSlicer => execute_sample_slicer_step,
         ModuleKind::SampleMapPlayer => execute_sample_map_player_step,
         ModuleKind::NoteToRate => execute_note_to_rate_step,
+        #[cfg(test)]
         ModuleKind::Impulse => execute_impulse_step,
         #[cfg(test)]
         ModuleKind::Decay => execute_decay_step,
@@ -2013,6 +2014,7 @@ pub(super) fn resolve_step_processor(kind: ModuleKind) -> PreparedStepProcessor 
         | ModuleKind::EventFilter
         | ModuleKind::Adsr
         | ModuleKind::Decay
+        | ModuleKind::Impulse
         | ModuleKind::Reverb => execute_unsupported_step,
     }
 }
@@ -2265,6 +2267,7 @@ fn execute_note_to_rate_step(context: &mut PreparedStepContext<'_>, step: &Rende
     );
 }
 
+#[cfg(test)]
 fn execute_impulse_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
     let events = context
         .event_queues
@@ -2409,11 +2412,6 @@ fn render_plan_supports_root_buses(
                     && step.event_inputs.len() == 1
             }
             ModuleKind::NoteToRate => {
-                step.input_buffers.is_empty()
-                    && step.output_buffers.len() == 1
-                    && step.event_inputs.len() == 1
-            }
-            ModuleKind::Impulse => {
                 step.input_buffers.is_empty()
                     && step.output_buffers.len() == 1
                     && step.event_inputs.len() == 1

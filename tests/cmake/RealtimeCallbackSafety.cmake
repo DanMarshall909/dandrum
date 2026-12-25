@@ -142,6 +142,7 @@ foreach(realtime_rust_source
         "src/rust-engine/src/graph_processor/modules/event_filter.rs"
         "src/rust-engine/src/graph_processor/modules/adsr.rs"
         "src/rust-engine/src/graph_processor/modules/decay.rs"
+        "src/rust-engine/src/graph_processor/modules/impulse.rs"
         "src/rust-engine/src/graph_processor/processing.rs"
         "src/rust-engine/src/graph_processor/block.rs"
         "src/rust-engine/src/graph_processor/audio_arena.rs"

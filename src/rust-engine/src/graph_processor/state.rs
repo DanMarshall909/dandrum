@@ -164,6 +164,7 @@ pub(super) enum PerModuleState {
         states: Box<[u32]>,
         initial_seed: u32,
     },
+    #[cfg(test)]
     Impulse,
     #[cfg(test)]
     Multiply,
@@ -720,6 +721,7 @@ impl PerModuleState {
                     initial_seed: *seed,
                 }
             }
+            #[cfg(test)]
             ModuleKind::Impulse => PerModuleState::Impulse,
             #[cfg(test)]
             ModuleKind::Multiply => PerModuleState::Multiply,
@@ -794,6 +796,7 @@ impl PerModuleState {
             | ModuleKind::EventFilter
             | ModuleKind::Adsr
             | ModuleKind::Decay
+            | ModuleKind::Impulse
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

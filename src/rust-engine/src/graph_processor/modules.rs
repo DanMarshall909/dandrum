@@ -13,6 +13,7 @@ pub(super) mod event_filter;
 pub(super) mod filter;
 pub(super) mod frequency_splitter;
 pub(super) mod gain;
+pub(super) mod impulse;
 pub(super) mod lfo;
 pub(super) mod multiply;
 pub(super) mod noise;

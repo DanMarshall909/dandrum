@@ -75,8 +75,8 @@
 
 use super::modules::{
     adsr, audio_mixer, compensation_delay, control_mixer, curve_mapper, decay, dynamics_processor,
-    echo, envelope_follower, event_filter, filter, frequency_splitter, gain, lfo, multiply, noise,
-    oscillator, reverb, saturator, slew,
+    echo, envelope_follower, event_filter, filter, frequency_splitter, gain, impulse, lfo,
+    multiply, noise, oscillator, reverb, saturator, slew,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -133,6 +133,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> Option<&'static ModuleRuntime>
         ModuleKind::EventFilter => Some(&event_filter::RUNTIME),
         ModuleKind::Adsr => Some(&adsr::RUNTIME),
         ModuleKind::Decay => Some(&decay::RUNTIME),
+        ModuleKind::Impulse => Some(&impulse::RUNTIME),
         _ => None,
     }
 }
