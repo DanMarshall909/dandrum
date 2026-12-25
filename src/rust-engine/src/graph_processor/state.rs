@@ -1,11 +1,10 @@
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::{
     CompiledConstruction, CompiledNode, CompiledResourceHandles, CompiledSampleZone,
-    CompiledScriptLanguage, SampleInterpolation, SampleMapKeyLookup, SampleResourceHandle,
-    SampleSelectionMode,
+    CompiledScriptLanguage, SampleMapKeyLookup, SampleResourceHandle, SampleSelectionMode,
 };
 #[cfg(test)]
-use crate::compiled_patch::{CompiledFilterAlgorithm, CompiledNodeData};
+use crate::compiled_patch::{CompiledFilterAlgorithm, CompiledNodeData, SampleInterpolation};
 #[cfg(test)]
 use crate::convolution::Convolution;
 #[cfg(test)]
@@ -25,7 +24,9 @@ use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogL
 #[cfg(test)]
 use crate::graph::ModuleNode;
 use crate::graph::SignalType;
-use crate::kernel::document::{SampleRegion, SampleSlice};
+#[cfg(test)]
+use crate::kernel::document::SampleRegion;
+use crate::kernel::document::SampleSlice;
 #[cfg(test)]
 use crate::oscillator::Waveform;
 #[cfg(test)]
@@ -96,6 +97,7 @@ pub(super) enum PerModuleState {
         position: f32,
         active: bool,
     },
+    #[cfg(test)]
     SamplePlayer {
         sample: Option<SampleResourceHandle>,
         region: SampleRegion,
@@ -525,6 +527,7 @@ impl PerModuleState {
                 position: 0.0,
                 active: false,
             },
+            #[cfg(test)]
             ModuleKind::SamplePlayer => {
                 let CompiledConstruction::SamplePlayer {
                     region,
@@ -814,6 +817,7 @@ impl PerModuleState {
             | ModuleKind::MidiInput
             | ModuleKind::Convolution
             | ModuleKind::Sampler
+            | ModuleKind::SamplePlayer
             | ModuleKind::Reverb => {
                 unreachable!("registered module kind {kind:?} binds through module_runtime")
             }

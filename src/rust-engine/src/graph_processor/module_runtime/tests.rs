@@ -19,6 +19,7 @@ const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::Reverb,
     ModuleKind::EventFilter,
     ModuleKind::Decay,
+    ModuleKind::SamplePlayer,
 ];
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -67,7 +68,6 @@ fn registered_kinds_reject_mismatched_construction_data() {
 const LEGACY_UNMIGRATED_KINDS: &[ModuleKind] = &[
     ModuleKind::AudioOutput,
     ModuleKind::Script,
-    ModuleKind::SamplePlayer,
     ModuleKind::SampleSlicer,
     ModuleKind::SampleMapPlayer,
     ModuleKind::SpectralProcessor,

@@ -1001,11 +1001,6 @@ fn is_poly_child_arena_supported(step: &RenderStep) -> bool {
         return (runtime.supports_poly_child_step)(step);
     }
     match step.module_kind {
-        ModuleKind::SamplePlayer => {
-            step.input_buffers.len() == 4
-                && !step.output_buffers.is_empty()
-                && step.event_inputs.len() == 2
-        }
         ModuleKind::SampleSlicer => {
             step.input_buffers.len() == 3
                 && !step.output_buffers.is_empty()

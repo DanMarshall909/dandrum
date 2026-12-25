@@ -840,6 +840,7 @@ pub(super) fn process_sample_map_player(
     );
 }
 
+#[cfg(test)]
 pub(super) fn process_sample_player(
     state: &mut PerModuleState,
     context: &mut ProcessContext<'_>,
