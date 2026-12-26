@@ -2330,11 +2330,9 @@ fn sample_slicer_plays_the_indexed_slice_without_realtime_allocation() {
 /// The partitioned convolution emits one partition after receiving one.
 const CONVOLUTION_PROBE_FRAMES: usize = crate::convolution::Convolution::BLOCK_SIZE / 2;
 
-/// Feed one negative impulse through an impulse response of two taps.
-#[test]
-fn convolution_applies_its_impulse_response_and_resets_without_realtime_allocation() {
-    const TAPS: [f32; 2] = [-0.5, -0.25];
-    let (directory, _) = sample_fixture("probe", &TAPS);
+/// A mono root patch that sends `source` through a convolution of `taps`.
+fn root_convolution_processor(taps: &[f32]) -> RealtimeGraphProcessor {
+    let (directory, _) = sample_fixture("probe", taps);
     let patch = load_kernel_patch_str(&format!(
         r#"
 ports:
@@ -2361,12 +2359,18 @@ connections: []
         &PreparationContext::new(directory.path(), EVENT_PROBE_RATE_HZ),
     )
     .expect("convolution patch prepares");
-    let mut processor = RealtimeGraphProcessor::from_compiled_patch(
+    RealtimeGraphProcessor::from_compiled_patch(
         prepared.compiled_patch().clone(),
         EVENT_PROBE_RATE_HZ as f32,
         &PreparedSamplerAssets::empty(),
         CONVOLUTION_PROBE_FRAMES,
-    );
+    )
+}
+
+/// Feed one negative impulse through an impulse response of two taps.
+#[test]
+fn convolution_applies_its_impulse_response_and_resets_without_realtime_allocation() {
+    let mut processor = root_convolution_processor(&[-0.5, -0.25]);
     let mut impulse = block_buses(1, CONVOLUTION_PROBE_FRAMES);
     impulse[0][0][0] = -1.0;
     let silence = block_buses(1, CONVOLUTION_PROBE_FRAMES);
@@ -2392,6 +2396,49 @@ connections: []
         allocations, 0,
         "because completing a partition must reuse the buffers sized at preparation"
     );
+}
+
+/// A response spanning three partitions is heard in full: each tap sounds at
+/// its own index after one partition of latency.
+#[test]
+fn convolution_renders_a_multi_partition_response_without_realtime_allocation() {
+    const LATENCY: usize = crate::convolution::Convolution::BLOCK_SIZE;
+    const MIDDLE_TAP: usize = 700;
+    const LAST_TAP: usize = 1300;
+    const BLOCKS: usize = 8;
+    let mut taps = vec![0.0; LAST_TAP + 1];
+    taps[0] = -0.5;
+    taps[MIDDLE_TAP] = -0.25;
+    taps[LAST_TAP] = -0.125;
+    let mut processor = root_convolution_processor(&taps);
+    let mut impulse = block_buses(1, CONVOLUTION_PROBE_FRAMES);
+    impulse[0][0][0] = -1.0;
+    let silence = block_buses(1, CONVOLUTION_PROBE_FRAMES);
+    let mut outputs = block_buses(1, CONVOLUTION_PROBE_FRAMES);
+    let mut rendered = vec![0.0; BLOCKS * CONVOLUTION_PROBE_FRAMES];
+
+    let allocations = count_current_thread_allocations(|| {
+        for (block, target) in rendered.chunks_mut(CONVOLUTION_PROBE_FRAMES).enumerate() {
+            let input = if block == 0 { &impulse } else { &silence };
+            processor.render_root_buses(input, &mut outputs);
+            target.copy_from_slice(&outputs[0][0]);
+        }
+    });
+
+    assert_eq!(
+        allocations, 0,
+        "because every partition's buffers are sized at preparation"
+    );
+    let mut expected = vec![0.0; rendered.len()];
+    expected[LATENCY] = 0.5;
+    expected[LATENCY + MIDDLE_TAP] = 0.25;
+    expected[LATENCY + LAST_TAP] = 0.125;
+    for (frame, (actual, expected)) in rendered.iter().zip(&expected).enumerate() {
+        assert!(
+            (actual - expected).abs() < 1e-5,
+            "because each tap sounds once, at its own index after the latency: frame {frame} was {actual}, expected {expected}"
+        );
+    }
 }
 
 /// A one-voice oldest-steal poly patch around `voice`, whose `tail` is heard.

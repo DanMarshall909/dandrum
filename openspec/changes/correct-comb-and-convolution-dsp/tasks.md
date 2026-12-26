@@ -5,8 +5,8 @@
 
 ## 2. Convolution
 
-- [ ] 2.1 Write failing tests: three-tap response spanning three partitions; constant input through 600 taps settles at 6.0; dry impulse arrives at frame 512; half-wet unit response; multi-partition zero-allocation through the kernel path; reset clears the tail.
-- [ ] 2.2 Implement the frequency-domain delay line, single inverse transform, overlap save and delayed dry tap; pass 2.1 and update existing tests whose expectations assumed an undelayed dry signal.
+- [x] 2.1 Write failing tests: three-tap response spanning three partitions; constant input through 600 taps settles at 6.0; dry impulse arrives at frame 512; half-wet unit response; multi-partition zero-allocation through the kernel path; reset clears the tail.
+- [x] 2.2 Implement the frequency-domain delay line, single inverse transform, overlap save and delayed dry tap; pass 2.1 and update existing tests whose expectations assumed an undelayed dry signal.
 
 ## 3. Verify and publish
 

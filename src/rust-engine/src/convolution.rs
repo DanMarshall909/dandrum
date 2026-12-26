@@ -2,21 +2,32 @@ use num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
 use std::sync::Arc;
 
+/// Uniformly partitioned convolution with a frequency-domain delay line.
+///
+/// The impulse response is cut into partitions of [`Self::BLOCK_SIZE`] taps,
+/// each held as a spectrum. Every completed input block is transformed once
+/// and kept in a ring of the most recent spectra. The output block is the sum
+/// of `spectrum[k blocks ago] × partition[k]`, brought back with one inverse
+/// transform; its second half overlaps into the next block.
 pub struct Convolution {
-    #[allow(dead_code)]
-    ir: Vec<f32>,
-    block_size: usize,
     partitions: Vec<Vec<Complex<f32>>>,
+    /// The spectra of the most recent input blocks, one per partition.
+    history: Vec<Vec<Complex<f32>>>,
+    /// Where the next input spectrum is written in `history`.
+    history_head: usize,
+    /// The block being gathered. Until overwritten, each slot still holds the
+    /// input from one block ago, which is the latency-aligned dry signal.
     input_buffer: Vec<f32>,
     input_pos: usize,
-    output_buffer: Vec<f32>,
-    output_pos: usize,
+    /// The wet output for the block being gathered.
+    output_block: Vec<f32>,
+    /// The second half of the last result, added to the next output block.
+    overlap: Vec<f32>,
     wet: f32,
     forward: Arc<dyn Fft<f32>>,
     inverse: Arc<dyn Fft<f32>>,
-    /// Work buffers reused by every completed partition, sized when built.
-    spectrum: Vec<Complex<f32>>,
-    product: Vec<Complex<f32>>,
+    /// Work buffers reused by every completed block, sized when built.
+    accumulator: Vec<Complex<f32>>,
     scratch: Vec<Complex<f32>>,
 }
 
@@ -37,26 +48,31 @@ impl Convolution {
             .get_inplace_scratch_len()
             .max(inverse.get_inplace_scratch_len());
         Self {
-            ir: Vec::new(),
-            block_size: Self::BLOCK_SIZE,
             partitions: Vec::new(),
+            history: Vec::new(),
+            history_head: 0,
             input_buffer: vec![0.0; Self::BLOCK_SIZE],
             input_pos: 0,
-            output_buffer: vec![0.0; Self::FFT_SIZE],
-            output_pos: 0,
+            output_block: vec![0.0; Self::BLOCK_SIZE],
+            overlap: vec![0.0; Self::BLOCK_SIZE],
             wet: 1.0,
             forward,
             inverse,
-            spectrum: vec![Self::ZERO; Self::FFT_SIZE],
-            product: vec![Self::ZERO; Self::FFT_SIZE],
+            accumulator: vec![Self::ZERO; Self::FFT_SIZE],
             scratch: vec![Self::ZERO; scratch_len],
         }
     }
 
-    #[allow(dead_code)]
+    /// Replaces the impulse response and sizes every buffer it needs. Call
+    /// this while preparing, never while rendering: it allocates.
     pub fn load_ir(&mut self, ir: Vec<f32>) {
-        self.ir = ir;
-        self.partition_ir();
+        self.partitions.clear();
+        for chunk in ir.chunks(Self::BLOCK_SIZE) {
+            let mut partition = vec![Self::ZERO; Self::FFT_SIZE];
+            Self::transform(&self.forward, &mut self.scratch, chunk, &mut partition);
+            self.partitions.push(partition);
+        }
+        self.history = vec![vec![Self::ZERO; Self::FFT_SIZE]; self.partitions.len()];
         self.reset();
     }
 
@@ -67,91 +83,89 @@ impl Convolution {
     pub fn reset(&mut self) {
         self.input_buffer.fill(0.0);
         self.input_pos = 0;
-        self.output_buffer.fill(0.0);
-        self.output_pos = 0;
+        self.output_block.fill(0.0);
+        self.overlap.fill(0.0);
+        for spectrum in &mut self.history {
+            spectrum.fill(Self::ZERO);
+        }
+        self.history_head = 0;
     }
 
-    #[allow(dead_code)]
-    fn partition_ir(&mut self) {
-        self.partitions.clear();
-        if self.ir.is_empty() {
-            return;
+    /// Writes the spectrum of `samples`, zero-padded to the transform size.
+    fn transform(
+        forward: &Arc<dyn Fft<f32>>,
+        scratch: &mut [Complex<f32>],
+        samples: &[f32],
+        spectrum: &mut [Complex<f32>],
+    ) {
+        spectrum.fill(Self::ZERO);
+        for (slot, sample) in spectrum.iter_mut().zip(samples) {
+            slot.re = *sample;
         }
-
-        for chunk in self.ir.chunks(self.block_size) {
-            let mut buffer = vec![Self::ZERO; Self::FFT_SIZE];
-            for (slot, sample) in buffer.iter_mut().zip(chunk) {
-                slot.re = *sample;
-            }
-            self.forward
-                .process_with_scratch(&mut buffer, &mut self.scratch);
-            self.partitions.push(buffer);
-        }
+        forward.process_with_scratch(spectrum, scratch);
     }
 
     pub fn process(&mut self, input: f32) -> f32 {
-        if self.partitions.is_empty() {
-            return input * (1.0 - self.wet) + input * self.wet;
-        }
-
+        let dry = self.input_buffer[self.input_pos];
+        let wet_sample = self.output_block[self.input_pos];
         self.input_buffer[self.input_pos] = input;
         self.input_pos += 1;
 
-        // Get dry sample from output buffer (overlap-add)
-        let dry = input;
-        let wet_sum = self.output_buffer[self.output_pos];
-        self.output_buffer[self.output_pos] = 0.0;
-        self.output_pos += 1;
-
-        // When input block is full, process a convolution step
-        if self.input_pos == self.block_size {
+        if self.input_pos == Self::BLOCK_SIZE {
             self.process_block();
             self.input_pos = 0;
-            self.output_pos = 0;
         }
 
-        dry * (1.0 - self.wet) + wet_sum * self.wet
+        if self.partitions.is_empty() {
+            return dry;
+        }
+        dry * (1.0 - self.wet) + wet_sample * self.wet
     }
 
     fn process_block(&mut self) {
-        // FFT the input block, zero-padded to the transform size
-        self.spectrum.fill(Self::ZERO);
-        for (slot, sample) in self.spectrum.iter_mut().zip(&self.input_buffer) {
-            slot.re = *sample;
+        let partition_count = self.partitions.len();
+        if partition_count == 0 {
+            return;
         }
-        self.forward
-            .process_with_scratch(&mut self.spectrum, &mut self.scratch);
 
-        // Scale by 1/fft_size (rustfft doesn't normalize)
-        let scale = 1.0 / Self::FFT_SIZE as f32;
+        Self::transform(
+            &self.forward,
+            &mut self.scratch,
+            &self.input_buffer,
+            &mut self.history[self.history_head],
+        );
 
-        // Multiply with each partition and accumulate into output buffer
-        for (partition_idx, partition_fft) in self.partitions.iter().enumerate() {
-            for ((product, input), partition) in self
-                .product
+        // Partition k meets the input block from k blocks ago.
+        self.accumulator.fill(Self::ZERO);
+        for (blocks_ago, partition) in self.partitions.iter().enumerate() {
+            let index = (self.history_head + partition_count - blocks_ago) % partition_count;
+            for ((sum, input), response) in self
+                .accumulator
                 .iter_mut()
-                .zip(&self.spectrum)
-                .zip(partition_fft)
+                .zip(&self.history[index])
+                .zip(partition)
             {
-                *product = input * partition;
-            }
-            self.inverse
-                .process_with_scratch(&mut self.product, &mut self.scratch);
-
-            // Overlap-add into output buffer at the appropriate offset
-            let offset = partition_idx * self.block_size;
-            if offset < self.output_buffer.len() {
-                for (j, value) in self.product.iter().enumerate() {
-                    let out_idx = offset + j;
-                    if out_idx < self.output_buffer.len() {
-                        self.output_buffer[out_idx] += value.re * scale;
-                    }
-                }
+                *sum += input * response;
             }
         }
+        self.history_head = (self.history_head + 1) % partition_count;
 
-        // Clear input buffer for next block
-        self.input_buffer.fill(0.0);
+        self.inverse
+            .process_with_scratch(&mut self.accumulator, &mut self.scratch);
+
+        // rustfft does not normalise, so scale by the transform size.
+        let scale = 1.0 / Self::FFT_SIZE as f32;
+        let (head, tail) = self.accumulator.split_at(Self::BLOCK_SIZE);
+        for (((output, overlap), now), next) in self
+            .output_block
+            .iter_mut()
+            .zip(&mut self.overlap)
+            .zip(head)
+            .zip(tail)
+        {
+            *output = now.re * scale + *overlap;
+            *overlap = next.re * scale;
+        }
     }
 }
 
@@ -164,146 +178,191 @@ impl Default for Convolution {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_allocator::count_current_thread_allocations;
 
-    fn approx_eq(a: f32, b: f32, eps: f32) -> bool {
-        (a - b).abs() < eps
+    const LATENCY: usize = Convolution::BLOCK_SIZE;
+
+    fn convolution(ir: Vec<f32>, wet: f32) -> Convolution {
+        let mut conv = Convolution::new();
+        conv.load_ir(ir);
+        conv.set_wet(wet);
+        conv
     }
 
-    #[test]
-    fn empty_ir_is_passthrough() {
-        let mut conv = Convolution::new();
-        conv.set_wet(0.5);
-        let out = conv.process(0.5);
-        assert_eq!(out, 0.5, "no IR should pass signal through");
+    /// Render a unit impulse at frame 0 followed by silence.
+    fn impulse_response(conv: &mut Convolution, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .map(|frame| conv.process(if frame == 0 { 1.0 } else { 0.0 }))
+            .collect()
     }
 
-    #[test]
-    fn zero_wet_is_dry_passthrough() {
-        let mut conv = Convolution::new();
-        conv.set_wet(0.0);
-        let out = conv.process(0.75);
-        assert_eq!(out, 0.75, "zero wet should pass dry signal");
-    }
-
-    #[test]
-    fn full_wet_with_unit_impulse_ir_passes_signal() {
-        // Unit impulse IR: convolution with unit impulse is identity
-        // Overlap-add convolution has a latency of one block_size
-        let block_size = 512;
-        let mut conv = Convolution::new();
-        conv.load_ir(vec![1.0]);
-        conv.set_wet(1.0);
-
-        let mut output = Vec::new();
-        for i in 0..2048 {
-            let s = (i as f32 * 0.01).sin();
-            output.push(conv.process(s));
+    /// Every frame must be `expected` at its listed index and silent elsewhere.
+    fn assert_sparse(output: &[f32], expected: &[(usize, f32)], reason: &str) {
+        for (frame, sample) in output.iter().enumerate() {
+            let want = expected
+                .iter()
+                .find(|(index, _)| *index == frame)
+                .map_or(0.0, |(_, value)| *value);
+            assert!(
+                (sample - want).abs() < 1e-5,
+                "{reason}: frame {frame} was {sample}, expected {want}"
+            );
         }
-        // Output at (n + block_size) should match input at n (latency = block_size)
-        let input_n = 100;
-        let expected = (input_n as f32 * 0.01).sin();
-        let actual = output[input_n + block_size];
-        assert!(
-            approx_eq(actual, expected, 1e-3),
-            "unit impulse IR should preserve signal with block latency: at n+block got {actual}, expected {expected}"
+    }
+
+    #[test]
+    fn a_response_longer_than_one_partition_is_heard_in_full() {
+        let mut ir = vec![0.0; 1301];
+        ir[0] = 0.5;
+        ir[700] = -0.25;
+        ir[1300] = 0.125;
+        let mut conv = convolution(ir, 1.0);
+
+        let output = impulse_response(&mut conv, 4 * LATENCY);
+
+        assert_sparse(
+            &output,
+            &[
+                (LATENCY, 0.5),
+                (LATENCY + 700, -0.25),
+                (LATENCY + 1300, 0.125),
+            ],
+            "because every tap sounds at its own index after the latency",
         );
     }
 
     #[test]
-    fn ir_length_shorter_than_block_size() {
-        // Short IR should still produce output
-        let mut conv = Convolution::new();
-        conv.load_ir(vec![0.5, 0.25]);
-        conv.set_wet(1.0);
+    fn consecutive_blocks_overlap_into_a_steady_sum() {
+        const TAPS: usize = 600;
+        let mut conv = convolution(vec![0.01; TAPS], 1.0);
 
-        let output: Vec<f32> = (0..1024).map(|_| conv.process(1.0)).collect();
-        // After block_size samples, some output should be produced
-        let has_output = output.iter().skip(600).any(|&s| s.abs() > 0.001);
-        assert!(has_output, "short IR should produce output");
-    }
+        let output: Vec<f32> = (0..4 * LATENCY).map(|_| conv.process(1.0)).collect();
 
-    #[test]
-    fn ir_length_longer_than_block_size() {
-        let mut conv = Convolution::new();
-        let long_ir: Vec<f32> = (0..1024).map(|i| (i as f32 * 0.1).sin() * 0.5).collect();
-        conv.load_ir(long_ir);
-        conv.set_wet(1.0);
-
-        let output: Vec<f32> = (0..2048).map(|_| conv.process(0.5)).collect();
-        let has_output = output.iter().skip(600).any(|&s| s.abs() > 0.001);
-        assert!(has_output, "long IR should produce output");
-    }
-
-    #[test]
-    fn reloading_ir_resets_state() {
-        let mut conv = Convolution::new();
-        conv.load_ir(vec![0.5]);
-        conv.load_ir(vec![1.0]);
-        conv.set_wet(1.0);
-
-        conv.process(0.5);
-        // After flushing block, unit impulse IR should recover signal
-        let mut output = Vec::new();
-        for _ in 0..600 {
-            output.push(conv.process(0.3));
-        }
-        let val = output[599];
-        assert!(val > 0.0, "second IR load should work: got {val}");
-    }
-
-    #[test]
-    fn wet_dry_mix_ratio() {
-        let mut conv = Convolution::new();
-        conv.set_wet(0.5);
-        conv.load_ir(vec![1.0]);
-
-        let output: Vec<f32> = (0..2048).map(|_| conv.process(1.0)).collect();
-        // dry = 0.5, wet = 0.5 * convolution_result
-        // After latency, with unit IR the wet path tracks input
-        let val = output[600 + 512];
+        let settled = LATENCY + TAPS - 1;
         assert!(
-            val > 0.0 && val < 1.05,
-            "wet/dry mix should be between 0 and 1, got {val}"
+            (output[LATENCY] - 0.01).abs() < 1e-5,
+            "because one tap has been reached at the latency, got {}",
+            output[LATENCY]
+        );
+        assert!(
+            (output[settled - 1] - 5.99).abs() < 1e-4,
+            "because one tap is still unreached the frame before settling, got {}",
+            output[settled - 1]
+        );
+        for (frame, sample) in output.iter().enumerate().skip(settled) {
+            assert!(
+                (sample - 6.0).abs() < 1e-4,
+                "because all 600 taps of 0.01 sum to 6.0 once reached: frame {frame} was {sample}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_dry_signal_arrives_at_the_declared_latency() {
+        let mut conv = convolution(vec![0.5, -0.25], 0.0);
+
+        let output = impulse_response(&mut conv, 3 * LATENCY);
+
+        assert_sparse(
+            &output,
+            &[(LATENCY, 1.0)],
+            "because the dry path is delayed to line up with the wet path",
         );
     }
 
     #[test]
-    fn no_nan_for_any_input() {
+    fn a_half_wet_unit_response_equals_the_delayed_input() {
+        let mut conv = convolution(vec![1.0], 0.5);
+
+        let output = impulse_response(&mut conv, 3 * LATENCY);
+
+        assert_sparse(
+            &output,
+            &[(LATENCY, 1.0)],
+            "because aligned wet and dry halves add back to the input",
+        );
+    }
+
+    #[test]
+    fn no_impulse_response_is_a_delay_of_the_declared_latency() {
         let mut conv = Convolution::new();
-        conv.load_ir(vec![0.5, -0.25, 0.1]);
-        conv.set_wet(1.0);
+        conv.set_wet(0.5);
+
+        let output = impulse_response(&mut conv, 3 * LATENCY);
+
+        assert_sparse(
+            &output,
+            &[(LATENCY, 1.0)],
+            "because the module still reports one partition of latency",
+        );
+    }
+
+    /// The impulse sits late in the second block, so at reset its spectrum is
+    /// held away from the ring's start, its first tap is waiting in the output
+    /// block and its second is in the overlap.
+    #[test]
+    fn reset_clears_held_spectra_and_overlap() {
+        const IMPULSE_FRAME: usize = LATENCY + 500;
+        let mut ir = vec![0.0; 1301];
+        ir[5] = 0.25;
+        ir[100] = 0.5;
+        ir[1300] = 0.125;
+        let mut conv = convolution(ir, 0.5);
+        for frame in 0..2 * LATENCY {
+            conv.process(if frame == IMPULSE_FRAME { 1.0 } else { 0.0 });
+        }
+
+        conv.reset();
+        let output: Vec<f32> = (0..5 * LATENCY).map(|_| conv.process(0.0)).collect();
+
+        assert_sparse(
+            &output,
+            &[],
+            "because reset drops held input, spectra and overlap",
+        );
+    }
+
+    #[test]
+    fn reloading_a_response_replaces_the_old_one() {
+        let mut conv = convolution(vec![0.0; 1500], 1.0);
+        conv.load_ir(vec![-0.5]);
+
+        let output = impulse_response(&mut conv, 3 * LATENCY);
+
+        assert_sparse(
+            &output,
+            &[(LATENCY, -0.5)],
+            "because only the newest response is rendered",
+        );
+    }
+
+    #[test]
+    fn a_multi_partition_response_renders_without_allocation() {
+        let mut conv = convolution(vec![0.01; 1500], 0.5);
+
+        let allocations = count_current_thread_allocations(|| {
+            for _ in 0..5 * LATENCY {
+                conv.process(1.0);
+            }
+            conv.reset();
+            conv.process(1.0);
+        });
+
+        assert_eq!(
+            allocations, 0,
+            "because every buffer is sized when the response is loaded"
+        );
+    }
+
+    #[test]
+    fn extreme_input_stays_finite() {
+        let mut conv = convolution(vec![0.5, -0.25, 0.1], 1.0);
 
         for input in [-1e5, -100.0, -1.0, 0.0, 1.0, 100.0, 1e5] {
-            let out = conv.process(input);
-            assert!(!out.is_nan(), "no NaN for input {input}, got {out}");
-        }
-    }
-
-    // === FFT-based acceptance tests ===
-
-    #[test]
-    fn convolution_impulse_response_accuracy() {
-        // Convolve a unit impulse through an IR and verify the output matches the IR
-        let ir: Vec<f32> = vec![0.5, -0.25, 0.1, -0.05];
-        let mut conv = Convolution::new();
-        conv.load_ir(ir.clone());
-        conv.set_wet(1.0);
-
-        let mut output = Vec::with_capacity(4096);
-        for i in 0..4096 {
-            // Single impulse at sample 0, silence rest
-            let input = if i == 0 { 1.0 } else { 0.0 };
-            output.push(conv.process(input));
-        }
-
-        // After block latency, convolution output should match IR
-        // Output at (offset + block_size) should approximate IR at offset
-        for (j, &expected) in ir.iter().enumerate() {
-            let actual = output[j + 512]; // account for block latency
-            assert!(
-                approx_eq(actual, expected, 0.01),
-                "IR sample {j}: expected {expected}, got {actual}"
-            );
+            for _ in 0..LATENCY {
+                let out = conv.process(input);
+                assert!(out.is_finite(), "because {input} must not overflow: {out}");
+            }
         }
     }
 }

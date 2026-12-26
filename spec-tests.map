@@ -144,6 +144,16 @@ AC advanced-sampling-options :: Choke groups control overlapping drum articulati
   fp 26c09c9e4fce
   test rust:sample_modules_reject_unsupported_interpolation_and_choke_modes
 
+AC advanced-sampling-options :: Common WAV formats are decoded with strict validation and planar channel preservation :: Malformed and non-finite WAVs are rejected safely
+  fp 60f2628ff50e
+  test rust:rejects_nonfinite_float32_and_malformed_or_unsupported_wav_formats
+  test rust:decoder_rejects_malformed_or_unsupported_pcm_chunks
+
+AC advanced-sampling-options :: Common WAV formats are decoded with strict validation and planar channel preservation :: PCM16, PCM24, and float32 WAVs preserve extrema, interleaving, and headroom
+  fp 98f8fa052b6d
+  test rust:decodes_pcm24_and_float32_wavs_with_extrema_interleaving_and_headroom
+  test rust:waveform_reduction_and_decoded_capacity_preserve_stereo_pcm24_and_float32
+
 AC advanced-sampling-options :: Explicit slices and optional timing metadata remain prepared assets :: Break patch selects a declared slice
   fp 66006a2d25b2
   test rust:break_slicer_plays_the_requested_numeric_slice_and_retriggers_it
@@ -169,6 +179,38 @@ AC advanced-sampling-options :: Invalid sampling declarations fail before render
 AC advanced-sampling-options :: Invalid sampling declarations fail before rendering :: Unsupported sampling mode cannot render
   fp 3f0852c6e9a8
   test rust:sample_modules_reject_unsupported_interpolation_and_choke_modes
+
+AC advanced-sampling-options :: Mapped sample playback preserves stereo and applies linear stereo balance :: Stereo topologies and common WAV formats render signed expected L/R output
+  fp 1eaf6cd318b4
+  test rust:sample_map_player_preserves_stereo_topologies_and_common_wav_formats
+
+AC advanced-sampling-options :: Mapped sample playback preserves stereo and applies linear stereo balance :: Stereo trim, fades, reverse, tuning, gain, and linear balance pan behave consistently
+  fp 960cfa5ecd14
+  test rust:sample_map_player_applies_trim_fades_reverse_tuning_gain_and_linear_balance_pan_across_stereo_channels
+
+AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Crossfade and reverse preserve the loop window
+  fp 57d6b9c340d3
+  test rust:mapped_forward_loop_keeps_signed_crossfade_reverse_and_rate_boundaries
+
+AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Forward loop repeats the mapped signed waveform
+  fp 1376e1f2c22b
+  test rust:native_sample_map_forward_loop_repeats_signed_frames_past_region_end
+  test rust:native_host_renders_mapped_loop_and_gated_release_without_stuck_voices
+
+AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Invalid mapped playback metadata cannot replace audio
+  fp 092aecf7f7e8
+  test rust:mapped_regions_reject_unsupported_and_inconsistent_playback_modes_before_loading_audio
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Note-off distinguishes one-shot and held playback
+  fp 619ad1a55117
+  test rust:mapped_one_shot_ignores_release_while_gated_voice_stops_at_the_event_frame
+  test rust:mapped_loop_stops_on_matching_note_off_and_retriggers_from_its_start
+
+AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Voice policies retire held mapped samples safely
+  fp b3f37522b767
+  test rust:held_mapped_voices_obey_steal_choke_and_release_policies
+  test rust:native_host_renders_mapped_loop_and_gated_release_without_stuck_voices
 
 AC advanced-sampling-options :: Prepared sample assets serve the first three sampling families :: Drum patch reuses a prepared source
   fp a6dc8d54c40e
@@ -470,6 +512,18 @@ AC capability-discovery :: Prepared root enumeration reuses definition metadata 
   test rust:prepared_discovery_reuses_root_port_metadata_and_lists_promotion_nodes
   test rust:kernel_ffi_enumerates_prepared_ports_and_renders_named_planar_buses
 
+AC capability-discovery :: Shared parameter and bus capability metadata :: Legacy patch without explicit extended metadata derives safe defaults
+  fp 7086df884c69
+  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
+  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC capability-discovery :: Shared parameter and bus capability metadata :: Querying parameter and bus capability metadata
+  fp f29251a198bc
+  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
+  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
+  test rust:capabilities_from_document_discovers_arbitrary_named_buses_without_renderer
+
 AC capability-discovery :: Static parameter metadata :: Query static parameters
   fp 150e216e20a1
   test rust:discovery_uses_one_port_and_static_schema_for_definition_kinds
@@ -558,6 +612,32 @@ AC control-primitives :: Envelope follower converts audio level into smoothed co
   fp c69ae1bb31b8
   todo not yet mapped to a test
 
+AC convolution-module :: Convolution is realtime-safe and resettable :: A multi-partition response renders without allocation
+  fp 4297a151f208
+  test rust:convolution_renders_a_multi_partition_response_without_realtime_allocation
+  test rust:a_multi_partition_response_renders_without_allocation
+
+AC convolution-module :: Convolution is realtime-safe and resettable :: Reset clears the tail
+  fp 3888516edf0b
+  test rust:reset_clears_held_spectra_and_overlap
+
+AC convolution-module :: Convolution renders the whole impulse response :: A response longer than one partition is heard in full
+  fp 630176221735
+  test rust:a_response_longer_than_one_partition_is_heard_in_full
+  test rust:convolution_renders_a_multi_partition_response_without_realtime_allocation
+
+AC convolution-module :: Convolution renders the whole impulse response :: Consecutive blocks overlap correctly
+  fp eb90c6b59cea
+  test rust:consecutive_blocks_overlap_into_a_steady_sum
+
+AC convolution-module :: Convolution wet and dry signals are time-aligned :: Dry signal arrives at the declared latency
+  fp 484b7f3215d9
+  test rust:the_dry_signal_arrives_at_the_declared_latency
+
+AC convolution-module :: Convolution wet and dry signals are time-aligned :: Half-wet mix of a unit response equals the delayed input
+  fp a48f69da0a5b
+  test rust:a_half_wet_unit_response_equals_the_delayed_input
+
 AC delay-line :: DelayLine SHALL reset to zero :: Reset clears buffer
   fp ab094119c059
   todo not yet mapped to a test
@@ -589,6 +669,34 @@ AC delay-line :: DelayLine SHALL support write and fractional read :: Read at fr
 AC delay-line :: DelayLine SHALL support write and fractional read :: Write then read at integer delay
   fp 10af1fa440af
   todo not yet mapped to a test
+
+AC demo-launcher :: Discoverable named demos :: List and usage errors
+  fp 8f485f61fd69
+  test py:tests/python/test_demo_launcher.py
+
+AC demo-launcher :: Maintain the demo inventory :: Detect missing registrations
+  fp 871b7a34894f
+  test py:tests/python/test_demo_inventory.py
+
+AC demo-launcher :: Prepare and launch demos :: Launch embedded React apps and browser previews
+  fp 4d6fc28c985c
+  test py:tests/python/test_demo_launcher.py
+  test py:tests/python/test_demo_launcher_boundaries.py
+
+AC demo-launcher :: Prepare and launch demos :: Launch native standalone apps
+  fp 55fbdee0c43c
+  test py:tests/python/test_demo_launcher.py
+  test py:tests/python/test_demo_launcher_boundaries.py
+
+AC demo-launcher :: Report operational failures :: Failure and interruption
+  fp 1a0db20fe09b
+  test py:tests/python/test_demo_launcher.py
+  test py:tests/python/test_demo_launcher_boundaries.py
+
+AC demo-launcher :: Resolve demo checkouts :: Resolve and report source availability
+  fp 88bc1d7ac7fb
+  test py:tests/python/test_demo_launcher.py
+  test py:tests/python/test_demo_launcher_boundaries.py
 
 AC drum-kit-patches :: Complete drum kit patch :: Drum kit patch loads and renders
   fp 6ce9b0ccd0b2
@@ -839,6 +947,27 @@ AC filter-module :: Biquad parametric EQ boosts or cuts a frequency band :: Q co
   fp 757be9f23f3e
   todo not yet mapped to a test
 
+AC filter-module :: Comb cutoff sets the comb frequency :: Cutoff control maps to the shared frequency curve
+  fp cd957e4fc4fd
+  test rust:comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch
+
+AC filter-module :: Comb cutoff sets the comb frequency :: Raising cutoff shortens the delay
+  fp 20edfbb1e522
+  test rust:comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch
+
+AC filter-module :: Comb delay is exact and survives changes :: An impulse returns after exactly the delay
+  fp 9672d2fd880c
+  test rust:comb_impulse_returns_after_exactly_its_delay
+
+AC filter-module :: Comb delay is exact and survives changes :: Delay changes do not allocate
+  fp e26e504cb242
+  test rust:comb_never_allocates_across_its_cutoff_range
+  test rust:every_filter_construction_renders_its_own_signed_response_without_realtime_allocation
+
+AC filter-module :: Comb delay is exact and survives changes :: Lengthening the delay mid-stream keeps held samples in order
+  fp 5b8ea99f368f
+  test rust:comb_lengthened_mid_stream_keeps_its_held_samples_in_order
+
 AC filter-module :: Comb filter produces periodic notches or peaks :: Feedback comb produces peaks
   fp 64fe065e298d
   todo not yet mapped to a test
@@ -1028,6 +1157,14 @@ AC headless-engine :: Offline rendering entry point :: Rendering is deterministi
   fp 747cd9938709
   todo not yet mapped to a test
 
+AC headless-engine :: Owned runtime can move between host threads :: Render after ownership transfer
+  fp b68a5a0f59b9
+  test rust:owned_runtime_transfers_to_render_thread_with_signed_output
+
+AC headless-engine :: Owned runtime can move between host threads :: Reset after moving the runtime back
+  fp a1e0f34f1787
+  test rust:returned_runtime_resets_and_instances_keep_independent_filter_state
+
 AC host-buses :: Bus enumeration over FFI :: Host enumerates ports before binding
   fp 6eb34046994d
   test rust:kernel_ffi_enumerates_prepared_ports_and_renders_named_planar_buses
@@ -1169,6 +1306,233 @@ AC instrument-presets :: Presets cannot change graph structure :: Preset cannot 
 AC instrument-presets :: Presets cannot change graph structure :: Preset declares graph data
   fp 5f3222ba8be0
   todo not yet mapped to a test
+
+AC instrument-session :: Actual editor destruction preserves instrument work :: Destroyed native WebView reconnects and undoes
+  fp b28c67e1b78b
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
+
+AC instrument-session :: Bounded admission survives editor loss :: Invalid connections and concurrent edits are rejected
+  fp 514aff4c3499
+  test rust:mapping_admission_rejects_foreign_and_retired_connections
+  test rust:admitted_worker_survives_attachment_loss_and_retry_recovers_one_accepted_edit
+
+AC instrument-session :: Bounded admission survives editor loss :: Lost acknowledgement does not duplicate an accepted edit
+  fp 65d10ecb88ad
+  test rust:admitted_worker_survives_attachment_loss_and_retry_recovers_one_accepted_edit
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+
+AC instrument-session :: Instrument lifetime owns accepted editing state :: Instrument sessions remain independent
+  fp ed632269cb4c
+  test rust:accepted_mapping_and_native_undo_redo_publish_document_history_and_signed_audio
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+
+AC instrument-session :: Instrument lifetime owns accepted editing state :: Reattachment observes the accepted session
+  fp e0d5cb328200
+  test rust:accepted_document_survives_detach_and_reattach_without_reloading_samples
+  test rust:accepted_mapping_and_native_undo_redo_publish_document_history_and_signed_audio
+
+AC instrument-session :: Instrument lifetime owns accepted editing state :: Session core builds independently
+  fp 373e5ae3a393
+  test py:tests/python/test_engine_only_build.py
+
+AC instrument-session :: Native history has bounded deterministic lifecycle :: Bounded history preserves undo and redo meaning
+  fp 43c87f59e443
+  test rust:terminal_request_outcomes_are_capped_at_one_hundred_twenty_eight
+  test rust:history_retains_one_hundred_entries_and_branching_preserves_then_retires_redo
+  test rust:accepted_document_replacement_resets_history_and_requests_but_preserves_host_automation
+
+AC instrument-session :: Prepared mapping and history publish coherently :: Accepted mapping edit and native undo render real samples
+  fp e717f2d789b5
+  test rust:accepted_mapping_and_native_undo_redo_publish_document_history_and_signed_audio
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+
+AC instrument-session :: Prepared mapping and history publish coherently :: Failed preparation or activation preserves all accepted state
+  fp 0296f9ff41d2
+  test rust:failed_sample_repreparation_preserves_the_working_document_and_sound
+  test rust:invalid_or_ambiguous_mapping_intents_preserve_the_accepted_instrument
+  test rust:activation_failure_rolls_back_runtime_document_and_every_history_transition
+  test cpp:tests/cpp/PluginInstrumentSessionTest.cpp
+
+AC juce-free-clap-proof :: Experimental plugin discovery and signed engine rendering :: Discover and render the exported binary
+  fp d212e57784da
+  test rust:exported_binary_discovers_two_experimental_descriptors
+  test rust:signed_gain_defaults_and_offset_order_use_public_root_control
+  test py:tests/python/test_engine_only_build.py
+
+AC juce-free-clap-proof :: Independent prepared host lifecycle :: Two instances survive reset and reactivation
+  fp a3b1e1e1d0da
+  test rust:independent_instances_reset_and_changed_settings_reactivation_retain_controls
+  test rust:two_tb303_instances_keep_independent_held_notes_and_filter_history
+
+AC juce-free-clap-proof :: Sample-offset public controls and instrument notes :: Automation preserves offsets and same-offset order
+  fp 74ffed6c8932
+  test rust:signed_gain_defaults_and_offset_order_use_public_root_control
+
+AC juce-free-clap-proof :: Sample-offset public controls and instrument notes :: Existing instrument receives ordered timed notes
+  fp 7f4209e3c143
+  test rust:tb303_midi1_timing_overlap_and_root_alias_match_signed_engine_oracle
+  test rust:midi1_repeated_key_and_velocity_zero_follow_engine_key_semantics
+
+AC juce-free-clap-proof :: Session-backed Trigger identity and packaged sample resources :: Discover and render copied Trigger product
+  fp 31fda03e5037
+  test rust:optional_product_discovers_stable_trigger_and_retains_fixture_identities
+  test rust:trigger_initializes_from_only_sibling_resources_and_exposes_frozen_physical_parameters
+  test rust:real_sampler_ports_and_offset_midi_parameter_values_render_literal_signed_pcm
+  test py:tests/python/test_engine_only_build.py
+
+AC juce-free-clap-proof :: Trigger instances remain independent across GUI and audio lifecycle :: Two Trigger instances retain independent session and runtime state
+  fp 3a9345024bd1
+  test rust:copied_native_two_instances_keep_edits_audio_and_editors_independent
+
+AC juce-free-clap-proof :: Trigger state restores a fresh instance atomically :: Fresh instance restores mapping sample and public values
+  fp 0794f44c3517
+  test rust:state_restores_fresh_mapping_and_physical_values_and_invalid_tail_preserves_running_audio
+  test rust:native_state_restores_changed_mapping_all_named_physical_values_and_two_signed_frames_into_a_fresh_instance
+
+AC juce-free-clap-proof :: Trigger state restores a fresh instance atomically :: Invalid state preserves the running Trigger instance
+  fp 750f83f7ef4e
+  test rust:state_restores_fresh_mapping_and_physical_values_and_invalid_tail_preserves_running_audio
+  test rust:state_streams_support_short_io_reentrant_value_reads_and_fail_without_partial_publication
+  test rust:copied_native_host_feedback_updates_rendered_control_without_polling_or_undo_pollution
+
+AC juce-free-clap-state :: Bounded rejected-state recovery :: Invalid state preserves the working instrument
+  fp 0dec82589c30
+  test rust:invalid_state_preserves_controls_signed_output_and_later_recovery
+  test rust:state_restores_named_tb303_controls_in_any_order_and_notifies_host
+  test rust:state_handles_short_streams_and_reports_read_write_failures
+
+AC juce-free-clap-state :: Bounded rejected-state recovery :: Partial streams and save failures are reported correctly
+  fp cba780cb4772
+  test rust:state_handles_short_streams_and_reports_read_write_failures
+
+AC juce-free-clap-state :: Replacement-owned fixture state :: Fresh instance restores saved public controls
+  fp 03cbf864a4f8
+  test rust:state_restores_nondefault_gain_in_fresh_instance_before_activation
+  test rust:state_roundtrip_preserves_plain_parameter_bits
+
+AC juce-free-clap-state :: Replacement-owned fixture state :: Named controls restore independently of entry order
+  fp 05ed0cfe52a6
+  test rust:state_restores_named_tb303_controls_in_any_order_and_notifies_host
+
+AC juce-free-clap-state :: Stopped parameter synchronization :: Flush updates survive save and processing restart
+  fp e79d4c5a33f9
+  test rust:stopped_flush_preserves_valid_order_and_rejects_invalid_complete_batches
+
+AC juce-free-engine-build :: Explicit configuration scope :: Reject conflicting product selections
+  fp 0e6d99e914a7
+  test py:tests/python/test_engine_only_build.py
+
+AC juce-free-engine-build :: Explicit configuration scope :: Retained comparison configuration
+  fp f8e07492103e
+  test py:tests/python/test_engine_only_build.py
+
+AC juce-free-engine-build :: Independent engine build configuration :: Build with host dependencies unavailable
+  fp 4a1bd3cfc7ce
+  test py:tests/python/test_engine_only_build.py
+  test cpp:tests/cpp/RustEngineFfiSmoke.cpp
+  test cpp:tests/cpp/RustEngineSampleAccurateMidiSmoke.cpp
+
+AC juce-free-trigger-editor :: Host-parented WebView lifecycle is disposable :: Actual X11 child follows the complete host lifecycle
+  fp 9b0ecbdd7e3e
+  test rust:installed_react_editor_paints_and_releases_its_host_child
+  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
+  test rust:copied_native_continuous_audio_survives_view_replacement
+  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
+
+AC juce-free-trigger-editor :: Host-parented WebView lifecycle is disposable :: Destruction releases view-owned activity
+  fp 90d1d4812221
+  test rust:copied_native_destroy_releases_held_activity_once_and_reconnects
+  test rust:destroy_releases_application_handlers_while_framework_context_remains
+  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
+
+AC juce-free-trigger-editor :: Host-parented WebView lifecycle is disposable :: Failed or premature parenting preserves audio
+  fp da3c36d5bfcb
+  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
+  test rust:copied_native_ipc_registration_failure_cleans_up_and_retries_preserving_state
+  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
+
+AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Copied production bundle connects to the JUCE-free backend
+  fp bb48dd8e0fba
+  test rust:installed_react_editor_paints_and_releases_its_host_child
+  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
+  test rust:copied_native_host_feedback_updates_rendered_control_without_polling_or_undo_pollution
+  test rust:copied_native_mapping_survives_lost_reply_and_view_loss
+  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
+  test rust:copied_production_bundle_serves_all_root_assets_eight_fonts_and_three_notices_without_source_lookup
+
+AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Explicitly unavailable optional services remain honest
+  fp b6f6efab45ed
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Invalid transport input cannot mutate the instrument
+  fp 9863551a3ab9
+  test rust:versioned_snapshot_requests_are_typed_and_invalid_envelopes_preserve_accepted_state
+  test rust:transport_retries_never_repeat_admission_conflicting_or_retired_ids_are_rejected
+  test rust:retired_editor_ids_and_foreign_native_sessions_cannot_recover_authority
+  test rust:parameter_dispatch_reports_terminal_busy_duplicate_and_existing_admission_errors
+  test rust:copied_native_parameter_state_is_an_authenticated_numeric_dto
+
+AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Optional service metadata preserves existing consumers
+  fp b2b3a8e6bf67
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC juce-free-trigger-editor :: React parameter gestures use host automation :: Real control gesture and host feedback round trip
+  fp a35e53079c77
+  test rust:copied_native_host_feedback_updates_rendered_control_without_polling_or_undo_pollution
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC juce-free-trigger-editor :: Structural work survives complete editor loss :: Lost editor reconnects and undoes one accepted mapping
+  fp 3ba5f02b8871
+  test rust:copied_native_mapping_survives_lost_reply_and_view_loss
+
+AC juce-free-trigger-products :: Complete render callbacks obey realtime ownership :: Native callbacks retain bounded ownership during replacement
+  fp 3bed98aa0f9d
+  test rust:installed_native_edits_overlap_server_audio_and_midi
+  test rust:copied_native_continuous_audio_callbacks_allocate_and_deallocate_nothing
+  test rust:copied_native_two_instances_keep_edits_audio_and_editors_independent
+
+AC juce-free-trigger-products :: Installed beta artifacts work offline without JUCE :: Source-hidden offline installation remains usable
+  fp 3606e15d1bd2
+  test rust:fresh_clap_restores_selected_payload_without_a_package_file
+  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
+  test py:tests/python/test_trigger_clap_install.py
+  test py:tests/python/test_engine_only_build.py
+
+AC juce-free-trigger-products :: Named DAW acceptance proves automation and independence :: Two DAW instances retain automation and selected samples
+  fp e88262215eb7
+  test py:tests/python/test_trigger_clap_daw_evidence.py
+  test rust:installed_native_edits_overlap_server_audio_and_midi
+  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
+
+AC juce-free-trigger-products :: Native editor lifetime is independent of playback :: Failed native creation leaves the instrument usable
+  fp 21e9457b220d
+  test rust:copied_trigger_editor_exposes_the_actual_clap_gui_extension
+  test rust:copied_editor_failed_native_parent_attempt_retains_only_code_and_preserves_audio
+  test rust:copied_native_ipc_registration_failure_cleans_up_and_retries_preserving_state
+
+AC juce-free-trigger-products :: Native editor lifetime is independent of playback :: Native editing survives complete editor replacement
+  fp 5e552b86fbf1
+  test rust:installed_native_edits_overlap_server_audio_and_midi
+  test rust:copied_native_destroy_releases_held_activity_once_and_reconnects
+  test rust:copied_react_recovers_selected_import_after_lost_reply_and_recreation
+
+AC juce-free-trigger-products :: Supported host clocks retain their precision :: Failed configuration preserves accepted playback
+  fp e340a5853c3b
+  test rust:persistent_endpoints_survive_failed_and_equal_reactivation_then_reconfigure_independently
+  test rust:missing_or_corrupt_resources_leave_the_loaded_runtime_and_configuration_accepted
+
+AC juce-free-trigger-products :: Supported host clocks retain their precision :: Fractional host clocks render at the requested rate
+  fp 2f3122e41a04
+  test rust:supported_fractional_clocks_activate_and_keep_exact_signed_sample_timing
+  test rust:fractional_reconfiguration_keeps_exact_identity_values_history_and_failure_rollback
+  test rust:fractional_runtime_swaps_reclaim_on_control_and_preserve_reset_and_another_instance
+
+AC juce-free-trigger-products :: Trigger CLAP uses the persistent instrument :: Installed CLAP renders the real Trigger instrument
+  fp 3c8e5bcc7c9a
+  test rust:optional_product_discovers_stable_trigger_and_retains_fixture_identities
+  test rust:real_sampler_ports_and_offset_midi_parameter_values_render_literal_signed_pcm
+  test rust:state_restores_fresh_mapping_and_physical_values_and_invalid_tail_preserves_running_audio
 
 AC latency-compensation :: Compiler balances parallel path latency :: Control and event edges are not audio-compensated
   fp c9aca31260e7
@@ -1532,6 +1896,122 @@ AC module-packages :: Package resources resolve relative to package root :: Pinn
   fp 7c8919e71b44
   test rust:pinned_resource_package_prepares_and_renders_its_package_relative_sample
 
+AC parameter-control-interaction :: Base effective and accessible values remain distinct :: Compact notation has spoken meaning
+  fp 501964dbf568
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Base effective and accessible values remain distinct :: Modulation does not replace editable base value
+  fp 4ce9afa8c843
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Catalog exercises every maintained parameter variant :: Catalog interactions update controlled values
+  fp a3750aa42b9c
+  test js:tests/js/TriggerReactShellTest.mjs
+  test rust:installed_native_edits_overlap_server_audio_and_midi
+
+AC parameter-control-interaction :: Catalog exercises every maintained parameter variant :: Variant matrix is reviewable
+  fp 9f999e91f739
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Displayed values support direct editing without stealing dial gestures :: Dial interaction remains distinct
+  fp a3ab05c395df
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Displayed values support direct editing without stealing dial gestures :: Entry commits or cancels predictably
+  fp ce4ea7004ee5
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Displayed values support direct editing without stealing dial gestures :: Value click opens entry
+  fp 5c937e436b85
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Fraction denominators govern subsequent drag steps :: Decimal entry leaves fraction stepping
+  fp 18e1df468fa9
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Fraction denominators govern subsequent drag steps :: Fraction drag changes the numerator
+  fp 205933fe223b
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Fraction denominators govern subsequent drag steps :: Unreduced denominator is retained
+  fp 626d1288c8f6
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Fractions represent exact proportions of control range :: Bipolar fractions are symmetric
+  fp df1ed9eae923
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Fractions represent exact proportions of control range :: Fraction expression survives passive rounding
+  fp 33e384cd2b45
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Fractions represent exact proportions of control range :: Unipolar fraction addresses the full range
+  fp ba181fbb5622
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Pan presents signed position as left centre or right :: Equivalent pan forms parse identically
+  fp f29a8a3ff0b0
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Pan presents signed position as left centre or right :: Pan displays direction and amount
+  fp 34e6fcb05833
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Parameter gestures are reversible and host-balanced :: Cancellation restores the prior value
+  fp 133c2c877630
+  test js:tests/js/TriggerReactShellTest.mjs
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC parameter-control-interaction :: Parameter gestures are reversible and host-balanced :: Drag coalesces into one operation
+  fp 96c6f6f2f081
+  test js:tests/js/TriggerReactShellTest.mjs
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC parameter-control-interaction :: Parameter gestures are reversible and host-balanced :: Typed fraction commits once
+  fp 2d15004dad77
+  test js:tests/js/TriggerReactShellTest.mjs
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC parameter-control-interaction :: Percentage and bipolar variants use explicit formats :: Bipolar control exposes direction and centre
+  fp 600ee80c1c71
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Percentage and bipolar variants use explicit formats :: Unipolar percentage formats are selectable
+  fp 34c8f82e451d
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Physical stepped and musical-time variants remain unambiguous :: Musical note value is distinguished from a fraction
+  fp c875e6354eac
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Physical stepped and musical-time variants remain unambiguous :: Physical units parse in their displayed domain
+  fp c229fb9044c4
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Physical stepped and musical-time variants remain unambiguous :: Stepped value cannot publish an intermediate
+  fp 84af88475034
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Shared parameter descriptors govern every control presentation :: Knob and field share a parameter contract
+  fp 2d8f8805999a
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Shared parameter descriptors govern every control presentation :: Nonlinear descriptor maps range positions consistently
+  fp 5911e0e01309
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Equivalent decimal forms are accepted
+  fp 063c58f00c0b
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Invalid text does not change the parameter
+  fp 6dd036b04d00
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Valid out-of-range text clamps visibly
+  fp 835c6e7278e2
+  test js:tests/js/TriggerReactShellTest.mjs
+
 AC plugin-integration :: Audio processing remains realtime safe :: Host calls processBlock
   fp 87ab7d33cbc7
   todo not yet mapped to a test
@@ -1788,6 +2268,42 @@ AC primitive-decision-framework :: Script eligibility :: Event/control behaviour
   fp 4334a1bf1886
   todo not yet mapped to a test
 
+AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Accepted drag stays visible while snapshots catch up
+  fp d992ec86cae7
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Rejection and reload remain authoritative
+  fp 3a92783e911b
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Writes progress while reads stall
+  fp 1fd4dbb71db0
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Responsive TB-303 layout :: Native widths retain readable controls
+  fp 3c6b07234ab2
+  test cpp:tests/cpp/PluginEditorBridgeTest.cpp
+
+AC react-plugin-efficiency :: Retire completed prepared timers :: Prepared completion retires polling
+  fp 31932d5dbae8
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Suppress unchanged meter reconciliation :: Changed measurement and clip state update
+  fp a85c62f07b22
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Suppress unchanged meter reconciliation :: Equal meters still acknowledge packets
+  fp bb9db960da7d
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Suppress unchanged parameter work :: Equal sequence automation updates the display
+  fp 842a7b7031a3
+  test js:tests/js/ReactPluginEfficiencyTest.mjs
+
+AC react-plugin-efficiency :: Suppress unchanged parameter work :: Idle state does not publish repeatedly
+  fp d2f130a897e3
+  test cpp:tests/cpp/PluginEditorBridgeTest.cpp
+
 AC reverb :: Reverb SHALL expose built-in module ports :: Module registration has correct ports
   fp cc8c159c776f
   test rust:echo_and_reverb_declare_channel_aware_ports_without_voice_scope
@@ -1836,6 +2352,41 @@ AC reverb :: Reverb SHALL support wet/dry mix :: Full wet produces only reverber
 AC reverb :: Reverb SHALL use Schroeder/Moorer topology :: Impulse response has dense tail
   fp a8206270524a
   todo not yet mapped to a test
+
+AC rust-build-cache :: Compatible builds retain warm intermediates :: Product variants remain independently correct
+  fp b7361f9a5e4d
+  test py:tests/python/test_cargo_cache_build.py
+  test py:tests/python/test_engine_only_build.py
+
+AC rust-build-cache :: Compatible builds retain warm intermediates :: Unchanged and small-edit turnaround
+  fp 06c281b95601
+  test py:tests/python/test_cargo_cache_build.py
+
+AC rust-build-cache :: Coverage remains a fresh independent measurement :: Coverage does not contaminate normal reuse
+  fp 1108a49ba263
+  test py:tests/python/test_cargo_cache_build.py
+
+AC rust-build-cache :: Managed cache retention is bounded and preserves active work :: Active or uncertain paths are preserved
+  fp 68a6745f9809
+  test py:tests/python/test_cargo_cache.py
+
+AC rust-build-cache :: Managed cache retention is bounded and preserves active work :: Current warm state cannot fit the budget
+  fp e28d9912f58a
+  test py:tests/python/test_cargo_cache.py
+
+AC rust-build-cache :: Managed cache retention is bounded and preserves active work :: Obsolete generations can be retired
+  fp 8ddd67797e62
+  test py:tests/python/test_cargo_cache.py
+
+AC rust-build-cache :: Repeated verification does not accumulate source and fixture generations :: Native fixture replacement retains the current proof
+  fp b83ee4468f57
+  test py:tests/python/test_trigger_native_fixture.py
+
+AC rust-build-cache :: Repeated verification does not accumulate source and fixture generations :: Repeated source-free verification uses clean stable inputs
+  fp 0ce28644745f
+  test py:tests/python/test_engine_build_fixture_cleanup.py
+  test py:tests/python/test_engine_only_build.py
+  test py:tests/python/test_owned_verification.py
 
 AC rust-engine-architecture :: Compiled patch drives offline and realtime rendering :: Event routing uses typed event edges
   fp 23bec7886733
@@ -2273,6 +2824,377 @@ AC static-parameters :: Static parameters resolve port channel counts :: One def
   fp 3e252c3ca1e0
   test rust:one_definition_serves_mono_and_stereo_via_static_channel_count
 
+AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Additional valid named bus is discovered and routable without UI code edits
+  fp 6e88d0ed17d4
+  test rust:arbitrary_named_bus_and_non_stereo_bus_render_signed_audio
+  test rust:capabilities_from_document_discovers_arbitrary_named_buses_without_renderer
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Non-stereo named bus binds and renders through the same discovery path
+  fp 7509d00e5b06
+  test rust:arbitrary_named_bus_and_non_stereo_bus_render_signed_audio
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Unsupported capabilities are disabled and explained truthfully
+  fp 84a9e269a001
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-kernel-projection :: Parameter metadata governs presentation, timing, and host slot stability :: Controls bind through metadata and expose truthful update timing
+  fp a0912e3cf9c8
+  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-kernel-projection :: Parameter metadata governs presentation, timing, and host slot stability :: Host parameter slots remain stable across structural edits
+  fp 601a0bb13576
+  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
+  test rust:public_parameters_preserve_host_slots_across_rename_and_addition
+  test rust:v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects
+
+AC trigger-kernel-projection :: Scoped stable identities and template provenance decouple from display names :: Legacy mock and established native identifiers migrate cleanly
+  fp 69595280a26e
+  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
+  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Scoped stable identities and template provenance decouple from display names :: Renaming entities preserves canonical identities and bindings
+  fp 870a4b239c8d
+  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Structural patches remain separate from presets and recover safely from failures :: Failed structural edit preserves accepted patch and audio
+  fp 54917c3a5055
+  test rust:metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Structural patches remain separate from presets and recover safely from failures :: Patch structure and compatible preset values round-trip cleanly
+  fp 84536ea10d8a
+  test rust:preset_rejects_metadata_trigger_and_preserves_patch_trigger_metadata
+  test rust:metadata_trigger_passes_schema_and_is_ignored_by_dsp_rendering
+  test rust:v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Invalid cable or poly boundary violation fails preparation
+  fp d9ee24fdb46f
+  test rust:invalid_port_type_channel_multiplicity_cycle_and_poly_escape_fail_preparation
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Sample plus oscillator parallel path compiles in one voice definition
+  fp 6b3a477c6e12
+  test rust:poly_voice_renders_parallel_sample_player_and_oscillator_sum
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Shared and per-voice instances follow poly boundary ownership
+  fp 60819c2275e1
+  test rust:poly_region_isolates_per_voice_modulator_while_sharing_outside_modulator
+
+AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Two sibling poly regions remain independent
+  fp 8e8a7e8c0880
+  test rust:two_sibling_poly_regions_keep_independent_voice_pools_and_modulators
+
+AC trigger-native-webview :: Native Trigger playback edits preserve accepted mode and sound :: Accepted loop and gated edits change native playback
+  fp 3d49e0fcb5e8
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test cpp:tests/cpp/PluginEditorBridgeTest.cpp
+  test rust:native_host_renders_mapped_loop_and_gated_release_without_stuck_voices
+
+AC trigger-native-webview :: Native Trigger playback edits preserve accepted mode and sound :: Playback mode survives history and fresh instance restore
+  fp 26e55dc463f5
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test rust:fresh_clap_restores_mapped_forward_loop_and_note_off_from_portable_state
+
+AC trigger-native-webview :: Native Trigger playback edits preserve accepted mode and sound :: Rejected playback edit preserves the working patch
+  fp d9d3d7f9053e
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Native projection supports general kernel graphs and discovered capabilities :: Native projection round-trips multi-module and multi-bus kernel documents
+  fp 9074b5629230
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test rust:metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure
+
+AC trigger-native-webview :: Native projection supports general kernel graphs and discovered capabilities :: Unsupported graph mutation fails without simulated publication
+  fp 6fec83147554
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Native shell resource and adapter selection :: Embedded shell uses the native bridge
+  fp 62f6e1afcc75
+  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
+
+AC trigger-native-webview :: Native shell resource and adapter selection :: Native connection status preserves editor geometry
+  fp 63dbcd86b5b1
+  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
+
+AC trigger-native-webview :: Native shell resource and adapter selection :: Native size choices resize the host window
+  fp 3f5a4defdd59
+  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
+
+AC trigger-native-webview :: Native shell resource and adapter selection :: Standalone title bar supports window movement
+  fp 53bcd871a712
+  test cpp:tests/cpp/PluginStandaloneChromeTest.cpp
+  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
+
+AC trigger-native-webview :: Native shell resource and adapter selection :: Standalone title follows the accepted patch name
+  fp fbfc6d76e000
+  test cpp:tests/cpp/PluginStandaloneChromeTest.cpp
+  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Real runtime feedback and capabilities :: Feedback comes from prepared audio
+  fp 50626f5b1b72
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Real runtime feedback and capabilities :: Notes and controls reach the host
+  fp 1eb8b63b48fa
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Real runtime feedback and capabilities :: Unsupported edit is rejected
+  fp d7c02ab034e7
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Transactional sampler edits :: Failed preparation retains the working patch
+  fp b67939f9aaae
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-native-webview :: Transactional sampler edits :: Sample mapping edit and undo affect playback
+  fp dea2fa99fb12
+  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+
+AC trigger-react-shell :: Adapter-owned state and reversible commands :: Empty, preset, reload and command undo
+  fp 616986def746
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Catalog, documentation and verification :: Reviewable complete shell
+  fp 377fc7d9793b
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Complete instrument editing :: Layers, voices and modulation
+  fp 7115a6147012
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Complete instrument editing :: Routing and effects
+  fp ae27fd56f6ba
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Complete sample and mapping editing :: Sample, slices and analysis
+  fp deacf8366a9c
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Complete sample and mapping editing :: Zone and source editing
+  fp 73461f5bb9c6
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Curated controls and routing are capability-driven :: Curated controls render unit, domain, and timing from parameter metadata
+  fp 71d8be7a5a66
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Curated controls and routing are capability-driven :: Routing panel displays discovered named buses dynamically
+  fp 92085bbe15c7
+  test js:tests/js/TriggerNativeAdapterTest.mjs
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Faithful Trigger presentation :: Eight workspaces and all selections
+  fp a246994e4d7f
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Faithful Trigger presentation :: Four editor geometries
+  fp 7dd6411fdf97
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Input and mock telemetry :: Action-reachable states and log drawer
+  fp 228de06234f1
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Input and mock telemetry :: Gestures, menus and keyboard
+  fp 898ae8e57bcb
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-react-shell :: Input and mock telemetry :: Include and exclude event log entries
+  fp ff3e1f6886d5
+  test js:tests/js/TriggerReactShellTest.mjs
+
+AC trigger-sample-resources :: Accepted samples have immutable instance ownership :: Original-file changes do not alter admitted playback
+  fp e7fd83eb14da
+  test rust:selected_runtime_pins_bytes_until_control_reclamation_without_callback_destruction
+  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
+  test rust:installed_native_edits_overlap_server_audio_and_midi
+
+AC trigger-sample-resources :: Interactive patch publication preserves native authority :: Empty patch and ordinary import form a usable transition
+  fp 3c1eac2eafef
+  test rust:copied_react_empty_retains_controls_and_imports_after_recreation
+  test rust:silent_empty_document_keeps_product_parameter_scopes_values_and_callback_ownership
+
+AC trigger-sample-resources :: Interactive patch publication preserves native authority :: Failed patch candidates retain the accepted instrument
+  fp 35ce6dda9703
+  test rust:whole_patch_rejects_unsupported_profile_before_owning_a_job
+  test rust:transport_retries_never_repeat_admission_conflicting_or_retired_ids_are_rejected
+  test rust:failed_preparation_reports_only_its_real_error_and_preserves_accepted_state
+  test rust:failed_patch_retry_recovers_after_its_selected_content_is_released
+
+AC trigger-sample-resources :: Interactive patch publication preserves native authority :: Import preserves nondefault controls and native history
+  fp 030e72136a3a
+  test rust:whole_patch_publication_survives_view_loss_and_native_undo_preserves_physical_values
+  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
+
+AC trigger-sample-resources :: Native Trigger supports stereo and common WAV formats through selection, limits, and state restore :: Save and fresh-instance restore preserve stereo channels and WAV formats without source files
+  fp 10013340034e
+  test rust:native_trigger_selects_and_restores_stereo_pcm24_and_float32_without_source_files
+  test rust:fresh_clap_restores_stereo_pcm24_and_float32_without_source_files
+
+AC trigger-sample-resources :: Native Trigger supports stereo and common WAV formats through selection, limits, and state restore :: Stereo PCM24 and float32 selections agree on metadata, channel limits, and signed playback
+  fp 226036dac985
+  test rust:channel_aware_decoded_limits_and_invalid_formats_preserve_catalog
+  test rust:native_trigger_selects_and_restores_stereo_pcm24_and_float32_without_source_files
+
+AC trigger-sample-resources :: Native sample selection uses real supported data :: A distinct selected sample is mapped and played natively
+  fp a3e5f9e25f4e
+  test rust:installed_native_edits_overlap_server_audio_and_midi
+  test rust:copied_native_selection_retains_real_metadata_across_source_and_editor_loss
+  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
+
+AC trigger-sample-resources :: Native sample selection uses real supported data :: Cancelled or invalid selection preserves the instrument
+  fp 2e8b41856b64
+  test rust:copied_native_selection_retains_real_metadata_across_source_and_editor_loss
+  test rust:rejected_file_count_and_decode_preserve_state_and_allow_later_selection
+  test rust:file_count_encoded_decoded_and_resource_limits_reject_atomically
+  test rust:untrusted_file_shapes_names_and_read_errors_never_publish_resources
+  test rust:rejected_native_acquisition_is_bounded_and_a_later_selection_remains_possible
+
+AC trigger-sample-resources :: Portable state owns patch samples and physical values :: Corrupt portable state preserves the live instrument
+  fp 3bbc9e90894c
+  test rust:portable_selected_state_restores_owned_pcm_and_values_after_the_source_instance_is_gone
+  test rust:invalid_portable_metadata_is_refused_before_any_foreign_payload_read
+  test rust:invalid_states_and_failing_streams_preserve_every_accepted_field_and_pending_feedback_and_commands
+  test rust:rejected_native_state_preserves_nonempty_real_history_and_successful_external_restore_resets_it
+  test rust:maximum_portable_payload_restores_signed_tail_geometry_and_reclaims_every_owner
+
+AC trigger-sample-resources :: Portable state owns patch samples and physical values :: Fresh instance restores selected content after source removal
+  fp af51ca51308a
+  test rust:fresh_clap_restores_selected_payload_without_a_package_file
+  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
+  test py:tests/python/test_trigger_clap_daw_evidence.py
+
+AC trigger-sample-resources :: Portable state owns patch samples and physical values :: Packaged-kit state remains readable
+  fp da02e638aa91
+  test rust:portable_state_larger_than_legacy_limit_restores_fresh_pcm_and_values_with_reentrant_short_reads
+  test rust:invalid_states_and_failing_streams_preserve_every_accepted_field_and_pending_feedback_and_commands
+
+AC trigger-sample-resources :: Sample work survives disposable editor loss :: Lost editor recovers one admitted sample edit
+  fp 7e499066b270
+  test rust:copied_react_recovers_selected_import_after_lost_reply_and_recreation
+  test rust:admitted_selection_survives_view_loss_and_releases_only_its_outcome
+
+AC trigger-v2-walking-skeleton :: Host exposes named-JSON v3 editor protocol with waveforms, metering, latency, and structured faults :: Host v3 protocol serves session latency, waveforms, meters, parameter edits, and structured faults
+  fp fb7b4f6df7c4
+  test rust:v3_simple_sampler_serves_waveforms_meters_parameters_notes_undo_and_faults
+  test rust:v3_session_reports_real_latency_attribution_for_convolution_graph
+
+AC trigger-v2-walking-skeleton :: Simple Sampler walking skeleton supports end-to-end sample editing, playbar, latency inspection, and fault logging :: Simple Sampler walking skeleton edits parameters, inspects latency, plays notes, and logs invalid file faults
+  fp a3784bfb72da
+  test js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs
+  test rust:trigger_v2_native_v3_editor_boots_controls_parameters_and_renders_audio
+  test js:web/trigger-v2/tests/unit/preview-client.test.mjs
+
+AC trigger-v2-walking-skeleton :: Trigger v2 walking skeleton builds on authored D8 primitives and metadata-driven registry :: ComponentRegistry resolves Simple Sampler and Altitude 1 MetadataAutoPanel without fixture coupling
+  fp 68193a7b6249
+  test js:web/trigger-v2/tests/unit/registry.test.mjs
+  test js:web/trigger-v2/tests/unit/component-guard.test.mjs
+  test js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs
+
+AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Curves retain exact timing across block partitions
+  fp 6be17d0e1128
+  test rust:standard_parameter_queues_render_every_signed_ramp_and_jump_sample
+  test rust:standard_host_curves_are_invariant_under_equivalent_block_partitioning
+  test rust:equal_frame_notes_keep_host_order_and_sample_the_new_onset_control
+  test py:tests/python/test_trigger_vst3_reaper_capture.py
+
+AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Invalid or excessive callback batches fail atomically
+  fp 8159ade7aa2e
+  test rust:malformed_standard_queues_preserve_accepted_sound_and_cursor_atomically
+  test rust:combined_point_and_note_budget_accepts_1024_and_rejects_1025_without_advancing
+  test rust:invalid_output_layouts_clear_only_accessible_planes_and_preserve_pending_notes
+  test rust:complete_callbacks_use_the_real_allocator_sentinel
+  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
+
+AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Stopped flush changes values without advancing sound
+  fp 0f8c39a010fd
+  test rust:stopped_normalized_points_retain_exact_endpoint_without_playing_or_advancing
+  test rust:stopped_processor_feedback_updates_its_projection_and_retries_refused_delivery
+
+AC trigger-vst3-feasibility :: Installed direct adapter discovers the real Trigger instrument :: Installed bundle is discovered outside the checkout
+  fp 00a7f186799b
+  test rust:dynamic_factory_exposes_distinct_stable_non_distributable_classes
+  test rust:missing_bundle_resources_fail_without_a_checkout_fallback_or_partial_owner
+  test rust:named_ids_survive_document_reordering_and_reject_incompatible_surfaces
+  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
+  test py:tests/python/test_trigger_vst3_reaper_capture.py
+
+AC trigger-vst3-feasibility :: Native editor recreation retains editing and host gestures :: Actual native editor destruction retains Undo and service
+  fp 6e789baa4418
+  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
+  test rust:native_view_paints_and_recreates_without_destroying_its_host_parent
+  test rust:disposable_view_connection_has_independent_shared_identity_and_preserves_control_service
+  test py:tests/python/test_trigger_vst3_reaper_capture.py
+
+AC trigger-vst3-feasibility :: Native editor recreation retains editing and host gestures :: Failed creation and missing service preserve a usable instrument
+  fp feee0793bbc0
+  test rust:native_view_paints_and_recreates_without_destroying_its_host_parent
+  test rust:connected_view_without_host_loop_fails_without_native_creation
+  test rust:advertised_unimplemented_loop_preserves_headless_bus_and_signed_audio
+  test rust:failed_registration_publishes_no_partial_instance_and_can_retry
+
+AC trigger-vst3-feasibility :: Native editor recreation retains editing and host gestures :: Host content scaling preserves the complete editor
+  fp 41677149a595
+  test rust:host_content_scale_preserves_logical_layout_and_rejects_invalid_geometry
+  test rust:content_scaling_negotiates_with_the_frame_and_preserves_refused_size
+  test rust:native_view_paints_and_recreates_without_destroying_its_host_parent
+  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
+
+AC trigger-vst3-feasibility :: One session outlives controller and view projections :: Controller disconnection preserves one instrument authority
+  fp 65645de7c490
+  test rust:separate_components_exchange_projection_through_standard_interface_only_proxies
+  test rust:processor_only_service_retains_admitted_edit_and_undo_across_projection_loss
+  test rust:reconnect_uses_fresh_scopes_and_rejects_stale_or_foreign_packets
+  test rust:inline_disconnect_and_reconnect_does_not_acknowledge_the_new_queue_head
+  test rust:refused_projection_send_retains_the_same_attachment_and_retries_once_accepted
+  test rust:full_reply_storage_rejects_new_commands_before_shared_owner_admission
+  test rust:processor_termination_revokes_a_surviving_projection_before_late_delivery
+
+AC trigger-vst3-feasibility :: One session outlives controller and view projections :: Processor works without a controller
+  fp c556f7aec988
+  test rust:factory_context_services_processor_without_controller_or_editor_and_releases_registration
+  test rust:processor_only_partial_streams_restore_all_named_values_and_portable_signed_sound_fresh
+  test rust:stopped_normalized_points_retain_exact_endpoint_without_playing_or_advancing
+
+AC trigger-vst3-feasibility :: REAPER acceptance and existing CLAP behavior are proven :: REAPER restores independent instances with timed automation
+  fp b7e019a78178
+  test py:tests/python/test_trigger_vst3_reaper_capture.py
+  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
+
+AC trigger-vst3-feasibility :: Signed note processing and public values remain precise :: Timed notes and public values render literal signed output
+  fp 437d63267caf
+  test rust:real_processor_renders_literal_signed_stereo_at_the_midi_offset_and_resets_voices
+  test rust:fractional_clocks_zero_sample_flush_and_two_audio_instances_keep_independent_time
+  test rust:rejected_configuration_and_malformed_batches_preserve_the_sounding_cursor
+  test rust:controller_projects_all_named_values_without_an_instrument_session
+
+AC trigger-vst3-feasibility :: VST3 state uses the existing portable authority :: Fresh VST3 instance restores selected samples and all values
+  fp 30d4a2100e4c
+  test rust:selected_payload_reencodes_and_restores_after_source_instance_and_file_loss
+  test rust:processor_only_partial_streams_restore_all_named_values_and_portable_signed_sound_fresh
+  test rust:controller_component_state_projects_all_values_without_playable_session_or_host_edits
+  test py:tests/python/test_trigger_vst3_reaper_capture.py
+
+AC trigger-vst3-feasibility :: VST3 state uses the existing portable authority :: Invalid streams preserve working playback and history
+  fp a5fbd95ab965
+  test rust:invalid_state_and_failed_streams_preserve_nonempty_undo_redo_values_and_signed_cursor
+  test rust:processor_only_partial_streams_restore_all_named_values_and_portable_signed_sound_fresh
+  test rust:maximum_portable_payload_restores_signed_tail_geometry_and_reclaims_every_owner
+
 AC validation-diagnostics :: Diagnostic severity levels :: Error severity prevents render
   fp 9073e5cebd3a
   todo not yet mapped to a test
@@ -2491,880 +3413,3 @@ AC yaml-patch-format :: YAML patch document :: YAML patch is loaded
   fp 77f32c949040
   test rust:yaml_and_yml_files_load_through_public_file_surface
   test rust:kernel_loader_checks_external_schema_before_constructing_a_graph
-
-AC demo-launcher :: Discoverable named demos :: List and usage errors
-  fp 8f485f61fd69
-  test py:tests/python/test_demo_launcher.py
-
-AC demo-launcher :: Maintain the demo inventory :: Detect missing registrations
-  fp 871b7a34894f
-  test py:tests/python/test_demo_inventory.py
-
-AC demo-launcher :: Prepare and launch demos :: Launch embedded React apps and browser previews
-  fp 4d6fc28c985c
-  test py:tests/python/test_demo_launcher.py
-  test py:tests/python/test_demo_launcher_boundaries.py
-
-AC demo-launcher :: Prepare and launch demos :: Launch native standalone apps
-  fp 55fbdee0c43c
-  test py:tests/python/test_demo_launcher.py
-  test py:tests/python/test_demo_launcher_boundaries.py
-
-AC demo-launcher :: Report operational failures :: Failure and interruption
-  fp 1a0db20fe09b
-  test py:tests/python/test_demo_launcher.py
-  test py:tests/python/test_demo_launcher_boundaries.py
-
-AC demo-launcher :: Resolve demo checkouts :: Resolve and report source availability
-  fp 88bc1d7ac7fb
-  test py:tests/python/test_demo_launcher.py
-  test py:tests/python/test_demo_launcher_boundaries.py
-
-AC react-plugin-efficiency :: Responsive TB-303 layout :: Native widths retain readable controls
-  fp 3c6b07234ab2
-  test cpp:tests/cpp/PluginEditorBridgeTest.cpp
-
-AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Writes progress while reads stall
-  fp 1fd4dbb71db0
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Accepted drag stays visible while snapshots catch up
-  fp d992ec86cae7
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Rejection and reload remain authoritative
-  fp 3a92783e911b
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC react-plugin-efficiency :: Suppress unchanged parameter work :: Idle state does not publish repeatedly
-  fp d2f130a897e3
-  test cpp:tests/cpp/PluginEditorBridgeTest.cpp
-
-AC react-plugin-efficiency :: Suppress unchanged parameter work :: Equal sequence automation updates the display
-  fp 842a7b7031a3
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC react-plugin-efficiency :: Suppress unchanged meter reconciliation :: Equal meters still acknowledge packets
-  fp bb9db960da7d
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC react-plugin-efficiency :: Suppress unchanged meter reconciliation :: Changed measurement and clip state update
-  fp a85c62f07b22
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC react-plugin-efficiency :: Retire completed prepared timers :: Prepared completion retires polling
-  fp 31932d5dbae8
-  test js:tests/js/ReactPluginEfficiencyTest.mjs
-
-AC trigger-react-shell :: Faithful Trigger presentation :: Four editor geometries
-  fp 7dd6411fdf97
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Faithful Trigger presentation :: Eight workspaces and all selections
-  fp a246994e4d7f
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Adapter-owned state and reversible commands :: Empty, preset, reload and command undo
-  fp 616986def746
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Complete sample and mapping editing :: Sample, slices and analysis
-  fp deacf8366a9c
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Complete sample and mapping editing :: Zone and source editing
-  fp 73461f5bb9c6
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Complete instrument editing :: Layers, voices and modulation
-  fp 7115a6147012
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Complete instrument editing :: Routing and effects
-  fp ae27fd56f6ba
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Input and mock telemetry :: Gestures, menus and keyboard
-  fp 898ae8e57bcb
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Input and mock telemetry :: Action-reachable states and log drawer
-  fp 228de06234f1
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Input and mock telemetry :: Include and exclude event log entries
-  fp ff3e1f6886d5
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Catalog, documentation and verification :: Reviewable complete shell
-  fp 377fc7d9793b
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-native-webview :: Native shell resource and adapter selection :: Embedded shell uses the native bridge
-  fp 62f6e1afcc75
-  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
-
-AC trigger-native-webview :: Native shell resource and adapter selection :: Native connection status preserves editor geometry
-  fp 63dbcd86b5b1
-  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
-
-AC trigger-native-webview :: Native shell resource and adapter selection :: Native size choices resize the host window
-  fp 3f5a4defdd59
-  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
-
-AC trigger-native-webview :: Native shell resource and adapter selection :: Standalone title bar supports window movement
-  fp 53bcd871a712
-  test cpp:tests/cpp/PluginStandaloneChromeTest.cpp
-  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
-
-AC trigger-native-webview :: Native shell resource and adapter selection :: Standalone title follows the accepted patch name
-  fp fbfc6d76e000
-  test cpp:tests/cpp/PluginStandaloneChromeTest.cpp
-  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Transactional sampler edits :: Failed preparation retains the working patch
-  fp b67939f9aaae
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Transactional sampler edits :: Sample mapping edit and undo affect playback
-  fp dea2fa99fb12
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Real runtime feedback and capabilities :: Notes and controls reach the host
-  fp 1eb8b63b48fa
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Real runtime feedback and capabilities :: Feedback comes from prepared audio
-  fp 50626f5b1b72
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Real runtime feedback and capabilities :: Unsupported edit is rejected
-  fp d7c02ab034e7
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC juce-free-engine-build :: Independent engine build configuration :: Build with host dependencies unavailable
-  fp 4a1bd3cfc7ce
-  test py:tests/python/test_engine_only_build.py
-  test cpp:tests/cpp/RustEngineFfiSmoke.cpp
-  test cpp:tests/cpp/RustEngineSampleAccurateMidiSmoke.cpp
-
-AC juce-free-engine-build :: Explicit configuration scope :: Retained comparison configuration
-  fp f8e07492103e
-  test py:tests/python/test_engine_only_build.py
-
-AC juce-free-engine-build :: Explicit configuration scope :: Reject conflicting product selections
-  fp 0e6d99e914a7
-  test py:tests/python/test_engine_only_build.py
-
-AC headless-engine :: Owned runtime can move between host threads :: Render after ownership transfer
-  fp b68a5a0f59b9
-  test rust:owned_runtime_transfers_to_render_thread_with_signed_output
-
-AC headless-engine :: Owned runtime can move between host threads :: Reset after moving the runtime back
-  fp a1e0f34f1787
-  test rust:returned_runtime_resets_and_instances_keep_independent_filter_state
-
-AC juce-free-clap-proof :: Experimental plugin discovery and signed engine rendering :: Discover and render the exported binary
-  fp d212e57784da
-  test rust:exported_binary_discovers_two_experimental_descriptors
-  test rust:signed_gain_defaults_and_offset_order_use_public_root_control
-  test py:tests/python/test_engine_only_build.py
-
-AC juce-free-clap-proof :: Sample-offset public controls and instrument notes :: Automation preserves offsets and same-offset order
-  fp 74ffed6c8932
-  test rust:signed_gain_defaults_and_offset_order_use_public_root_control
-
-AC juce-free-clap-proof :: Sample-offset public controls and instrument notes :: Existing instrument receives ordered timed notes
-  fp 7f4209e3c143
-  test rust:tb303_midi1_timing_overlap_and_root_alias_match_signed_engine_oracle
-  test rust:midi1_repeated_key_and_velocity_zero_follow_engine_key_semantics
-
-AC juce-free-clap-proof :: Independent prepared host lifecycle :: Two instances survive reset and reactivation
-  fp a3b1e1e1d0da
-  test rust:independent_instances_reset_and_changed_settings_reactivation_retain_controls
-  test rust:two_tb303_instances_keep_independent_held_notes_and_filter_history
-
-AC juce-free-clap-state :: Replacement-owned fixture state :: Fresh instance restores saved public controls
-  fp 03cbf864a4f8
-  test rust:state_restores_nondefault_gain_in_fresh_instance_before_activation
-  test rust:state_roundtrip_preserves_plain_parameter_bits
-
-AC juce-free-clap-state :: Replacement-owned fixture state :: Named controls restore independently of entry order
-  fp 05ed0cfe52a6
-  test rust:state_restores_named_tb303_controls_in_any_order_and_notifies_host
-
-AC juce-free-clap-state :: Bounded rejected-state recovery :: Invalid state preserves the working instrument
-  fp 0dec82589c30
-  test rust:invalid_state_preserves_controls_signed_output_and_later_recovery
-  test rust:state_restores_named_tb303_controls_in_any_order_and_notifies_host
-  test rust:state_handles_short_streams_and_reports_read_write_failures
-
-AC juce-free-clap-state :: Bounded rejected-state recovery :: Partial streams and save failures are reported correctly
-  fp cba780cb4772
-  test rust:state_handles_short_streams_and_reports_read_write_failures
-
-AC juce-free-clap-state :: Stopped parameter synchronization :: Flush updates survive save and processing restart
-  fp e79d4c5a33f9
-  test rust:stopped_flush_preserves_valid_order_and_rejects_invalid_complete_batches
-
-AC instrument-session :: Instrument lifetime owns accepted editing state :: Reattachment observes the accepted session
-  fp e0d5cb328200
-  test rust:accepted_document_survives_detach_and_reattach_without_reloading_samples
-  test rust:accepted_mapping_and_native_undo_redo_publish_document_history_and_signed_audio
-
-AC instrument-session :: Instrument lifetime owns accepted editing state :: Instrument sessions remain independent
-  fp ed632269cb4c
-  test rust:accepted_mapping_and_native_undo_redo_publish_document_history_and_signed_audio
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-
-AC instrument-session :: Instrument lifetime owns accepted editing state :: Session core builds independently
-  fp 373e5ae3a393
-  test py:tests/python/test_engine_only_build.py
-
-AC instrument-session :: Prepared mapping and history publish coherently :: Accepted mapping edit and native undo render real samples
-  fp e717f2d789b5
-  test rust:accepted_mapping_and_native_undo_redo_publish_document_history_and_signed_audio
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-
-AC instrument-session :: Prepared mapping and history publish coherently :: Failed preparation or activation preserves all accepted state
-  fp 0296f9ff41d2
-  test rust:failed_sample_repreparation_preserves_the_working_document_and_sound
-  test rust:invalid_or_ambiguous_mapping_intents_preserve_the_accepted_instrument
-  test rust:activation_failure_rolls_back_runtime_document_and_every_history_transition
-  test cpp:tests/cpp/PluginInstrumentSessionTest.cpp
-
-AC instrument-session :: Bounded admission survives editor loss :: Lost acknowledgement does not duplicate an accepted edit
-  fp 65d10ecb88ad
-  test rust:admitted_worker_survives_attachment_loss_and_retry_recovers_one_accepted_edit
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-
-AC instrument-session :: Bounded admission survives editor loss :: Invalid connections and concurrent edits are rejected
-  fp 514aff4c3499
-  test rust:mapping_admission_rejects_foreign_and_retired_connections
-  test rust:admitted_worker_survives_attachment_loss_and_retry_recovers_one_accepted_edit
-
-AC instrument-session :: Native history has bounded deterministic lifecycle :: Bounded history preserves undo and redo meaning
-  fp 43c87f59e443
-  test rust:terminal_request_outcomes_are_capped_at_one_hundred_twenty_eight
-  test rust:history_retains_one_hundred_entries_and_branching_preserves_then_retires_redo
-  test rust:accepted_document_replacement_resets_history_and_requests_but_preserves_host_automation
-
-AC instrument-session :: Actual editor destruction preserves instrument work :: Destroyed native WebView reconnects and undoes
-  fp b28c67e1b78b
-  test cpp:tests/cpp/PluginTriggerNativeBridgeTest.cpp
-  test cpp:tests/cpp/PluginTriggerWebRuntimeTest.h
-
-AC juce-free-clap-proof :: Session-backed Trigger identity and packaged sample resources :: Discover and render copied Trigger product
-  fp 31fda03e5037
-  test rust:optional_product_discovers_stable_trigger_and_retains_fixture_identities
-  test rust:trigger_initializes_from_only_sibling_resources_and_exposes_frozen_physical_parameters
-  test rust:real_sampler_ports_and_offset_midi_parameter_values_render_literal_signed_pcm
-  test py:tests/python/test_engine_only_build.py
-
-AC juce-free-clap-proof :: Trigger state restores a fresh instance atomically :: Fresh instance restores mapping sample and public values
-  fp 0794f44c3517
-  test rust:state_restores_fresh_mapping_and_physical_values_and_invalid_tail_preserves_running_audio
-  test rust:native_state_restores_changed_mapping_all_named_physical_values_and_two_signed_frames_into_a_fresh_instance
-
-AC juce-free-clap-proof :: Trigger state restores a fresh instance atomically :: Invalid state preserves the running Trigger instance
-  fp 750f83f7ef4e
-  test rust:state_restores_fresh_mapping_and_physical_values_and_invalid_tail_preserves_running_audio
-  test rust:state_streams_support_short_io_reentrant_value_reads_and_fail_without_partial_publication
-  test rust:copied_native_host_feedback_updates_rendered_control_without_polling_or_undo_pollution
-
-AC juce-free-clap-proof :: Trigger instances remain independent across GUI and audio lifecycle :: Two Trigger instances retain independent session and runtime state
-  fp 3a9345024bd1
-  test rust:copied_native_two_instances_keep_edits_audio_and_editors_independent
-
-AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Copied production bundle connects to the JUCE-free backend
-  fp bb48dd8e0fba
-  test rust:installed_react_editor_paints_and_releases_its_host_child
-  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
-  test rust:copied_native_host_feedback_updates_rendered_control_without_polling_or_undo_pollution
-  test rust:copied_native_mapping_survives_lost_reply_and_view_loss
-  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
-  test rust:copied_production_bundle_serves_all_root_assets_eight_fonts_and_three_notices_without_source_lookup
-
-AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Invalid transport input cannot mutate the instrument
-  fp 9863551a3ab9
-  test rust:versioned_snapshot_requests_are_typed_and_invalid_envelopes_preserve_accepted_state
-  test rust:transport_retries_never_repeat_admission_conflicting_or_retired_ids_are_rejected
-  test rust:retired_editor_ids_and_foreign_native_sessions_cannot_recover_authority
-  test rust:parameter_dispatch_reports_terminal_busy_duplicate_and_existing_admission_errors
-  test rust:copied_native_parameter_state_is_an_authenticated_numeric_dto
-
-AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Explicitly unavailable optional services remain honest
-  fp b6f6efab45ed
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC juce-free-trigger-editor :: Production Trigger uses a versioned JUCE-free transport :: Optional service metadata preserves existing consumers
-  fp b2b3a8e6bf67
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC juce-free-trigger-editor :: Host-parented WebView lifecycle is disposable :: Actual X11 child follows the complete host lifecycle
-  fp 9b0ecbdd7e3e
-  test rust:installed_react_editor_paints_and_releases_its_host_child
-  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
-  test rust:copied_native_continuous_audio_survives_view_replacement
-  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
-
-AC juce-free-trigger-editor :: Host-parented WebView lifecycle is disposable :: Failed or premature parenting preserves audio
-  fp da3c36d5bfcb
-  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
-  test rust:copied_native_ipc_registration_failure_cleans_up_and_retries_preserving_state
-  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
-
-AC juce-free-trigger-editor :: Host-parented WebView lifecycle is disposable :: Destruction releases view-owned activity
-  fp 90d1d4812221
-  test rust:copied_native_destroy_releases_held_activity_once_and_reconnects
-  test rust:destroy_releases_application_handlers_while_framework_context_remains
-  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
-
-AC juce-free-trigger-editor :: React parameter gestures use host automation :: Real control gesture and host feedback round trip
-  fp a35e53079c77
-  test rust:copied_native_host_feedback_updates_rendered_control_without_polling_or_undo_pollution
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC juce-free-trigger-editor :: Structural work survives complete editor loss :: Lost editor reconnects and undoes one accepted mapping
-  fp 3ba5f02b8871
-  test rust:copied_native_mapping_survives_lost_reply_and_view_loss
-
-# Bounded managed Rust build caches.
-
-AC rust-build-cache :: Compatible builds retain warm intermediates :: Unchanged and small-edit turnaround
-  fp 06c281b95601
-  test py:tests/python/test_cargo_cache_build.py
-
-AC rust-build-cache :: Compatible builds retain warm intermediates :: Product variants remain independently correct
-  fp b7361f9a5e4d
-  test py:tests/python/test_cargo_cache_build.py
-  test py:tests/python/test_engine_only_build.py
-
-AC rust-build-cache :: Coverage remains a fresh independent measurement :: Coverage does not contaminate normal reuse
-  fp 1108a49ba263
-  test py:tests/python/test_cargo_cache_build.py
-
-AC rust-build-cache :: Managed cache retention is bounded and preserves active work :: Obsolete generations can be retired
-  fp 8ddd67797e62
-  test py:tests/python/test_cargo_cache.py
-
-AC rust-build-cache :: Managed cache retention is bounded and preserves active work :: Current warm state cannot fit the budget
-  fp e28d9912f58a
-  test py:tests/python/test_cargo_cache.py
-
-AC rust-build-cache :: Managed cache retention is bounded and preserves active work :: Active or uncertain paths are preserved
-  fp 68a6745f9809
-  test py:tests/python/test_cargo_cache.py
-
-AC rust-build-cache :: Repeated verification does not accumulate source and fixture generations :: Repeated source-free verification uses clean stable inputs
-  fp 0ce28644745f
-  test py:tests/python/test_engine_build_fixture_cleanup.py
-  test py:tests/python/test_engine_only_build.py
-  test py:tests/python/test_owned_verification.py
-
-AC rust-build-cache :: Repeated verification does not accumulate source and fixture generations :: Native fixture replacement retains the current proof
-  fp b83ee4468f57
-  test py:tests/python/test_trigger_native_fixture.py
-
-AC juce-free-trigger-products :: Trigger CLAP uses the persistent instrument :: Installed CLAP renders the real Trigger instrument
-  fp 3c8e5bcc7c9a
-  test rust:optional_product_discovers_stable_trigger_and_retains_fixture_identities
-  test rust:real_sampler_ports_and_offset_midi_parameter_values_render_literal_signed_pcm
-  test rust:state_restores_fresh_mapping_and_physical_values_and_invalid_tail_preserves_running_audio
-
-AC juce-free-trigger-products :: Supported host clocks retain their precision :: Fractional host clocks render at the requested rate
-  fp 2f3122e41a04
-  test rust:supported_fractional_clocks_activate_and_keep_exact_signed_sample_timing
-  test rust:fractional_reconfiguration_keeps_exact_identity_values_history_and_failure_rollback
-  test rust:fractional_runtime_swaps_reclaim_on_control_and_preserve_reset_and_another_instance
-
-AC juce-free-trigger-products :: Supported host clocks retain their precision :: Failed configuration preserves accepted playback
-  fp e340a5853c3b
-  test rust:persistent_endpoints_survive_failed_and_equal_reactivation_then_reconfigure_independently
-  test rust:missing_or_corrupt_resources_leave_the_loaded_runtime_and_configuration_accepted
-
-AC juce-free-trigger-products :: Native editor lifetime is independent of playback :: Native editing survives complete editor replacement
-  fp 5e552b86fbf1
-  test rust:installed_native_edits_overlap_server_audio_and_midi
-  test rust:copied_native_destroy_releases_held_activity_once_and_reconnects
-  test rust:copied_react_recovers_selected_import_after_lost_reply_and_recreation
-
-AC juce-free-trigger-products :: Native editor lifetime is independent of playback :: Failed native creation leaves the instrument usable
-  fp 21e9457b220d
-  test rust:copied_trigger_editor_exposes_the_actual_clap_gui_extension
-  test rust:copied_editor_failed_native_parent_attempt_retains_only_code_and_preserves_audio
-  test rust:copied_native_ipc_registration_failure_cleans_up_and_retries_preserving_state
-
-AC juce-free-trigger-products :: Complete render callbacks obey realtime ownership :: Native callbacks retain bounded ownership during replacement
-  fp 3bed98aa0f9d
-  test rust:installed_native_edits_overlap_server_audio_and_midi
-  test rust:copied_native_continuous_audio_callbacks_allocate_and_deallocate_nothing
-  test rust:copied_native_two_instances_keep_edits_audio_and_editors_independent
-
-AC juce-free-trigger-products :: Named DAW acceptance proves automation and independence :: Two DAW instances retain automation and selected samples
-  fp e88262215eb7
-  test py:tests/python/test_trigger_clap_daw_evidence.py
-  test rust:installed_native_edits_overlap_server_audio_and_midi
-  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
-
-AC juce-free-trigger-products :: Installed beta artifacts work offline without JUCE :: Source-hidden offline installation remains usable
-  fp 3606e15d1bd2
-  test rust:fresh_clap_restores_selected_payload_without_a_package_file
-  test rust:copied_native_editor_lifecycle_initializes_the_real_react_session_and_preserves_audio
-  test py:tests/python/test_trigger_clap_install.py
-  test py:tests/python/test_engine_only_build.py
-
-AC trigger-sample-resources :: Native sample selection uses real supported data :: A distinct selected sample is mapped and played natively
-  fp a3e5f9e25f4e
-  test rust:installed_native_edits_overlap_server_audio_and_midi
-  test rust:copied_native_selection_retains_real_metadata_across_source_and_editor_loss
-  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
-
-AC trigger-sample-resources :: Native sample selection uses real supported data :: Cancelled or invalid selection preserves the instrument
-  fp 2e8b41856b64
-  test rust:copied_native_selection_retains_real_metadata_across_source_and_editor_loss
-  test rust:rejected_file_count_and_decode_preserve_state_and_allow_later_selection
-  test rust:file_count_encoded_decoded_and_resource_limits_reject_atomically
-  test rust:untrusted_file_shapes_names_and_read_errors_never_publish_resources
-  test rust:rejected_native_acquisition_is_bounded_and_a_later_selection_remains_possible
-
-AC trigger-sample-resources :: Accepted samples have immutable instance ownership :: Original-file changes do not alter admitted playback
-  fp e7fd83eb14da
-  test rust:selected_runtime_pins_bytes_until_control_reclamation_without_callback_destruction
-  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
-  test rust:installed_native_edits_overlap_server_audio_and_midi
-
-AC trigger-sample-resources :: Interactive patch publication preserves native authority :: Import preserves nondefault controls and native history
-  fp 030e72136a3a
-  test rust:whole_patch_publication_survives_view_loss_and_native_undo_preserves_physical_values
-  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
-
-AC trigger-sample-resources :: Interactive patch publication preserves native authority :: Empty patch and ordinary import form a usable transition
-  fp 3c1eac2eafef
-  test rust:copied_react_empty_retains_controls_and_imports_after_recreation
-  test rust:silent_empty_document_keeps_product_parameter_scopes_values_and_callback_ownership
-
-AC trigger-sample-resources :: Interactive patch publication preserves native authority :: Failed patch candidates retain the accepted instrument
-  fp 35ce6dda9703
-  test rust:whole_patch_rejects_unsupported_profile_before_owning_a_job
-  test rust:transport_retries_never_repeat_admission_conflicting_or_retired_ids_are_rejected
-  test rust:failed_preparation_reports_only_its_real_error_and_preserves_accepted_state
-  test rust:failed_patch_retry_recovers_after_its_selected_content_is_released
-
-AC trigger-sample-resources :: Sample work survives disposable editor loss :: Lost editor recovers one admitted sample edit
-  fp 7e499066b270
-  test rust:copied_react_recovers_selected_import_after_lost_reply_and_recreation
-  test rust:admitted_selection_survives_view_loss_and_releases_only_its_outcome
-
-AC trigger-sample-resources :: Portable state owns patch samples and physical values :: Fresh instance restores selected content after source removal
-  fp af51ca51308a
-  test rust:fresh_clap_restores_selected_payload_without_a_package_file
-  test rust:copied_react_import_maps_selected_pcm_once_through_native_history
-  test py:tests/python/test_trigger_clap_daw_evidence.py
-
-AC trigger-sample-resources :: Portable state owns patch samples and physical values :: Corrupt portable state preserves the live instrument
-  fp 3bbc9e90894c
-  test rust:portable_selected_state_restores_owned_pcm_and_values_after_the_source_instance_is_gone
-  test rust:invalid_portable_metadata_is_refused_before_any_foreign_payload_read
-  test rust:invalid_states_and_failing_streams_preserve_every_accepted_field_and_pending_feedback_and_commands
-  test rust:rejected_native_state_preserves_nonempty_real_history_and_successful_external_restore_resets_it
-  test rust:maximum_portable_payload_restores_signed_tail_geometry_and_reclaims_every_owner
-
-AC trigger-sample-resources :: Portable state owns patch samples and physical values :: Packaged-kit state remains readable
-  fp da02e638aa91
-  test rust:portable_state_larger_than_legacy_limit_restores_fresh_pcm_and_values_with_reentrant_short_reads
-  test rust:invalid_states_and_failing_streams_preserve_every_accepted_field_and_pending_feedback_and_commands
-
-AC trigger-vst3-feasibility :: Installed direct adapter discovers the real Trigger instrument :: Installed bundle is discovered outside the checkout
-  fp 00a7f186799b
-  test rust:dynamic_factory_exposes_distinct_stable_non_distributable_classes
-  test rust:missing_bundle_resources_fail_without_a_checkout_fallback_or_partial_owner
-  test rust:named_ids_survive_document_reordering_and_reject_incompatible_surfaces
-  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
-  test py:tests/python/test_trigger_vst3_reaper_capture.py
-
-AC trigger-vst3-feasibility :: One session outlives controller and view projections :: Processor works without a controller
-  fp c556f7aec988
-  test rust:factory_context_services_processor_without_controller_or_editor_and_releases_registration
-  test rust:processor_only_partial_streams_restore_all_named_values_and_portable_signed_sound_fresh
-  test rust:stopped_normalized_points_retain_exact_endpoint_without_playing_or_advancing
-
-AC trigger-vst3-feasibility :: One session outlives controller and view projections :: Controller disconnection preserves one instrument authority
-  fp 65645de7c490
-  test rust:separate_components_exchange_projection_through_standard_interface_only_proxies
-  test rust:processor_only_service_retains_admitted_edit_and_undo_across_projection_loss
-  test rust:reconnect_uses_fresh_scopes_and_rejects_stale_or_foreign_packets
-  test rust:inline_disconnect_and_reconnect_does_not_acknowledge_the_new_queue_head
-  test rust:refused_projection_send_retains_the_same_attachment_and_retries_once_accepted
-  test rust:full_reply_storage_rejects_new_commands_before_shared_owner_admission
-  test rust:processor_termination_revokes_a_surviving_projection_before_late_delivery
-
-AC trigger-vst3-feasibility :: Signed note processing and public values remain precise :: Timed notes and public values render literal signed output
-  fp 437d63267caf
-  test rust:real_processor_renders_literal_signed_stereo_at_the_midi_offset_and_resets_voices
-  test rust:fractional_clocks_zero_sample_flush_and_two_audio_instances_keep_independent_time
-  test rust:rejected_configuration_and_malformed_batches_preserve_the_sounding_cursor
-  test rust:controller_projects_all_named_values_without_an_instrument_session
-
-AC trigger-v2-walking-skeleton :: Host exposes named-JSON v3 editor protocol with waveforms, metering, latency, and structured faults :: Host v3 protocol serves session latency, waveforms, meters, parameter edits, and structured faults
-  fp fb7b4f6df7c4
-  test rust:v3_simple_sampler_serves_waveforms_meters_parameters_notes_undo_and_faults
-  test rust:v3_session_reports_real_latency_attribution_for_convolution_graph
-
-AC trigger-v2-walking-skeleton :: Simple Sampler walking skeleton supports end-to-end sample editing, playbar, latency inspection, and fault logging :: Simple Sampler walking skeleton edits parameters, inspects latency, plays notes, and logs invalid file faults
-  fp a3784bfb72da
-  test js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs
-  test rust:trigger_v2_native_v3_editor_boots_controls_parameters_and_renders_audio
-  test js:web/trigger-v2/tests/unit/preview-client.test.mjs
-
-AC trigger-v2-walking-skeleton :: Trigger v2 walking skeleton builds on authored D8 primitives and metadata-driven registry :: ComponentRegistry resolves Simple Sampler and Altitude 1 MetadataAutoPanel without fixture coupling
-  fp 68193a7b6249
-  test js:web/trigger-v2/tests/unit/registry.test.mjs
-  test js:web/trigger-v2/tests/unit/component-guard.test.mjs
-  test js:web/trigger-v2/tests/browser/walking-skeleton.spec.mjs
-
-AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Curves retain exact timing across block partitions
-  fp 6be17d0e1128
-  test rust:standard_parameter_queues_render_every_signed_ramp_and_jump_sample
-  test rust:standard_host_curves_are_invariant_under_equivalent_block_partitioning
-  test rust:equal_frame_notes_keep_host_order_and_sample_the_new_onset_control
-  test py:tests/python/test_trigger_vst3_reaper_capture.py
-
-AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Stopped flush changes values without advancing sound
-  fp 0f8c39a010fd
-  test rust:stopped_normalized_points_retain_exact_endpoint_without_playing_or_advancing
-  test rust:stopped_processor_feedback_updates_its_projection_and_retries_refused_delivery
-
-AC trigger-vst3-feasibility :: Automation honors the complete VST3 curve contract :: Invalid or excessive callback batches fail atomically
-  fp 8159ade7aa2e
-  test rust:malformed_standard_queues_preserve_accepted_sound_and_cursor_atomically
-  test rust:combined_point_and_note_budget_accepts_1024_and_rejects_1025_without_advancing
-  test rust:invalid_output_layouts_clear_only_accessible_planes_and_preserve_pending_notes
-  test rust:complete_callbacks_use_the_real_allocator_sentinel
-  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
-
-AC trigger-vst3-feasibility :: VST3 state uses the existing portable authority :: Fresh VST3 instance restores selected samples and all values
-  fp 30d4a2100e4c
-  test rust:selected_payload_reencodes_and_restores_after_source_instance_and_file_loss
-  test rust:processor_only_partial_streams_restore_all_named_values_and_portable_signed_sound_fresh
-  test rust:controller_component_state_projects_all_values_without_playable_session_or_host_edits
-  test py:tests/python/test_trigger_vst3_reaper_capture.py
-
-AC trigger-vst3-feasibility :: VST3 state uses the existing portable authority :: Invalid streams preserve working playback and history
-  fp a5fbd95ab965
-  test rust:invalid_state_and_failed_streams_preserve_nonempty_undo_redo_values_and_signed_cursor
-  test rust:processor_only_partial_streams_restore_all_named_values_and_portable_signed_sound_fresh
-  test rust:maximum_portable_payload_restores_signed_tail_geometry_and_reclaims_every_owner
-
-AC trigger-vst3-feasibility :: Native editor recreation retains editing and host gestures :: Actual native editor destruction retains Undo and service
-  fp 6e789baa4418
-  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
-  test rust:native_view_paints_and_recreates_without_destroying_its_host_parent
-  test rust:disposable_view_connection_has_independent_shared_identity_and_preserves_control_service
-  test py:tests/python/test_trigger_vst3_reaper_capture.py
-
-AC trigger-vst3-feasibility :: Native editor recreation retains editing and host gestures :: Failed creation and missing service preserve a usable instrument
-  fp feee0793bbc0
-  test rust:native_view_paints_and_recreates_without_destroying_its_host_parent
-  test rust:connected_view_without_host_loop_fails_without_native_creation
-  test rust:advertised_unimplemented_loop_preserves_headless_bus_and_signed_audio
-  test rust:failed_registration_publishes_no_partial_instance_and_can_retry
-
-AC trigger-vst3-feasibility :: Native editor recreation retains editing and host gestures :: Host content scaling preserves the complete editor
-  fp 41677149a595
-  test rust:host_content_scale_preserves_logical_layout_and_rejects_invalid_geometry
-  test rust:content_scaling_negotiates_with_the_frame_and_preserves_refused_size
-  test rust:native_view_paints_and_recreates_without_destroying_its_host_parent
-  test rust:real_child_loads_local_content_and_drops_without_owning_the_host_parent
-
-AC trigger-vst3-feasibility :: REAPER acceptance and existing CLAP behavior are proven :: REAPER restores independent instances with timed automation
-  fp b7e019a78178
-  test py:tests/python/test_trigger_vst3_reaper_capture.py
-  test rust:production_native_selection_retains_decoded_content_after_source_and_view_loss
-
-AC parameter-control-interaction :: Shared parameter descriptors govern every control presentation :: Knob and field share a parameter contract
-  fp 2d8f8805999a
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Shared parameter descriptors govern every control presentation :: Nonlinear descriptor maps range positions consistently
-  fp 5911e0e01309
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Displayed values support direct editing without stealing dial gestures :: Value click opens entry
-  fp 5c937e436b85
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Displayed values support direct editing without stealing dial gestures :: Dial interaction remains distinct
-  fp a3ab05c395df
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Displayed values support direct editing without stealing dial gestures :: Entry commits or cancels predictably
-  fp ce4ea7004ee5
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Percentage and bipolar variants use explicit formats :: Unipolar percentage formats are selectable
-  fp 34c8f82e451d
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Percentage and bipolar variants use explicit formats :: Bipolar control exposes direction and centre
-  fp 600ee80c1c71
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Pan presents signed position as left centre or right :: Pan displays direction and amount
-  fp 34e6fcb05833
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Pan presents signed position as left centre or right :: Equivalent pan forms parse identically
-  fp f29a8a3ff0b0
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Fractions represent exact proportions of control range :: Unipolar fraction addresses the full range
-  fp ba181fbb5622
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Fractions represent exact proportions of control range :: Bipolar fractions are symmetric
-  fp df1ed9eae923
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Fractions represent exact proportions of control range :: Fraction expression survives passive rounding
-  fp 33e384cd2b45
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Fraction denominators govern subsequent drag steps :: Fraction drag changes the numerator
-  fp 205933fe223b
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Fraction denominators govern subsequent drag steps :: Unreduced denominator is retained
-  fp 626d1288c8f6
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Fraction denominators govern subsequent drag steps :: Decimal entry leaves fraction stepping
-  fp 18e1df468fa9
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Physical stepped and musical-time variants remain unambiguous :: Physical units parse in their displayed domain
-  fp c229fb9044c4
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Physical stepped and musical-time variants remain unambiguous :: Musical note value is distinguished from a fraction
-  fp c875e6354eac
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Physical stepped and musical-time variants remain unambiguous :: Stepped value cannot publish an intermediate
-  fp 84af88475034
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Equivalent decimal forms are accepted
-  fp 063c58f00c0b
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Invalid text does not change the parameter
-  fp 6dd036b04d00
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Valid out-of-range text clamps visibly
-  fp 835c6e7278e2
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Parameter gestures are reversible and host-balanced :: Drag coalesces into one operation
-  fp 96c6f6f2f081
-  test js:tests/js/TriggerReactShellTest.mjs
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC parameter-control-interaction :: Parameter gestures are reversible and host-balanced :: Typed fraction commits once
-  fp 2d15004dad77
-  test js:tests/js/TriggerReactShellTest.mjs
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC parameter-control-interaction :: Parameter gestures are reversible and host-balanced :: Cancellation restores the prior value
-  fp 133c2c877630
-  test js:tests/js/TriggerReactShellTest.mjs
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC parameter-control-interaction :: Base effective and accessible values remain distinct :: Modulation does not replace editable base value
-  fp 4ce9afa8c843
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Base effective and accessible values remain distinct :: Compact notation has spoken meaning
-  fp 501964dbf568
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Catalog exercises every maintained parameter variant :: Variant matrix is reviewable
-  fp 9f999e91f739
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC parameter-control-interaction :: Catalog exercises every maintained parameter variant :: Catalog interactions update controlled values
-  fp a3750aa42b9c
-  test js:tests/js/TriggerReactShellTest.mjs
-  test rust:installed_native_edits_overlap_server_audio_and_midi
-
-AC advanced-sampling-options :: Common WAV formats are decoded with strict validation and planar channel preservation :: Malformed and non-finite WAVs are rejected safely
-  fp 60f2628ff50e
-  test rust:rejects_nonfinite_float32_and_malformed_or_unsupported_wav_formats
-  test rust:decoder_rejects_malformed_or_unsupported_pcm_chunks
-
-AC advanced-sampling-options :: Common WAV formats are decoded with strict validation and planar channel preservation :: PCM16, PCM24, and float32 WAVs preserve extrema, interleaving, and headroom
-  fp 98f8fa052b6d
-  test rust:decodes_pcm24_and_float32_wavs_with_extrema_interleaving_and_headroom
-  test rust:waveform_reduction_and_decoded_capacity_preserve_stereo_pcm24_and_float32
-
-AC advanced-sampling-options :: Mapped sample playback preserves stereo and applies linear stereo balance :: Stereo topologies and common WAV formats render signed expected L/R output
-  fp 1eaf6cd318b4
-  test rust:sample_map_player_preserves_stereo_topologies_and_common_wav_formats
-
-AC advanced-sampling-options :: Mapped sample playback preserves stereo and applies linear stereo balance :: Stereo trim, fades, reverse, tuning, gain, and linear balance pan behave consistently
-  fp 960cfa5ecd14
-  test rust:sample_map_player_applies_trim_fades_reverse_tuning_gain_and_linear_balance_pan_across_stereo_channels
-
-AC trigger-sample-resources :: Native Trigger supports stereo and common WAV formats through selection, limits, and state restore :: Save and fresh-instance restore preserve stereo channels and WAV formats without source files
-  fp 10013340034e
-  test rust:native_trigger_selects_and_restores_stereo_pcm24_and_float32_without_source_files
-  test rust:fresh_clap_restores_stereo_pcm24_and_float32_without_source_files
-
-AC trigger-sample-resources :: Native Trigger supports stereo and common WAV formats through selection, limits, and state restore :: Stereo PCM24 and float32 selections agree on metadata, channel limits, and signed playback
-  fp 226036dac985
-  test rust:channel_aware_decoded_limits_and_invalid_formats_preserve_catalog
-  test rust:native_trigger_selects_and_restores_stereo_pcm24_and_float32_without_source_files
-
-AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Forward loop repeats the mapped signed waveform
-  fp 1376e1f2c22b
-  test rust:native_sample_map_forward_loop_repeats_signed_frames_past_region_end
-  test rust:native_host_renders_mapped_loop_and_gated_release_without_stuck_voices
-
-AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Crossfade and reverse preserve the loop window
-  fp 57d6b9c340d3
-  test rust:mapped_forward_loop_keeps_signed_crossfade_reverse_and_rate_boundaries
-
-AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Note-off distinguishes one-shot and held playback
-  fp 619ad1a55117
-  test rust:mapped_one_shot_ignores_release_while_gated_voice_stops_at_the_event_frame
-  test rust:mapped_loop_stops_on_matching_note_off_and_retriggers_from_its_start
-
-AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Voice policies retire held mapped samples safely
-  fp b3f37522b767
-  test rust:held_mapped_voices_obey_steal_choke_and_release_policies
-  test rust:native_host_renders_mapped_loop_and_gated_release_without_stuck_voices
-
-AC advanced-sampling-options :: Mapped sample regions honor explicit playback modes :: Invalid mapped playback metadata cannot replace audio
-  fp 092aecf7f7e8
-  test rust:mapped_regions_reject_unsupported_and_inconsistent_playback_modes_before_loading_audio
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Native Trigger playback edits preserve accepted mode and sound :: Accepted loop and gated edits change native playback
-  fp 3d49e0fcb5e8
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test cpp:tests/cpp/PluginEditorBridgeTest.cpp
-  test rust:native_host_renders_mapped_loop_and_gated_release_without_stuck_voices
-
-AC trigger-native-webview :: Native Trigger playback edits preserve accepted mode and sound :: Rejected playback edit preserves the working patch
-  fp d9d3d7f9053e
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Native Trigger playback edits preserve accepted mode and sound :: Playback mode survives history and fresh instance restore
-  fp 26e55dc463f5
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test rust:fresh_clap_restores_mapped_forward_loop_and_note_off_from_portable_state
-
-AC capability-discovery :: Shared parameter and bus capability metadata :: Querying parameter and bus capability metadata
-  fp f29251a198bc
-  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
-  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
-  test rust:capabilities_from_document_discovers_arbitrary_named_buses_without_renderer
-
-AC capability-discovery :: Shared parameter and bus capability metadata :: Legacy patch without explicit extended metadata derives safe defaults
-  fp 7086df884c69
-  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
-  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Sample plus oscillator parallel path compiles in one voice definition
-  fp 6b3a477c6e12
-  test rust:poly_voice_renders_parallel_sample_player_and_oscillator_sum
-
-AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Two sibling poly regions remain independent
-  fp 8e8a7e8c0880
-  test rust:two_sibling_poly_regions_keep_independent_voice_pools_and_modulators
-
-AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Shared and per-voice instances follow poly boundary ownership
-  fp 60819c2275e1
-  test rust:poly_region_isolates_per_voice_modulator_while_sharing_outside_modulator
-
-AC trigger-kernel-projection :: Trigger projects onto standard kernel graph definitions :: Invalid cable or poly boundary violation fails preparation
-  fp d9ee24fdb46f
-  test rust:invalid_port_type_channel_multiplicity_cycle_and_poly_escape_fail_preparation
-
-AC trigger-kernel-projection :: Scoped stable identities and template provenance decouple from display names :: Renaming entities preserves canonical identities and bindings
-  fp 870a4b239c8d
-  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-kernel-projection :: Scoped stable identities and template provenance decouple from display names :: Legacy mock and established native identifiers migrate cleanly
-  fp 69595280a26e
-  test rust:capability_discovery_exposes_legacy_slots_metadata_buses_and_inline_definitions
-  test rust:public_parameters_expose_unified_metadata_and_legacy_slots
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Additional valid named bus is discovered and routable without UI code edits
-  fp 6e88d0ed17d4
-  test rust:arbitrary_named_bus_and_non_stereo_bus_render_signed_audio
-  test rust:capabilities_from_document_discovers_arbitrary_named_buses_without_renderer
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Non-stereo named bus binds and renders through the same discovery path
-  fp 7509d00e5b06
-  test rust:arbitrary_named_bus_and_non_stereo_bus_render_signed_audio
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Unsupported capabilities are disabled and explained truthfully
-  fp 84a9e269a001
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-kernel-projection :: Parameter metadata governs presentation, timing, and host slot stability :: Controls bind through metadata and expose truthful update timing
-  fp a0912e3cf9c8
-  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-kernel-projection :: Parameter metadata governs presentation, timing, and host slot stability :: Host parameter slots remain stable across structural edits
-  fp 601a0bb13576
-  test rust:explicit_parameter_metadata_validates_and_preserves_slots_across_edits
-  test rust:public_parameters_preserve_host_slots_across_rename_and_addition
-  test rust:v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects
-
-AC trigger-kernel-projection :: Structural patches remain separate from presets and recover safely from failures :: Failed structural edit preserves accepted patch and audio
-  fp 54917c3a5055
-  test rust:metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-kernel-projection :: Structural patches remain separate from presets and recover safely from failures :: Patch structure and compatible preset values round-trip cleanly
-  fp 84536ea10d8a
-  test rust:preset_rejects_metadata_trigger_and_preserves_patch_trigger_metadata
-  test rust:metadata_trigger_passes_schema_and_is_ignored_by_dsp_rendering
-  test rust:v3_portable_state_preserves_metadata_trigger_and_host_slots_while_v2_stays_readable_and_v1_rejects
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-native-webview :: Native projection supports general kernel graphs and discovered capabilities :: Native projection round-trips multi-module and multi-bus kernel documents
-  fp 9074b5629230
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test rust:metadata_trigger_and_host_slots_commit_atomically_and_rollback_on_failure
-
-AC trigger-native-webview :: Native projection supports general kernel graphs and discovered capabilities :: Unsupported graph mutation fails without simulated publication
-  fp 6fec83147554
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-
-AC trigger-react-shell :: Curated controls and routing are capability-driven :: Routing panel displays discovered named buses dynamically
-  fp 92085bbe15c7
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test js:tests/js/TriggerReactShellTest.mjs
-
-AC trigger-react-shell :: Curated controls and routing are capability-driven :: Curated controls render unit, domain, and timing from parameter metadata
-  fp 71d8be7a5a66
-  test js:tests/js/TriggerNativeAdapterTest.mjs
-  test js:tests/js/TriggerReactShellTest.mjs

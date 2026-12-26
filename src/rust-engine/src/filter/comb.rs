@@ -53,6 +53,7 @@ impl CombFilter {
         self.delay_samples = samples.clamp(1, self.delay_line.len());
     }
 
+    #[cfg(test)]
     pub fn delay_samples(&self) -> usize {
         self.delay_samples
     }

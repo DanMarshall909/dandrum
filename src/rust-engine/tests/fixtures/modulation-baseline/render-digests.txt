@@ -76,9 +76,9 @@ examples/patches/event-routing-drum-machine.yaml	controls-max	master[0] hash=2ba
 examples/patches/event-routing-simple-poly-synth.yaml	defaults	master[0] hash=3a236cb44a04b135 min=-0.972862 max=0.963815 sum=-6.335206; master[1] hash=3a236cb44a04b135 min=-0.972862 max=0.963815 sum=-6.335206
 examples/patches/event-routing-simple-poly-synth.yaml	controls-min	master[0] hash=3a236cb44a04b135 min=-0.972862 max=0.963815 sum=-6.335206; master[1] hash=3a236cb44a04b135 min=-0.972862 max=0.963815 sum=-6.335206
 examples/patches/event-routing-simple-poly-synth.yaml	controls-max	master[0] hash=3a236cb44a04b135 min=-0.972862 max=0.963815 sum=-6.335206; master[1] hash=3a236cb44a04b135 min=-0.972862 max=0.963815 sum=-6.335206
-examples/patches/minimal-convolution.yaml	defaults	master[0] hash=1ae89c10215f60cb min=-0.499985 max=0.484360 sum=-91.997205
-examples/patches/minimal-convolution.yaml	controls-min	master[0] hash=1ae89c10215f60cb min=-0.499985 max=0.484360 sum=-91.997205
-examples/patches/minimal-convolution.yaml	controls-max	master[0] hash=1ae89c10215f60cb min=-0.499985 max=0.484360 sum=-91.997205
+examples/patches/minimal-convolution.yaml	defaults	master[0] hash=a3f6d7b78103110b min=-0.499985 max=0.484360 sum=-91.997192
+examples/patches/minimal-convolution.yaml	controls-min	master[0] hash=a3f6d7b78103110b min=-0.499985 max=0.484360 sum=-91.997192
+examples/patches/minimal-convolution.yaml	controls-max	master[0] hash=a3f6d7b78103110b min=-0.499985 max=0.484360 sum=-91.997192
 examples/patches/minimal-event-osc-vca.yaml	defaults	left[0] hash=add39f0071b35e65 min=-0.990755 max=0.989829 sum=-9.146224; right[0] hash=add39f0071b35e65 min=-0.990755 max=0.989829 sum=-9.146224
 examples/patches/minimal-event-osc-vca.yaml	controls-min	left[0] hash=add39f0071b35e65 min=-0.990755 max=0.989829 sum=-9.146224; right[0] hash=add39f0071b35e65 min=-0.990755 max=0.989829 sum=-9.146224
 examples/patches/minimal-event-osc-vca.yaml	controls-max	left[0] hash=add39f0071b35e65 min=-0.990755 max=0.989829 sum=-9.146224; right[0] hash=add39f0071b35e65 min=-0.990755 max=0.989829 sum=-9.146224

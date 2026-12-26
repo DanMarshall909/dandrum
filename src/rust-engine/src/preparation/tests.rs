@@ -1,22 +1,22 @@
 use super::*;
 
 use crate::builtins::{
-    DELAY_SAMPLES_PARAMETER, SCRIPT_LANGUAGE_PARAMETER, SCRIPT_LANGUAGE_RHAI,
+    module_types, DELAY_SAMPLES_PARAMETER, SCRIPT_LANGUAGE_PARAMETER, SCRIPT_LANGUAGE_RHAI,
     SCRIPT_SOURCE_PARAMETER, SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_PARAMETER,
-    SPECTRAL_MODE_PASSTHROUGH, module_types,
+    SPECTRAL_MODE_PASSTHROUGH,
 };
 use crate::compiled_patch::{CompiledConstruction, CompiledScriptLanguage};
 use crate::convolution::Convolution;
 use crate::core::TimedInputEvent;
-use crate::graph::{SignalType, builtin_ports};
-use crate::graph_processor::{RealtimeGraphProcessor, render_kernel_offline_named};
-use crate::kernel::builtins::{IMPULSE_RESPONSE_RESOURCE_PARAM, builtin_registry};
+use crate::graph::{builtin_ports, SignalType};
+use crate::graph_processor::{render_kernel_offline_named, RealtimeGraphProcessor};
+use crate::kernel::builtins::{builtin_registry, IMPULSE_RESPONSE_RESOURCE_PARAM};
 use crate::kernel::document::load_kernel_patch_str;
 use crate::kernel::{
     Connection, DefinitionRegistry, GraphDefinition, Node, NodeId, Port as KernelPort,
     PortRef as KernelPortRef, ResourceKind, ResourceOrigin, ResourceRef, StaticArg, StaticValue,
 };
-use crate::module_reference::{LIB_MACRO, MacroRoots};
+use crate::module_reference::{MacroRoots, LIB_MACRO};
 use crate::patch;
 use crate::sample::LoadedSample;
 use crate::script::ScriptEvent;
@@ -131,11 +131,9 @@ fn prepared_discovery_reuses_root_port_metadata_and_lists_promotion_nodes() {
         .into_iter()
         .find(|node| node.definition() == crate::kernel::CONTROL_TO_AUDIO_DEFINITION)
         .expect("generated promotion is discoverable");
-    assert!(
-        promotion
-            .id()
-            .contains(crate::kernel::PROMOTION_NODE_PREFIX)
-    );
+    assert!(promotion
+        .id()
+        .contains(crate::kernel::PROMOTION_NODE_PREFIX));
     assert_eq!(
         promotion.ports()[0].name(),
         crate::kernel::PROMOTION_INPUT_PORT
@@ -1701,12 +1699,10 @@ fn sibling_poly_regions_keep_state_queues_and_different_width_mixes_independent(
     assert_eq!(outputs[0].len(), 1);
     assert_eq!(outputs[1].len(), 2);
     assert!(outputs[0][0].iter().any(|sample| sample.abs() > 0.001));
-    assert!(
-        outputs[1]
-            .iter()
-            .flatten()
-            .any(|sample| sample.abs() > 0.001)
-    );
+    assert!(outputs[1]
+        .iter()
+        .flatten()
+        .any(|sample| sample.abs() > 0.001));
 }
 
 #[test]
@@ -3104,11 +3100,9 @@ modules: []
     let error = validate_patch_document(&patch_doc).expect_err("schema should fail");
 
     assert!(matches!(error, PreparationError::Schema(_)));
-    assert!(
-        error
-            .to_string()
-            .starts_with("patch schema validation failed: patch validation failed")
-    );
+    assert!(error
+        .to_string()
+        .starts_with("patch schema validation failed: patch validation failed"));
     assert!(std::error::Error::source(&error).is_some());
 }
 
@@ -3141,11 +3135,9 @@ connections:
     let error = build_validated_graph(&patch_doc).expect_err("graph should fail");
 
     assert!(matches!(error, PreparationError::Graph(_)));
-    assert!(
-        error
-            .to_string()
-            .starts_with("graph validation failed: graph validation failed")
-    );
+    assert!(error
+        .to_string()
+        .starts_with("graph validation failed: graph validation failed"));
     assert!(std::error::Error::source(&error).is_some());
 }
 
@@ -3619,11 +3611,9 @@ fn echo_and_reverb_render_mono_and_stereo_channel_spans() {
                 &crate::patch::VoiceAllocation::default(),
                 8,
             );
-            let inputs = vec![
-                (0..channels)
-                    .map(|channel| vec![0.25 + channel as f32 * 0.25; 8])
-                    .collect::<Vec<_>>(),
-            ];
+            let inputs = vec![(0..channels)
+                .map(|channel| vec![0.25 + channel as f32 * 0.25; 8])
+                .collect::<Vec<_>>()];
             let mut outputs = vec![vec![vec![0.0; 8]; channels as usize]];
 
             assert_eq!(runtime.render_root_buses(&inputs, &mut outputs), 8);
@@ -3671,12 +3661,10 @@ fn named_bus_planning_validates_outputs_and_tolerates_missing_or_extra_inputs() 
     );
     let mut silent_outputs = vec![vec![vec![1.0; 8]; 2]];
     assert_eq!(silent_runtime.render_root_outputs(&mut silent_outputs), 8);
-    assert!(
-        silent_outputs[0]
-            .iter()
-            .flatten()
-            .all(|sample| *sample == 0.0)
-    );
+    assert!(silent_outputs[0]
+        .iter()
+        .flatten()
+        .all(|sample| *sample == 0.0));
 
     let bound = prepare_kernel_graph_with_buses(
         &root,
@@ -3808,15 +3796,28 @@ fn six_channel_convolution_processes_each_channel_with_disjoint_state() {
         &crate::patch::VoiceAllocation::default(),
         8,
     );
-    let inputs = vec![
-        (1..=6)
-            .map(|channel| vec![channel as f32 / 10.0; 8])
-            .collect::<Vec<_>>(),
-    ];
+    let inputs = vec![(1..=6)
+        .map(|channel| vec![channel as f32 / 10.0; 8])
+        .collect::<Vec<_>>()];
     let mut outputs = vec![vec![vec![0.0; 8]; 6]];
 
     assert_eq!(runtime.render_root_buses(&inputs, &mut outputs), 8);
-    assert_eq!(outputs[0], inputs[0]);
+    assert_eq!(
+        outputs[0],
+        vec![vec![0.0; 8]; 6],
+        "because nothing arrives before the declared latency"
+    );
+    for _ in 0..crate::convolution::Convolution::BLOCK_SIZE / 8 {
+        runtime.render_root_buses(&inputs, &mut outputs);
+    }
+    for (channel, (output, input)) in outputs[0].iter().zip(&inputs[0]).enumerate() {
+        for (sample, expected) in output.iter().zip(input) {
+            assert!(
+                (sample - expected).abs() < 1e-5,
+                "because channel {channel} must carry only its own input after the latency: {sample} vs {expected}"
+            );
+        }
+    }
 }
 
 #[test]
