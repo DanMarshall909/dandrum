@@ -12,4 +12,4 @@
 
 - [x] 3.1 Run Rust tests, clippy, coverage gate, realtime-safety and kernel-retirement checks, render baseline, CMake build and CTest; record results here. (1,263 Rust lib tests pass; clippy `-D warnings`, coverage gate, realtime-safety and kernel-retirement pass. Render baseline re-recorded for `minimal-convolution.yaml` only: rounding-level change, the new sum matches the exact value. CMake build exit 0; CTest 102/104, the two failures `slint-library-inventory` and `trigger-native-ui` fail identically on `main`.)
 - [x] 3.2 Sync the delta specs to main specs, map every new scenario in `spec-tests.map`, run `scripts/check-spec-coverage` and `openspec validate`.
-- [ ] 3.3 Independent review PASS on the exact candidate; merge, update #62, replace the handoff.
+- [x] 3.3 Independent review PASS on the exact candidate; merge, update #62, replace the handoff. (PASS on `c6e8168e` and on `8e29e071` after nits; merged to `main`.)
