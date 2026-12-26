@@ -22,5 +22,5 @@
 ## 5. Verification
 
 - [x] 5.1 Sync the delta specs, map every new scenario in `spec-tests.map`, re-record affected render baselines.
-- [ ] 5.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
-- [ ] 5.3 Independent completion review PASS, merge, update #62.
+- [x] 5.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
+- [x] 5.3 Independent completion review PASS, merge, update #62.
