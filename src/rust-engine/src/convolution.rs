@@ -1,5 +1,6 @@
 use num_complex::Complex;
-use rustfft::FftPlanner;
+use rustfft::{Fft, FftPlanner};
+use std::sync::Arc;
 
 pub struct Convolution {
     #[allow(dead_code)]
@@ -11,7 +12,12 @@ pub struct Convolution {
     output_buffer: Vec<f32>,
     output_pos: usize,
     wet: f32,
-    fft_planner: FftPlanner<f32>,
+    forward: Arc<dyn Fft<f32>>,
+    inverse: Arc<dyn Fft<f32>>,
+    /// Work buffers reused by every completed partition, sized when built.
+    spectrum: Vec<Complex<f32>>,
+    product: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
 }
 
 impl Convolution {
@@ -19,18 +25,31 @@ impl Convolution {
     /// A full input block is accumulated before the first output block is
     /// produced, so this is exactly the processing latency in samples.
     pub const BLOCK_SIZE: usize = 512;
+    /// Each transform covers one partition plus its overlap tail.
+    const FFT_SIZE: usize = Self::BLOCK_SIZE * 2;
+    const ZERO: Complex<f32> = Complex::new(0.0, 0.0);
 
     pub fn new() -> Self {
+        let mut planner = FftPlanner::new();
+        let forward = planner.plan_fft_forward(Self::FFT_SIZE);
+        let inverse = planner.plan_fft_inverse(Self::FFT_SIZE);
+        let scratch_len = forward
+            .get_inplace_scratch_len()
+            .max(inverse.get_inplace_scratch_len());
         Self {
             ir: Vec::new(),
             block_size: Self::BLOCK_SIZE,
             partitions: Vec::new(),
             input_buffer: vec![0.0; Self::BLOCK_SIZE],
             input_pos: 0,
-            output_buffer: vec![0.0; Self::BLOCK_SIZE * 2],
+            output_buffer: vec![0.0; Self::FFT_SIZE],
             output_pos: 0,
             wet: 1.0,
-            fft_planner: FftPlanner::new(),
+            forward,
+            inverse,
+            spectrum: vec![Self::ZERO; Self::FFT_SIZE],
+            product: vec![Self::ZERO; Self::FFT_SIZE],
+            scratch: vec![Self::ZERO; scratch_len],
         }
     }
 
@@ -59,20 +78,13 @@ impl Convolution {
             return;
         }
 
-        let fft_size = self.block_size * 2;
-        let mut planner = FftPlanner::new();
-
         for chunk in self.ir.chunks(self.block_size) {
-            let mut buffer: Vec<Complex<f32>> = chunk
-                .iter()
-                .copied()
-                .map(|s| Complex::new(s, 0.0))
-                .chain(std::iter::repeat(Complex::new(0.0, 0.0)))
-                .take(fft_size)
-                .collect();
-
-            let fft = planner.plan_fft_forward(fft_size);
-            fft.process(&mut buffer);
+            let mut buffer = vec![Self::ZERO; Self::FFT_SIZE];
+            for (slot, sample) in buffer.iter_mut().zip(chunk) {
+                slot.re = *sample;
+            }
+            self.forward
+                .process_with_scratch(&mut buffer, &mut self.scratch);
             self.partitions.push(buffer);
         }
     }
@@ -102,39 +114,34 @@ impl Convolution {
     }
 
     fn process_block(&mut self) {
-        let fft_size = self.block_size * 2;
+        // FFT the input block, zero-padded to the transform size
+        self.spectrum.fill(Self::ZERO);
+        for (slot, sample) in self.spectrum.iter_mut().zip(&self.input_buffer) {
+            slot.re = *sample;
+        }
+        self.forward
+            .process_with_scratch(&mut self.spectrum, &mut self.scratch);
 
-        // FFT the input block
-        let mut buffer: Vec<Complex<f32>> = self
-            .input_buffer
-            .iter()
-            .copied()
-            .map(|s| Complex::new(s, 0.0))
-            .chain(std::iter::repeat(Complex::new(0.0, 0.0)))
-            .take(fft_size)
-            .collect();
-
-        let fft = self.fft_planner.plan_fft_forward(fft_size);
-        fft.process(&mut buffer);
+        // Scale by 1/fft_size (rustfft doesn't normalize)
+        let scale = 1.0 / Self::FFT_SIZE as f32;
 
         // Multiply with each partition and accumulate into output buffer
         for (partition_idx, partition_fft) in self.partitions.iter().enumerate() {
-            let mut product: Vec<Complex<f32>> = buffer
-                .iter()
-                .zip(partition_fft.iter())
-                .map(|(a, b)| a * b)
-                .collect();
-
-            let ifft = self.fft_planner.plan_fft_inverse(fft_size);
-            ifft.process(&mut product);
-
-            // Scale by 1/fft_size (rustfft doesn't normalize)
-            let scale = 1.0 / fft_size as f32;
+            for ((product, input), partition) in self
+                .product
+                .iter_mut()
+                .zip(&self.spectrum)
+                .zip(partition_fft)
+            {
+                *product = input * partition;
+            }
+            self.inverse
+                .process_with_scratch(&mut self.product, &mut self.scratch);
 
             // Overlap-add into output buffer at the appropriate offset
             let offset = partition_idx * self.block_size;
             if offset < self.output_buffer.len() {
-                for (j, value) in product.iter().enumerate() {
+                for (j, value) in self.product.iter().enumerate() {
                     let out_idx = offset + j;
                     if out_idx < self.output_buffer.len() {
                         self.output_buffer[out_idx] += value.re * scale;

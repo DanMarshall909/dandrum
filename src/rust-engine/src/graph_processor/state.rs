@@ -601,6 +601,7 @@ impl PerModuleState {
                             }
                         }
                         CompiledFilterAlgorithm::Comb(comb_type) => Box::new(CombFilter::new(
+                            sample_rate_f64,
                             (sample_rate_f64 / filter::INITIAL_COMB_HZ) as usize,
                             filter::INITIAL_COMB_GAIN,
                             *comb_type,
