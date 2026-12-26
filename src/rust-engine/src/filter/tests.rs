@@ -205,7 +205,7 @@ fn moog_self_oscillates_at_high_resonance() {
 #[test]
 fn comb_feedforward_produces_notches() {
     let delay_samples = 96;
-    let mut filter = CombFilter::new(48_000.0, delay_samples, 0.7, CombType::Feedforward);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, delay_samples, 0.7, CombType::Feedforward);
     let response = run_filter_response(&mut filter, 48000.0, 8192);
     let peak_norm = 1.0 / delay_samples as f64;
     let notch_norm = 0.5 / delay_samples as f64;
@@ -221,7 +221,7 @@ fn comb_feedforward_produces_notches() {
 #[test]
 fn comb_feedback_produces_peaks() {
     let delay_samples = 96;
-    let mut filter = CombFilter::new(48_000.0, delay_samples, 0.7, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, delay_samples, 0.7, CombType::Feedback);
     let response = run_filter_response(&mut filter, 48000.0, 8192);
     let peak_norm = 1.0 / delay_samples as f64;
     let notch_norm = 0.5 / delay_samples as f64;
@@ -236,7 +236,7 @@ fn comb_feedback_produces_peaks() {
 
 #[test]
 fn comb_gain_stability() {
-    let mut filter = CombFilter::new(48_000.0, 100, 0.99, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100, 0.99, CombType::Feedback);
     for _ in 0..10000 {
         let out = filter.process(1.0);
         assert!(
@@ -248,7 +248,7 @@ fn comb_gain_stability() {
 
 #[test]
 fn comb_no_nan() {
-    let mut filter = CombFilter::new(48_000.0, 100, 0.0, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100, 0.0, CombType::Feedback);
     for _ in 0..1000 {
         let out = filter.process(0.0);
         assert!(!out.is_nan(), "comb output should not be NaN");
@@ -376,51 +376,105 @@ fn fft_moog_rolloff_slope() {
     );
 }
 
-/// Lengthening a comb mid-stream keeps what the line already holds and adds
-/// silence after it, so the response continues instead of restarting.
+const COMB_TEST_RATE_HZ: f64 = 48_000.0;
+
 #[test]
-fn comb_lengthened_mid_stream_keeps_its_held_samples() {
-    let mut filter = CombFilter::new(1_000.0, 2, 0.5, CombType::Feedback);
-    let mut output: Vec<f32> = [1.0, -0.5].map(|input| filter.process(input)).to_vec();
-    filter.set_delay(4);
-    output.extend([0.25, 0.0, 0.0, 0.0, 0.0, 0.0].map(|input| filter.process(input)));
+fn comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100, 0.5, CombType::Feedback);
+
+    for (control, expected_delay, reason) in [
+        (0.5, 120, "because 0.5 on the shared curve is 400 Hz"),
+        (0.0, 2400, "because the lowest cutoff is 20 Hz"),
+        (1.0, 6, "because the highest cutoff is 8 kHz"),
+    ] {
+        filter.set_cutoff_control(control, COMB_TEST_RATE_HZ);
+        assert_eq!(filter.delay_samples(), expected_delay, "{reason}");
+    }
+}
+
+#[test]
+fn comb_impulse_returns_after_exactly_its_delay() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4, 0.5, CombType::Feedback);
+    let mut input = [0.0; 9];
+    input[0] = 1.0;
+
+    let output = input.map(|sample| filter.process(sample));
 
     assert_eq!(
         output,
-        [0.0, 1.0, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0],
-        "because the held 1.0 feeds back once before the line grows, then 0.25 returns after three frames"
+        [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.5],
+        "because a 4-sample comb returns the impulse at frame 4 and half of it at frame 8"
     );
 }
 
 #[test]
-fn comb_reserves_the_longest_delay_its_cutoff_range_can_ask_for() {
-    const SAMPLE_RATE: f64 = 1_000.0;
-    let mut filter = CombFilter::new(SAMPLE_RATE, 2, 0.5, CombType::Feedback);
+fn comb_feedforward_adds_the_delayed_input_once() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2, 0.5, CombType::Feedforward);
+
+    let output = [1.0, -0.5, 0.0, 0.0, 0.0].map(|sample| filter.process(sample));
+
+    assert_eq!(
+        output,
+        [1.0, -0.5, 0.5, -0.25, 0.0],
+        "because each input passes at once and returns once, halved, two frames later"
+    );
+}
+
+#[test]
+fn comb_lengthened_mid_stream_keeps_its_held_samples_in_order() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2, 0.0, CombType::Feedback);
+    let mut output: Vec<f32> = [1.0, -0.5].map(|input| filter.process(input)).to_vec();
+    filter.set_delay(4);
+    output.extend([0.0; 4].map(|input| filter.process(input)));
+
+    assert_eq!(
+        output,
+        [0.0, 0.0, 0.0, 0.0, 1.0, -0.5],
+        "because each held sample leaves exactly four frames after it entered"
+    );
+}
+
+#[test]
+fn comb_shortened_mid_stream_plays_the_most_recent_samples() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4, 0.0, CombType::Feedback);
+    let mut output: Vec<f32> = [1.0, -0.5, 0.25, 0.75]
+        .map(|input| filter.process(input))
+        .to_vec();
+    filter.set_delay(2);
+    output.extend([0.0; 2].map(|input| filter.process(input)));
+
+    assert_eq!(
+        output,
+        [0.0, 0.0, 0.0, 0.0, 0.25, 0.75],
+        "because a 2-sample tap reads the two newest held samples, in order"
+    );
+}
+
+#[test]
+fn comb_never_allocates_across_its_cutoff_range() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2, 0.5, CombType::Feedback);
 
     let allocations = crate::test_allocator::count_current_thread_allocations(|| {
-        filter.set_cutoff_control(1.0, SAMPLE_RATE);
+        for control in [1.0, 0.0, 0.5, -3.0, 9.0, f32::NAN] {
+            filter.set_cutoff_control(control, COMB_TEST_RATE_HZ);
+            filter.process(1.0);
+        }
         filter.set_delay(usize::MAX);
     });
 
     assert_eq!(
         allocations, 0,
-        "because the line is sized for the longest delay when it is built"
+        "because the line is sized for the lowest cutoff when it is built"
     );
     assert_eq!(
-        CombFilter::max_delay_samples(SAMPLE_RATE),
-        100,
-        "because the longest delay is {} ms",
-        CombFilter::MAX_DELAY_MS
-    );
-    let mut output = [0.0; 101];
-    output[0] = filter.process(1.0);
-    for sample in &mut output[1..] {
-        *sample = filter.process(0.0);
-    }
-    let mut expected = [0.0; 101];
-    expected[99] = 1.0;
-    assert_eq!(
-        output, expected,
+        filter.delay_samples(),
+        CombFilter::max_delay_samples(COMB_TEST_RATE_HZ),
         "because a delay request past the reserved length is held at that length"
+    );
+    assert_eq!(
+        CombFilter::max_delay_samples(COMB_TEST_RATE_HZ),
+        2400,
+        "because the longest delay is one period of {} Hz",
+        super::MIN_CUTOFF_HZ
     );
 }

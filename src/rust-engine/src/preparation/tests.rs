@@ -3816,7 +3816,22 @@ fn six_channel_convolution_processes_each_channel_with_disjoint_state() {
     let mut outputs = vec![vec![vec![0.0; 8]; 6]];
 
     assert_eq!(runtime.render_root_buses(&inputs, &mut outputs), 8);
-    assert_eq!(outputs[0], inputs[0]);
+    assert_eq!(
+        outputs[0],
+        vec![vec![0.0; 8]; 6],
+        "because nothing arrives before the declared latency"
+    );
+    for _ in 0..crate::convolution::Convolution::BLOCK_SIZE / 8 {
+        runtime.render_root_buses(&inputs, &mut outputs);
+    }
+    for (channel, (output, input)) in outputs[0].iter().zip(&inputs[0]).enumerate() {
+        for (sample, expected) in output.iter().zip(input) {
+            assert!(
+                (sample - expected).abs() < 1e-5,
+                "because channel {channel} must carry only its own input after the latency: {sample} vs {expected}"
+            );
+        }
+    }
 }
 
 #[test]

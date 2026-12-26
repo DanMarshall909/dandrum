@@ -142,8 +142,8 @@ fn render_patch(yaml: &str) -> (Vec<f32>, Vec<f32>) {
 }
 
 fn cutoff_control_for_hz(hz: f64) -> f32 {
-    let base: f64 = 8000.0 / 20.0;
-    ((hz / 20.0).ln() / base.ln()) as f32
+    use crate::filter::{MAX_CUTOFF_HZ, MIN_CUTOFF_HZ};
+    ((hz / MIN_CUTOFF_HZ).ln() / (MAX_CUTOFF_HZ / MIN_CUTOFF_HZ).ln()) as f32
 }
 
 fn magnitude_at(bins: &[(f64, f64)], target_hz: f64) -> f64 {
@@ -489,35 +489,33 @@ fn graph_filter_biquad_cutoff_tracks_render_sample_rate() {
 fn graph_filter_comb_uses_resonance_for_feedback_amount() {
     let frames = 8_192;
     let sample_rate: f64 = 48_000.0;
-    let delay_ms: f64 = 2.0;
-    let cutoff_control = ((delay_ms - 1.0) / 99.0) as f32;
-    let delay_samples = (sample_rate * delay_ms / 1_000.0).round() as usize;
+    let comb_hz: f64 = 500.0;
+    let delay_samples = (sample_rate / comb_hz).round() as usize;
 
     let impulse = filter_impulse_response(
         "comb",
         None,
         Some("feedback"),
         sample_rate as f32,
-        vec![cutoff_control; frames],
+        vec![cutoff_control_for_hz(comb_hz); frames],
         vec![0.8; frames],
         vec![0.0; frames],
     );
 
-    let first_repeat = impulse[delay_samples - 2..=delay_samples + 2]
-        .iter()
-        .map(|s| s.abs())
-        .fold(0.0f32, f32::max);
-    let second_repeat = impulse[delay_samples * 2 - 2..=delay_samples * 2 + 2]
-        .iter()
-        .map(|s| s.abs())
-        .fold(0.0f32, f32::max);
     assert!(
-        first_repeat > 0.9,
-        "feedback comb should emit the delayed impulse, got {first_repeat}"
+        (impulse[delay_samples] - 1.0).abs() < 1e-6,
+        "because a 500 Hz comb returns the impulse after exactly one period, got {}",
+        impulse[delay_samples]
     );
     assert!(
-        second_repeat > 0.6,
-        "resonance should control comb feedback gain independently of gain input, got {second_repeat}"
+        (impulse[delay_samples * 2] - 0.792).abs() < 1e-6,
+        "because resonance 0.8 feeds back 0.792 independently of the gain input, got {}",
+        impulse[delay_samples * 2]
+    );
+    assert_eq!(
+        impulse[delay_samples - 1],
+        0.0,
+        "because nothing returns before the period ends"
     );
 }
 
@@ -3213,7 +3211,7 @@ fn convolution_patch_renders_with_unit_impulse_ir() {
         duration_frames: 48000,
     };
 
-    // Convolution with an empty IR is a passthrough — just verify no crash
+    // Convolution with no IR only delays its input — just verify no crash
     let assets = PreparedSamplerAssets::empty();
     let (left, right) =
         render_offline_with_sampler_assets(&graph, &settings, vec![note_on(0, 100)], &assets);

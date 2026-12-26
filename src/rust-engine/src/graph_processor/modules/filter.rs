@@ -14,7 +14,7 @@ const CONTROL_INPUTS: usize = 3;
 pub(in crate::graph_processor) const INITIAL_BIQUAD_HZ: f64 = 1000.0;
 pub(in crate::graph_processor) const INITIAL_BIQUAD_Q: f64 = 0.707;
 pub(in crate::graph_processor) const INITIAL_PEAKING_GAIN_DB: f64 = 0.0;
-/// Comb pitch and feedback that size the prepared delay line.
+/// Comb pitch and feedback before the first control sample retunes it.
 pub(in crate::graph_processor) const INITIAL_COMB_HZ: f64 = 440.0;
 pub(in crate::graph_processor) const INITIAL_COMB_GAIN: f64 = 0.5;
 
