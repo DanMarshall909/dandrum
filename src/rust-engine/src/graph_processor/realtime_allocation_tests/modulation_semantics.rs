@@ -743,6 +743,17 @@ fn a_cable_below_the_declared_minimum_is_clamped_at_the_destination() {
 }
 
 #[test]
+fn a_non_finite_gain_reads_as_the_declared_default() {
+    for level in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        assert_eq!(
+            gain_over_half(level),
+            [0.5; CHARACTERIZATION_BLOCK_FRAMES],
+            "gain.gain defaults to 1.0, so a level of {level} renders 0.5 * 1.0"
+        );
+    }
+}
+
+#[test]
 fn an_out_of_range_default_is_clamped_like_a_cable() {
     let outputs = render_characterization_buses(
         r#"
@@ -838,48 +849,6 @@ fn a_cable_into_a_poly_child_is_clamped_without_realtime_allocation() {
             "the unity source times {level} clamped to {expected}"
         );
     }
-}
-
-/// `decay` below 1 is a normalized position over 10..1000 ms, so 0 is the
-/// shortest decay and must survive clamping.
-#[test]
-fn a_normalized_adsr_decay_of_zero_is_inside_the_declared_range() {
-    let mut processor = vca_voice(
-        r#"      - { id: env, type: adsr, defaults: { attack: 2.0, decay: 0.0, sustain: 0.5 } }"#,
-        r#"      - { from: voice.gate, to: env.gate }
-      - { from: env.value, to: vca.gain }"#,
-    );
-
-    let rendered = play(&mut processor, 100, 2);
-
-    // At 1 kHz the 2 ms attack and the 10 ms decay are over before frame 32.
-    assert_signal(&rendered[BLOCK..], &[0.5; BLOCK]);
-}
-
-/// `spectral_processor.threshold` is on the unclamped list: its DSP reads 1.0
-/// as 40 dB, which its declared -100..0 range would pin to 0, or -40 dB.
-#[test]
-fn a_spectral_threshold_cable_reaches_the_module_unclamped() {
-    let outputs = probe_two_blocks(
-        &format!(
-            r#"
-ports:
-  - {{ name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }}
-  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }}
-modules:
-  - {{ id: level, type: curve_mapper, defaults: {{ scale: 0.0, offset: 1.0 }} }}
-  - {{ id: probe, type: spectral_processor, static: {{ fft_size: {VOICE_PROBE_FRAMES} }} }}
-connections:
-  - {{ from: level.value, to: probe.threshold }}
-"#
-        ),
-        EVENT_PROBE_RATE_HZ,
-        VOICE_PROBE_FRAMES,
-        Some(("source", &[SPECTRAL_PROBE_LEVEL; 2 * VOICE_PROBE_FRAMES])),
-        &["master"],
-    );
-
-    assert_signal(&outputs[0], &[0.0; 2 * VOICE_PROBE_FRAMES]);
 }
 
 /// Two map zones of one source: `body` from frame 0 and, one variation step
@@ -1023,10 +992,10 @@ const OVERFLOWING_OPERAND: f32 = 1.0e38;
 /// Recognises the value a case's cable must deliver.
 type Delivered = fn(f32) -> bool;
 
-/// `sample_player.level` declares 0..4 and reads a non-finite value as 1. A
-/// clamp that caught one would render 4 for `+inf` and silence for the others.
+/// `sample_player.level` declares 0..4 with a default of 1. Clamping to the
+/// range instead would render 4 for `+inf` and silence for `-inf`.
 #[test]
-fn a_non_finite_cable_reaches_a_ranged_input_unchanged() {
+fn a_non_finite_cable_reads_as_the_default_of_a_ranged_input() {
     let overflow = |id: &str, base: f32| {
         format!(
             "  - {{ id: {id}, type: control_multiply, defaults: {{ base: {base:e}, factor: {OVERFLOWING_OPERAND:e} }} }}\n"
@@ -1075,13 +1044,13 @@ fn a_non_finite_cable_reaches_a_ranged_input_unchanged() {
         assert_eq!(allocations, 0);
         assert!(
             outputs[1][0].iter().all(|&value| is_delivered(value)),
-            "the case only proves pass-through if the cable carries the non-finite value: {:?}",
+            "the case only proves the rule if the cable carries the non-finite value: {:?}",
             outputs[1][0]
         );
         assert_eq!(
             outputs[0][0],
             sample_block(0, 1.0),
-            "the player reads the unclamped non-finite level as 1, so the sample plays as recorded"
+            "a non-finite level reads as the default 1, so the sample plays as recorded"
         );
     }
 }

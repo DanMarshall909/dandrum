@@ -263,10 +263,12 @@ pub struct CompiledControlDefault {
 }
 
 /// The declared range of a control input. An undeclared bound is infinite.
+/// `default` stands in for a value that is not a number.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ControlRange {
     pub min: f32,
     pub max: f32,
+    pub default: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

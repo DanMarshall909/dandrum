@@ -368,6 +368,22 @@ AC ai-graph-proposals :: Provider context excludes reference audio and secrets :
   test rust:canonical_request_contains_derived_residual_catalogue_and_sanitized_topology_only
   test rust:kernel_request_uses_root_graph_and_public_aliases_without_private_match_data
 
+AC built-in-modules :: ADSR times are milliseconds :: A time of one is one millisecond
+  fp fde1cd1310d7
+  test rust:an_adsr_time_of_one_is_one_millisecond
+
+AC built-in-modules :: ADSR times are milliseconds :: Times take effect across the declared range
+  fp c890f69c2fb1
+  test rust:adsr_times_take_effect_across_their_declared_range
+
+AC built-in-modules :: ADSR times are milliseconds :: Zero attack and decay start at the sustain level
+  fp d29c14ff9786
+  test rust:an_adsr_with_zero_attack_and_decay_starts_at_its_sustain_level
+
+AC built-in-modules :: ADSR times are milliseconds :: Zero release is silent at the note off
+  fp 4ae0af196994
+  test rust:an_adsr_with_zero_release_falls_silent_at_note_off
+
 AC built-in-modules :: Advanced sampling primitives declare connectable registry surfaces :: Map player declares bounded voice and choke options
   fp ddc32dc06200
   test rust:sample_map_player_exposes_bounded_voices_choke_and_live_controls
@@ -383,6 +399,10 @@ AC built-in-modules :: Advanced sampling primitives declare connectable registry
 AC built-in-modules :: Advanced sampling primitives declare connectable registry surfaces :: Slice player surface is discoverable
   fp 6ac869a6e767
   test rust:sample_slicer_exposes_prepared_slices_and_live_index
+
+AC built-in-modules :: An unconnected saturator is neutral :: An unconnected saturator adds no offset
+  fp 2661f3dec2b9
+  test rust:an_unconnected_saturator_adds_no_offset
 
 AC built-in-modules :: Built-in module state uses resolved construction values :: DSP state is prepared from resolved values
   fp c6679fdc2325
@@ -1686,6 +1706,10 @@ AC modular-routing-graph :: Signal compatibility validation :: Incompatible sign
   fp 3b0cd91dc5c3
   test rust:event_ports_never_convert_to_audio
 
+AC modulation-semantics :: A non-finite control value reads as the declared default :: A non-finite gain reads as unity
+  fp 5e42a7c3a7cc
+  test rust:a_non_finite_gain_reads_as_the_declared_default
+
 AC modulation-semantics :: Base value and depth are explicit ports on the combining module :: A cable replaces the destination default
   fp 183acfe2a65a
   test rust:a_cable_replaces_the_destination_default
@@ -1715,8 +1739,8 @@ AC modulation-semantics :: Built-in control inputs declare units and clamp to th
   test rust:a_cable_below_the_declared_minimum_is_clamped_at_the_destination
 
 AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: A non-finite value is not clamped
-  fp 67d7288984a8
-  test rust:a_non_finite_cable_reaches_a_ranged_input_unchanged
+  fp 3d81ff757b6a
+  test rust:a_non_finite_cable_reads_as_the_default_of_a_ranged_input
 
 AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: An unranged control input passes values through
   fp f11fdd26b147
@@ -1727,9 +1751,8 @@ AC modulation-semantics :: Built-in control inputs declare units and clamp to th
   test rust:a_cable_into_a_poly_child_is_clamped_without_realtime_allocation
 
 AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: Every ranged built-in control input has a unit
-  fp 854c0c8b7a4e
+  fp 0cd155fd1936
   test rust:every_ranged_builtin_control_input_declares_a_unit
-  test rust:only_the_adsr_time_inputs_are_exempt_from_declaring_a_unit
 
 AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: Negative gain inverts polarity
   fp d43c1cab7919
@@ -2689,6 +2712,18 @@ AC spectral-processing :: Spectral processor applies FFT-based effects :: Spectr
 AC spectral-processing :: Spectral processor applies FFT-based effects :: Spectral processor passes audio through with no modification
   fp 12befcf7a253
   todo not yet mapped to a test
+
+AC spectral-processing :: The spectral gate threshold is a level in decibels :: A threshold above the range reads as 0 dB
+  fp 773e03d78953
+  test rust:a_spectral_threshold_above_its_range_reads_as_zero_decibels
+
+AC spectral-processing :: The spectral gate threshold is a level in decibels :: A threshold below the signal lets it through
+  fp 9284c05f543b
+  test rust:a_spectral_threshold_in_decibels_below_the_signal_lets_it_through
+
+AC spectral-processing :: The spectral gate threshold is a level in decibels :: An unconnected threshold gates at −40 dB
+  fp e57eedd699f9
+  test rust:an_unconnected_spectral_threshold_gates_at_minus_forty_decibels
 
 AC spectral-sound-matching :: Match results are coherent reproducible artifacts :: Match artifact records provenance and audition data
   fp 20990d56ccf2

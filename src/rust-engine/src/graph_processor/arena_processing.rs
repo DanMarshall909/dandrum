@@ -6,6 +6,11 @@ use super::process_context::ProcessContext;
 use super::state::PerModuleState;
 use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
+use crate::kernel::builtins::{
+    ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
+    SATURATOR_BIAS_DEFAULT, SATURATOR_CURVE_SELECT_DEFAULT, SATURATOR_DRIVE_DEFAULT,
+    SPECTRAL_DEFAULT_THRESHOLD_DB,
+};
 use crate::kernel::document::{SampleLoop, SampleRegion, SampleSlice};
 use crate::oscillator::OSCILLATOR_BASE_HZ;
 use crate::saturator::Saturator;
@@ -100,9 +105,8 @@ pub(super) fn process_sampler_state(
             if index >= frames.len() {
                 *active = false;
             } else {
-                output = right_frames.map_or(frames[index], |right| {
-                    (frames[index] + right[index]) * 0.5
-                });
+                output = right_frames
+                    .map_or(frames[index], |right| (frames[index] + right[index]) * 0.5);
                 let rate = context.input_sample(0, frame, 1.0).max(0.0);
                 *position += rate;
                 if context.input_sample(2, frame, 0.0) > 0.5 {
@@ -471,14 +475,15 @@ fn advance_sample_loop(
     crossfade_frames: usize,
 ) {
     if region.reverse && *position < loop_settings.start_frame as f64 {
-        let wrap_length = (loop_settings.end_frame - loop_settings.start_frame
-            - crossfade_frames as u64) as f64;
+        let wrap_length =
+            (loop_settings.end_frame - loop_settings.start_frame - crossfade_frames as u64) as f64;
         *position = loop_settings.start_frame as f64
             + (*position - loop_settings.start_frame as f64).rem_euclid(wrap_length);
     } else if !region.reverse && *position >= loop_settings.end_frame as f64 {
         let wrap_start = (loop_settings.start_frame + crossfade_frames as u64) as f64;
         let wrap_length = loop_settings.end_frame as f64 - wrap_start;
-        *position = wrap_start + (*position - loop_settings.end_frame as f64).rem_euclid(wrap_length);
+        *position =
+            wrap_start + (*position - loop_settings.end_frame as f64).rem_euclid(wrap_length);
     }
 }
 
@@ -593,7 +598,8 @@ pub(super) fn process_sample_map_player_state(
                     .flatten();
                 let crossfade_frames = loop_settings.map_or(0, |settings| {
                     let requested = settings.crossfade_ms.unwrap_or(0.0)
-                        * f64::from(zone.sample.sample_rate_hz()) / 1000.0;
+                        * f64::from(zone.sample.sample_rate_hz())
+                        / 1000.0;
                     (requested.round() as usize)
                         .min(((settings.end_frame - settings.start_frame) / 2) as usize)
                 });
@@ -660,7 +666,11 @@ pub(super) fn process_sample_map_player_state(
                 {
                     *active = false;
                 }
-                (left_sample * gain, right_sample * gain, right_frames.is_some())
+                (
+                    left_sample * gain,
+                    right_sample * gain,
+                    right_frames.is_some(),
+                )
             } else {
                 *active = false;
                 (0.0, 0.0, false)
@@ -1121,7 +1131,8 @@ pub(super) fn process_spectral_processor_state(
 ) {
     for frame in 0..context.frames() {
         let audio = context.input_sample(0, frame, 0.0);
-        let threshold_db = context.input_sample(1, frame, 0.0) as f64 * 80.0 - 40.0;
+        let threshold_db =
+            context.input_sample(1, frame, SPECTRAL_DEFAULT_THRESHOLD_DB as f32) as f64;
         let mix = context.input_sample(2, frame, 1.0);
         processor.set_threshold(threshold_db);
         let processed = processor.process(audio);
@@ -1332,16 +1343,18 @@ pub(super) fn process_adsr_state(
             }
         }
 
-        let attack_ms =
-            super::processing::adsr_time_ms(context.input_sample(0, frame, 5.0), 2.0, 100.0);
-        let decay_ms =
-            super::processing::adsr_time_ms(context.input_sample(1, frame, 30.0), 10.0, 1000.0);
-        let sustain = context.input_sample(2, frame, 0.7).clamp(0.0, 1.0);
-        let release_ms =
-            super::processing::adsr_time_ms(context.input_sample(3, frame, 200.0), 10.0, 3000.0);
-        let attack_frames = (sample_rate * attack_ms / 1000.0) as u64;
-        let decay_frames = (sample_rate * decay_ms / 1000.0) as u64;
-        let release_frames = (sample_rate * release_ms / 1000.0) as u64;
+        let stage_frames = |port: usize, default_ms: f64| {
+            super::processing::adsr_stage_frames(
+                sample_rate,
+                context.input_sample(port, frame, default_ms as f32),
+            )
+        };
+        let attack_frames = stage_frames(0, ADSR_ATTACK_DEFAULT_MS);
+        let decay_frames = stage_frames(1, ADSR_DECAY_DEFAULT_MS);
+        let sustain = context
+            .input_sample(2, frame, ADSR_SUSTAIN_DEFAULT as f32)
+            .clamp(0.0, 1.0);
+        let release_frames = stage_frames(3, ADSR_RELEASE_DEFAULT_MS);
 
         final_level = if *gate_active {
             let lifetime = absolute_frame - *release_start_frame;
@@ -1354,12 +1367,11 @@ pub(super) fn process_adsr_state(
                 sustain
             }
         } else {
-            let progress = (absolute_frame - *release_start_frame) as f32 / release_frames as f32;
-            if progress >= 1.0 {
-                0.0
-            } else {
-                *release_start_level * (1.0 - progress)
-            }
+            super::processing::adsr_release_level(
+                *release_start_level,
+                absolute_frame - *release_start_frame,
+                release_frames,
+            )
         };
         context
             .set_output_sample(0, frame, final_level)
@@ -1474,11 +1486,19 @@ pub(super) fn process_saturator(context: &mut ProcessContext<'_>) {
     let channels = context.output_count();
     for channel in 0..channels {
         for frame in 0..context.frames() {
-            let drive_db = lerp(0.0, 48.0, context.input_sample(channels, frame, 0.0));
-            let bias = lerp(-1.0, 1.0, context.input_sample(channels + 1, frame, 0.0));
-            let curve_index = (context.input_sample(channels + 2, frame, 0.0) * 4.0)
-                .round()
-                .clamp(0.0, 4.0) as usize;
+            let drive_db = lerp(
+                0.0,
+                48.0,
+                context.input_sample(channels, frame, SATURATOR_DRIVE_DEFAULT as f32),
+            );
+            let bias = lerp(
+                -1.0,
+                1.0,
+                context.input_sample(channels + 1, frame, SATURATOR_BIAS_DEFAULT as f32),
+            );
+            let curve_select =
+                context.input_sample(channels + 2, frame, SATURATOR_CURVE_SELECT_DEFAULT as f32);
+            let curve_index = (curve_select * 4.0).round().clamp(0.0, 4.0) as usize;
             let sample = Saturator::process_builtin(
                 context.input_sample(channel, frame, 0.0) as f64,
                 drive_db as f64,

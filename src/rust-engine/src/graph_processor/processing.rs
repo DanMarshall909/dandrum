@@ -123,14 +123,10 @@ pub(super) fn process_adsr(
             }
         }
 
-        let attack_ms = adsr_time_ms(attack_in[i], 2.0, 100.0);
-        let decay_ms = adsr_time_ms(decay_in[i], 10.0, 1000.0);
+        let attack_frames = adsr_stage_frames(sample_rate, attack_in[i]);
+        let decay_frames = adsr_stage_frames(sample_rate, decay_in[i]);
         let sustain = sustain_in[i].clamp(0.0, 1.0);
-        let release_ms = adsr_time_ms(release_in[i], 10.0, 3000.0);
-
-        let attack_frames = (sample_rate * attack_ms / 1000.0) as u64;
-        let decay_frames = (sample_rate * decay_ms / 1000.0) as u64;
-        let release_frames = (sample_rate * release_ms / 1000.0) as u64;
+        let release_frames = adsr_stage_frames(sample_rate, release_in[i]);
 
         if *gate_active {
             let lifetime = absolute_frame - *release_start_frame;
@@ -143,13 +139,11 @@ pub(super) fn process_adsr(
                 adsr_value.push(sustain);
             }
         } else {
-            let release_progress =
-                (absolute_frame - *release_start_frame) as f32 / (release_frames as f32);
-            if release_progress >= 1.0 {
-                adsr_value.push(0.0);
-            } else {
-                adsr_value.push(*release_start_level * (1.0 - release_progress));
-            }
+            adsr_value.push(adsr_release_level(
+                *release_start_level,
+                absolute_frame - *release_start_frame,
+                release_frames,
+            ));
         }
     }
 
@@ -162,11 +156,23 @@ pub(super) fn process_adsr(
     outputs
 }
 
-pub(super) fn adsr_time_ms(value: f32, min_ms: f32, max_ms: f32) -> f32 {
-    if value > 1.0 {
-        value.clamp(min_ms, max_ms)
+/// Whole frames in an envelope stage of `time_ms` milliseconds. A negative
+/// time is no time.
+pub(super) fn adsr_stage_frames(sample_rate: f32, time_ms: f32) -> u64 {
+    (sample_rate * time_ms.max(0.0) / 1000.0) as u64
+}
+
+/// The level `elapsed_frames` into a linear release from `start_level`. A
+/// release of no frames is silent at once.
+pub(super) fn adsr_release_level(
+    start_level: f32,
+    elapsed_frames: u64,
+    release_frames: u64,
+) -> f32 {
+    if elapsed_frames >= release_frames {
+        0.0
     } else {
-        lerp(min_ms, max_ms, value.clamp(0.0, 1.0))
+        start_level * (1.0 - elapsed_frames as f32 / release_frames as f32)
     }
 }
 
@@ -815,7 +821,7 @@ pub(super) fn process_spectral_processor(
     let mut audio_out = Vec::with_capacity(frames);
 
     for i in 0..frames {
-        let threshold_db = threshold_in[i] as f64 * 80.0 - 40.0;
+        let threshold_db = threshold_in[i] as f64;
         let mix = mix_in[i];
         processor.set_threshold(threshold_db);
         let processed = processor.process(audio_in[i]);
