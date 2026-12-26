@@ -1,7 +1,7 @@
 use super::*;
 use crate::builtins::build_definition;
 use crate::builtins::module_types;
-use crate::graph::{builtin_ports, Cable, Graph, ModuleId, ModuleNode, PortRef, SignalType};
+use crate::graph::{Cable, Graph, ModuleId, ModuleNode, PortRef, SignalType, builtin_ports};
 use crate::kernel::builtins::builtin_registry;
 use crate::kernel::document::load_kernel_patch_str;
 use crate::kernel::{
@@ -10,8 +10,9 @@ use crate::kernel::{
 };
 use crate::patch::RenderSettings;
 use crate::preparation::{
-    prepare_kernel_graph_with_buses, prepare_kernel_graph_with_buses_and_context,
-    prepare_kernel_patch, prepare_kernel_patch_with_context, HostBuses, PreparationContext,
+    HostBuses, PreparationContext, prepare_kernel_graph_with_buses,
+    prepare_kernel_graph_with_buses_and_context, prepare_kernel_patch,
+    prepare_kernel_patch_with_context,
 };
 use crate::sample::{LoadedSample, PreparedSamplerAssets};
 use crate::test_allocator::count_current_thread_allocations;
@@ -565,11 +566,13 @@ fn full_capacity_poly_activation_mix_and_done_retirement_do_not_allocate() {
     );
 
     assert_eq!(processor.render_root_outputs(&mut outputs), 64);
-    assert!(outputs
-        .iter()
-        .flatten()
-        .flatten()
-        .all(|sample| *sample == 0.0));
+    assert!(
+        outputs
+            .iter()
+            .flatten()
+            .flatten()
+            .all(|sample| *sample == 0.0)
+    );
 }
 
 #[test]
@@ -604,9 +607,11 @@ fn poly_note_to_control_renders_and_releases_without_allocation() {
     });
     assert_eq!(allocation_count, 0);
     assert!(note_was_audible);
-    assert!(outputs[0]
-        .iter()
-        .all(|channel| channel.iter().all(|sample| *sample == 0.0)));
+    assert!(
+        outputs[0]
+            .iter()
+            .all(|channel| channel.iter().all(|sample| *sample == 0.0))
+    );
 }
 
 #[test]

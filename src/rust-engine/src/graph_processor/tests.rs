@@ -1,12 +1,12 @@
 use super::processing::{
-    process_dynamics_processor, process_echo, process_frequency_splitter, process_note_to_control,
-    process_reverb, process_slew, EchoControls, ReverbControls,
+    EchoControls, ReverbControls, process_dynamics_processor, process_echo,
+    process_frequency_splitter, process_note_to_control, process_reverb, process_slew,
 };
 use super::*;
 use crate::builtins::{
-    module_types, CURVE_EXPONENTIAL, CURVE_PARAMETER, DELAY_SAMPLES_PARAMETER,
-    EVENT_FILTER_NOTE_PARAMETER, EVENT_FILTER_NOTE_SELECTOR, EVENT_FILTER_SELECTOR_PARAMETER,
-    SCRIPT_LANGUAGE_PARAMETER, SCRIPT_LANGUAGE_RHAI, SCRIPT_SOURCE_PARAMETER,
+    CURVE_EXPONENTIAL, CURVE_PARAMETER, DELAY_SAMPLES_PARAMETER, EVENT_FILTER_NOTE_PARAMETER,
+    EVENT_FILTER_NOTE_SELECTOR, EVENT_FILTER_SELECTOR_PARAMETER, SCRIPT_LANGUAGE_PARAMETER,
+    SCRIPT_LANGUAGE_RHAI, SCRIPT_SOURCE_PARAMETER, module_types,
 };
 use crate::builtins::{
     DETECTION_MODE_PEAK, DETECTION_MODE_RMS, DYNAMICS_DETECTION_PARAMETER, DYNAMICS_MODE_LEVEL,
@@ -21,10 +21,11 @@ use crate::kernel::document::load_kernel_patch_str;
 use crate::oscillator::OSCILLATOR_BASE_HZ;
 use crate::patch;
 use crate::preparation::{
-    prepare_kernel_graph_with_buses, prepare_kernel_graph_with_buses_and_context,
-    prepare_kernel_patch, prepare_kernel_patch_with_context, HostBuses, PreparationContext,
+    HostBuses, PreparationContext, prepare_kernel_graph_with_buses,
+    prepare_kernel_graph_with_buses_and_context, prepare_kernel_patch,
+    prepare_kernel_patch_with_context,
 };
-use crate::sample::{prepare_sampler_assets, LoadedSample, PreparedSamplerAssets};
+use crate::sample::{LoadedSample, PreparedSamplerAssets, prepare_sampler_assets};
 use crate::script::ScriptEvent;
 use std::collections::BTreeMap;
 use std::fs;
@@ -354,10 +355,11 @@ fn envelope_follower_curve_mapper_route_deterministically_controls_gain() {
     );
     let (left, right) = render_offline(&graph, &settings, Vec::new());
 
-    assert!(left
-        .iter()
-        .chain(right.iter())
-        .all(|sample| sample.is_finite()));
+    assert!(
+        left.iter()
+            .chain(right.iter())
+            .all(|sample| sample.is_finite())
+    );
     assert!(left.iter().any(|sample| sample.abs() > 0.0));
 }
 
@@ -1287,14 +1289,18 @@ connections:
     let graph = Graph::from_patch_declarations(&patch);
     graph.validate().expect("expanded graph should validate");
 
-    assert!(graph
-        .modules()
-        .iter()
-        .all(|module| module.module_type() != "drum_voice"));
-    assert!(graph
-        .modules()
-        .iter()
-        .any(|module| module.id().as_str() == "voice::osc"));
+    assert!(
+        graph
+            .modules()
+            .iter()
+            .all(|module| module.module_type() != "drum_voice")
+    );
+    assert!(
+        graph
+            .modules()
+            .iter()
+            .any(|module| module.id().as_str() == "voice::osc")
+    );
     let _offline = render_offline(&graph, &patch.render, Vec::new());
     let mut realtime = RealtimeGraphProcessor::new(graph, 48_000.0);
     let mut left = [0.0; 4];
@@ -1417,8 +1423,10 @@ fn sampler_ignores_midi_note_payload_for_playback_rate() {
 #[test]
 fn routed_rate_control_changes_sampler_playback_speed() {
     let graph = sampler_graph(
-        vec![ModuleNode::new(ModuleId::new("rate"), "adsr")
-            .with_output(builtin_ports::VALUE, SignalType::Control)],
+        vec![
+            ModuleNode::new(ModuleId::new("rate"), "adsr")
+                .with_output(builtin_ports::VALUE, SignalType::Control),
+        ],
         vec![Cable::new(
             PortRef::new(ModuleId::new("rate"), builtin_ports::VALUE),
             PortRef::new(ModuleId::new("sampler"), builtin_ports::RATE),
@@ -1487,9 +1495,11 @@ fn note_to_rate_converts_midi_notes_to_equal_tempered_playback_rates() {
 #[test]
 fn routed_note_to_rate_changes_sampler_pitch_from_midi_note() {
     let graph = sampler_graph(
-        vec![ModuleNode::new(ModuleId::new("note_rate"), "note_to_rate")
-            .with_input(builtin_ports::EVENTS, SignalType::Event)
-            .with_output(builtin_ports::RATE, SignalType::Control)],
+        vec![
+            ModuleNode::new(ModuleId::new("note_rate"), "note_to_rate")
+                .with_input(builtin_ports::EVENTS, SignalType::Event)
+                .with_output(builtin_ports::RATE, SignalType::Control),
+        ],
         vec![
             Cable::new(
                 PortRef::new(ModuleId::new("midi"), builtin_ports::EVENTS),
@@ -1825,12 +1835,14 @@ fn stolen_filter_voice_starts_with_the_same_onset_as_a_fresh_voice() {
 
 fn poly_sampler_with_global_reverb_graph() -> Graph {
     let base = poly_sampler_graph(
-        vec![ModuleNode::new(ModuleId::new("room"), module_types::REVERB)
-            .with_execution_scope(ExecutionScope::Global)
-            .with_input(builtin_ports::AUDIO_IN_L, SignalType::Audio)
-            .with_input(builtin_ports::AUDIO_IN_R, SignalType::Audio)
-            .with_output(builtin_ports::AUDIO_OUT_L, SignalType::Audio)
-            .with_output(builtin_ports::AUDIO_OUT_R, SignalType::Audio)],
+        vec![
+            ModuleNode::new(ModuleId::new("room"), module_types::REVERB)
+                .with_execution_scope(ExecutionScope::Global)
+                .with_input(builtin_ports::AUDIO_IN_L, SignalType::Audio)
+                .with_input(builtin_ports::AUDIO_IN_R, SignalType::Audio)
+                .with_output(builtin_ports::AUDIO_OUT_L, SignalType::Audio)
+                .with_output(builtin_ports::AUDIO_OUT_R, SignalType::Audio),
+        ],
         Vec::new(),
     );
     let mut cables: Vec<Cable> = base
@@ -3199,7 +3211,7 @@ fn convolution_patch_renders_with_unit_impulse_ir() {
         duration_frames: 48000,
     };
 
-    // Convolution with an empty IR is a passthrough — just verify no crash
+    // Convolution with no IR only delays its input — just verify no crash
     let assets = PreparedSamplerAssets::empty();
     let (left, right) =
         render_offline_with_sampler_assets(&graph, &settings, vec![note_on(0, 100)], &assets);
@@ -3686,11 +3698,13 @@ fn drum_machine_dogfood_routes_notes_to_explicit_voice_modules_without_primitive
     };
     let patch = load_kernel_patch_str(&yaml).expect("drum machine example should parse");
 
-    assert!(patch
-        .root()
-        .nodes()
-        .iter()
-        .all(|node| node.definition_ref() != "drum_machine"));
+    assert!(
+        patch
+            .root()
+            .nodes()
+            .iter()
+            .all(|node| node.definition_ref() != "drum_machine")
+    );
 
     let prepared = prepare_kernel_patch(
         &patch,
@@ -3771,10 +3785,12 @@ fn simple_poly_synth_dogfood_consumes_note_events_through_generic_routing() {
     ))
     .expect("legacy poly synth example should parse");
 
-    assert!(legacy
-        .modules
-        .iter()
-        .all(|module| module.module_type != "poly_synth"));
+    assert!(
+        legacy
+            .modules
+            .iter()
+            .all(|module| module.module_type != "poly_synth")
+    );
 
     let graph = Graph::from_patch_declarations(&legacy);
     graph.validate().expect("poly synth graph should validate");
@@ -4142,9 +4158,11 @@ fn migrated_drum_kit_routes_each_pad_to_its_own_poly_region_and_stereo_bus() {
     let prepared = prepare_kernel_patch(&kernel, &settings).expect("three pad regions prepare");
     let compiled_regions = prepared.compiled_patch().poly_regions();
     assert_eq!(compiled_regions.len(), 3);
-    assert!(compiled_regions
-        .iter()
-        .all(|region| region.max_voices() == 8));
+    assert!(
+        compiled_regions
+            .iter()
+            .all(|region| region.max_voices() == 8)
+    );
 
     for (note, active_bus) in [(36, "kick"), (38, "snare"), (42, "hat")] {
         let reference = render_offline_polyphonic(
@@ -4256,10 +4274,12 @@ fn script_mapping_example_is_event_control_only_and_validates() {
             ("routed_notes", PortDirection::Output, SignalType::Event),
         ]
     );
-    assert!(script
-        .ports()
-        .iter()
-        .all(|port| port.signal_type() != SignalType::Audio));
+    assert!(
+        script
+            .ports()
+            .iter()
+            .all(|port| port.signal_type() != SignalType::Audio)
+    );
 
     let prepared = prepare_kernel_patch(&kernel, &legacy.render)
         .expect("script source prepares through its named definition");

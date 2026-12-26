@@ -2358,6 +2358,8 @@ AC rust-build-cache :: Compatible builds retain warm intermediates :: Product va
   test py:tests/python/test_cargo_cache_build.py
   test py:tests/python/test_engine_only_build.py
 
+# Bounded managed Rust build caches.
+
 AC rust-build-cache :: Compatible builds retain warm intermediates :: Unchanged and small-edit turnaround
   fp 06c281b95601
   test py:tests/python/test_cargo_cache_build.py
