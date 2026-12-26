@@ -1063,9 +1063,15 @@ pub(crate) fn effective_legacy_control_default(
         (ModuleKind::Filter, builtin_ports::CUTOFF) => Some(0.5),
         (ModuleKind::Filter, builtin_ports::RESONANCE) => Some(0.0),
         (ModuleKind::Filter, builtin_ports::GAIN) => Some(0.5),
-        (ModuleKind::Saturator, builtin_ports::DRIVE) => Some(0.0),
-        (ModuleKind::Saturator, builtin_ports::BIAS) => Some(0.0),
-        (ModuleKind::Saturator, builtin_ports::CURVE_SELECT) => Some(0.0),
+        (ModuleKind::Saturator, builtin_ports::DRIVE) => {
+            Some(crate::kernel::builtins::SATURATOR_DRIVE_DEFAULT as f32)
+        }
+        (ModuleKind::Saturator, builtin_ports::BIAS) => {
+            Some(crate::kernel::builtins::SATURATOR_BIAS_DEFAULT as f32)
+        }
+        (ModuleKind::Saturator, builtin_ports::CURVE_SELECT) => {
+            Some(crate::kernel::builtins::SATURATOR_CURVE_SELECT_DEFAULT as f32)
+        }
         (ModuleKind::Convolution, builtin_ports::MIX) => Some(1.0),
         (ModuleKind::Echo, builtin_ports::FEEDBACK) => Some(0.5),
         (ModuleKind::Echo, builtin_ports::DAMPING_CUTOFF) => Some(0.5),
@@ -1083,12 +1089,22 @@ pub(crate) fn effective_legacy_control_default(
         (ModuleKind::Reverb, builtin_ports::PRE_DELAY) => Some(0.0),
         (ModuleKind::Reverb, builtin_ports::STEREO_WIDTH) => Some(0.5),
         (ModuleKind::FrequencySplitter, builtin_ports::CROSSOVER_HZ) => Some(0.2),
-        (ModuleKind::SpectralProcessor, builtin_ports::THRESHOLD) => Some(0.5),
+        (ModuleKind::SpectralProcessor, builtin_ports::THRESHOLD) => {
+            Some(crate::kernel::builtins::SPECTRAL_DEFAULT_THRESHOLD_DB as f32)
+        }
         (ModuleKind::SpectralProcessor, builtin_ports::MIX) => Some(0.5),
-        (ModuleKind::Adsr, builtin_ports::ATTACK) => Some(5.0),
-        (ModuleKind::Adsr, builtin_ports::DECAY) => Some(30.0),
-        (ModuleKind::Adsr, builtin_ports::SUSTAIN) => Some(0.7),
-        (ModuleKind::Adsr, builtin_ports::RELEASE) => Some(200.0),
+        (ModuleKind::Adsr, builtin_ports::ATTACK) => {
+            Some(crate::kernel::builtins::ADSR_ATTACK_DEFAULT_MS as f32)
+        }
+        (ModuleKind::Adsr, builtin_ports::DECAY) => {
+            Some(crate::kernel::builtins::ADSR_DECAY_DEFAULT_MS as f32)
+        }
+        (ModuleKind::Adsr, builtin_ports::SUSTAIN) => {
+            Some(crate::kernel::builtins::ADSR_SUSTAIN_DEFAULT as f32)
+        }
+        (ModuleKind::Adsr, builtin_ports::RELEASE) => {
+            Some(crate::kernel::builtins::ADSR_RELEASE_DEFAULT_MS as f32)
+        }
         (ModuleKind::Slew, builtin_ports::VALUE) => Some(0.0),
         (ModuleKind::Slew, builtin_ports::GLIDE) => Some(0.0),
         (ModuleKind::Slew, builtin_ports::TIME_MS) => Some(60.0),

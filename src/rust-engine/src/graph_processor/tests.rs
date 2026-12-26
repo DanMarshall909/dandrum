@@ -2392,8 +2392,10 @@ fn adsr_midblock_note_off_releases_from_the_previous_sample() {
     );
     let levels = &output.control[builtin_ports::VALUE];
 
-    // A 2 ms attack is 96 frames at 48 kHz, so frame 3 has risen 3/96.
-    assert!((levels[3] - 0.03125).abs() < 1.0e-6);
+    assert!(
+        (levels[3] - 0.03125).abs() < 1.0e-6,
+        "a 2 ms attack is 96 frames at 48 kHz, so frame 3 has risen 3/96"
+    );
     assert!((levels[4] - levels[3]).abs() < 1.0e-6);
 }
 

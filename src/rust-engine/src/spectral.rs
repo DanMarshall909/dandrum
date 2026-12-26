@@ -46,7 +46,7 @@ impl SpectralProcessor {
             read_pos: 0,
             frames_processed: 0,
             mode,
-            threshold_db: -40.0,
+            threshold_db: crate::kernel::builtins::SPECTRAL_DEFAULT_THRESHOLD_DB,
             spectrum: vec![Complex::new(0.0, 0.0); frame_size],
             fft_scratch: vec![Complex::new(0.0, 0.0); scratch_len],
             forward_fft,

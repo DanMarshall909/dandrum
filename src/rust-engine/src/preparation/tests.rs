@@ -1950,7 +1950,7 @@ fn released_nested_poly_voice_retires_its_inner_pool_after_silence() {
             Node::new(NodeId::new("envelope"), module_types::ADSR)
                 .with_default_override(builtin_ports::ATTACK, 0.0)
                 .with_default_override(builtin_ports::SUSTAIN, 0.5)
-                .with_default_override(builtin_ports::RELEASE, 0.0),
+                .with_default_override(builtin_ports::RELEASE, AUDIBLE_RELEASE_MS),
         )
         .with_node(Node::new(NodeId::new("gain"), module_types::GAIN))
         .with_connection(Connection::new(

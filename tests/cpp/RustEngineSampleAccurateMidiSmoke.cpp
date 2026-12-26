@@ -69,7 +69,7 @@ int main()
     // Characterized from the checked-in kick at 48 kHz with this note/velocity:
     // the onset click is positive, followed by the negative oscillator/filter tail.
     // 1e-5 tolerates float rounding while rejecting silence or a shifted onset.
-    constexpr float expectedOnset[] { 0.999942f, -0.000277848f };
+    constexpr float expectedOnset[] { 0.999942f, -0.000312989f };
     for (std::size_t i = 0; i < 2; ++i)
     {
         const auto frame = noteOnOffset + i;

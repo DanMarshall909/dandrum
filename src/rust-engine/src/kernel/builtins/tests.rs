@@ -328,6 +328,45 @@ fn gain_declares_audio_ports_and_a_tunable_gain_control() {
 }
 
 #[test]
+fn adsr_times_are_declared_in_milliseconds() {
+    let registry = builtin_registry();
+    let adsr = registry.get(names::ADSR).expect("adsr declared");
+
+    for name in [ports::ATTACK, ports::DECAY, ports::RELEASE] {
+        let unit = port_of(adsr, name, PortDirection::Input)
+            .control_default()
+            .and_then(|control| control.unit());
+        assert_eq!(
+            unit,
+            Some(ControlDefault::UNIT_MS),
+            "'{name}' is read as milliseconds, so a host must be told so"
+        );
+    }
+}
+
+#[test]
+fn saturator_controls_are_normalized_with_neutral_defaults() {
+    let registry = builtin_registry();
+    let saturator = registry.get(names::SATURATOR).expect("saturator declared");
+
+    for (name, default) in [
+        (ports::DRIVE, SATURATOR_DRIVE_DEFAULT),
+        (ports::BIAS, SATURATOR_BIAS_DEFAULT),
+        (ports::CURVE_SELECT, SATURATOR_CURVE_SELECT_DEFAULT),
+    ] {
+        let control = port_of(saturator, name, PortDirection::Input)
+            .control_default()
+            .unwrap_or_else(|| panic!("'{name}' carries a control default"));
+        assert_eq!(control.default(), default, "default of '{name}'");
+        assert_eq!(
+            (control.min(), control.max(), control.unit()),
+            (Some(0.0), Some(1.0), Some(ControlDefault::UNIT_NORMALIZED)),
+            "'{name}' is a position from 0 to 1"
+        );
+    }
+}
+
+#[test]
 fn adsr_tunable_controls_carry_declared_defaults_and_ranges() {
     let registry = builtin_registry();
     let adsr = registry.get(names::ADSR).expect("adsr declared");
