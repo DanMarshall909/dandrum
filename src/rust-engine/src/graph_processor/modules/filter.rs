@@ -54,6 +54,7 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
                 }
             }
             CompiledFilterAlgorithm::Comb(comb_type) => Box::new(CombFilter::new(
+                sample_rate,
                 (sample_rate / INITIAL_COMB_HZ) as usize,
                 INITIAL_COMB_GAIN,
                 *comb_type,

@@ -1632,10 +1632,15 @@ connections: []
     );
 }
 
+/// A feedback comb whose delay line holds four samples, at the default gain.
+const COMB_FOUR_SAMPLE_RESPONSE: [f32; 8] = [0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -0.7525, -0.62375];
+/// At this rate the comb is prepared with a two-sample delay line, and this
+/// cutoff asks for four samples, so the first block lengthens the line.
+const COMB_LENGTHENING_RATE_HZ: u32 = 1_000;
+const COMB_LENGTHENING_CUTOFF: f32 = 0.03;
+
 #[test]
 fn every_filter_construction_renders_its_own_signed_response_without_realtime_allocation() {
-    // A comb cutoff that lengthens the prepared delay line allocates while
-    // rendering, so its case keeps the cutoff below that length.
     for (statics, sample_rate_hz, cutoff, expected) in [
         (
             "algorithm: biquad, mode: lowpass",
@@ -1682,11 +1687,12 @@ fn every_filter_construction_renders_its_own_signed_response_without_realtime_al
                 0.19955689,
             ],
         ),
+        ("algorithm: comb", 4_000, 0.0, COMB_FOUR_SAMPLE_RESPONSE),
         (
             "algorithm: comb",
-            4_000,
-            0.0,
-            [0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -0.7525, -0.62375],
+            COMB_LENGTHENING_RATE_HZ,
+            COMB_LENGTHENING_CUTOFF,
+            COMB_FOUR_SAMPLE_RESPONSE,
         ),
     ] {
         let patch = format!(
@@ -2320,10 +2326,9 @@ fn sample_slicer_plays_the_indexed_slice_without_realtime_allocation() {
 /// The partitioned convolution emits one partition after receiving one.
 const CONVOLUTION_PROBE_FRAMES: usize = crate::convolution::Convolution::BLOCK_SIZE / 2;
 
-/// Feed one negative impulse through an impulse response of two taps. Completing
-/// a partition allocates today, so only the other blocks assert zero allocation.
+/// Feed one negative impulse through an impulse response of two taps.
 #[test]
-fn convolution_applies_its_impulse_response_and_resets() {
+fn convolution_applies_its_impulse_response_and_resets_without_realtime_allocation() {
     const TAPS: [f32; 2] = [-0.5, -0.25];
     let (directory, _) = sample_fixture("probe", &TAPS);
     let patch = load_kernel_patch_str(&format!(
@@ -2368,21 +2373,21 @@ connections: []
 
     let allocations = count_current_thread_allocations(|| {
         processor.render_root_buses(&impulse, &mut outputs);
-    });
-    assert_eq!(allocations, 0);
-    processor.render_root_buses(&silence, &mut outputs);
-    let allocations = count_current_thread_allocations(|| {
         processor.render_root_buses(&silence, &mut outputs);
-    });
-    assert_eq!(allocations, 0);
-    assert_signal(&outputs[0][0], &expected);
-    processor.render_root_buses(&silence, &mut outputs);
+        processor.render_root_buses(&silence, &mut outputs);
+        assert_signal(&outputs[0][0], &expected);
+        processor.render_root_buses(&silence, &mut outputs);
 
-    processor.render_root_buses(&impulse, &mut outputs);
-    processor.render_root_buses(&silence, &mut outputs);
-    processor.reset();
-    processor.render_root_buses(&silence, &mut outputs);
-    assert_signal(&outputs[0][0], &[0.0; CONVOLUTION_PROBE_FRAMES]);
+        processor.render_root_buses(&impulse, &mut outputs);
+        processor.render_root_buses(&silence, &mut outputs);
+        processor.reset();
+        processor.render_root_buses(&silence, &mut outputs);
+        assert_signal(&outputs[0][0], &[0.0; CONVOLUTION_PROBE_FRAMES]);
+    });
+    assert_eq!(
+        allocations, 0,
+        "because completing a partition must reuse the buffers sized at preparation"
+    );
 }
 
 /// A one-voice oldest-steal poly patch around `voice`, whose `tail` is heard.
@@ -2573,7 +2578,7 @@ fn finished_one_shot_slicer_voice_retires_without_a_note_off() {
 }
 
 #[test]
-fn stolen_poly_convolution_voice_restarts_empty() {
+fn stolen_poly_convolution_voice_restarts_empty_without_realtime_allocation() {
     const FRAMES: usize = crate::convolution::Convolution::BLOCK_SIZE;
     let (directory, _) = sample_fixture("probe", &[-0.5, -0.25]);
     let voice = audio_voice(&format!(
@@ -2586,16 +2591,22 @@ fn stolen_poly_convolution_voice_restarts_empty() {
         &PreparedSamplerAssets::empty(),
     );
     let mut outputs = block_buses(1, FRAMES);
-    processor.note_on(60, 100);
-    render_block(&mut processor, &mut outputs);
-    assert_eq!(outputs[0][0], [0.0; FRAMES]);
-    render_block(&mut processor, &mut outputs);
-    assert_signal(&outputs[0][0][..3], &[0.125, 0.1875, 0.1875]);
-    processor.note_on(64, 100);
-    render_block(&mut processor, &mut outputs);
+    let allocations = count_current_thread_allocations(|| {
+        processor.note_on(60, 100);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[0][0], [0.0; FRAMES]);
+        render_block(&mut processor, &mut outputs);
+        assert_signal(&outputs[0][0][..3], &[0.125, 0.1875, 0.1875]);
+        processor.note_on(64, 100);
+        render_block(&mut processor, &mut outputs);
+        assert_eq!(
+            outputs[0][0], [0.0; FRAMES],
+            "a stolen voice restarts empty"
+        );
+    });
     assert_eq!(
-        outputs[0][0], [0.0; FRAMES],
-        "a stolen voice restarts empty"
+        allocations, 0,
+        "because each block here completes a partition inside the poly region"
     );
 }
 
