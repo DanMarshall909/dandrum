@@ -1,7 +1,7 @@
 use super::*;
 use crate::builtins::build_definition;
 use crate::builtins::module_types;
-use crate::graph::{Cable, Graph, ModuleId, ModuleNode, PortRef, SignalType, builtin_ports};
+use crate::graph::{builtin_ports, Cable, Graph, ModuleId, ModuleNode, PortRef, SignalType};
 use crate::kernel::builtins::builtin_registry;
 use crate::kernel::document::load_kernel_patch_str;
 use crate::kernel::{
@@ -10,9 +10,8 @@ use crate::kernel::{
 };
 use crate::patch::RenderSettings;
 use crate::preparation::{
-    HostBuses, PreparationContext, prepare_kernel_graph_with_buses,
-    prepare_kernel_graph_with_buses_and_context, prepare_kernel_patch,
-    prepare_kernel_patch_with_context,
+    prepare_kernel_graph_with_buses, prepare_kernel_graph_with_buses_and_context,
+    prepare_kernel_patch, prepare_kernel_patch_with_context, HostBuses, PreparationContext,
 };
 use crate::sample::{LoadedSample, PreparedSamplerAssets};
 use crate::test_allocator::count_current_thread_allocations;
@@ -566,13 +565,11 @@ fn full_capacity_poly_activation_mix_and_done_retirement_do_not_allocate() {
     );
 
     assert_eq!(processor.render_root_outputs(&mut outputs), 64);
-    assert!(
-        outputs
-            .iter()
-            .flatten()
-            .flatten()
-            .all(|sample| *sample == 0.0)
-    );
+    assert!(outputs
+        .iter()
+        .flatten()
+        .flatten()
+        .all(|sample| *sample == 0.0));
 }
 
 #[test]
@@ -607,11 +604,9 @@ fn poly_note_to_control_renders_and_releases_without_allocation() {
     });
     assert_eq!(allocation_count, 0);
     assert!(note_was_audible);
-    assert!(
-        outputs[0]
-            .iter()
-            .all(|channel| channel.iter().all(|sample| *sample == 0.0))
-    );
+    assert!(outputs[0]
+        .iter()
+        .all(|channel| channel.iter().all(|sample| *sample == 0.0)));
 }
 
 #[test]
@@ -1632,12 +1627,16 @@ connections: []
     );
 }
 
-/// A feedback comb whose delay line holds four samples, at the default gain.
-const COMB_FOUR_SAMPLE_RESPONSE: [f32; 8] = [0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -0.7525, -0.62375];
-/// At this rate the comb is prepared with a two-sample delay line, and this
-/// cutoff asks for four samples, so the first block lengthens the line.
+/// A feedback comb delaying by four samples: the probe signal returns from
+/// frame 4, and its feedback would first be heard at frame 8.
+const COMB_FOUR_SAMPLE_RESPONSE: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -1.0];
+/// A quarter of each rate on the shared cutoff curve, so both delays are four
+/// samples: the first shortens the prepared nine-sample delay, the second
+/// lengthens the prepared two-sample delay.
+const COMB_SHORTENING_RATE_HZ: u32 = 4_000;
+const COMB_SHORTENING_CUTOFF: f32 = 0.6529;
 const COMB_LENGTHENING_RATE_HZ: u32 = 1_000;
-const COMB_LENGTHENING_CUTOFF: f32 = 0.03;
+const COMB_LENGTHENING_CUTOFF: f32 = 0.4216;
 
 #[test]
 fn every_filter_construction_renders_its_own_signed_response_without_realtime_allocation() {
@@ -1687,7 +1686,12 @@ fn every_filter_construction_renders_its_own_signed_response_without_realtime_al
                 0.19955689,
             ],
         ),
-        ("algorithm: comb", 4_000, 0.0, COMB_FOUR_SAMPLE_RESPONSE),
+        (
+            "algorithm: comb",
+            COMB_SHORTENING_RATE_HZ,
+            COMB_SHORTENING_CUTOFF,
+            COMB_FOUR_SAMPLE_RESPONSE,
+        ),
         (
             "algorithm: comb",
             COMB_LENGTHENING_RATE_HZ,
