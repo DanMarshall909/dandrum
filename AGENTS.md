@@ -147,8 +147,14 @@
 - OpenSpec 2.x installs its skills in `.agents/skills/`, linked from `.claude/skills/`; refresh them with `openspec update`.
   The repo-local OpenCode shortcuts in `.opencode/commands/` and the `openspec-route-task` skill in `.opencode/skills/`
   are hand-edited and kept.
+- When a task in `tasks.md` begins with `[frontier]`, `[standard]` or `[mechanical]`, that tag is the minimum model tier
+  for the task. Before editing, follow `.opencode/skills/openspec-route-task/SKILL.md`: continue only on a model known
+  to meet the tier, otherwise hand the task off, and escalate to frontier on any trigger that skill lists. Re-check for
+  each next task. This rule lives here because `openspec update` regenerates the skills in `.agents/skills/`.
 - Run OpenSpec validation before finalizing or archiving a change, and document any unavoidable verification gaps in the
-  response.
+  response. The gate is `openspec validate` without `--strict`: strict mode also fails on the 500-character requirement
+  length warning, which is a style limit. Write new requirements within the limit and shorten an older one when its spec
+  is next edited.
 - Before archiving a change, run `scripts/check-spec-coverage`: every AC synced into the main specs by that change must
   be mapped to a real test in `spec-tests.map` (no lingering `todo` for the change's own scenarios).
 
