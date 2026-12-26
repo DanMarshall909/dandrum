@@ -1130,6 +1130,11 @@ fn poly_child_event_filter_can_signal_done() {
     );
 }
 
+/// Long enough that the block after a note off still carries the release.
+const AUDIBLE_RELEASE_MS: f64 = 10.0;
+/// 96 frames at 48 kHz, so the envelope is still rising at frame 3.
+const RAMPING_ATTACK_MS: f64 = 2.0;
+
 #[test]
 fn poly_adsr_child_renders_audible_release_then_retires() {
     let voice = GraphDefinition::new("enveloped_voice")
@@ -1143,9 +1148,9 @@ fn poly_adsr_child_renders_audible_release_then_retires() {
         )
         .with_node(
             Node::new(NodeId::new("envelope"), module_types::ADSR)
-                .with_default_override(builtin_ports::ATTACK, 0.0)
+                .with_default_override(builtin_ports::ATTACK, RAMPING_ATTACK_MS)
                 .with_default_override(builtin_ports::SUSTAIN, 0.5)
-                .with_default_override(builtin_ports::RELEASE, 0.0),
+                .with_default_override(builtin_ports::RELEASE, AUDIBLE_RELEASE_MS),
         )
         .with_node(Node::new(NodeId::new("gain"), module_types::GAIN))
         .with_connection(Connection::new(
@@ -1235,7 +1240,7 @@ fn poly_gate_release_reaches_only_the_matching_adsr_child() {
             Node::new(NodeId::new("envelope"), module_types::ADSR)
                 .with_default_override(builtin_ports::ATTACK, 0.0)
                 .with_default_override(builtin_ports::SUSTAIN, 0.5)
-                .with_default_override(builtin_ports::RELEASE, 0.0),
+                .with_default_override(builtin_ports::RELEASE, AUDIBLE_RELEASE_MS),
         )
         .with_node(Node::new(NodeId::new("gain"), module_types::GAIN))
         .with_connection(Connection::new(
@@ -1945,7 +1950,7 @@ fn released_nested_poly_voice_retires_its_inner_pool_after_silence() {
             Node::new(NodeId::new("envelope"), module_types::ADSR)
                 .with_default_override(builtin_ports::ATTACK, 0.0)
                 .with_default_override(builtin_ports::SUSTAIN, 0.5)
-                .with_default_override(builtin_ports::RELEASE, 0.0),
+                .with_default_override(builtin_ports::RELEASE, AUDIBLE_RELEASE_MS),
         )
         .with_node(Node::new(NodeId::new("gain"), module_types::GAIN))
         .with_connection(Connection::new(

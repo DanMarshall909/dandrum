@@ -157,29 +157,24 @@ of the public parameter that supplies the base.
 ### Requirement: Built-in control inputs declare units and clamp to their range
 
 Every built-in control input that declares a minimum or maximum SHALL also declare a unit drawn
-from a fixed vocabulary, and capability discovery SHALL expose it. The `adsr` time inputs
-(`attack`, `decay`, `release`) are the only exception: their unit is ambiguous until issue #62 is
-resolved, so they declare none and are held on one named exemption list. A finite value delivered
-to a ranged input by a cable, a default or an override SHALL be clamped to the declared range
-before the module reads it, during rendering, without allocation. A non-finite value (NaN or an
-infinity) SHALL be delivered unchanged, so that the module's own handling applies: some modules,
-such as `sample_player`, use their default for it, and others, such as `gain`, pass it through. A
-control input that declares no range SHALL NOT be clamped. `spectral_processor.threshold` is the only
-ranged input not clamped: its declared decibel range disagrees with the normalised value its DSP
-reads (issue #62), so it is held on one named exemption list until that is corrected. Unit
-compatibility between a source and a destination SHALL NOT be checked by this capability.
+from a fixed vocabulary, and capability discovery SHALL expose it. A finite value delivered to a
+ranged input by a cable, a default or an override SHALL be clamped to the declared range before
+the module reads it, during rendering, without allocation. A control input that declares no range
+SHALL NOT be clamped. Unit compatibility between a source and a destination SHALL NOT be checked.
 
 #### Scenario: Every ranged built-in control input has a unit
 
 - **WHEN** the built-in definitions are enumerated
-- **THEN** every control input that declares a minimum or maximum, other than the exempt `adsr`
-  time inputs, SHALL declare a unit from the fixed vocabulary
+- **THEN** every control input that declares a minimum or maximum SHALL declare a unit from the
+  fixed vocabulary, with no exception
 - **AND** a failure SHALL name the definition and port that lacks one
 
 #### Scenario: A non-finite value is not clamped
 
-- **WHEN** a ranged control input receives NaN or an infinity
-- **THEN** the module SHALL read that value unchanged
+- **WHEN** `sample_player.level`, which declares `0.0` to `4.0` with a default of `1.0`, receives
+  a cable carrying an infinity or NaN
+- **THEN** the module SHALL read the default `1.0` and not a bound of the range, so the sample
+  SHALL play at its recorded level
 
 #### Scenario: A cable value above the declared maximum is clamped
 
@@ -207,6 +202,18 @@ compatibility between a source and a destination SHALL NOT be checked by this ca
 - **WHEN** a prepared instrument with out-of-range cables into ranged control inputs renders blocks
   of the prepared size
 - **THEN** the render SHALL perform zero allocations
+
+### Requirement: A non-finite control value reads as the declared default
+
+A non-finite value (NaN or an infinity) delivered to a ranged built-in control input SHALL be
+replaced by that input's declared default before the module reads it, during rendering, without
+allocation, so that no value outside the declared range reaches a module.
+
+#### Scenario: A non-finite gain reads as unity
+
+- **WHEN** a `gain` module whose `gain` input defaults to `1.0` receives positive infinity,
+  negative infinity or NaN over a constant `0.5` audio signal
+- **THEN** the rendered sample SHALL equal `0.5`
 
 ### Requirement: Update timing is declared per control input and derived for parameters
 

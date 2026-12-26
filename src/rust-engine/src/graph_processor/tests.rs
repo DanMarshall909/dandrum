@@ -2383,16 +2383,19 @@ fn adsr_midblock_note_off_releases_from_the_previous_sample() {
                 event: ScriptEvent::NoteOff { note: 60 },
             },
         ],
-        &[0.0; 8],
-        &[0.0; 8],
+        &[2.0; 8],
+        &[10.0; 8],
         &[0.5; 8],
-        &[0.0; 8],
+        &[10.0; 8],
         0,
         8,
     );
     let levels = &output.control[builtin_ports::VALUE];
 
-    assert!((levels[3] - 0.03125).abs() < 1.0e-6);
+    assert!(
+        (levels[3] - 0.03125).abs() < 1.0e-6,
+        "a 2 ms attack is 96 frames at 48 kHz, so frame 3 has risen 3/96"
+    );
     assert!((levels[4] - levels[3]).abs() < 1.0e-6);
 }
 
@@ -6886,7 +6889,7 @@ connections: []
         .with_input("source", 1)
         .with_output("master", 1);
     for (yaml, expected) in [
-        (yaml.to_string(), (0.5_f64 - 1.0).tanh() as f32),
+        (yaml.to_string(), 0.5_f64.tanh() as f32),
         (
             yaml.replace(
                 "type: saturator",

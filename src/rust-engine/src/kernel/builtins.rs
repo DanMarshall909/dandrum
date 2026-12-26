@@ -55,27 +55,18 @@ use super::{
 
 const MONO: u32 = 1;
 
-/// Ranged built-in control inputs that declare no unit, as `(definition,
-/// port)`. The ADSR times are read as milliseconds above 1 and as a normalized
-/// position otherwise, so neither unit is true until issue #62 decides.
-pub const UNITLESS_RANGED_INPUTS: [(&str, &str); 3] = [
-    (names::ADSR, ports::ATTACK),
-    (names::ADSR, ports::DECAY),
-    (names::ADSR, ports::RELEASE),
-];
-
-/// Ranged built-in control inputs whose values the engine passes through, as
-/// `(definition, port)`. `spectral_processor.threshold` declares -100..0 dB with
-/// a default of -40, but its DSP reads `value * 80 - 40` dB. Clamping to the
-/// declared range would pin every positive cabled value, the DSP's working
-/// 0..1, to 0, and declaring 0..1 would move the default gate threshold from
-/// -3240 dB to -40 dB. It stays as it is until that disagreement is decided.
-pub const UNCLAMPED_RANGED_INPUTS: [(&str, &str); 1] =
-    [(names::SPECTRAL_PROCESSOR, ports::THRESHOLD)];
-
-/// Lower bound of `adsr.decay`. Values up to 1 are a normalized position over
-/// the millisecond range, so 0 is the shortest decay.
-pub const ADSR_DECAY_MIN: f64 = 0.0;
+/// Defaults of the `adsr` inputs. The three times are milliseconds.
+pub const ADSR_ATTACK_DEFAULT_MS: f64 = 5.0;
+pub const ADSR_DECAY_DEFAULT_MS: f64 = 30.0;
+pub const ADSR_SUSTAIN_DEFAULT: f64 = 0.7;
+pub const ADSR_RELEASE_DEFAULT_MS: f64 = 200.0;
+/// Default of `spectral_processor.threshold`, in decibels.
+pub const SPECTRAL_DEFAULT_THRESHOLD_DB: f64 = -40.0;
+/// Defaults of the normalized `saturator` inputs: no drive, no offset (the
+/// middle of the bias range) and the first curve.
+pub const SATURATOR_DRIVE_DEFAULT: f64 = 0.0;
+pub const SATURATOR_BIAS_DEFAULT: f64 = 0.5;
+pub const SATURATOR_CURVE_SELECT_DEFAULT: f64 = 0.0;
 /// Declared range of `gain.gain`. A negative gain inverts polarity.
 pub const GAIN_MIN: f64 = -4.0;
 pub const GAIN_MAX: f64 = 4.0;
@@ -142,9 +133,9 @@ fn tunable(name: &str, default: f64, min: f64, max: f64, unit: &str) -> Port {
     control_in(name).with_control_default(bounded(default, min, max).with_unit(unit))
 }
 
-/// A ranged control input on [`UNITLESS_RANGED_INPUTS`].
-fn unitless(name: &str, default: f64, min: f64, max: f64) -> Port {
-    control_in(name).with_control_default(bounded(default, min, max))
+/// A control input the DSP reads as a position from 0 to 1.
+fn normalized(name: &str, default: f64) -> Port {
+    tunable(name, default, 0.0, 1.0, ControlDefault::UNIT_NORMALIZED)
 }
 
 fn bounded(default: f64, min: f64, max: f64) -> ControlDefault {
@@ -242,16 +233,28 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             .with_port(control_out(ports::VALUE)),
         primitive(names::ADSR)
             .with_port(event_in(ports::GATE))
-            .with_port(unitless(ports::ATTACK, 5.0, 0.0, 500.0))
-            .with_port(unitless(ports::DECAY, 30.0, ADSR_DECAY_MIN, 5000.0))
             .with_port(tunable(
-                ports::SUSTAIN,
-                0.7,
+                ports::ATTACK,
+                ADSR_ATTACK_DEFAULT_MS,
                 0.0,
-                1.0,
-                ControlDefault::UNIT_NORMALIZED,
+                500.0,
+                ControlDefault::UNIT_MS,
             ))
-            .with_port(unitless(ports::RELEASE, 200.0, 0.0, 10000.0))
+            .with_port(tunable(
+                ports::DECAY,
+                ADSR_DECAY_DEFAULT_MS,
+                0.0,
+                5000.0,
+                ControlDefault::UNIT_MS,
+            ))
+            .with_port(normalized(ports::SUSTAIN, ADSR_SUSTAIN_DEFAULT))
+            .with_port(tunable(
+                ports::RELEASE,
+                ADSR_RELEASE_DEFAULT_MS,
+                0.0,
+                10000.0,
+                ControlDefault::UNIT_MS,
+            ))
             .with_port(control_out(ports::VALUE)),
         primitive(names::SLEW)
             .with_port(control_in(ports::VALUE))
@@ -565,9 +568,12 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
         channel_primitive(names::SATURATOR)
             .with_port(poly_audio_in(ports::AUDIO_IN))
-            .with_port(control_in(ports::DRIVE))
-            .with_port(control_in(ports::BIAS))
-            .with_port(control_in(ports::CURVE_SELECT))
+            .with_port(normalized(ports::DRIVE, SATURATOR_DRIVE_DEFAULT))
+            .with_port(normalized(ports::BIAS, SATURATOR_BIAS_DEFAULT))
+            .with_port(normalized(
+                ports::CURVE_SELECT,
+                SATURATOR_CURVE_SELECT_DEFAULT,
+            ))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
         primitive(names::SEMITONES_TO_RATIO)
             .with_port(tunable(
@@ -785,7 +791,7 @@ fn spectral_processor() -> GraphDefinition {
         .with_port(poly_audio_in(ports::AUDIO_IN))
         .with_port(tunable(
             ports::THRESHOLD,
-            -40.0,
+            SPECTRAL_DEFAULT_THRESHOLD_DB,
             -100.0,
             0.0,
             ControlDefault::UNIT_DB,

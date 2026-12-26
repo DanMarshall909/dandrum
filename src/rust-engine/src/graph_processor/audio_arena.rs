@@ -69,14 +69,15 @@ impl AudioArena {
         }
     }
 
-    /// Hold every finite sample to `range`. NaN and the infinities are left
-    /// for the module's own handling of non-finite values, which several read
-    /// as "use the default" rather than as an extreme.
+    /// Hold every finite sample to `range`. NaN and the infinities read as
+    /// the declared default, so no value outside the range reaches a module.
     pub(super) fn clamp(&mut self, buffer: BufferId, frames: usize, range: ControlRange) {
         for sample in self.slice_mut(buffer, frames) {
-            if sample.is_finite() {
-                *sample = sample.max(range.min).min(range.max);
-            }
+            *sample = if sample.is_finite() {
+                sample.max(range.min).min(range.max)
+            } else {
+                range.default
+            };
         }
     }
 

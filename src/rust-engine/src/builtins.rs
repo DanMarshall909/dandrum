@@ -416,13 +416,13 @@ fn adsr_definition() -> BuiltInModuleDefinition {
             ParameterMetadata::new(ATTACK, ParameterValueType::Number)
                 .with_default("5")
                 .with_range(0.0, 500.0)
-                .with_description("attack time in milliseconds (direct value) or 0-1 normalized"),
+                .with_description("attack time in milliseconds"),
         )
         .with_parameter(
             ParameterMetadata::new(builtin_ports::DECAY, ParameterValueType::Number)
                 .with_default("30")
-                .with_range(1.0, 5000.0)
-                .with_description("decay time in milliseconds (direct value) or 0-1 normalized"),
+                .with_range(0.0, 5000.0)
+                .with_description("decay time in milliseconds"),
         )
         .with_parameter(
             ParameterMetadata::new(SUSTAIN, ParameterValueType::Number)
@@ -434,7 +434,7 @@ fn adsr_definition() -> BuiltInModuleDefinition {
             ParameterMetadata::new(RELEASE, ParameterValueType::Number)
                 .with_default("200")
                 .with_range(0.0, 10000.0)
-                .with_description("release time in milliseconds (direct value) or 0-1 normalized"),
+                .with_description("release time in milliseconds"),
         )
 }
 

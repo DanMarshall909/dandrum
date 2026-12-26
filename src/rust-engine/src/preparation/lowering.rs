@@ -15,7 +15,6 @@ use crate::diagnostics::{Diagnostic, Severity};
 use crate::graph::{Cable, Graph, ModuleId, ModuleNode, PortDirection, PortRef, SignalType};
 use crate::kernel::POLY_DEFINITION;
 use crate::kernel::StaticValue;
-use crate::kernel::builtins::UNCLAMPED_RANGED_INPUTS;
 use crate::kernel::flatten::AtomicNode;
 use crate::kernel::flatten::FlattenedGraph;
 use crate::kernel::latency::LatencyPlan;
@@ -39,9 +38,7 @@ fn enforced_control_ranges(node: &AtomicNode) -> BTreeMap<String, ControlRange> 
     node.ports()
         .iter()
         .filter(|port| {
-            port.direction() == PortDirection::Input
-                && port.signal_type() == SignalType::Control
-                && !UNCLAMPED_RANGED_INPUTS.contains(&(node.definition(), port.name()))
+            port.direction() == PortDirection::Input && port.signal_type() == SignalType::Control
         })
         .filter_map(|port| {
             let default = port.control_default()?;
@@ -49,6 +46,7 @@ fn enforced_control_ranges(node: &AtomicNode) -> BTreeMap<String, ControlRange> 
                 let range = ControlRange {
                     min: default.min().map_or(f32::NEG_INFINITY, |min| min as f32),
                     max: default.max().map_or(f32::INFINITY, |max| max as f32),
+                    default: default.default() as f32,
                 };
                 (port.name().to_string(), range)
             })

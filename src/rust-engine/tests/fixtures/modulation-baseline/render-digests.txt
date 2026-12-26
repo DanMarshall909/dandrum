@@ -145,9 +145,9 @@ examples/patches/script-velocity-map.yaml	controls-max	velocity[0] hash=66ada9fc
 examples/patches/short-tune-with-delay.yaml	defaults	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
 examples/patches/short-tune-with-delay.yaml	controls-min	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
 examples/patches/short-tune-with-delay.yaml	controls-max	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
-examples/patches/synthetic-808-kick.yaml	defaults	master[0] hash=db4fb9f024417659 min=-0.333464 max=1.204946 sum=-779.647311; master[1] hash=db4fb9f024417659 min=-0.333464 max=1.204946 sum=-779.647311
-examples/patches/synthetic-808-kick.yaml	controls-min	master[0] hash=e6a457700c7b1144 min=-0.061134 max=0.059414 sum=-70.262407; master[1] hash=e6a457700c7b1144 min=-0.061134 max=0.059414 sum=-70.262407
-examples/patches/synthetic-808-kick.yaml	controls-max	master[0] hash=6df547c9fe47f55d min=-0.409802 max=1.215134 sum=-1016.501084; master[1] hash=6df547c9fe47f55d min=-0.409802 max=1.215134 sum=-1016.501084
+examples/patches/synthetic-808-kick.yaml	defaults	master[0] hash=64e6957a7093e0aa min=-0.333109 max=1.204430 sum=-780.446901; master[1] hash=64e6957a7093e0aa min=-0.333109 max=1.204430 sum=-780.446901
+examples/patches/synthetic-808-kick.yaml	controls-min	master[0] hash=c1c39bbf05467705 min=-0.072336 max=0.054528 sum=-59.697539; master[1] hash=c1c39bbf05467705 min=-0.072336 max=0.054528 sum=-59.697539
+examples/patches/synthetic-808-kick.yaml	controls-max	master[0] hash=be153aa3cef52a18 min=-0.411996 max=1.218374 sum=-1023.878054; master[1] hash=be153aa3cef52a18 min=-0.411996 max=1.218374 sum=-1023.878054
 examples/patches/synthetic-hats.yaml	defaults	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-hats.yaml	controls-min	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-hats.yaml	controls-max	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558

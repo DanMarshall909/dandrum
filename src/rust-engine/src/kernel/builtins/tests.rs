@@ -328,13 +328,52 @@ fn gain_declares_audio_ports_and_a_tunable_gain_control() {
 }
 
 #[test]
+fn adsr_times_are_declared_in_milliseconds() {
+    let registry = builtin_registry();
+    let adsr = registry.get(names::ADSR).expect("adsr declared");
+
+    for name in [ports::ATTACK, ports::DECAY, ports::RELEASE] {
+        let unit = port_of(adsr, name, PortDirection::Input)
+            .control_default()
+            .and_then(|control| control.unit());
+        assert_eq!(
+            unit,
+            Some(ControlDefault::UNIT_MS),
+            "'{name}' is read as milliseconds, so a host must be told so"
+        );
+    }
+}
+
+#[test]
+fn saturator_controls_are_normalized_with_neutral_defaults() {
+    let registry = builtin_registry();
+    let saturator = registry.get(names::SATURATOR).expect("saturator declared");
+
+    for (name, default) in [
+        (ports::DRIVE, SATURATOR_DRIVE_DEFAULT),
+        (ports::BIAS, SATURATOR_BIAS_DEFAULT),
+        (ports::CURVE_SELECT, SATURATOR_CURVE_SELECT_DEFAULT),
+    ] {
+        let control = port_of(saturator, name, PortDirection::Input)
+            .control_default()
+            .unwrap_or_else(|| panic!("'{name}' carries a control default"));
+        assert_eq!(control.default(), default, "default of '{name}'");
+        assert_eq!(
+            (control.min(), control.max(), control.unit()),
+            (Some(0.0), Some(1.0), Some(ControlDefault::UNIT_NORMALIZED)),
+            "'{name}' is a position from 0 to 1"
+        );
+    }
+}
+
+#[test]
 fn adsr_tunable_controls_carry_declared_defaults_and_ranges() {
     let registry = builtin_registry();
     let adsr = registry.get(names::ADSR).expect("adsr declared");
 
     for (name, default, min, max) in [
         (ports::ATTACK, 5.0, 0.0, 500.0),
-        (ports::DECAY, 30.0, ADSR_DECAY_MIN, 5000.0),
+        (ports::DECAY, 30.0, 0.0, 5000.0),
         (ports::SUSTAIN, 0.7, 0.0, 1.0),
         (ports::RELEASE, 200.0, 0.0, 10000.0),
     ] {
@@ -1150,7 +1189,6 @@ fn every_ranged_builtin_control_input_declares_a_unit() {
     let registry = builtin_registry();
 
     let lacking: Vec<String> = ranged_control_inputs(&registry)
-        .filter(|(definition, port, _)| !UNITLESS_RANGED_INPUTS.contains(&(*definition, *port)))
         .filter(|(_, _, default)| {
             !default
                 .unit()
@@ -1164,56 +1202,6 @@ fn every_ranged_builtin_control_input_declares_a_unit() {
         "a ranged control input must declare a unit from {:?}, or a host cannot tell what its \
          range measures; lacking: {lacking:?}",
         ControlDefault::UNITS
-    );
-}
-
-#[test]
-fn every_unit_exemption_names_a_ranged_input_that_has_no_unit() {
-    let registry = builtin_registry();
-
-    for exemption in UNITLESS_RANGED_INPUTS {
-        assert!(
-            ranged_control_inputs(&registry).any(|(definition, port, default)| (definition, port)
-                == exemption
-                && default.unit().is_none()),
-            "{exemption:?} is exempt only while it is ranged and has no unit"
-        );
-    }
-}
-
-#[test]
-fn only_the_adsr_time_inputs_are_exempt_from_declaring_a_unit() {
-    let exempt: BTreeSet<(&str, &str)> = UNITLESS_RANGED_INPUTS.into();
-
-    assert_eq!(
-        exempt,
-        BTreeSet::from([
-            (names::ADSR, ports::ATTACK),
-            (names::ADSR, ports::DECAY),
-            (names::ADSR, ports::RELEASE),
-        ]),
-        "the specification allows no other exemption, so a new one cannot excuse a missing unit \
-         without changing the specification (issue #62)"
-    );
-}
-
-#[test]
-fn every_clamp_exemption_names_a_ranged_builtin_control_input() {
-    let registry = builtin_registry();
-
-    let stale: Vec<String> = UNCLAMPED_RANGED_INPUTS
-        .iter()
-        .filter(|exemption| {
-            !ranged_control_inputs(&registry)
-                .any(|(definition, port, _)| (definition, port) == **exemption)
-        })
-        .map(|(definition, port)| format!("{definition}.{port}"))
-        .collect();
-
-    assert!(
-        stale.is_empty(),
-        "a clamp exemption must name a ranged control input of a built-in, because a renamed or \
-         misspelt entry silently exempts nothing; not ranged control inputs: {stale:?}"
     );
 }
 

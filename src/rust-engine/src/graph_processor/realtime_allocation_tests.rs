@@ -2845,7 +2845,7 @@ const SPECTRAL_PROBE_LEVEL: f32 = -0.25;
 
 /// Frames `VOICE_PROBE_FRAMES..` of a constant through one analysis window of
 /// that length: the Hann fade-in of the first window, then overlap-add unity.
-fn spectral_fade_in() -> [f32; VOICE_PROBE_FRAMES] {
+fn spectral_fade_in(level: f32) -> [f32; VOICE_PROBE_FRAMES] {
     voice_ramp(1, |frame| {
         let window = if frame < VOICE_PROBE_FRAMES / 2 {
             let turn = std::f32::consts::TAU * frame as f32 / VOICE_PROBE_FRAMES as f32;
@@ -2853,7 +2853,7 @@ fn spectral_fade_in() -> [f32; VOICE_PROBE_FRAMES] {
         } else {
             1.0
         };
-        SPECTRAL_PROBE_LEVEL * window
+        level * window
     })
 }
 
@@ -2884,7 +2884,7 @@ connections: []
     );
     let (latent, sounding) = outputs[0].split_at(VOICE_PROBE_FRAMES);
     assert_signal(latent, &[0.0; VOICE_PROBE_FRAMES]);
-    assert_signal(sounding, &spectral_fade_in());
+    assert_signal(sounding, &spectral_fade_in(SPECTRAL_PROBE_LEVEL));
 }
 
 #[test]
@@ -2892,7 +2892,7 @@ fn stolen_poly_spectral_voice_restarts_empty_without_realtime_allocation() {
     let [first, held, stolen] =
         held_then_stolen_voice(48_000, "probe.audio_out", &audio_voice(&spectral_module()));
     assert_signal(&first, &[0.0; VOICE_PROBE_FRAMES]);
-    assert_signal(&held, &spectral_fade_in());
+    assert_signal(&held, &spectral_fade_in(SPECTRAL_PROBE_LEVEL));
     assert_eq!(stolen, first);
 }
 
@@ -2992,4 +2992,5 @@ fn voice_intrinsics_carry_each_notes_pitch_ratio_and_velocity() {
     }
 }
 
+mod control_input_conventions;
 mod modulation_semantics;
