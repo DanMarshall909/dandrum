@@ -650,6 +650,18 @@ AC convolution-module :: Convolution renders the whole impulse response :: Conse
   fp eb90c6b59cea
   test rust:consecutive_blocks_overlap_into_a_steady_sum
 
+AC convolution-module :: Convolution spreads its work across the block :: A short callback computes only its share
+  fp 3b6d5be16810
+  test rust:a_short_callback_computes_only_its_share_of_products
+
+AC convolution-module :: Convolution spreads its work across the block :: A spread response matches direct convolution
+  fp acce7affe9e9
+  test rust:a_spread_response_matches_direct_convolution
+
+AC convolution-module :: Convolution spreads its work across the block :: Reset part-way through a block leaves silence
+  fp 568e58199afb
+  test rust:a_reset_part_way_through_a_block_leaves_silence
+
 AC convolution-module :: Convolution wet and dry signals are time-aligned :: Dry signal arrives at the declared latency
   fp 484b7f3215d9
   test rust:the_dry_signal_arrives_at_the_declared_latency

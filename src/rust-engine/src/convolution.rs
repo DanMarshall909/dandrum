@@ -9,6 +9,10 @@ use std::sync::Arc;
 /// and kept in a ring of the most recent spectra. The output block is the sum
 /// of `spectrum[k blocks ago] × partition[k]`, brought back with one inverse
 /// transform; its second half overlaps into the next block.
+///
+/// Every product but the newest uses a spectrum that is known before the block
+/// starts to fill, so those are summed evenly while it fills. The sample that
+/// completes the block is left with one product and the two transforms.
 pub struct Convolution {
     partitions: Vec<Vec<Complex<f32>>>,
     /// The spectra of the most recent input blocks, one per partition.
@@ -26,9 +30,15 @@ pub struct Convolution {
     wet: f32,
     forward: Arc<dyn Fft<f32>>,
     inverse: Arc<dyn Fft<f32>>,
-    /// Work buffers reused by every completed block, sized when built.
+    /// The spectrum of the next output block, summed while its input is
+    /// gathered. Sized when built, like `scratch`.
     accumulator: Vec<Complex<f32>>,
+    /// How many products of older blocks `accumulator` already holds.
+    older_products_summed: usize,
     scratch: Vec<Complex<f32>>,
+    /// Counts partition products, so tests can see how work is spread.
+    #[cfg(test)]
+    products_computed: usize,
 }
 
 impl Convolution {
@@ -59,7 +69,10 @@ impl Convolution {
             forward,
             inverse,
             accumulator: vec![Self::ZERO; Self::FFT_SIZE],
+            older_products_summed: 0,
             scratch: vec![Self::ZERO; scratch_len],
+            #[cfg(test)]
+            products_computed: 0,
         }
     }
 
@@ -89,6 +102,12 @@ impl Convolution {
             spectrum.fill(Self::ZERO);
         }
         self.history_head = 0;
+        self.clear_sum();
+    }
+
+    fn clear_sum(&mut self) {
+        self.accumulator.fill(Self::ZERO);
+        self.older_products_summed = 0;
     }
 
     /// Writes the spectrum of `samples`, zero-padded to the transform size.
@@ -110,6 +129,7 @@ impl Convolution {
         let wet_sample = self.output_block[self.input_pos];
         self.input_buffer[self.input_pos] = input;
         self.input_pos += 1;
+        self.sum_older_products();
 
         if self.input_pos == Self::BLOCK_SIZE {
             self.process_block();
@@ -120,6 +140,36 @@ impl Convolution {
             return dry;
         }
         dry * (1.0 - self.wet) + wet_sample * self.wet
+    }
+
+    /// Brings the sum up to the share due at this point in the block. All the
+    /// older products are in it once the block is full.
+    fn sum_older_products(&mut self) {
+        let older = self.partitions.len().saturating_sub(1);
+        let due = older * self.input_pos / Self::BLOCK_SIZE;
+        while self.older_products_summed < due {
+            self.older_products_summed += 1;
+            self.add_product(self.older_products_summed);
+        }
+    }
+
+    /// Adds the product of one partition and the input block it meets, which
+    /// is the one from `blocks_ago` blocks before the block being gathered.
+    fn add_product(&mut self, blocks_ago: usize) {
+        let partition_count = self.partitions.len();
+        let index = (self.history_head + partition_count - blocks_ago) % partition_count;
+        for ((sum, input), response) in self
+            .accumulator
+            .iter_mut()
+            .zip(&self.history[index])
+            .zip(&self.partitions[blocks_ago])
+        {
+            *sum += input * response;
+        }
+        #[cfg(test)]
+        {
+            self.products_computed += 1;
+        }
     }
 
     fn process_block(&mut self) {
@@ -135,19 +185,7 @@ impl Convolution {
             &mut self.history[self.history_head],
         );
 
-        // Partition k meets the input block from k blocks ago.
-        self.accumulator.fill(Self::ZERO);
-        for (blocks_ago, partition) in self.partitions.iter().enumerate() {
-            let index = (self.history_head + partition_count - blocks_ago) % partition_count;
-            for ((sum, input), response) in self
-                .accumulator
-                .iter_mut()
-                .zip(&self.history[index])
-                .zip(partition)
-            {
-                *sum += input * response;
-            }
-        }
+        self.add_product(0);
         self.history_head = (self.history_head + 1) % partition_count;
 
         self.inverse
@@ -166,6 +204,7 @@ impl Convolution {
             *output = now.re * scale + *overlap;
             *overlap = next.re * scale;
         }
+        self.clear_sum();
     }
 }
 
@@ -351,6 +390,87 @@ mod tests {
         assert_eq!(
             allocations, 0,
             "because every buffer is sized when the response is loaded"
+        );
+    }
+
+    /// Repeatable signed noise between -0.5 and 0.5.
+    fn noise(seed: u32, len: usize) -> Vec<f32> {
+        let mut state = seed;
+        (0..len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                state as f32 / u32::MAX as f32 - 0.5
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_spread_response_matches_direct_convolution() {
+        const TAPS: usize = 5 * LATENCY + 77;
+        const FRAMES: usize = 8 * LATENCY;
+        let ir: Vec<f32> = noise(7, TAPS).iter().map(|tap| tap * 0.05).collect();
+        let input = noise(99, FRAMES);
+        let mut conv = convolution(ir.clone(), 1.0);
+
+        let output: Vec<f32> = input.iter().map(|sample| conv.process(*sample)).collect();
+
+        for (frame, sample) in output.iter().enumerate() {
+            let expected: f64 = frame.checked_sub(LATENCY).map_or(0.0, |newest| {
+                (0..=newest.min(TAPS - 1))
+                    .map(|tap| f64::from(ir[tap]) * f64::from(input[newest - tap]))
+                    .sum()
+            });
+            assert!(
+                (f64::from(*sample) - expected).abs() < 1e-4,
+                "because every partition meets its own input block: frame {frame} was {sample}, expected {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reset_part_way_through_a_block_leaves_silence() {
+        let mut conv = convolution(noise(7, 5 * LATENCY), 0.5);
+        for sample in noise(99, 3 * LATENCY + LATENCY / 2) {
+            conv.process(sample);
+        }
+
+        conv.reset();
+        let output: Vec<f32> = (0..8 * LATENCY).map(|_| conv.process(0.0)).collect();
+
+        assert_sparse(
+            &output,
+            &[],
+            "because reset drops a partly summed output block",
+        );
+    }
+
+    #[test]
+    fn a_short_callback_computes_only_its_share_of_products() {
+        const PARTITIONS: usize = 41;
+        const CALLBACK: usize = 32;
+        /// 32/512 of the 40 older products, rounded up, plus the newest one.
+        const MOST_PRODUCTS: usize = 4;
+        const BLOCKS: usize = 3;
+        let mut conv = convolution(vec![0.01; PARTITIONS * LATENCY], 1.0);
+
+        for callback in 0..BLOCKS * LATENCY / CALLBACK {
+            let before = conv.products_computed;
+            for _ in 0..CALLBACK {
+                conv.process(1.0);
+            }
+            let products = conv.products_computed - before;
+            assert!(
+                products <= MOST_PRODUCTS,
+                "because the block's work is spread evenly: callback {callback} computed {products} products"
+            );
+        }
+
+        assert_eq!(
+            conv.products_computed,
+            BLOCKS * PARTITIONS,
+            "because every partition still contributes once to every block"
         );
     }
 
