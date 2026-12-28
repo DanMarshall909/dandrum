@@ -5,11 +5,13 @@
 
 use super::*;
 
-/// A constant this quiet puts every bin of a 16-frame Hann window below the
-/// default -40 dB gate threshold: the largest is `8 / 1024`, about -42 dB.
-const QUIET_LEVEL: f32 = 1.0 / 1024.0;
-/// A constant this loud puts its three non-zero bins (4, 2 and 2) above 0 dB.
-const LOUD_LEVEL: f32 = -0.5;
+/// About -42 dBFS, just below the default gate threshold of -40 dB. Every
+/// non-zero bin of a constant reads the constant's own level.
+const QUIET_LEVEL: f32 = 1.0 / 128.0;
+/// About -36 dBFS, just above the default gate threshold.
+const AUDIBLE_LEVEL: f32 = 1.0 / 64.0;
+/// About +6 dBFS, above the highest threshold.
+const LOUD_LEVEL: f32 = -2.0;
 
 /// Two blocks of the constant `level` through a spectral gate whose
 /// `threshold` input is `threshold`, or unconnected when `None`.
@@ -44,6 +46,10 @@ connections:{cable}"#
 #[test]
 fn an_unconnected_spectral_threshold_gates_at_minus_forty_decibels() {
     assert_signal(&gated(QUIET_LEVEL, None), &[0.0; 2 * VOICE_PROBE_FRAMES]);
+    assert_signal(
+        &gated(AUDIBLE_LEVEL, None)[VOICE_PROBE_FRAMES..],
+        &spectral_fade_in(AUDIBLE_LEVEL),
+    );
 }
 
 #[test]
@@ -55,7 +61,7 @@ fn a_spectral_threshold_in_decibels_below_the_signal_lets_it_through() {
     assert_signal(sounding, &spectral_fade_in(QUIET_LEVEL));
 }
 
-/// Unclamped, 40 dB is a bin magnitude of 100 and would gate every bin.
+/// Unclamped, 40 dBFS is far above the signal and would gate every bin.
 #[test]
 fn a_spectral_threshold_above_its_range_reads_as_zero_decibels() {
     let rendered = gated(LOUD_LEVEL, Some(40.0));
