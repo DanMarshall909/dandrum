@@ -1070,8 +1070,10 @@ pub(super) fn process_script_state(
     control_inputs: BTreeMap<String, f32>,
     frames: usize,
 ) -> ModuleOutputs {
+    let mut events = events_in.to_vec();
+    events.sort_by_key(|event| event.frame_offset);
     let input = ScriptProcessInput::new(
-        events_in.iter().map(|event| event.event.clone()).collect(),
+        events,
         control_inputs,
         ScriptExecutionContext::new(1_000),
         script_state.clone(),
@@ -1084,16 +1086,14 @@ pub(super) fn process_script_state(
     *script_state = script_output.state;
 
     let mut outputs = ModuleOutputs::empty();
-    for (port, events) in script_output.events {
-        let block_events: Vec<BlockEvent> = events
-            .into_iter()
-            .map(|event| BlockEvent {
-                frame_offset: 0,
-                event,
-            })
-            .collect();
-        outputs.events.extend(block_events.clone());
-        outputs.event_ports.insert(port, block_events);
+    let last_frame = frames.saturating_sub(1) as u32;
+    for (port, mut events) in script_output.events {
+        for event in &mut events {
+            event.frame_offset = event.frame_offset.min(last_frame);
+        }
+        events.sort_by_key(|event| event.frame_offset);
+        outputs.events.extend(events.clone());
+        outputs.event_ports.insert(port, events);
     }
 
     for (port, value) in script_output.controls {

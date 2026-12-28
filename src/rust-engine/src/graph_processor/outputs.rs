@@ -1,12 +1,6 @@
 use std::collections::HashMap;
 
-use crate::script::ScriptEvent;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct BlockEvent {
-    pub(crate) frame_offset: u32,
-    pub(crate) event: ScriptEvent,
-}
+pub(crate) use crate::script::BlockEvent;
 
 pub(super) struct ModuleOutputs {
     #[cfg(test)]

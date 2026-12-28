@@ -2618,6 +2618,26 @@ AC script-modules :: Script deterministic execution :: Script produces identical
   fp 359c7d713df6
   todo not yet mapped to a test
 
+AC script-modules :: Script events keep their position in the block :: A new event without an offset starts the block
+  fp 12647fb0f852
+  test rust:a_new_script_event_without_an_offset_starts_the_block
+
+AC script-modules :: Script events keep their position in the block :: A routed note keeps its frame at any block size
+  fp bcec1e86e7f4
+  test rust:a_note_routed_through_a_script_keeps_its_frame_at_any_block_size
+
+AC script-modules :: Script events keep their position in the block :: A script moves an event within the block
+  fp ad84d4eb7ede
+  test rust:a_script_moves_an_event_within_the_block
+
+AC script-modules :: Script events keep their position in the block :: Events emitted out of order take effect in time order
+  fp 1637383d310b
+  test rust:script_events_emitted_out_of_order_take_effect_in_time_order
+
+AC script-modules :: Script events keep their position in the block :: Events from several ports arrive in time order
+  fp 90939599431d
+  test rust:script_events_from_several_ports_arrive_in_time_order
+
 AC script-modules :: Script execution is bounded :: Script cannot access filesystem during render
   fp af21b0a38a9d
   todo not yet mapped to a test

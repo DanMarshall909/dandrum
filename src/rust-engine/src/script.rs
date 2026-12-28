@@ -13,9 +13,12 @@ pub const DEFAULT_SCRIPT_MAX_STATE_ENTRIES: usize = 128;
 pub const DEFAULT_SCRIPT_MAX_KEY_LENGTH: usize = 64;
 pub const DEFAULT_SCRIPT_MAX_DYNAMIC_VALUE_SIZE: usize = 1024;
 
+/// The field of a script's event that holds its frame within the block.
+const EVENT_OFFSET_FIELD: &str = "offset";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptProcessInput {
-    events: Vec<ScriptEvent>,
+    events: Vec<BlockEvent>,
     controls: BTreeMap<String, f32>,
     context: ScriptExecutionContext,
     state: ScriptModuleState,
@@ -23,7 +26,7 @@ pub struct ScriptProcessInput {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ScriptProcessOutput {
-    pub events: BTreeMap<String, Vec<ScriptEvent>>,
+    pub events: BTreeMap<String, Vec<BlockEvent>>,
     pub controls: BTreeMap<String, f32>,
     pub state: ScriptModuleState,
 }
@@ -60,9 +63,9 @@ struct DandrumScriptContext {
 
 #[derive(Clone, Debug)]
 struct DandrumScriptContextData {
-    input_events: Vec<ScriptEvent>,
+    input_events: Vec<BlockEvent>,
     input_controls: BTreeMap<String, f32>,
-    output_events: BTreeMap<String, Vec<ScriptEvent>>,
+    output_events: BTreeMap<String, Vec<BlockEvent>>,
     output_controls: BTreeMap<String, f32>,
     state: ScriptModuleState,
     event_outputs: BTreeSet<String>,
@@ -190,7 +193,7 @@ impl DandrumScriptContext {
             .expect("script context mutex should not be poisoned")
             .input_events
             .iter()
-            .map(script_event_to_dynamic)
+            .map(block_event_to_dynamic)
             .collect()
     }
 
@@ -227,7 +230,7 @@ impl DandrumScriptContext {
             return;
         }
 
-        if let Some(event) = dynamic_map_to_script_event(&event) {
+        if let Some(event) = dynamic_map_to_block_event(&event) {
             events.push(event);
         }
     }
@@ -323,9 +326,13 @@ fn register_script_context_api(engine: &mut rhai::Engine) {
     engine.register_fn("state_set", DandrumScriptContext::state_set);
 }
 
-fn script_event_to_dynamic(event: &ScriptEvent) -> rhai::Dynamic {
+fn block_event_to_dynamic(event: &BlockEvent) -> rhai::Dynamic {
     let mut map = rhai::Map::new();
-    match event {
+    map.insert(
+        EVENT_OFFSET_FIELD.into(),
+        i64::from(event.frame_offset).into(),
+    );
+    match &event.event {
         ScriptEvent::NoteOn { note, velocity } => {
             map.insert("type".into(), "note_on".into());
             map.insert("note".into(), i64::from(*note).into());
@@ -337,6 +344,19 @@ fn script_event_to_dynamic(event: &ScriptEvent) -> rhai::Dynamic {
         }
     }
     map.into()
+}
+
+/// An event without an offset starts the block. The caller, which knows the
+/// block's length, moves later offsets back into it.
+fn dynamic_map_to_block_event(map: &rhai::Map) -> Option<BlockEvent> {
+    let offset = match map.get(EVENT_OFFSET_FIELD) {
+        Some(offset) => offset.clone().try_cast::<i64>()?,
+        None => 0,
+    };
+    Some(BlockEvent {
+        frame_offset: offset.clamp(0, i64::from(u32::MAX)) as u32,
+        event: dynamic_map_to_script_event(map)?,
+    })
 }
 
 fn dynamic_map_to_script_event(map: &rhai::Map) -> Option<ScriptEvent> {
@@ -400,9 +420,16 @@ pub enum ScriptEvent {
     NoteOff { note: u8 },
 }
 
+/// An event at a frame within the current block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockEvent {
+    pub frame_offset: u32,
+    pub event: ScriptEvent,
+}
+
 impl ScriptProcessInput {
     pub fn new(
-        events: Vec<ScriptEvent>,
+        events: Vec<BlockEvent>,
         controls: BTreeMap<String, f32>,
         context: ScriptExecutionContext,
         state: ScriptModuleState,
@@ -415,7 +442,7 @@ impl ScriptProcessInput {
         }
     }
 
-    pub fn events(&self) -> &[ScriptEvent] {
+    pub fn events(&self) -> &[BlockEvent] {
         &self.events
     }
 
@@ -623,6 +650,16 @@ fn rhai_error_to_script_error(
 mod tests {
     use super::*;
 
+    fn at_block_start(events: Vec<ScriptEvent>) -> Vec<BlockEvent> {
+        events
+            .into_iter()
+            .map(|event| BlockEvent {
+                frame_offset: 0,
+                event,
+            })
+            .collect()
+    }
+
     struct AccentRuntime;
 
     impl ScriptRuntime for AccentRuntime {
@@ -633,7 +670,7 @@ mod tests {
             input.context_mut().spend(1)?;
 
             let accent = input.events().iter().any(
-                |event| matches!(event, ScriptEvent::NoteOn { velocity, .. } if *velocity > 100),
+                |event| matches!(event.event, ScriptEvent::NoteOn { velocity, .. } if velocity > 100),
             );
 
             Ok(ScriptProcessOutput {
@@ -650,10 +687,10 @@ mod tests {
 
         let output = runtime
             .process(ScriptProcessInput::new(
-                vec![ScriptEvent::NoteOn {
+                at_block_start(vec![ScriptEvent::NoteOn {
                     note: 60,
                     velocity: 127,
-                }],
+                }]),
                 BTreeMap::from([("threshold".to_string(), 0.75)]),
                 ScriptExecutionContext::new(1_000),
                 ScriptModuleState::default(),
@@ -738,7 +775,7 @@ mod tests {
 
         let output = runtime
             .process(ScriptProcessInput::new(
-                vec![
+                at_block_start(vec![
                     ScriptEvent::NoteOn {
                         note: 36,
                         velocity: 100,
@@ -747,7 +784,7 @@ mod tests {
                         note: 38,
                         velocity: 100,
                     },
-                ],
+                ]),
                 BTreeMap::new(),
                 ScriptExecutionContext::new(1_000),
                 ScriptModuleState::default(),
@@ -756,10 +793,10 @@ mod tests {
 
         assert_eq!(
             output.events["kick"],
-            vec![ScriptEvent::NoteOn {
+            at_block_start(vec![ScriptEvent::NoteOn {
                 note: 36,
                 velocity: 100,
-            }]
+            }])
         );
     }
 
@@ -950,7 +987,7 @@ mod tests {
 
         let error = runtime
             .process(ScriptProcessInput::new(
-                vec![
+                at_block_start(vec![
                     ScriptEvent::NoteOn {
                         note: 36,
                         velocity: 100,
@@ -959,7 +996,7 @@ mod tests {
                         note: 38,
                         velocity: 100,
                     },
-                ],
+                ]),
                 BTreeMap::new(),
                 ScriptExecutionContext::new(1_000),
                 ScriptModuleState::default(),
@@ -1123,9 +1160,9 @@ mod tests {
                 controls.insert("previous_note".to_string(), note);
             }
 
-            let events: Vec<ScriptEvent> = input.events().to_vec();
+            let events: Vec<BlockEvent> = input.events().to_vec();
             for event in events {
-                if let ScriptEvent::NoteOn { note, .. } = event {
+                if let ScriptEvent::NoteOn { note, .. } = event.event {
                     input
                         .state_mut()
                         .insert("last_note", ScriptValue::Number(f32::from(note)));
@@ -1146,10 +1183,10 @@ mod tests {
 
         let first_output = runtime
             .process(ScriptProcessInput::new(
-                vec![ScriptEvent::NoteOn {
+                at_block_start(vec![ScriptEvent::NoteOn {
                     note: 64,
                     velocity: 100,
-                }],
+                }]),
                 BTreeMap::new(),
                 ScriptExecutionContext::new(1_000),
                 ScriptModuleState::default(),

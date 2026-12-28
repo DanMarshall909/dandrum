@@ -2993,6 +2993,198 @@ fn script_renders_offline_and_is_refused_in_realtime() {
     );
 }
 
+/// What a test script's `fired` output drives: the port it maps to `output`,
+/// and its module. Blocks are split at every note when a patch has a `poly`.
+struct ScriptTarget {
+    output: &'static str,
+    signal: &'static str,
+    module: String,
+    input: &'static str,
+}
+
+fn impulse_target() -> ScriptTarget {
+    ScriptTarget {
+        output: "target.audio",
+        signal: "audio",
+        module: "{ id: target, type: impulse }".to_string(),
+        input: "target.trigger",
+    }
+}
+
+fn voice_target() -> ScriptTarget {
+    ScriptTarget {
+        output: "target.held",
+        signal: "control",
+        module: format!(
+            "{{ id: target, type: poly, static: {{ definition: held_voice, max_voices: 1, allocation: {} }} }}",
+            crate::kernel::POLY_ALLOCATION_OLDEST_STEAL
+        ),
+        input: "target.notes",
+    }
+}
+
+/// The frames at which a script's target is not silent. The script's inputs
+/// `middle_c` and `d` each receive one of the two notes.
+fn script_target_frames(
+    target: &ScriptTarget,
+    process_body: &str,
+    block_frames: u32,
+    notes: &[(u64, u8)],
+) -> Vec<usize> {
+    const FRAMES: usize = 64;
+    let ScriptTarget {
+        output,
+        signal,
+        module,
+        input,
+    } = target;
+    let yaml = format!(
+        r#"
+ports:
+  - {{ name: output, direction: output, signal: {signal}, channels: 1, maps_from: {output} }}
+module_definitions:
+  - type: held_voice
+    ports:
+      - {{ name: held, direction: output, signal: control, channels: 1, maps_from: note.velocity }}
+    modules:
+      - {{ id: note, type: note_to_control }}
+    connections:
+      - {{ from: voice.gate, to: note.events }}
+  - type: router
+    implementation: script
+    static_params:
+      - {{ name: language, type: enum, default: rhai, allowed_values: [rhai] }}
+      - {{ name: source, type: string }}
+    ports:
+      - {{ name: middle_c, direction: input, signal: event, channels: 1 }}
+      - {{ name: d, direction: input, signal: event, channels: 1 }}
+      - {{ name: fired, direction: output, signal: event, channels: 1 }}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: only_c, type: event_filter, static: {{ note: 60 }} }}
+  - {{ id: only_d, type: event_filter, static: {{ note: 62 }} }}
+  - id: probe
+    type: router
+    static:
+      source: "fn process(ctx) {{ {process_body} }}"
+  - {module}
+connections:
+  - {{ from: midi.events, to: only_c.events_in }}
+  - {{ from: midi.events, to: only_d.events_in }}
+  - {{ from: only_c.events_out, to: probe.middle_c }}
+  - {{ from: only_d.events_out, to: probe.d }}
+  - {{ from: probe.fired, to: {input} }}
+"#
+    );
+    let patch = load_kernel_patch_str(&yaml).expect("script patch parses");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: block_frames,
+        duration_frames: FRAMES as u64,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("script patch prepares");
+    let events = notes
+        .iter()
+        .map(|&(frame, note)| {
+            crate::core::TimedInputEvent::new(
+                frame,
+                crate::script::ScriptEvent::NoteOn {
+                    note,
+                    velocity: 100,
+                },
+            )
+        })
+        .collect();
+    let buses = render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
+        .expect("script patch renders offline");
+    let samples = &buses[0].1[0];
+    (0..FRAMES).filter(|&frame| samples[frame] != 0.0).collect()
+}
+
+fn script_hit_frames(process_body: &str, notes: &[(u64, u8)]) -> Vec<usize> {
+    script_target_frames(&impulse_target(), process_body, 64, notes)
+}
+
+const PASS_EVENTS_ON: &str = "for event in ctx.events { ctx.emit(`fired`, event); }";
+
+#[test]
+fn a_note_routed_through_a_script_keeps_its_frame_at_any_block_size() {
+    for block_frames in [4, 8, 64] {
+        let first_frame = |target: &ScriptTarget| {
+            script_target_frames(target, PASS_EVENTS_ON, block_frames, &[(21, 60)])
+                .first()
+                .copied()
+        };
+        assert_eq!(
+            [first_frame(&impulse_target()), first_frame(&voice_target())],
+            [Some(21); 2],
+            "a script must not move a note to the start of its {block_frames}-frame block"
+        );
+    }
+}
+
+#[test]
+fn script_events_from_several_ports_arrive_in_time_order() {
+    assert_eq!(
+        script_hit_frames("ctx.emit(`fired`, ctx.events[0]);", &[(1, 62), (3, 60)]),
+        [1],
+        "the earliest event comes first, whichever port it arrived on"
+    );
+}
+
+#[test]
+fn a_script_moves_an_event_within_the_block() {
+    for (offset, expected, reason) in [
+        ("event.offset + 2", 5, "an event moves with its offset"),
+        (
+            "event.offset - 100",
+            0,
+            "the block's first frame is the earliest",
+        ),
+        (
+            "event.offset + 100",
+            63,
+            "the block's last frame is the latest",
+        ),
+        ("9000000000000000000", 63, "no integer is too large"),
+    ] {
+        let body = format!(
+            "for event in ctx.events {{ event.offset = {offset}; ctx.emit(`fired`, event); }}"
+        );
+        assert_eq!(script_hit_frames(&body, &[(3, 60)]), [expected], "{reason}");
+    }
+}
+
+#[test]
+fn script_events_emitted_out_of_order_take_effect_in_time_order() {
+    let body = "ctx.emit(`fired`, #{ type: `note_off`, note: 60, offset: 9 }); ctx.emit(`fired`, #{ type: `note_on`, note: 60, velocity: 100, offset: 2 });";
+
+    let held = script_target_frames(&voice_target(), body, 64, &[]);
+
+    assert_eq!(
+        held,
+        (2..9).collect::<Vec<_>>(),
+        "a note-off emitted before its note-on must still release the voice"
+    );
+}
+
+#[test]
+fn a_new_script_event_without_an_offset_starts_the_block() {
+    let emit = |fields: &str| {
+        let body = format!(
+            "if ctx.events.len() > 0 {{ ctx.emit(`fired`, #{{ type: `note_on`, note: 60, velocity: 100{fields} }}); }}"
+        );
+        script_hit_frames(&body, &[(3, 60)])
+    };
+
+    assert_eq!(emit(""), [0]);
+    assert_eq!(
+        emit(", offset: 1.5"),
+        [0usize; 0],
+        "an offset that is not an integer discards the event, like any other field of the wrong type"
+    );
+}
+
 #[test]
 fn voice_intrinsics_carry_each_notes_pitch_ratio_and_velocity() {
     let render = |intrinsic: &str| {
