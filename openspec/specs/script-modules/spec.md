@@ -190,7 +190,7 @@ Script failures SHALL not panic the graph processor or terminate rendering.
 
 ### Requirement: Script events keep their position in the block
 
-Each event a script reads SHALL carry `offset`, its frame within the block, and SHALL come in time order across all input ports. An emitted event SHALL be placed at its `offset`. In a patch with a `poly` module the engine splits a block at each note it receives, and each part is a block of its own to the script.
+Each event a script reads SHALL carry `offset`, its frame within the block, and SHALL come in time order across all input ports. An emitted event SHALL be placed at its `offset`. In a patch with a `poly` module the engine splits a block at each MIDI note, and each part is a block of its own to the script.
 
 #### Scenario: A routed note keeps its frame at any block size
 
@@ -211,6 +211,11 @@ Each event a script reads SHALL carry `offset`, its frame within the block, and 
 
 - **WHEN** a script emits a note-off at frame 9 and then the matching note-on at frame 2 to a `poly` module
 - **THEN** the voice SHALL be held from frame 2 up to frame 9
+
+#### Scenario: A scripted note plays like a MIDI note
+
+- **WHEN** a script emits notes at several frames of one block to a `poly` module, stealing a held voice
+- **THEN** every voice SHALL render exactly as if the same notes had arrived by MIDI at those frames
 
 #### Scenario: A new event without an offset starts the block
 

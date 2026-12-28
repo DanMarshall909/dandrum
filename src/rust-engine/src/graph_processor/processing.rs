@@ -1091,7 +1091,6 @@ pub(super) fn process_script_state(
         for event in &mut events {
             event.frame_offset = event.frame_offset.min(last_frame);
         }
-        events.sort_by_key(|event| event.frame_offset);
         outputs.events.extend(events.clone());
         outputs.event_ports.insert(port, events);
     }

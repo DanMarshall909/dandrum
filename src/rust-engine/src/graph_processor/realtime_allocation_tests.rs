@@ -3002,6 +3002,8 @@ struct ScriptTarget {
     input: &'static str,
 }
 
+const HELD_PITCH: &str = "target.held_pitch";
+
 fn impulse_target() -> ScriptTarget {
     ScriptTarget {
         output: "target.audio",
@@ -3011,9 +3013,11 @@ fn impulse_target() -> ScriptTarget {
     }
 }
 
-fn voice_target() -> ScriptTarget {
+/// One voice. `held_pitch` is its pitch ratio while its gate is open, and
+/// `velocity` its velocity, which does not follow the gate.
+fn voice_target(output: &'static str) -> ScriptTarget {
     ScriptTarget {
-        output: "target.held",
+        output,
         signal: "control",
         module: format!(
             "{{ id: target, type: poly, static: {{ definition: held_voice, max_voices: 1, allocation: {} }} }}",
@@ -3023,14 +3027,14 @@ fn voice_target() -> ScriptTarget {
     }
 }
 
-/// The frames at which a script's target is not silent. The script's inputs
-/// `middle_c` and `d` each receive one of the two notes.
-fn script_target_frames(
+/// What a script's target puts out. The script's inputs `middle_c` and `d`
+/// each receive one of the two notes, at full velocity.
+fn script_target_samples(
     target: &ScriptTarget,
     process_body: &str,
     block_frames: u32,
     notes: &[(u64, u8)],
-) -> Vec<usize> {
+) -> Vec<f32> {
     const FRAMES: usize = 64;
     let ScriptTarget {
         output,
@@ -3045,11 +3049,17 @@ ports:
 module_definitions:
   - type: held_voice
     ports:
-      - {{ name: held, direction: output, signal: control, channels: 1, maps_from: note.velocity }}
+      - {{ name: held_pitch, direction: output, signal: control, channels: 1, maps_from: pitch.value }}
+      - {{ name: velocity, direction: output, signal: control, channels: 1, maps_from: velocity.sum }}
     modules:
       - {{ id: note, type: note_to_control }}
+      - {{ id: pitch, type: control_multiply }}
+      - {{ id: velocity, type: control_mixer }}
     connections:
       - {{ from: voice.gate, to: note.events }}
+      - {{ from: note.velocity, to: pitch.base }}
+      - {{ from: voice.note, to: pitch.factor }}
+      - {{ from: voice.velocity, to: velocity.inputs }}
   - type: router
     implementation: script
     static_params:
@@ -3090,15 +3100,29 @@ connections:
                 frame,
                 crate::script::ScriptEvent::NoteOn {
                     note,
-                    velocity: 100,
+                    velocity: 127,
                 },
             )
         })
         .collect();
     let buses = render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
         .expect("script patch renders offline");
-    let samples = &buses[0].1[0];
-    (0..FRAMES).filter(|&frame| samples[frame] != 0.0).collect()
+    buses[0].1[0].clone()
+}
+
+/// The frames at which a script's target is not silent.
+fn script_target_frames(
+    target: &ScriptTarget,
+    process_body: &str,
+    block_frames: u32,
+    notes: &[(u64, u8)],
+) -> Vec<usize> {
+    script_target_samples(target, process_body, block_frames, notes)
+        .iter()
+        .enumerate()
+        .filter(|&(_, sample)| *sample != 0.0)
+        .map(|(frame, _)| frame)
+        .collect()
 }
 
 fn script_hit_frames(process_body: &str, notes: &[(u64, u8)]) -> Vec<usize> {
@@ -3116,7 +3140,10 @@ fn a_note_routed_through_a_script_keeps_its_frame_at_any_block_size() {
                 .copied()
         };
         assert_eq!(
-            [first_frame(&impulse_target()), first_frame(&voice_target())],
+            [
+                first_frame(&impulse_target()),
+                first_frame(&voice_target(HELD_PITCH))
+            ],
             [Some(21); 2],
             "a script must not move a note to the start of its {block_frames}-frame block"
         );
@@ -3146,7 +3173,7 @@ fn a_script_moves_an_event_within_the_block() {
             63,
             "the block's last frame is the latest",
         ),
-        ("9000000000000000000", 63, "no integer is too large"),
+        ("9000000000000000000", 63, "so is any later frame"),
     ] {
         let body = format!(
             "for event in ctx.events {{ event.offset = {offset}; ctx.emit(`fired`, event); }}"
@@ -3159,13 +3186,180 @@ fn a_script_moves_an_event_within_the_block() {
 fn script_events_emitted_out_of_order_take_effect_in_time_order() {
     let body = "ctx.emit(`fired`, #{ type: `note_off`, note: 60, offset: 9 }); ctx.emit(`fired`, #{ type: `note_on`, note: 60, velocity: 100, offset: 2 });";
 
-    let held = script_target_frames(&voice_target(), body, 64, &[]);
+    let held = script_target_frames(&voice_target(HELD_PITCH), body, 64, &[]);
 
     assert_eq!(
         held,
         (2..9).collect::<Vec<_>>(),
         "a note-off emitted before its note-on must still release the voice"
     );
+}
+
+/// Each change of a signal as the frame and its new value, from silence.
+fn changes(samples: &[f32]) -> Vec<(usize, f32)> {
+    let mut previous = 0.0;
+    let mut changes = Vec::new();
+    for (frame, &sample) in samples.iter().enumerate() {
+        if sample != previous {
+            changes.push((frame, sample));
+            previous = sample;
+        }
+    }
+    changes
+}
+
+#[test]
+fn a_scripted_note_takes_over_a_voice_at_its_own_frame() {
+    const EMIT_TWO_NOTES: &str = "ctx.emit(`fired`, #{ type: `note_on`, note: 60, velocity: 127, offset: 5 }); ctx.emit(`fired`, #{ type: `note_on`, note: 72, velocity: 127, offset: 30 });";
+    const EMIT_A_GAP: &str = "ctx.emit(`fired`, #{ type: `note_on`, note: 60, velocity: 127 }); ctx.emit(`fired`, #{ type: `note_off`, note: 60, offset: 10 }); ctx.emit(`fired`, #{ type: `note_on`, note: 72, velocity: 127, offset: 30 });";
+    const DELAY_BY_8: &str =
+        "for event in ctx.events { event.offset += 8; ctx.emit(`fired`, event); }";
+    let d_ratio = 2.0f32.powf(2.0 / 12.0);
+
+    for (output, body, notes, expected, reason) in [
+        (
+            HELD_PITCH,
+            EMIT_TWO_NOTES,
+            &[][..],
+            vec![(5, 1.0), (30, 2.0)],
+            "the first note keeps its pitch until the second one steals its voice",
+        ),
+        (
+            HELD_PITCH,
+            EMIT_A_GAP,
+            &[],
+            vec![(0, 1.0), (10, 0.0), (30, 2.0)],
+            "a released note keeps its pitch until the next one",
+        ),
+        (
+            HELD_PITCH,
+            DELAY_BY_8,
+            &[(0, 60), (32, 62)],
+            vec![(8, 1.0), (40, d_ratio)],
+            "a held note sounds until the delayed note replaces it",
+        ),
+        (
+            "target.velocity",
+            DELAY_BY_8,
+            &[(0, 60)],
+            vec![(8, 1.0)],
+            "a voice's controls start with its note",
+        ),
+    ] {
+        let block_frames = if notes.is_empty() { 64 } else { 32 };
+        let samples = script_target_samples(&voice_target(output), body, block_frames, notes);
+        assert_eq!(changes(&samples), expected, "{reason}");
+    }
+}
+
+/// Two voices whose outputs depend on their gate, a second event input, a
+/// moving control input and the block clock, which times an envelope's release.
+/// `source` is the module output that plays them.
+fn render_played_by(source: &str, notes: Vec<crate::core::TimedInputEvent>) -> Vec<Vec<f32>> {
+    let yaml = format!(
+        r#"
+ports:
+  - {{ name: level, direction: output, signal: control, channels: 1, maps_from: voices.level }}
+  - {{ name: gated, direction: output, signal: audio, channels: 1, maps_from: voices.gated }}
+  - {{ name: forwarded, direction: output, signal: audio, channels: 1, maps_from: voices.forwarded }}
+module_definitions:
+  - type: probe_voice
+    ports:
+      - {{ name: sweep, direction: input, signal: control, channels: 1, maps_to: level.factor }}
+      - {{ name: trigger, direction: input, signal: event, channels: 1, maps_to: forwarded.trigger }}
+      - {{ name: level, direction: output, signal: control, channels: 1, maps_from: level.value }}
+      - {{ name: gated, direction: output, signal: audio, channels: 1, maps_from: gated.audio }}
+      - {{ name: forwarded, direction: output, signal: audio, channels: 1, maps_from: forwarded.audio }}
+    modules:
+      - {{ id: envelope, type: adsr, defaults: {{ attack: 1.5, decay: 1.5, sustain: 0.5, release: 2 }} }}
+      - {{ id: level, type: control_multiply }}
+      - {{ id: gated, type: impulse }}
+      - {{ id: forwarded, type: impulse }}
+    connections:
+      - {{ from: voice.gate, to: envelope.gate }}
+      - {{ from: voice.gate, to: gated.trigger }}
+      - {{ from: envelope.value, to: level.base }}
+  - type: tune
+    implementation: script
+    static_params:
+      - {{ name: language, type: enum, default: rhai, allowed_values: [rhai] }}
+      - {{ name: source, type: string }}
+    ports:
+      - {{ name: fired, direction: output, signal: event, channels: 1 }}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - id: tune
+    type: tune
+    static:
+      source: |
+        fn process(ctx) {{
+          if ctx.state_get("played") == 0.0 {{
+            ctx.emit("fired", #{{ type: "note_on", note: 60, velocity: 100, offset: 5 }});
+            ctx.emit("fired", #{{ type: "note_on", note: 64, velocity: 100, offset: 20 }});
+            ctx.emit("fired", #{{ type: "note_off", note: 64, offset: 37 }});
+            ctx.emit("fired", #{{ type: "note_on", note: 72, velocity: 100, offset: 50 }});
+          }}
+          ctx.state_set("played", 1.0);
+        }}
+  - {{ id: sweep, type: lfo, defaults: {{ rate: 100 }} }}
+  - {{ id: voices, type: poly, static: {{ definition: probe_voice, max_voices: 2, allocation: {} }} }}
+connections:
+  - {{ from: sweep.value, to: voices.sweep }}
+  - {{ from: {source}, to: voices.notes }}
+  - {{ from: {source}, to: voices.trigger }}
+"#,
+        crate::kernel::POLY_ALLOCATION_OLDEST_STEAL
+    );
+    let patch = load_kernel_patch_str(&yaml).expect("probe patch parses");
+    let settings = RenderSettings {
+        sample_rate_hz: 48_000,
+        block_size_frames: 64,
+        duration_frames: 192,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("probe patch prepares");
+    render_kernel_offline_named(&prepared, notes, &PreparedSamplerAssets::empty())
+        .expect("probe patch renders offline")
+        .into_iter()
+        .map(|(_, mut channels)| channels.remove(0))
+        .collect()
+}
+
+#[test]
+fn scripted_notes_render_like_the_same_notes_from_midi() {
+    use crate::core::TimedInputEvent;
+    use crate::script::ScriptEvent::{NoteOff, NoteOn};
+    let on = |frame, note| {
+        TimedInputEvent::new(
+            frame,
+            NoteOn {
+                note,
+                velocity: 100,
+            },
+        )
+    };
+
+    let from_midi = render_played_by(
+        "midi.events",
+        vec![
+            on(5, 60),
+            on(20, 64),
+            TimedInputEvent::new(37, NoteOff { note: 64 }),
+            on(50, 72),
+        ],
+    );
+    let from_script = render_played_by("tune.fired", Vec::new());
+
+    assert_eq!(
+        changes(&from_midi[1]).len(),
+        8,
+        "every note opens or closes one gate, and the last one also steals a voice"
+    );
+    for (bus, name) in ["level", "gated", "forwarded"].iter().enumerate() {
+        assert_eq!(
+            from_script[bus], from_midi[bus],
+            "a voice must not be able to tell a scripted note from a MIDI one: {name}"
+        );
+    }
 }
 
 #[test]

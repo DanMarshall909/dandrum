@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::builtins::module_kind::ModuleKind;
 use crate::compiled_patch::{
     CompiledConstruction, CompiledPatch, CompiledPolyRegion, CompiledPortSpan, CompiledSampleZone,
@@ -117,6 +119,12 @@ pub struct PreparedPolyRuntimeRegion {
     forwarded_buffer_inputs: Box<[ForwardedBufferInput]>,
     forwarded_event_inputs: Box<[ForwardedEventInput]>,
     output_bindings: Box<[PolyOutputBinding]>,
+}
+
+/// The event's frame counted from the start of `range`, if it falls within it.
+fn offset_within(event: &BlockEvent, range: &Range<usize>) -> Option<u32> {
+    let frame = event.frame_offset as usize;
+    range.contains(&frame).then(|| (frame - range.start) as u32)
 }
 
 impl PreparedPolyRuntimeRegion {
@@ -433,14 +441,19 @@ impl PreparedPolyRuntimeRegion {
         }
     }
 
-    pub(super) fn route_note_events(&mut self, events: &[BlockEvent], frames: usize) {
+    /// Apply the events that fall within `range` of the parent's block, as
+    /// offsets from the start of that range.
+    pub(super) fn route_note_events(&mut self, events: &[BlockEvent], range: &Range<usize>) {
         for event in events {
+            let Some(frame_offset) = offset_within(event, range) else {
+                continue;
+            };
             match event.event {
                 ScriptEvent::NoteOn { note, velocity } => {
-                    self.route_note_on(note, velocity, event.frame_offset, frames);
+                    self.route_note_on(note, velocity, frame_offset, range.len());
                 }
                 ScriptEvent::NoteOff { note } => {
-                    self.route_note_off(note, event.frame_offset);
+                    self.route_note_off(note, frame_offset);
                 }
             }
         }
@@ -461,6 +474,8 @@ impl PreparedPolyRuntimeRegion {
         step.module_kind = replacement;
     }
 
+    /// Render `range` of the parent's block. The voices see it as a block of
+    /// its own.
     pub(super) fn render_into(
         &mut self,
         parent_arena: &mut AudioArena,
@@ -468,13 +483,11 @@ impl PreparedPolyRuntimeRegion {
         parent_event_inputs: &[EventQueueId],
         parent_event_queues: &PreparedEventQueues,
         parent_outputs: &[BufferId],
-        frames: usize,
+        range: Range<usize>,
     ) {
+        let frames = range.len();
         for buffer in 0..self.output_accumulator.buffer_count() {
             self.output_accumulator.clear(BufferId(buffer), frames);
-        }
-        for &buffer in parent_outputs {
-            parent_arena.clear(buffer, frames);
         }
 
         for voice in 0..self.slots.len() {
@@ -489,7 +502,11 @@ impl PreparedPolyRuntimeRegion {
                     let source = parent_inputs[binding.parent_start + channel];
                     let destination = BufferId(binding.child_span.first_buffer + channel);
                     for frame in 0..frames {
-                        arena.set_sample(destination, frame, parent_arena.sample(source, frame));
+                        arena.set_sample(
+                            destination,
+                            frame,
+                            parent_arena.sample(source, range.start + frame),
+                        );
                     }
                 }
             }
@@ -505,7 +522,9 @@ impl PreparedPolyRuntimeRegion {
                         .queue_mut(destination.0)
                         .expect("compiled voice event input has a prepared queue");
                     for event in events.events() {
-                        let _ = child_queue.push_at(event.event.clone(), event.frame_offset);
+                        if let Some(frame_offset) = offset_within(event, &range) {
+                            let _ = child_queue.push_at(event.event.clone(), frame_offset);
+                        }
                     }
                 }
             }
@@ -629,7 +648,7 @@ impl PreparedPolyRuntimeRegion {
             for frame in 0..frames {
                 parent_arena.set_sample(
                     destination,
-                    frame,
+                    range.start + frame,
                     self.output_accumulator.sample(source, frame),
                 );
             }
@@ -943,7 +962,7 @@ impl PreparedPolyRuntimeRegion {
                 frame_offset: 0,
                 event,
             }],
-            frames,
+            &(0..frames),
         );
     }
 

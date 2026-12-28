@@ -48,13 +48,30 @@ pub(in crate::graph_processor) fn execute_poly_step(
                 .expect("poly step has a region index"),
         )
         .expect("prepared poly region exists");
-    region.route_note_events(events, context.frames);
-    region.render_into(
-        context.arena,
-        &step.input_buffers,
-        &step.event_inputs,
-        context.event_queues,
-        &step.output_buffers,
-        context.frames,
-    );
+    // A note resets its voice and sets its controls for everything rendered
+    // after it, so render up to each note before applying it.
+    let mut start = 0;
+    while start < context.frames {
+        let end = events
+            .iter()
+            .map(|event| event.frame_offset as usize)
+            .filter(|&offset| offset > start)
+            .min()
+            .unwrap_or(context.frames)
+            .min(context.frames);
+        let frames = start..end;
+        if start > 0 {
+            region.begin_block(frames.len(), context.block_start_frame + start as u64);
+        }
+        region.route_note_events(events, &frames);
+        region.render_into(
+            context.arena,
+            &step.input_buffers,
+            &step.event_inputs,
+            context.event_queues,
+            &step.output_buffers,
+            frames,
+        );
+        start = end;
+    }
 }

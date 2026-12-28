@@ -13,7 +13,7 @@ for event in ctx.events {
 }
 ```
 
-An offset outside the block is moved to the block's first or last frame, so a script cannot delay an event into a later block. In a patch with a `poly` module, the engine splits a block at each note it receives and runs the script once for each part. Offsets then count from the start of that part.
+An offset outside the block is moved to the block's first or last frame, so a script cannot delay an event into a later block. In a patch with a `poly` module, the engine splits a block at each MIDI note and runs the script once for each part. Offsets then count from the start of that part.
 
 An event created without an `offset` is placed at the start of the block. The offset must be an integer; an event with any other value is discarded.
 

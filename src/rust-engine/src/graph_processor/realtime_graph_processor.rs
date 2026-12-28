@@ -425,7 +425,7 @@ impl RealtimeGraphProcessor {
                 frame_offset,
                 event,
             }],
-            self.prepared_max_block_size,
+            &(0..self.prepared_max_block_size),
         );
     }
 
@@ -679,7 +679,7 @@ impl RealtimeGraphProcessor {
                         event: event.event.clone(),
                     };
                     for region in self.prepared_poly_runtime_regions.iter_mut() {
-                        region.route_note_events(std::slice::from_ref(&routed), frames);
+                        region.route_note_events(std::slice::from_ref(&routed), &(0..frames));
                     }
                 }
             }
@@ -859,7 +859,7 @@ impl RealtimeGraphProcessor {
             .drain_into_buffer(&mut self.events_buffer);
         let events = &self.events_buffer[..event_count];
         for region in self.prepared_poly_runtime_regions.iter_mut() {
-            region.route_note_events(events, frames);
+            region.route_note_events(events, &(0..frames));
         }
         event_count
     }
