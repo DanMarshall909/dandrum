@@ -1635,13 +1635,13 @@ connections: []
 /// A feedback comb delaying by four samples: the probe signal returns from
 /// frame 4, and its feedback would first be heard at frame 8.
 const COMB_FOUR_SAMPLE_RESPONSE: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -1.0];
-/// A quarter of each rate on the shared cutoff curve, so both delays are four
-/// samples: the first shortens the prepared nine-sample delay, the second
-/// lengthens the prepared two-sample delay.
+/// A quarter of each rate on the shared cutoff curve (1 kHz and 250 Hz), so
+/// both delays are four samples: the first shortens the prepared delay, the
+/// second lengthens it. The controls are ln(hz / 20) / ln(400).
 const COMB_SHORTENING_RATE_HZ: u32 = 4_000;
-const COMB_SHORTENING_CUTOFF: f32 = 0.6529;
+const COMB_SHORTENING_CUTOFF: f32 = 0.652_932_7;
 const COMB_LENGTHENING_RATE_HZ: u32 = 1_000;
-const COMB_LENGTHENING_CUTOFF: f32 = 0.4216;
+const COMB_LENGTHENING_CUTOFF: f32 = 0.421_554_47;
 
 #[test]
 fn every_filter_construction_renders_its_own_signed_response_without_realtime_allocation() {
