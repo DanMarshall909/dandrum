@@ -325,6 +325,11 @@ add_test(NAME mutation-hook
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
             -p test_mutation_hook.py)
 set_tests_properties(mutation-hook PROPERTIES LABELS "fast")
+add_test(NAME coverage-hook
+    COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
+            -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
+            -p test_coverage_hook.py)
+set_tests_properties(coverage-hook PROPERTIES LABELS "fast")
 
 add_test(NAME cargo-cache-driver COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_cargo_cache.py)
 add_test(NAME cargo-cache-build-boundary COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_cargo_cache_build.py)

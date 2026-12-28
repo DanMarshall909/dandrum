@@ -2,4 +2,20 @@
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
+
+# Skip the coverage gate only when every staged path is one the engine and its
+# tests never read. An empty list (an amend, or a failed diff) runs the gate.
+# test_coverage_hook.py checks that no engine source names these paths.
+needs_gate=1
+while IFS= read -r -d '' path; do
+    case "$path" in
+        *.md | openspec/* | spec-tests.map) needs_gate=0 ;;
+        *) needs_gate=1; break ;;
+    esac
+done < <(git diff --cached --name-only --no-renames -z)
+
+if [[ "$needs_gate" == 0 ]]; then
+    echo "coverage gate: skipped (only documentation and specs are staged)"
+    exit 0
+fi
 exec "$repo_root/scripts/check-rust-coverage"

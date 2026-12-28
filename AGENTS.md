@@ -80,6 +80,9 @@
 - When testing a composed voice or graph, exercise a representative child module that produces the output or event;
   direct mappings from voice intrinsics prove wiring only. Assert rendered output and lifecycle behavior, and reject
   unsupported child steps during preparation instead of silently rendering silence.
+- The checked-in pre-commit hook (`.githooks/pre-commit`) runs the Rust coverage gate. It skips the gate, and says so,
+  only when every staged path is Markdown, under `openspec/`, or `spec-tests.map`; `test_coverage_hook.py` fails if an
+  engine source starts naming those files.
 - The checked-in pre-push hook (`.githooks/pre-push`) runs `cargo test` and reports the current user-directed mutation
   exclusion; it does not launch mutation jobs. Any separately authorized mutation belongs to the post-session workflow.
   The hook runs only when Git's configuration installs it: inspect `git config --get core.hooksPath` and the active
