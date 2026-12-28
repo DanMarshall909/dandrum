@@ -9,6 +9,9 @@
       Worst callback in each block, 99th percentile, as a share of its deadline (stereo, 48 kHz, release profile,
       Ryzen 9 5900X, old and new code in the same run). The average is unchanged within noise.
 
+      The 10 s rows vary between runs: the proposal's table is an earlier run of the old code, and the reviewer, on a
+      busier machine, measured 23-29% after the change.
+
       | Impulse response | Buffer | Before | After |
       |---|---|---|---|
       | 2 s | 32 | 27% | 3% |
@@ -20,5 +23,7 @@
 ## 2. Verification
 
 - [x] 2.1 Sync the delta spec and map its scenarios in `spec-tests.map`.
-- [ ] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
-- [ ] 2.3 Independent completion review PASS, merge, update #62.
+- [x] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
+- [x] 2.3 Independent completion review PASS, merge, update #62.
+      Review PASS on 18ae2cd1. CTest 94 passed, 8 web tests skipped, 2 failed as before this change
+      (`slint-library-inventory`, `trigger-native-ui`).
