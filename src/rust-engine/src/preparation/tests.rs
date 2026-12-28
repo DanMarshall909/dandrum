@@ -2005,6 +2005,17 @@ fn released_nested_poly_voice_retires_its_inner_pool_after_silence() {
     }
     assert_eq!(outputs[0][0], vec![0.125; frames]);
     runtime.note_off(60);
+    assert_eq!(runtime.render_root_outputs(&mut outputs), frames);
+    let release_tail = &outputs[0][0];
+    let tail_end = release_tail[frames - 1];
+    assert!(
+        tail_end > 0.01 && tail_end < 0.125,
+        "because the release has fallen from the held 0.125 and is still audible, got {tail_end}"
+    );
+    assert!(
+        release_tail.windows(2).all(|pair| pair[1] <= pair[0]),
+        "because a release only falls: {release_tail:?}"
+    );
     for _ in 0..120 {
         assert_eq!(runtime.render_root_outputs(&mut outputs), frames);
     }

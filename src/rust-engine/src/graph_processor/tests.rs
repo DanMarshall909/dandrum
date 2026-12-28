@@ -502,20 +502,23 @@ fn graph_filter_comb_uses_resonance_for_feedback_amount() {
         vec![0.0; frames],
     );
 
+    // The cutoff control is single precision, so the delay lands within about
+    // 2e-5 of a whole sample and its neighbours carry that much of the impulse.
+    let tolerance = 1e-4;
     assert!(
-        (impulse[delay_samples] - 1.0).abs() < 1e-6,
-        "because a 500 Hz comb returns the impulse after exactly one period, got {}",
+        (impulse[delay_samples] - 1.0).abs() < tolerance,
+        "because a 500 Hz comb returns the impulse after one period, got {}",
         impulse[delay_samples]
     );
     assert!(
-        (impulse[delay_samples * 2] - 0.792).abs() < 1e-6,
+        (impulse[delay_samples * 2] - 0.792).abs() < tolerance,
         "because resonance 0.8 feeds back 0.792 independently of the gain input, got {}",
         impulse[delay_samples * 2]
     );
-    assert_eq!(
-        impulse[delay_samples - 1],
-        0.0,
-        "because nothing returns before the period ends"
+    assert!(
+        impulse[delay_samples - 1].abs() < tolerance,
+        "because nothing returns before the period ends, got {}",
+        impulse[delay_samples - 1]
     );
 }
 

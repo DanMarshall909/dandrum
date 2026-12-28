@@ -202,41 +202,108 @@ fn moog_self_oscillates_at_high_resonance() {
     );
 }
 
+/// The level in decibels of one frequency in an impulse response, measured by
+/// a single-frequency Fourier sum so the frequency need not sit on an FFT bin.
+fn tone_level_db(impulse_response: &[f32], hz: f64, sample_rate: f64) -> f64 {
+    let (re, im) = impulse_response.iter().enumerate().fold(
+        (0.0_f64, 0.0_f64),
+        |(re, im), (frame, sample)| {
+            let phase = std::f64::consts::TAU * hz / sample_rate * frame as f64;
+            (
+                re + *sample as f64 * phase.cos(),
+                im - *sample as f64 * phase.sin(),
+            )
+        },
+    );
+    20.0 * re.hypot(im).log10()
+}
+
+fn comb_impulse_response(filter: &mut CombFilter, frames: usize) -> Vec<f32> {
+    (0..frames)
+        .map(|frame| filter.process(if frame == 0 { 1.0 } else { 0.0 }))
+        .collect()
+}
+
+/// A 96-sample comb at 48 kHz delays by 2 ms, so its comb frequency is 500 Hz.
+const TWO_MS_COMB_DELAY_SAMPLES: f64 = 96.0;
+const TWO_MS_COMB_GAIN: f64 = 0.7;
+const COMB_LEVEL_TOLERANCE_DB: f64 = 0.01;
+
 #[test]
 fn comb_feedforward_produces_notches() {
-    let delay_samples = 96;
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, delay_samples, 0.7, CombType::Feedforward);
-    let response = run_filter_response(&mut filter, 48000.0, 8192);
-    let peak_norm = 1.0 / delay_samples as f64;
-    let notch_norm = 0.5 / delay_samples as f64;
-
-    let peak_db = magnitude_at(&response, peak_norm, 48000.0);
-    let notch_db = magnitude_at(&response, notch_norm, 48000.0);
-    assert!(
-        peak_db > notch_db + 3.0,
-        "comb feedforward: expected peak > notch"
+    let mut filter = CombFilter::new(
+        COMB_TEST_RATE_HZ,
+        TWO_MS_COMB_DELAY_SAMPLES,
+        TWO_MS_COMB_GAIN,
+        CombType::Feedforward,
     );
+    let response = comb_impulse_response(&mut filter, 8192);
+
+    for (hz, expected_db, reason) in [
+        (
+            500.0,
+            4.609,
+            "because the delayed copy arrives in phase and adds: 1 + 0.7",
+        ),
+        (1000.0, 4.609, "because every multiple of 500 Hz is a peak"),
+        (
+            250.0,
+            -10.458,
+            "because the delayed copy arrives inverted: 1 - 0.7",
+        ),
+        (
+            750.0,
+            -10.458,
+            "because notches sit midway between the peaks",
+        ),
+    ] {
+        let level = tone_level_db(&response, hz, COMB_TEST_RATE_HZ);
+        assert!(
+            (level - expected_db).abs() < COMB_LEVEL_TOLERANCE_DB,
+            "{hz} Hz is {level:.3} dB, expected {expected_db} dB, {reason}"
+        );
+    }
 }
 
 #[test]
 fn comb_feedback_produces_peaks() {
-    let delay_samples = 96;
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, delay_samples, 0.7, CombType::Feedback);
-    let response = run_filter_response(&mut filter, 48000.0, 8192);
-    let peak_norm = 1.0 / delay_samples as f64;
-    let notch_norm = 0.5 / delay_samples as f64;
-
-    let peak_db = magnitude_at(&response, peak_norm, 48000.0);
-    let notch_db = magnitude_at(&response, notch_norm, 48000.0);
-    assert!(
-        peak_db > notch_db + 3.0,
-        "comb feedback: expected peak > notch"
+    let mut filter = CombFilter::new(
+        COMB_TEST_RATE_HZ,
+        TWO_MS_COMB_DELAY_SAMPLES,
+        TWO_MS_COMB_GAIN,
+        CombType::Feedback,
     );
+    let response = comb_impulse_response(&mut filter, 8192);
+
+    for (hz, expected_db, reason) in [
+        (
+            500.0,
+            10.458,
+            "because each pass returns in phase: 1 / (1 - 0.7)",
+        ),
+        (1000.0, 10.458, "because every multiple of 500 Hz is a peak"),
+        (
+            250.0,
+            -4.609,
+            "because each pass returns inverted: 1 / (1 + 0.7)",
+        ),
+        (
+            750.0,
+            -4.609,
+            "because troughs sit midway between the peaks",
+        ),
+    ] {
+        let level = tone_level_db(&response, hz, COMB_TEST_RATE_HZ);
+        assert!(
+            (level - expected_db).abs() < COMB_LEVEL_TOLERANCE_DB,
+            "{hz} Hz is {level:.3} dB, expected {expected_db} dB, {reason}"
+        );
+    }
 }
 
 #[test]
 fn comb_gain_stability() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100, 0.99, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100.0, 0.99, CombType::Feedback);
     for _ in 0..10000 {
         let out = filter.process(1.0);
         assert!(
@@ -248,7 +315,7 @@ fn comb_gain_stability() {
 
 #[test]
 fn comb_no_nan() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100, 0.0, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100.0, 0.0, CombType::Feedback);
     for _ in 0..1000 {
         let out = filter.process(0.0);
         assert!(!out.is_nan(), "comb output should not be NaN");
@@ -380,12 +447,12 @@ const COMB_TEST_RATE_HZ: f64 = 48_000.0;
 
 #[test]
 fn comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100, 0.5, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100.0, 0.5, CombType::Feedback);
 
     for (control, expected_delay, reason) in [
-        (0.5, 120, "because 0.5 on the shared curve is 400 Hz"),
-        (0.0, 2400, "because the lowest cutoff is 20 Hz"),
-        (1.0, 6, "because the highest cutoff is 8 kHz"),
+        (0.5, 120.0, "because 0.5 on the shared curve is 400 Hz"),
+        (0.0, 2400.0, "because the lowest cutoff is 20 Hz"),
+        (1.0, 6.0, "because the highest cutoff is 8 kHz"),
     ] {
         filter.set_cutoff_control(control, COMB_TEST_RATE_HZ);
         assert_eq!(filter.delay_samples(), expected_delay, "{reason}");
@@ -394,7 +461,7 @@ fn comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch() {
 
 #[test]
 fn comb_impulse_returns_after_exactly_its_delay() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4, 0.5, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4.0, 0.5, CombType::Feedback);
     let mut input = [0.0; 9];
     input[0] = 1.0;
 
@@ -409,7 +476,7 @@ fn comb_impulse_returns_after_exactly_its_delay() {
 
 #[test]
 fn comb_feedforward_adds_the_delayed_input_once() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2, 0.5, CombType::Feedforward);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2.0, 0.5, CombType::Feedforward);
 
     let output = [1.0, -0.5, 0.0, 0.0, 0.0].map(|sample| filter.process(sample));
 
@@ -422,9 +489,9 @@ fn comb_feedforward_adds_the_delayed_input_once() {
 
 #[test]
 fn comb_lengthened_mid_stream_keeps_its_held_samples_in_order() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2, 0.0, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2.0, 0.0, CombType::Feedback);
     let mut output: Vec<f32> = [1.0, -0.5].map(|input| filter.process(input)).to_vec();
-    filter.set_delay(4);
+    filter.set_delay(4.0);
     output.extend([0.0; 4].map(|input| filter.process(input)));
 
     assert_eq!(
@@ -436,11 +503,11 @@ fn comb_lengthened_mid_stream_keeps_its_held_samples_in_order() {
 
 #[test]
 fn comb_shortened_mid_stream_plays_the_most_recent_samples() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4, 0.0, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4.0, 0.0, CombType::Feedback);
     let mut output: Vec<f32> = [1.0, -0.5, 0.25, 0.75]
         .map(|input| filter.process(input))
         .to_vec();
-    filter.set_delay(2);
+    filter.set_delay(2.0);
     output.extend([0.0; 2].map(|input| filter.process(input)));
 
     assert_eq!(
@@ -452,14 +519,14 @@ fn comb_shortened_mid_stream_plays_the_most_recent_samples() {
 
 #[test]
 fn comb_never_allocates_across_its_cutoff_range() {
-    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2, 0.5, CombType::Feedback);
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 2.0, 0.5, CombType::Feedback);
 
     let allocations = crate::test_allocator::count_current_thread_allocations(|| {
         for control in [1.0, 0.0, 0.5, -3.0, 9.0, f32::NAN] {
             filter.set_cutoff_control(control, COMB_TEST_RATE_HZ);
             filter.process(1.0);
         }
-        filter.set_delay(usize::MAX);
+        filter.set_delay(f64::INFINITY);
     });
 
     assert_eq!(
@@ -473,8 +540,122 @@ fn comb_never_allocates_across_its_cutoff_range() {
     );
     assert_eq!(
         CombFilter::max_delay_samples(COMB_TEST_RATE_HZ),
-        2400,
+        2400.0,
         "because the longest delay is one period of {} Hz",
         super::MIN_CUTOFF_HZ
+    );
+}
+
+#[test]
+fn comb_keeps_a_delay_between_whole_samples() {
+    let sample_rate = 44_000.0;
+    let mut filter = CombFilter::new(sample_rate, 100.0, 0.5, CombType::Feedback);
+
+    filter.set_cutoff_control(1.0, sample_rate);
+
+    assert_eq!(
+        filter.delay_samples(),
+        5.5,
+        "because one period of 8 kHz at 44 kHz is five and a half samples"
+    );
+}
+
+#[test]
+fn comb_half_sample_delay_spreads_an_impulse_over_four_frames() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 5.5, 0.0, CombType::Feedback);
+
+    let output = comb_impulse_response(&mut filter, 9);
+
+    assert_eq!(
+        output,
+        [0.0, 0.0, 0.0, 0.0, -0.0625, 0.5625, 0.5625, -0.0625, 0.0],
+        "because a four-point Lagrange read centred on 5.5 samples weighs frames 4 to 7"
+    );
+}
+
+#[test]
+fn comb_delay_under_two_samples_is_read_linearly() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 1.25, 0.0, CombType::Feedback);
+
+    let output = comb_impulse_response(&mut filter, 5);
+
+    assert_eq!(
+        output,
+        [0.0, 0.75, 0.25, 0.0, 0.0],
+        "because 1.25 samples lies a quarter of the way from frame 1 to frame 2"
+    );
+}
+
+#[test]
+fn comb_between_whole_samples_plays_in_tune() {
+    let sample_rate = 44_100.0;
+    let comb_hz = 3_000.0;
+    let nearest_whole_sample_hz = 2_940.0;
+    let mut filter = CombFilter::new(
+        sample_rate,
+        sample_rate / comb_hz,
+        CombFilter::MAX_GAIN,
+        CombType::Feedback,
+    );
+
+    let response = comb_impulse_response(&mut filter, 1 << 16);
+
+    let in_tune = tone_level_db(&response, comb_hz, sample_rate);
+    let detuned = tone_level_db(&response, nearest_whole_sample_hz, sample_rate);
+    assert!(
+        (in_tune - 39.47).abs() < 0.5,
+        "because a 14.7-sample comb at full resonance peaks at 3 kHz, got {in_tune:.2} dB"
+    );
+    assert!(
+        in_tune > detuned + 20.0,
+        "because 2940 Hz, the pitch of a 15-sample delay, is off the peak: \
+         {in_tune:.2} dB at 3 kHz, {detuned:.2} dB at 2940 Hz"
+    );
+}
+
+#[test]
+fn comb_between_whole_samples_never_exceeds_its_whole_sample_level() {
+    // A feedback comb at gain g settles a constant input of 1 at 1 / (1 - g).
+    let settled_level = (1.0 / (1.0 - CombFilter::MAX_GAIN)) as f32;
+
+    for delay_samples in [1.5, 2.5, 5.25, 5.5, 17.9] {
+        for alternate in [false, true] {
+            let mut filter = CombFilter::new(
+                COMB_TEST_RATE_HZ,
+                delay_samples,
+                CombFilter::MAX_GAIN,
+                CombType::Feedback,
+            );
+            let loudest = (0..20_000)
+                .map(|frame| {
+                    let input = if alternate && frame % 2 == 1 {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    filter.process(input).abs()
+                })
+                .fold(0.0_f32, f32::max);
+
+            assert!(
+                loudest <= settled_level,
+                "because interpolation must not add level at any frequency: \
+                 delay {delay_samples}, alternating {alternate}, peak {loudest}"
+            );
+        }
+    }
+}
+
+#[test]
+fn comb_delay_that_is_not_a_number_becomes_the_shortest_delay() {
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4.0, 0.0, CombType::Feedback);
+
+    filter.set_delay(f64::NAN);
+    let output = comb_impulse_response(&mut filter, 3);
+
+    assert_eq!(
+        output,
+        [0.0, 1.0, 0.0],
+        "because the shortest delay returns the impulse one frame later"
     );
 }

@@ -967,6 +967,14 @@ AC filter-module :: Biquad parametric EQ boosts or cuts a frequency band :: Q co
   fp 757be9f23f3e
   todo not yet mapped to a test
 
+AC filter-module :: Comb cutoff sets the comb frequency :: A comb between whole samples plays in tune
+  fp 1256d4f311f5
+  test rust:comb_between_whole_samples_plays_in_tune
+
+AC filter-module :: Comb cutoff sets the comb frequency :: A period between whole samples is kept
+  fp ab8072c4779b
+  test rust:comb_keeps_a_delay_between_whole_samples
+
 AC filter-module :: Comb cutoff sets the comb frequency :: Cutoff control maps to the shared frequency curve
   fp cd957e4fc4fd
   test rust:comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch
@@ -974,6 +982,18 @@ AC filter-module :: Comb cutoff sets the comb frequency :: Cutoff control maps t
 AC filter-module :: Comb cutoff sets the comb frequency :: Raising cutoff shortens the delay
   fp 20edfbb1e522
   test rust:comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch
+
+AC filter-module :: Comb delay is exact and survives changes :: A delay that is not a number becomes the shortest delay
+  fp dd68e2c7c5e0
+  test rust:comb_delay_that_is_not_a_number_becomes_the_shortest_delay
+
+AC filter-module :: Comb delay is exact and survives changes :: A delay under two samples is read linearly
+  fp 7088545cfdcd
+  test rust:comb_delay_under_two_samples_is_read_linearly
+
+AC filter-module :: Comb delay is exact and survives changes :: A half-sample delay spreads an impulse over four frames
+  fp 94117b166b66
+  test rust:comb_half_sample_delay_spreads_an_impulse_over_four_frames
 
 AC filter-module :: Comb delay is exact and survives changes :: An impulse returns after exactly the delay
   fp 9672d2fd880c
@@ -984,17 +1004,21 @@ AC filter-module :: Comb delay is exact and survives changes :: Delay changes do
   test rust:comb_never_allocates_across_its_cutoff_range
   test rust:every_filter_construction_renders_its_own_signed_response_without_realtime_allocation
 
+AC filter-module :: Comb delay is exact and survives changes :: Feedback between whole samples stays within the whole-sample level
+  fp ca64b4d1f7e0
+  test rust:comb_between_whole_samples_never_exceeds_its_whole_sample_level
+
 AC filter-module :: Comb delay is exact and survives changes :: Lengthening the delay mid-stream keeps held samples in order
   fp 5b8ea99f368f
   test rust:comb_lengthened_mid_stream_keeps_its_held_samples_in_order
 
 AC filter-module :: Comb filter produces periodic notches or peaks :: Feedback comb produces peaks
-  fp 64fe065e298d
-  todo not yet mapped to a test
+  fp 4ce971ec04c4
+  test rust:comb_feedback_produces_peaks
 
 AC filter-module :: Comb filter produces periodic notches or peaks :: Feedforward comb produces notches
-  fp 45f5f182fc30
-  todo not yet mapped to a test
+  fp d8ef9a505b66
+  test rust:comb_feedforward_produces_notches
 
 AC filter-module :: Filter algorithms handle edge cases :: Filter state is isolated per voice
   fp 95505e0911d3
@@ -2376,12 +2400,12 @@ AC reverb :: Reverb SHALL use Schroeder/Moorer topology :: Impulse response has 
   fp a8206270524a
   todo not yet mapped to a test
 
+# Bounded managed Rust build caches.
+
 AC rust-build-cache :: Compatible builds retain warm intermediates :: Product variants remain independently correct
   fp b7361f9a5e4d
   test py:tests/python/test_cargo_cache_build.py
   test py:tests/python/test_engine_only_build.py
-
-# Bounded managed Rust build caches.
 
 AC rust-build-cache :: Compatible builds retain warm intermediates :: Unchanged and small-edit turnaround
   fp 06c281b95601

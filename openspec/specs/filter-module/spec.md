@@ -93,18 +93,20 @@ behavior.
 
 ### Requirement: Comb filter produces periodic notches or peaks
 
-The comb algorithm SHALL produce delay-dependent periodic notches or peaks according to the selected feedforward or
-feedback mode.
+The comb algorithm SHALL place its peaks at the whole multiples of its comb frequency, the reciprocal of its delay
+time, in both feedforward and feedback modes. A feedforward comb SHALL place its notches midway between those peaks,
+and a feedback comb its troughs.
 
 #### Scenario: Feedforward comb produces notches
 
-- **WHEN** a feedforward comb filter with delay 2 ms at 48 kHz (96 samples) and gain 0.7
-- **THEN** the magnitude response SHALL show notches at 250 Hz, 500 Hz, 750 Hz, ... (multiples of 1/delay_time)
+- **WHEN** a feedforward comb at 48 kHz with a delay of 96 samples (2 ms, a comb frequency of 500 Hz) and gain 0.7 is
+  measured by its impulse response
+- **THEN** its level SHALL be +4.61 dB at 500 Hz and 1000 Hz, and −10.46 dB at 250 Hz and 750 Hz
 
 #### Scenario: Feedback comb produces peaks
 
-- **WHEN** a feedback comb filter with delay 2 ms and gain 0.7
-- **THEN** the magnitude response SHALL show peaks at 250 Hz, 500 Hz, 750 Hz, ...
+- **WHEN** a feedback comb at 48 kHz with a delay of 96 samples and gain 0.7 is measured by its impulse response
+- **THEN** its level SHALL be +10.46 dB at 500 Hz and 1000 Hz, and −4.61 dB at 250 Hz and 750 Hz
 
 ### Requirement: Filter has algorithm-adaptive control ports
 
@@ -141,7 +143,9 @@ All filter algorithms SHALL remain numerically stable and isolate state between 
 
 ### Requirement: Comb cutoff sets the comb frequency
 
-The comb algorithm SHALL read `cutoff` through the same control-to-frequency curve as the other filter algorithms and SHALL set its delay to the sample rate divided by that frequency, rounded to whole samples and never less than one. Raising `cutoff` SHALL raise the pitch of the comb.
+The comb algorithm SHALL read `cutoff` through the same control-to-frequency curve as the other filter algorithms and
+SHALL set its delay to the sample rate divided by that frequency, in fractional samples and never less than one
+sample, so that the comb sounds at that frequency. Raising `cutoff` SHALL raise the pitch of the comb.
 
 #### Scenario: Cutoff control maps to the shared frequency curve
 
@@ -153,14 +157,51 @@ The comb algorithm SHALL read `cutoff` through the same control-to-frequency cur
 - **WHEN** a comb filter at 48 kHz receives `cutoff` 0.0 and then `cutoff` 1.0
 - **THEN** its delay SHALL be 2400 samples and then 6 samples
 
+#### Scenario: A period between whole samples is kept
+
+- **WHEN** a comb filter at 44 kHz receives `cutoff` 1.0, which is 8 kHz
+- **THEN** its delay SHALL be 5.5 samples
+
+#### Scenario: A comb between whole samples plays in tune
+
+- **WHEN** a feedback comb at 44.1 kHz with a delay of 14.7 samples, the period of 3 kHz, and gain 0.99 is measured by
+  its impulse response
+- **THEN** its level at 3 kHz SHALL be 39.5 dB within 0.5 dB
+- **AND** SHALL be more than 20 dB above its level at 2940 Hz, the frequency of a 15-sample delay
+
 ### Requirement: Comb delay is exact and survives changes
 
-The comb algorithm SHALL delay by exactly its delay length in samples. Changing the delay while audio is held SHALL keep the held samples in their original order, SHALL NOT discard samples that the new delay can still reach, and SHALL NOT allocate memory.
+The comb algorithm SHALL delay by its delay length, exactly for a whole-sample delay. A delay between whole samples
+SHALL be read by third-order Lagrange interpolation over the four samples around it, or linearly under two samples,
+and SHALL NOT raise the level of any frequency. A delay that is not a number SHALL become the shortest delay. Changing
+the delay while audio is held SHALL keep held samples in order, SHALL keep samples the new delay can still reach, and
+SHALL NOT allocate.
 
 #### Scenario: An impulse returns after exactly the delay
 
 - **WHEN** a feedback comb with a 4-sample delay and gain 0.5 receives an impulse of 1.0 followed by silence
 - **THEN** it SHALL output 1.0 at frame 4 and 0.5 at frame 8, and 0.0 on every other frame up to frame 8
+
+#### Scenario: A half-sample delay spreads an impulse over four frames
+
+- **WHEN** a feedback comb with a 5.5-sample delay and gain 0.0 receives an impulse of 1.0 followed by silence
+- **THEN** it SHALL output −0.0625, 0.5625, 0.5625 and −0.0625 on frames 4 to 7, and 0.0 on every other frame
+
+#### Scenario: A delay under two samples is read linearly
+
+- **WHEN** a feedback comb with a 1.25-sample delay and gain 0.0 receives an impulse of 1.0 followed by silence
+- **THEN** it SHALL output 0.75 at frame 1 and 0.25 at frame 2, and 0.0 on every other frame
+
+#### Scenario: Feedback between whole samples stays within the whole-sample level
+
+- **WHEN** a feedback comb at gain 0.99 with a delay of 1.5, 2.5, 5.25, 5.5 or 17.9 samples receives a constant 1.0, or
+  1.0 and −1.0 on alternate frames, for 20000 frames
+- **THEN** its output SHALL never exceed 100 in magnitude, the level a constant input settles at
+
+#### Scenario: A delay that is not a number becomes the shortest delay
+
+- **WHEN** a feedback comb with gain 0.0 whose delay is set to NaN receives an impulse of 1.0 followed by silence
+- **THEN** it SHALL output 1.0 at frame 1 and 0.0 on the frames either side
 
 #### Scenario: Lengthening the delay mid-stream keeps held samples in order
 
