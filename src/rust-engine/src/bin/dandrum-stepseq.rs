@@ -251,6 +251,7 @@ modules:
   - { id: osc, type: oscillator, static: { channels: 2 } }
   - { id: env, type: adsr }
   - { id: filter_env, type: adsr }
+  - { id: cutoff_range, type: curve_mapper, defaults: { amount: 0, scale: 0.8673533 } }
   - { id: filter, type: filter, static: { channels: 2 } }
   - { id: vca, type: gain, static: { channels: 2 } }
   - { id: sat, type: saturator, static: { channels: 2 } }
@@ -261,7 +262,8 @@ connections:
   - { from: midi.events, to: filter_env.gate }
   - { from: note_rate.rate, to: osc.pitch }
   - { from: osc.audio, to: filter.audio_in }
-  - { from: filter_env.value, to: filter.cutoff }
+  - { from: filter_env.value, to: cutoff_range.value }
+  - { from: cutoff_range.value, to: filter.cutoff }
   - { from: filter.audio_out, to: vca.audio_in }
   - { from: env.value, to: vca.gain }
   - { from: vca.audio_out, to: sat.audio_in }

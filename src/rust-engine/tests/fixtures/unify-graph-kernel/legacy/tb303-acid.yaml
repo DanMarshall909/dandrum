@@ -163,6 +163,19 @@ modules:
     outputs:
       - name: value
         signal_type: control
+  # Keeps the 20 Hz..8 kHz range above on the filter's 20 Hz..20 kHz control:
+  # ln 400 / ln 1000.
+  - id: cutoff_range
+    type: curve_mapper
+    parameters:
+      amount: 0
+      scale: 0.8673533
+    inputs:
+      - name: value
+        signal_type: control
+    outputs:
+      - name: value
+        signal_type: control
   # Deliberate fixed resonance for the proof-of-concept voice. Keeping it as a
   # visible control module makes the value easy to expose or modulate later.
   - id: resonance_control
@@ -249,6 +262,8 @@ connections:
   - from: accent_bright.value
     to: cutoff_shaper.offset
   - from: cutoff_shaper.value
+    to: cutoff_range.value
+  - from: cutoff_range.value
     to: filter.cutoff
   - from: resonance_control.value
     to: filter.resonance

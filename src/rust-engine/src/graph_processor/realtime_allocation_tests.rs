@@ -1608,7 +1608,7 @@ ports:
   - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
   - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
 modules:
-  - { id: probe, type: filter, defaults: { cutoff: 0.6 } }
+  - { id: probe, type: filter, defaults: { cutoff: 0.520412 } }
 connections: []
 "#,
         48_000,
@@ -1637,11 +1637,42 @@ connections: []
 const COMB_FOUR_SAMPLE_RESPONSE: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.5, -0.25, 1.0, -1.0];
 /// A quarter of each rate on the shared cutoff curve (1 kHz and 250 Hz), so
 /// both delays are four samples: the first shortens the prepared delay, the
-/// second lengthens it. The controls are ln(hz / 20) / ln(400).
+/// second lengthens it. The controls are ln(hz / 20) / ln(1000).
 const COMB_SHORTENING_RATE_HZ: u32 = 4_000;
-const COMB_SHORTENING_CUTOFF: f32 = 0.652_932_7;
+const COMB_SHORTENING_CUTOFF: f32 = 0.566_323_34;
 const COMB_LENGTHENING_RATE_HZ: u32 = 1_000;
-const COMB_LENGTHENING_CUTOFF: f32 = 0.421_554_47;
+const COMB_LENGTHENING_CUTOFF: f32 = 0.365_636_67;
+
+/// At 4 kHz the period of 400 Hz is ten samples.
+#[test]
+fn an_unset_filter_cutoff_is_four_hundred_hertz() {
+    const PERIOD: usize = 10;
+    let mut impulse = [0.0; 2 * PROBE_BLOCK_FRAMES];
+    impulse[0] = 1.0;
+
+    let outputs = probe_two_blocks(
+        r#"
+ports:
+  - { name: source, direction: input, signal: audio, channels: 1, maps_to: probe.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio_out }
+modules:
+  - { id: probe, type: filter, static: { algorithm: comb } }
+connections: []
+"#,
+        4_000,
+        PROBE_BLOCK_FRAMES,
+        Some(("source", &impulse)),
+        &["master"],
+    );
+
+    for (frame, sample) in outputs[0].iter().enumerate() {
+        let expected = if frame == PERIOD { 1.0 } else { 0.0 };
+        assert!(
+            (sample - expected).abs() < 1e-4,
+            "because the impulse returns after one period of 400 Hz: frame {frame} was {sample}"
+        );
+    }
+}
 
 #[test]
 fn every_filter_construction_renders_its_own_signed_response_without_realtime_allocation() {
@@ -1649,7 +1680,7 @@ fn every_filter_construction_renders_its_own_signed_response_without_realtime_al
         (
             "algorithm: biquad, mode: lowpass",
             1_000,
-            0.6,
+            0.520_412,
             [
                 0.4964205,
                 -0.24012896,
@@ -1664,7 +1695,7 @@ fn every_filter_construction_renders_its_own_signed_response_without_realtime_al
         (
             "algorithm: biquad, mode: highpass",
             1_000,
-            0.6,
+            0.520_412,
             [
                 0.0004902699,
                 -0.0021982335,
@@ -1679,7 +1710,7 @@ fn every_filter_construction_renders_its_own_signed_response_without_realtime_al
         (
             "algorithm: biquad, mode: peaking",
             1_000,
-            0.6,
+            0.520_412,
             [
                 0.51157606,
                 -0.2788584,

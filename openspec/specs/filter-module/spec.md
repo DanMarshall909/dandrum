@@ -149,18 +149,18 @@ sample, so that the comb sounds at that frequency. Raising `cutoff` SHALL raise 
 
 #### Scenario: Cutoff control maps to the shared frequency curve
 
-- **WHEN** a comb filter at 48 kHz receives `cutoff` 0.5
-- **THEN** its delay SHALL be 120 samples, the period of 400 Hz
+- **WHEN** a comb filter at 48 kHz receives `cutoff` 2/3
+- **THEN** its delay SHALL be 24 samples, the period of 2 kHz
 
 #### Scenario: Raising cutoff shortens the delay
 
 - **WHEN** a comb filter at 48 kHz receives `cutoff` 0.0 and then `cutoff` 1.0
-- **THEN** its delay SHALL be 2400 samples and then 6 samples
+- **THEN** its delay SHALL be 2400 samples and then 2.4 samples
 
 #### Scenario: A period between whole samples is kept
 
-- **WHEN** a comb filter at 44 kHz receives `cutoff` 1.0, which is 8 kHz
-- **THEN** its delay SHALL be 5.5 samples
+- **WHEN** a comb filter at 44 kHz receives `cutoff` 1.0, which is 20 kHz
+- **THEN** its delay SHALL be 2.2 samples
 
 #### Scenario: A comb between whole samples plays in tune
 
@@ -218,3 +218,17 @@ allocate.
 
 - **WHEN** a prepared comb filter's `cutoff` moves across its whole range while rendering
 - **THEN** rendering SHALL perform zero memory allocations
+
+### Requirement: Cutoff spans the audible range
+
+The filter's `cutoff` control SHALL map 0..1 to 20 Hz..20 kHz, evenly in pitch, for every algorithm. An unset `cutoff` SHALL give 400 Hz.
+
+#### Scenario: The control's ends and thirds are decades
+
+- **WHEN** a filter receives `cutoff` 0, 1/3, 2/3 and 1
+- **THEN** it SHALL be set to 20 Hz, 200 Hz, 2 kHz and 20 kHz
+
+#### Scenario: An unset cutoff is 400 Hz
+
+- **WHEN** an impulse passes a comb filter at a sample rate of 4 kHz whose `cutoff` is unset
+- **THEN** it SHALL return after 10 samples, the period of 400 Hz

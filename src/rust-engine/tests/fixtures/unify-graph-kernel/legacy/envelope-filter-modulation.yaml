@@ -25,6 +25,7 @@ modules:
     parameters:
       curve: s_curve
       steps: 4
+      scale: 0.8673533
     inputs:
       - name: value
         signal_type: control

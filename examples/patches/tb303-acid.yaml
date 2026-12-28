@@ -38,6 +38,9 @@ modules:
   - { id: filter_env, type: adsr, defaults: { attack: 3, sustain: 0.2, release: 120 } }
   - { id: accent_bright, type: curve_mapper, defaults: { amount: 0 } }
   - { id: cutoff_shaper, type: curve_mapper, defaults: { amount: 0 } }
+  # The knobs, accent and envelope work in a 20 Hz..8 kHz range. This scale,
+  # ln 400 / ln 1000, keeps it on the filter's 20 Hz..20 kHz control.
+  - { id: cutoff_range, type: curve_mapper, defaults: { amount: 0, scale: 0.8673533 } }
   - { id: resonance_control, type: curve_mapper, defaults: { amount: 0, scale: 0 } }
   - { id: filter, type: filter, static: { algorithm: moog, channels: 2 } }
   - { id: env_vca, type: gain, static: { channels: 2 } }
@@ -55,7 +58,8 @@ connections:
   - { from: osc.audio, to: filter.audio_in }
   - { from: filter_env.value, to: cutoff_shaper.value }
   - { from: accent_bright.value, to: cutoff_shaper.offset }
-  - { from: cutoff_shaper.value, to: filter.cutoff }
+  - { from: cutoff_shaper.value, to: cutoff_range.value }
+  - { from: cutoff_range.value, to: filter.cutoff }
   - { from: resonance_control.value, to: filter.resonance }
   - { from: filter.audio_out, to: env_vca.audio_in }
   - { from: amp_env.value, to: env_vca.gain }

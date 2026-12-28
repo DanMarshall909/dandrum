@@ -1060,7 +1060,9 @@ pub(crate) fn effective_legacy_control_default(
         (ModuleKind::DynamicsProcessor, builtin_ports::MAKEUP_GAIN) => Some(0.0),
         (ModuleKind::DynamicsProcessor, builtin_ports::ATTACK_GAIN) => Some(0.5),
         (ModuleKind::DynamicsProcessor, builtin_ports::SUSTAIN_GAIN) => Some(0.5),
-        (ModuleKind::Filter, builtin_ports::CUTOFF) => Some(0.5),
+        (ModuleKind::Filter, builtin_ports::CUTOFF) => {
+            Some(crate::kernel::builtins::FILTER_CUTOFF_DEFAULT as f32)
+        }
         (ModuleKind::Filter, builtin_ports::RESONANCE) => Some(0.0),
         (ModuleKind::Filter, builtin_ports::GAIN) => Some(0.5),
         (ModuleKind::Saturator, builtin_ports::DRIVE) => {

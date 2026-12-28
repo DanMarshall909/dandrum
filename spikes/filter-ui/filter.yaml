@@ -3,12 +3,12 @@ metadata:
 ports:
   - {name: input, direction: input, signal: audio, channels: 2, maps_to: hp.audio_in}
   - {name: master, direction: output, signal: audio, channels: 2, maps_from: lp.audio_out}
-  - {name: hp_frequency, direction: input, signal: control, channels: 1, default: 0.2686, maps_to: hp.cutoff}
+  - {name: hp_frequency, direction: input, signal: control, channels: 1, default: 0.232971, maps_to: hp.cutoff}
   - {name: hp_q, direction: input, signal: control, channels: 1, default: 0.06132, maps_to: hp.resonance}
-  - {name: bell_frequency, direction: input, signal: control, channels: 1, default: 0.6529, maps_to: bell.cutoff}
+  - {name: bell_frequency, direction: input, signal: control, channels: 1, default: 0.566295, maps_to: bell.cutoff}
   - {name: bell_q, direction: input, signal: control, channels: 1, default: 0.06132, maps_to: bell.resonance}
   - {name: bell_gain, direction: input, signal: control, channels: 1, default: 0.5, maps_to: bell.gain}
-  - {name: lp_frequency, direction: input, signal: control, channels: 1, default: 1, maps_to: lp.cutoff}
+  - {name: lp_frequency, direction: input, signal: control, channels: 1, default: 0.8673533, maps_to: lp.cutoff}
   - {name: lp_q, direction: input, signal: control, channels: 1, default: 0.06132, maps_to: lp.resonance}
 preset_surface:
   parameters:

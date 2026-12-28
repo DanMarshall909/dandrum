@@ -41,7 +41,7 @@ module_definitions:
       - { id: pitch_decay, type: decay, static: { curve: exponential }, defaults: { time_ms: 80 } }
       - { id: pitch_map, type: curve_mapper, defaults: { scale: 4.7 } }
       - { id: voice_mix, type: audio_mixer, static: { channels: 2 } }
-      - { id: sub_lpf, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 0.3 } }
+      - { id: sub_lpf, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 0.260206 } }
       - { id: sub_gain_env, type: decay, static: { curve: exponential } }
       - { id: sub_level_map, type: curve_mapper }
       - { id: sub_vca, type: gain, static: { channels: 2 } }

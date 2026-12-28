@@ -60,7 +60,11 @@ pub const ADSR_ATTACK_DEFAULT_MS: f64 = 5.0;
 pub const ADSR_DECAY_DEFAULT_MS: f64 = 30.0;
 pub const ADSR_SUSTAIN_DEFAULT: f64 = 0.7;
 pub const ADSR_RELEASE_DEFAULT_MS: f64 = 200.0;
-/// Default of `spectral_processor.threshold`, in decibels.
+/// Default of `filter.cutoff`: 400 Hz on the shared cutoff curve, which is
+/// `ln(400 / 20) / ln(20_000 / 20)`.
+pub const FILTER_CUTOFF_DEFAULT: f64 = 0.433_676_665;
+/// Default of `spectral_processor.threshold`, in decibels relative to full
+/// scale (dBFS).
 pub const SPECTRAL_DEFAULT_THRESHOLD_DB: f64 = -40.0;
 /// Defaults of the normalized `saturator` inputs: no drive, no offset (the
 /// middle of the bias range) and the first curve.
@@ -295,7 +299,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 &[DYNAMICS_TOPOLOGY_FEEDBACK, DYNAMICS_TOPOLOGY_FEEDFORWARD],
             ))
             .with_port(poly_audio_in(ports::AUDIO_IN))
-            .with_port(defaulted(ports::CUTOFF, 0.5))
+            .with_port(defaulted(ports::CUTOFF, FILTER_CUTOFF_DEFAULT))
             .with_port(defaulted(ports::RESONANCE, 0.0))
             .with_port(defaulted(ports::GAIN, 0.5))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),

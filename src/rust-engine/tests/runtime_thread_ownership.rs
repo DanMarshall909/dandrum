@@ -11,7 +11,7 @@ ports:
   - { name: master, direction: output, signal: audio, channels: 2, maps_from: tone.audio_out }
 modules:
   - { id: amp, type: gain, static: { channels: 2 }, defaults: { gain: 0.5 } }
-  - { id: tone, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 1.0, resonance: 0.09090909 } }
+  - { id: tone, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 0.8673533, resonance: 0.09090909 } }
 connections:
   - { from: amp.audio_out, to: tone.audio_in }
 "#;

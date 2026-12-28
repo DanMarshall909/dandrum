@@ -8,8 +8,8 @@ use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
 use crate::kernel::builtins::{
     ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
-    SATURATOR_BIAS_DEFAULT, SATURATOR_CURVE_SELECT_DEFAULT, SATURATOR_DRIVE_DEFAULT,
-    SPECTRAL_DEFAULT_THRESHOLD_DB,
+    FILTER_CUTOFF_DEFAULT, SATURATOR_BIAS_DEFAULT, SATURATOR_CURVE_SELECT_DEFAULT,
+    SATURATOR_DRIVE_DEFAULT, SPECTRAL_DEFAULT_THRESHOLD_DB,
 };
 use crate::kernel::document::{SampleLoop, SampleRegion, SampleSlice};
 use crate::oscillator::OSCILLATOR_BASE_HZ;
@@ -1470,7 +1470,10 @@ pub(super) fn process_filter_states(
     let channels = filters.len();
     for (channel, filter) in filters.iter_mut().enumerate() {
         for frame in 0..context.frames() {
-            filter.set_cutoff_control(context.input_sample(channels, frame, 0.5), sample_rate);
+            filter.set_cutoff_control(
+                context.input_sample(channels, frame, FILTER_CUTOFF_DEFAULT as f32),
+                sample_rate,
+            );
             filter.set_resonance_control(context.input_sample(channels + 1, frame, 0.0));
             filter.set_gain_db(context.input_sample(channels + 2, frame, 0.5) as f64 * 48.0 - 24.0);
 

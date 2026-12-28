@@ -984,15 +984,15 @@ AC filter-module :: Comb cutoff sets the comb frequency :: A comb between whole 
   test rust:comb_between_whole_samples_plays_in_tune
 
 AC filter-module :: Comb cutoff sets the comb frequency :: A period between whole samples is kept
-  fp ab8072c4779b
+  fp 7338e9401eeb
   test rust:comb_keeps_a_delay_between_whole_samples
 
 AC filter-module :: Comb cutoff sets the comb frequency :: Cutoff control maps to the shared frequency curve
-  fp cd957e4fc4fd
+  fp b2106732fb26
   test rust:comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch
 
 AC filter-module :: Comb cutoff sets the comb frequency :: Raising cutoff shortens the delay
-  fp 20edfbb1e522
+  fp 9eb91aedd297
   test rust:comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch
 
 AC filter-module :: Comb delay is exact and survives changes :: A delay that is not a number becomes the shortest delay
@@ -1035,6 +1035,14 @@ AC filter-module :: Comb filter produces periodic notches or peaks :: Feedback c
 AC filter-module :: Comb filter produces periodic notches or peaks :: Feedforward comb produces notches
   fp d8ef9a505b66
   test rust:comb_feedforward_produces_notches
+
+AC filter-module :: Cutoff spans the audible range :: An unset cutoff is 400 Hz
+  fp 34cfe3ec0423
+  test rust:an_unset_filter_cutoff_is_four_hundred_hertz
+
+AC filter-module :: Cutoff spans the audible range :: The control's ends and thirds are decades
+  fp f532f97f6450
+  test rust:cutoff_control_spans_the_audible_range_evenly_in_pitch
 
 AC filter-module :: Filter algorithms handle edge cases :: Filter state is isolated per voice
   fp 95505e0911d3

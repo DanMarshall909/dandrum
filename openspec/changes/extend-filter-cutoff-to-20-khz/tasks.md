@@ -1,0 +1,17 @@
+## 1. Cutoff range
+
+- [x] 1.1 [frontier] Record the samples of every checked-in document before the change.
+- [x] 1.2 [frontier] Test first: the ends and thirds of the control, and an unset filter at 400 Hz.
+- [x] 1.3 [frontier] Extend the curve and move the default.
+- [x] 1.4 [frontier] Convert the patches; compare every document's samples with 1.1 and record the largest difference.
+
+      177 renders (each document at default, lowest and highest controls): 145 bit-identical, 32 differ by at most
+      4.8e-7 per sample, at least 139 dB below their signal.
+
+- [x] 1.5 [standard] Test the spectral threshold clamp just above 0 dBFS.
+
+## 2. Verification
+
+- [x] 2.1 Sync the delta spec and map its scenarios in `spec-tests.map`.
+- [ ] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
+- [ ] 2.3 Independent completion review PASS, push, update #62.

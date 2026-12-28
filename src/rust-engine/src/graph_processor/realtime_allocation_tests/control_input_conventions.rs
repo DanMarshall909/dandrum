@@ -10,8 +10,8 @@ use super::*;
 const QUIET_LEVEL: f32 = 1.0 / 128.0;
 /// About -36 dBFS, just above the default gate threshold.
 const AUDIBLE_LEVEL: f32 = 1.0 / 64.0;
-/// About +6 dBFS, above the highest threshold.
-const LOUD_LEVEL: f32 = -2.0;
+/// About +0.4 dBFS, just above the highest threshold.
+const LOUD_LEVEL: f32 = -1.05;
 
 /// Two blocks of the constant `level` through a spectral gate whose
 /// `threshold` input is `threshold`, or unconnected when `None`.

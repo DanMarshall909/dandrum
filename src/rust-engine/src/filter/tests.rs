@@ -450,12 +450,47 @@ fn comb_cutoff_follows_the_shared_frequency_curve_and_raises_pitch() {
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100.0, 0.5, CombType::Feedback);
 
     for (control, expected_delay, reason) in [
-        (0.5, 120.0, "because 0.5 on the shared curve is 400 Hz"),
+        (2.0 / 3.0, 24.0, "because 2/3 on the shared curve is 2 kHz"),
         (0.0, 2400.0, "because the lowest cutoff is 20 Hz"),
-        (1.0, 6.0, "because the highest cutoff is 8 kHz"),
+        (1.0, 2.4, "because the highest cutoff is 20 kHz"),
     ] {
         filter.set_cutoff_control(control, COMB_TEST_RATE_HZ);
-        assert_eq!(filter.delay_samples(), expected_delay, "{reason}");
+        assert!(
+            (filter.delay_samples() - expected_delay).abs() < 1e-5,
+            "{reason}, got {}",
+            filter.delay_samples()
+        );
+    }
+}
+
+/// Records the frequency an algorithm is asked for.
+struct CutoffProbe(f64);
+
+impl FilterAlgorithm for CutoffProbe {
+    fn process(&mut self, input: f32) -> f32 {
+        input
+    }
+    fn reset(&mut self) {}
+    fn set_cutoff(&mut self, hz: f64, _sample_rate: f64) {
+        self.0 = hz;
+    }
+}
+
+#[test]
+fn cutoff_control_spans_the_audible_range_evenly_in_pitch() {
+    let mut probe = CutoffProbe(0.0);
+    for (control, expected_hz) in [
+        (0.0, 20.0),
+        (1.0 / 3.0, 200.0),
+        (2.0 / 3.0, 2_000.0),
+        (1.0, 20_000.0),
+    ] {
+        probe.set_cutoff_control(control, COMB_TEST_RATE_HZ);
+        assert!(
+            (probe.0 / expected_hz - 1.0).abs() < 1e-6,
+            "because each third of the control is a decade: {control} gave {} Hz, expected {expected_hz}",
+            probe.0
+        );
     }
 }
 
@@ -555,8 +590,8 @@ fn comb_keeps_a_delay_between_whole_samples() {
 
     assert_eq!(
         filter.delay_samples(),
-        5.5,
-        "because one period of 8 kHz at 44 kHz is five and a half samples"
+        2.2,
+        "because one period of 20 kHz at 44 kHz is 2.2 samples"
     );
 }
 

@@ -150,7 +150,7 @@ module_definitions:
         parameters:
           algorithm: biquad
           mode: lowpass
-          cutoff: 0.3
+          cutoff: 0.260206
       - id: sub_gain_env
         type: decay
         parameters:

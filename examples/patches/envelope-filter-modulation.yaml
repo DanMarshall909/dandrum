@@ -23,6 +23,9 @@ modules:
     static:
       curve: s_curve
       steps: 4
+    # Opens the filter to 8 kHz at most: ln 400 / ln 1000 of its range.
+    defaults:
+      scale: 0.8673533
   - id: filter
     type: filter
     static:
