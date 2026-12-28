@@ -1,11 +1,18 @@
 use super::FilterAlgorithm;
 
+/// At this coefficient, reached at a sixth of the sample rate, a stage passes
+/// its input unchanged. Above it a stage would amplify high frequencies.
+const FULLY_OPEN_COEFFICIENT: f64 = 1.0;
+/// How much of the feedback that sustains a Nyquist oscillation is allowed.
+const NYQUIST_FEEDBACK_MARGIN: f64 = 0.9;
+
 pub struct MoogLadder {
     stage: [f64; 4],
     cutoff: f64,
     resonance: f64,
     sample_rate: f64,
     g_pole: f64,
+    max_feedback: f64,
 }
 
 impl MoogLadder {
@@ -16,6 +23,7 @@ impl MoogLadder {
             resonance: 0.0,
             sample_rate,
             g_pole: 0.0,
+            max_feedback: 0.0,
         };
         filter.update_coefficients();
         filter
@@ -32,14 +40,18 @@ impl MoogLadder {
 
     fn update_coefficients(&mut self) {
         let normalized_frequency = self.cutoff / self.sample_rate;
-        self.g_pole = 2.0 * (std::f64::consts::PI * normalized_frequency).sin();
+        let g = 2.0 * (std::f64::consts::PI * normalized_frequency).sin();
+        self.g_pole = g.min(FULLY_OPEN_COEFFICIENT);
+        // The inverse of the four stages' gain at the Nyquist frequency.
+        let nyquist_limit = ((2.0 - self.g_pole) / self.g_pole).powi(4);
+        self.max_feedback = NYQUIST_FEEDBACK_MARGIN * nyquist_limit;
     }
 }
 
 impl FilterAlgorithm for MoogLadder {
     fn process(&mut self, input: f32) -> f32 {
         let g = self.g_pole;
-        let feedback = self.resonance * 4.0 * (1.0 - g / (1.0 + g));
+        let feedback = (self.resonance * 4.0 * (1.0 - g / (1.0 + g))).min(self.max_feedback);
 
         let mut u = input as f64 - feedback * self.stage[3];
 

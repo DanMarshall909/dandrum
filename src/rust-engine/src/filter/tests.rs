@@ -202,6 +202,71 @@ fn moog_self_oscillates_at_high_resonance() {
     );
 }
 
+#[test]
+fn a_fully_open_moog_filter_passes_its_input() {
+    const SAMPLE_RATE_HZ: f64 = 48_000.0;
+    const FRAMES: usize = 4_800;
+    // Quiet enough that the stages' tanh is linear.
+    const LEVEL: f64 = 1e-3;
+
+    for cutoff_hz in [SAMPLE_RATE_HZ / 6.0, 20_000.0] {
+        for sine_hz in [1_000.0, 8_000.0, 12_000.0, 19_000.0] {
+            let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
+            filter.set_cutoff(cutoff_hz);
+            filter.set_resonance(0.0);
+            let mut energy = [0.0f64; 2];
+            for frame in 0..FRAMES {
+                let phase = std::f64::consts::TAU * sine_hz * frame as f64 / SAMPLE_RATE_HZ;
+                let input = (LEVEL * phase.sin()) as f32;
+                let output = filter.process(input);
+                energy[0] += f64::from(input).powi(2);
+                energy[1] += f64::from(output).powi(2);
+            }
+            let gain_db = 10.0 * (energy[1] / energy[0]).log10();
+            assert!(
+                gain_db.abs() < 0.1,
+                "because an open filter is level: cutoff {cutoff_hz} Hz gave {gain_db:.2} dB at {sine_hz} Hz"
+            );
+        }
+    }
+}
+
+#[test]
+fn moog_does_not_ring_near_the_nyquist_frequency() {
+    const SETTLE_FRAMES: usize = 6_000;
+    const MEASURED_FRAMES: usize = 256;
+
+    for sample_rate in [22_050.0, 44_100.0, 48_000.0, 96_000.0] {
+        for resonance in [0.0, 0.3, 0.5, 0.65, 1.0] {
+            for step in 0..=115 {
+                let control = step as f32 / 100.0;
+                let mut filter = MoogLadder::new(sample_rate);
+                filter.set_cutoff_control(control, sample_rate);
+                filter.set_resonance_control(resonance);
+                filter.process(1.0);
+                for _ in 0..SETTLE_FRAMES {
+                    filter.process(0.0);
+                }
+                // Demodulate the Nyquist frequency; differencing neighbours
+                // first suppresses any wanted low oscillation.
+                let mut previous = filter.process(0.0);
+                let mut alternating = 0.0f32;
+                for frame in 0..MEASURED_FRAMES {
+                    let output = filter.process(0.0);
+                    let sign = if frame % 2 == 0 { 1.0 } else { -1.0 };
+                    alternating += sign * (output - previous) / 2.0;
+                    previous = output;
+                }
+                let level = alternating.abs() / MEASURED_FRAMES as f32;
+                assert!(
+                    level < 1e-3,
+                    "because the filter must fall silent: {sample_rate} Hz, cutoff {control}, resonance {resonance} rings at {level}"
+                );
+            }
+        }
+    }
+}
+
 /// The level in decibels of one frequency in an impulse response, measured by
 /// a single-frequency Fourier sum so the frequency need not sit on an FFT bin.
 fn tone_level_db(impulse_response: &[f32], hz: f64, sample_rate: f64) -> f64 {

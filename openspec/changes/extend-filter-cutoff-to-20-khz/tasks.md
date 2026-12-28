@@ -9,6 +9,11 @@
       4.8e-7 per sample, at least 139 dB below their signal.
 
 - [x] 1.5 [standard] Test the spectral threshold clamp just above 0 dBFS.
+- [x] 1.6 [frontier] Keep the Moog ladder a stable low-pass above a sixth of the sample rate, which review of
+      0a05f814 found it was not.
+
+      One render changes: `tb303-acid.yaml` at its highest controls, which was a Nyquist oscillation before this change
+      too (100% of its energy there, now 0.8%).
 
 ## 2. Verification
 

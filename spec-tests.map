@@ -1041,7 +1041,7 @@ AC filter-module :: Cutoff spans the audible range :: An unset cutoff is 400 Hz
   test rust:an_unset_filter_cutoff_is_four_hundred_hertz
 
 AC filter-module :: Cutoff spans the audible range :: The control's ends and thirds are decades
-  fp f532f97f6450
+  fp d6be0ece3049
   test rust:cutoff_control_spans_the_audible_range_evenly_in_pitch
 
 AC filter-module :: Filter algorithms handle edge cases :: Filter state is isolated per voice
@@ -1071,6 +1071,14 @@ AC filter-module :: Filter module supports multiple algorithms :: Filter module 
 AC filter-module :: Filter module supports multiple algorithms :: Moog ladder algorithm provides 4-pole resonant low-pass
   fp 898056aca210
   todo not yet mapped to a test
+
+AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A Moog filter does not ring near the Nyquist frequency
+  fp b5bca36604c9
+  test rust:moog_does_not_ring_near_the_nyquist_frequency
+
+AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A fully open Moog filter passes its input
+  fp 9a77dda9ebea
+  test rust:a_fully_open_moog_filter_passes_its_input
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog filter has 24 dB/oct rolloff
   fp 3ced5b3ee841
