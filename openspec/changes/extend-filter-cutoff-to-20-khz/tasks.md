@@ -13,10 +13,10 @@
       0a05f814 found it was not.
 
       One render changes: `tb303-acid.yaml` at its highest controls, which was a Nyquist oscillation before this change
-      too (100% of its energy there, now 0.8%).
+      too (99.99% of its energy above 22 kHz, now 0.1%).
 
 ## 2. Verification
 
 - [x] 2.1 Sync the delta spec and map its scenarios in `spec-tests.map`.
-- [ ] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
-- [ ] 2.3 Independent completion review PASS, push, update #62.
+- [x] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
+- [x] 2.3 Independent completion review PASS, push, update #62.

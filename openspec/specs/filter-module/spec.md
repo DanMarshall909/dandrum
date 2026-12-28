@@ -76,7 +76,7 @@ The biquad peaking mode SHALL boost or cut a band centered on the configured cut
 The Moog ladder algorithm SHALL provide a resonant four-pole low-pass response with high-resonance self-oscillation
 behavior.
 
-A digital ladder cannot follow its cutoff past a sixth of the sample rate. From there upwards it SHALL be fully open: level at resonance 0, and free of ringing near the Nyquist frequency at any resonance. Feedback SHALL be limited just below that point, where it would otherwise ring at the Nyquist frequency.
+This ladder cannot follow its cutoff past a sixth of the sample rate. From there upwards it SHALL be fully open: level at resonance 0, and free of ringing near the Nyquist frequency at any resonance. Feedback SHALL be limited just below that point, where it would otherwise ring at the Nyquist frequency.
 
 #### Scenario: Moog resonance emphasizes cutoff
 

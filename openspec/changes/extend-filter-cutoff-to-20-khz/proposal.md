@@ -8,10 +8,12 @@ and more (GitHub #62). Values above 1.0 do open it further, but nothing says so.
 
 - **BREAKING** `cutoff` 0..1 maps to 20 Hz..20 kHz, evenly in pitch. It was 20 Hz..8 kHz.
 - The default moves from 0.5 to 0.43367666, so an unset filter stays at 400 Hz.
-- Checked-in patches are converted to the same frequencies and sound as before. Fixed values are multiplied by
+- Checked-in patches are converted to the same frequencies and sound as before, except
+  `tb303-acid.yaml` at its highest controls, which was locked in an oscillation at the Nyquist frequency. Fixed values are multiplied by
   ln 400 / ln 1000 = 0.8673533; where a signal drives `cutoff`, a scale of that factor is applied to the signal.
 - A Moog filter is fully open from a sixth of the sample rate upwards. It used to amplify there, and with resonance it
-  locked into an oscillation at the Nyquist frequency. A patch that reached that state sounds different.
+  locked into an oscillation at the Nyquist frequency. A Moog filter set above that point, or just below it with
+  resonance above about 0.45, sounds different.
 - Test-only: the spectral threshold clamp is tested just above 0 dBFS, a review finding on #62.
 
 A patch outside this repository is converted the same way: multiply what reaches `cutoff` by 0.8673533.

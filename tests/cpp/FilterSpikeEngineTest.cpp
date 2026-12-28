@@ -4,6 +4,9 @@
 #include <iostream>
 #include <memory>
 
+// The engine's cutoff control spans 20 Hz to 20 kHz, evenly in pitch.
+double cutoffControl(double hz) { return std::log(hz/20.0)/std::log(1000.0); }
+
 int main() {
     const DandrumKernelBusDeclaration buses[] {
         {"input",1,2}, {"master",2,2}, {"hp_frequency",1,1}, {"hp_q",1,1},
@@ -13,7 +16,7 @@ int main() {
     if (!engine) { std::cerr << "Filter spike graph must prepare as a stereo input effect\n"; return 1; }
     if (dandrum_patch_public_numeric_parameter_count(DANDRUM_SOURCE_ROOT "/spikes/filter-ui/filter.yaml") != 7) return 2;
     const double q = (std::sqrt(.5) - .1) / 9.9;
-    const std::array<double,7> values {std::log(5.0)/std::log(400.0),q,std::log(50.0)/std::log(400.0),q,.5,1.0,q};
+    const std::array<double,7> values {cutoffControl(100),q,cutoffControl(1000),q,.5,cutoffControl(8000),q};
     for (size_t i=0;i<values.size();++i) if(!dandrum_kernel_set_public_numeric_parameter_by_slot(engine.get(),i,values[i])) return 3;
     std::array<float,64> left {},right {},outLeft {},outRight {};
     left[0]=.5f;right[0]=-.25f;
@@ -29,11 +32,11 @@ int main() {
     }
     const auto original=outLeft;
     dandrum_kernel_reset(engine.get());
-    dandrum_kernel_set_public_numeric_parameter_by_slot(engine.get(),5,.5);
+    dandrum_kernel_set_public_numeric_parameter_by_slot(engine.get(),5,cutoffControl(400));
     dandrum_kernel_render(engine.get(),&input,1,&output,1,64);
     if (!(outLeft[0]>0 && outLeft[0]<original[0]*.1f && outRight[0]<0)) return 6;
     dandrum_kernel_reset(engine.get());
-    dandrum_kernel_set_public_numeric_parameter_by_slot(engine.get(),5,1);
+    dandrum_kernel_set_public_numeric_parameter_by_slot(engine.get(),5,cutoffControl(8000));
     dandrum_kernel_set_public_numeric_parameter_by_slot(engine.get(),4,.75);
     dandrum_kernel_render(engine.get(),&input,1,&output,1,64);
     if (!(outLeft[0]>original[0])) return 7;

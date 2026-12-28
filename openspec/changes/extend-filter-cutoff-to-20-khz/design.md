@@ -12,7 +12,8 @@
    feedback locks into a full-scale oscillation at the Nyquist frequency. The coefficient is capped at 1, and the
    feedback is kept at or below 0.9 of the gain that sustains a Nyquist oscillation. That starts at about 7.1 kHz at
    48 kHz with full resonance; below it nothing changes. So a Moog filter does not get a resonant peak between 8 and
-   20 kHz at 48 kHz: that needs a different ladder, which would change every patch that uses this one.
+   20 kHz at 48 kHz, and an open one is level only at low resonance. With resonance above about 0.45 it favours treble:
+   quiet signals are 5.6 dB down at 1 kHz and 2.7 dB up at 18 kHz. A resonant peak up there needs a different ladder, which would change every patch that uses this one.
 
 ## Alternatives
 
