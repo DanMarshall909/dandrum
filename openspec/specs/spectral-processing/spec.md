@@ -17,8 +17,8 @@ modifications.
 
 #### Scenario: Spectral gate suppresses bins below threshold
 
-- **WHEN** a `spectral_processor` is configured with `mode: gate` and `threshold_db: −40`
-- **THEN** frequency bins with magnitude below −40 dB SHALL be attenuated by at least 20 dB
+- **WHEN** a `spectral_processor` is configured with `mode: gate` and `threshold` −40
+- **THEN** frequency bins with a level below −40 dBFS SHALL be attenuated by at least 20 dB
 
 #### Scenario: Spectral processor exposes control inputs for parameters
 
@@ -51,13 +51,13 @@ The spectral processing SHALL use real FFT, Hann windowing, 50% overlap, and ove
 
 ### Requirement: The spectral gate threshold is a level in decibels
 
-`spectral_processor.threshold` SHALL be a control input in decibels relative to full scale (dBFS), with a range of −100 to 0 and a default of −40. At every frame size a sine of amplitude 1.0 centred on a frequency bin, and a constant 1.0, SHALL read 0 dBFS. In `gate` mode the module SHALL silence every bin whose level is below the threshold as delivered, after clamping to that range.
+`spectral_processor.threshold` SHALL be a control input in decibels relative to full scale (dBFS), with a range of −100 to 0 and a default of −40. At every even frame size a sine of amplitude 1.0 centred on a frequency bin, and a constant 1.0, SHALL read 0 dBFS. In `gate` mode the module SHALL silence every bin whose level is below the threshold as delivered, after clamping to that range.
 
-#### Scenario: The threshold means the same level at every frame size
+#### Scenario: The threshold means the same level at every even frame size
 
 - **WHEN** a sine centred on a bin, a constant or a signal alternating at the Nyquist frequency passes a gate at −40 dBFS with a frame size of 64, 256 or 2048
 - **THEN** at an amplitude of −41 dBFS the output SHALL be silent
-- **AND** at an amplitude of −39 dBFS the output SHALL equal the input after the module's latency
+- **AND** at an amplitude of −39 dBFS the settled output SHALL equal the input delayed by the module's latency
 
 #### Scenario: An unconnected threshold gates at −40 dB
 

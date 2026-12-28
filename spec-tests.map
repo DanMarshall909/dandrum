@@ -2742,7 +2742,8 @@ AC spectral-processing :: Spectral processing handles real signals correctly :: 
   todo not yet mapped to a test
 
 AC spectral-processing :: Spectral processor applies FFT-based effects :: Spectral gate suppresses bins below threshold
-  fp d0067939b74c
+  fp e368290c9584
+  test rust:an_unconnected_spectral_threshold_gates_at_minus_forty_decibels
   test rust:the_gate_threshold_is_the_same_level_at_every_frame_size
 
 AC spectral-processing :: Spectral processor applies FFT-based effects :: Spectral processor exposes control inputs for parameters
@@ -2765,8 +2766,8 @@ AC spectral-processing :: The spectral gate threshold is a level in decibels :: 
   fp dd9a070e0934
   test rust:an_unconnected_spectral_threshold_gates_at_minus_forty_decibels
 
-AC spectral-processing :: The spectral gate threshold is a level in decibels :: The threshold means the same level at every frame size
-  fp c2bd669a98b7
+AC spectral-processing :: The spectral gate threshold is a level in decibels :: The threshold means the same level at every even frame size
+  fp 81c0ea0dccd3
   test rust:the_gate_threshold_is_the_same_level_at_every_frame_size
 
 AC spectral-sound-matching :: Match results are coherent reproducible artifacts :: Match artifact records provenance and audition data

@@ -8,12 +8,13 @@ another frame size. A plugin developer expects a gate threshold in dBFS.
 ## What Changes
 
 - **BREAKING** The gate compares each bin's level relative to full scale: a full-scale sine centred on a bin reads
-  0 dB, and so does a constant 1.0, at every frame size.
+  0 dB, and so does a constant 1.0, at every even frame size.
 - The default of -40 dB now silences bins below -40 dBFS. It used to act at about -94 dBFS at the default frame size.
 - Test-only: the unit test of the gate, which passed without a gate, is replaced by tests of its level.
 
 No checked-in patch uses `spectral_processor`, so no render baseline changes. A patch outside the repository keeps its
-old behaviour at 2048 frames by lowering its threshold by 54 dB, as far as the range of -100 to 0 allows.
+old behaviour at 2048 frames by lowering its threshold by 54 dB (60 dB for the 0 Hz and Nyquist bins), as far as the
+range of -100 to 0 allows.
 
 ## Capabilities
 

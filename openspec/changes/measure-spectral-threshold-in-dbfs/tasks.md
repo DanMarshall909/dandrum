@@ -8,5 +8,7 @@
 ## 2. Verification
 
 - [x] 2.1 Sync the delta spec and map its scenarios in `spec-tests.map`.
-- [ ] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
-- [ ] 2.3 Independent completion review PASS, push, update #62.
+- [x] 2.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
+- [x] 2.3 Independent completion review PASS, push, update #62.
+      Review PASS on 6d4bb307; its findings on wording are applied here, with no code change. CTest fails only
+      `slint-library-inventory` and `trigger-native-ui`, as before.

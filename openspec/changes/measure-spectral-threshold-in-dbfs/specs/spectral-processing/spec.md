@@ -2,13 +2,13 @@
 
 ### Requirement: The spectral gate threshold is a level in decibels
 
-`spectral_processor.threshold` SHALL be a control input in decibels relative to full scale (dBFS), with a range of −100 to 0 and a default of −40. At every frame size a sine of amplitude 1.0 centred on a frequency bin, and a constant 1.0, SHALL read 0 dBFS. In `gate` mode the module SHALL silence every bin whose level is below the threshold as delivered, after clamping to that range.
+`spectral_processor.threshold` SHALL be a control input in decibels relative to full scale (dBFS), with a range of −100 to 0 and a default of −40. At every even frame size a sine of amplitude 1.0 centred on a frequency bin, and a constant 1.0, SHALL read 0 dBFS. In `gate` mode the module SHALL silence every bin whose level is below the threshold as delivered, after clamping to that range.
 
-#### Scenario: The threshold means the same level at every frame size
+#### Scenario: The threshold means the same level at every even frame size
 
 - **WHEN** a sine centred on a bin, a constant or a signal alternating at the Nyquist frequency passes a gate at −40 dBFS with a frame size of 64, 256 or 2048
 - **THEN** at an amplitude of −41 dBFS the output SHALL be silent
-- **AND** at an amplitude of −39 dBFS the output SHALL equal the input after the module's latency
+- **AND** at an amplitude of −39 dBFS the settled output SHALL equal the input delayed by the module's latency
 
 #### Scenario: An unconnected threshold gates at −40 dB
 
@@ -25,3 +25,24 @@
 
 - **WHEN** `threshold` receives `40` and the signal's non-zero bins have levels above 0 dBFS
 - **THEN** the output after the module's latency SHALL equal the signal resynthesised unchanged
+
+### Requirement: Spectral processor applies FFT-based effects
+
+The system SHALL include a `spectral_processor` built-in module type that processes audio through an overlap-add STFT (
+short-time Fourier transform) pipeline with configurable frame size and hop size, allowing spectral-domain
+modifications.
+
+#### Scenario: Spectral processor passes audio through with no modification
+
+- **WHEN** a `spectral_processor` is configured with `mode: passthrough`
+- **THEN** the output audio SHALL be within −60 dB of the input audio (round-trip transparency)
+
+#### Scenario: Spectral gate suppresses bins below threshold
+
+- **WHEN** a `spectral_processor` is configured with `mode: gate` and `threshold` −40
+- **THEN** frequency bins with a level below −40 dBFS SHALL be attenuated by at least 20 dB
+
+#### Scenario: Spectral processor exposes control inputs for parameters
+
+- **WHEN** querying the built-in registry for the `spectral_processor` module type
+- **THEN** it SHALL have an `audio_in` (Audio) input and an `audio_out` (Audio) output
