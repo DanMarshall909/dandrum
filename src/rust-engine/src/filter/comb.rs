@@ -29,14 +29,9 @@ impl CombFilter {
     /// sample in the frame that produces it.
     pub const MIN_DELAY_SAMPLES: f64 = 1.0;
 
-    /// The shortest delay read with four points. The earliest of the four is
-    /// one sample nearer than the delay, and must itself be at least
-    /// `MIN_DELAY_SAMPLES` old.
-    const MIN_FOUR_POINT_DELAY_SAMPLES: f64 = 2.0;
-
-    /// Samples held beyond the longest delay, for the two points a four-point
-    /// read takes from further back than the delay itself.
-    const READ_AHEAD_SAMPLES: usize = 2;
+    /// Samples held beyond the longest delay, for the older of the two
+    /// samples a read between whole samples weighs.
+    const READ_AHEAD_SAMPLES: usize = 1;
 
     /// The delay of the lowest cutoff at `sample_rate`: the longest the cutoff
     /// control can ask for.
@@ -85,32 +80,15 @@ impl CombFilter {
     }
 
     /// The line read `delay_samples` back. A whole-sample delay returns the
-    /// stored sample exactly. Between samples, four points around the delay are
-    /// weighed by third-order Lagrange interpolation, which never raises the
-    /// level of any frequency while the delay lies between its two middle
-    /// points, so feedback stays bounded. Under two samples there is no room
-    /// for the nearer point and the read is linear.
+    /// stored sample exactly; between samples the two neighbours are weighed
+    /// linearly. The weights are never negative and sum to one, so a read is
+    /// never louder than what the line holds and feedback stays bounded
+    /// however fast the delay moves.
     fn delayed(&self) -> f64 {
         let whole = self.delay_samples.floor();
         let fraction = self.delay_samples - whole;
         let age = whole as usize;
-        if self.delay_samples < Self::MIN_FOUR_POINT_DELAY_SAMPLES {
-            return (1.0 - fraction) * self.held(age) + fraction * self.held(age + 1);
-        }
-        // Position of the delay among points at 0, 1, 2 and 3, the first of
-        // which is one sample nearer than the whole part of the delay.
-        let x = fraction + 1.0;
-        let weights = [
-            -(x - 1.0) * (x - 2.0) * (x - 3.0) / 6.0,
-            x * (x - 2.0) * (x - 3.0) / 2.0,
-            -x * (x - 1.0) * (x - 3.0) / 2.0,
-            x * (x - 1.0) * (x - 2.0) / 6.0,
-        ];
-        weights
-            .iter()
-            .enumerate()
-            .map(|(point, weight)| weight * self.held(age - 1 + point))
-            .sum()
+        (1.0 - fraction) * self.held(age) + fraction * self.held(age + 1)
     }
 
     pub fn set_gain(&mut self, gain: f64) {

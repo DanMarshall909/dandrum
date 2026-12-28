@@ -968,7 +968,7 @@ AC filter-module :: Biquad parametric EQ boosts or cuts a frequency band :: Q co
   todo not yet mapped to a test
 
 AC filter-module :: Comb cutoff sets the comb frequency :: A comb between whole samples plays in tune
-  fp 1256d4f311f5
+  fp 047cee8b64bb
   test rust:comb_between_whole_samples_plays_in_tune
 
 AC filter-module :: Comb cutoff sets the comb frequency :: A period between whole samples is kept
@@ -987,13 +987,13 @@ AC filter-module :: Comb delay is exact and survives changes :: A delay that is 
   fp dd68e2c7c5e0
   test rust:comb_delay_that_is_not_a_number_becomes_the_shortest_delay
 
-AC filter-module :: Comb delay is exact and survives changes :: A delay under two samples is read linearly
-  fp 7088545cfdcd
-  test rust:comb_delay_under_two_samples_is_read_linearly
+AC filter-module :: Comb delay is exact and survives changes :: A half-sample delay splits an impulse over two frames
+  fp 4b8c2ce1db80
+  test rust:comb_half_sample_delay_splits_an_impulse_over_two_frames
 
-AC filter-module :: Comb delay is exact and survives changes :: A half-sample delay spreads an impulse over four frames
-  fp 94117b166b66
-  test rust:comb_half_sample_delay_spreads_an_impulse_over_four_frames
+AC filter-module :: Comb delay is exact and survives changes :: A quarter-sample delay weighs the nearer frame more
+  fp 8f0afa69281a
+  test rust:comb_quarter_sample_delay_weighs_the_nearer_frame_more
 
 AC filter-module :: Comb delay is exact and survives changes :: An impulse returns after exactly the delay
   fp 9672d2fd880c
@@ -1005,8 +1005,12 @@ AC filter-module :: Comb delay is exact and survives changes :: Delay changes do
   test rust:every_filter_construction_renders_its_own_signed_response_without_realtime_allocation
 
 AC filter-module :: Comb delay is exact and survives changes :: Feedback between whole samples stays within the whole-sample level
-  fp ca64b4d1f7e0
+  fp f7b344e82371
   test rust:comb_between_whole_samples_never_exceeds_its_whole_sample_level
+
+AC filter-module :: Comb delay is exact and survives changes :: Feedback stays bounded while the cutoff is modulated
+  fp 8ead244a9843
+  test rust:comb_stays_bounded_while_its_cutoff_is_modulated_at_full_resonance
 
 AC filter-module :: Comb delay is exact and survives changes :: Lengthening the delay mid-stream keeps held samples in order
   fp 5b8ea99f368f

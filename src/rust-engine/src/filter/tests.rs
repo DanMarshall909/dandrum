@@ -561,20 +561,20 @@ fn comb_keeps_a_delay_between_whole_samples() {
 }
 
 #[test]
-fn comb_half_sample_delay_spreads_an_impulse_over_four_frames() {
+fn comb_half_sample_delay_splits_an_impulse_over_two_frames() {
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 5.5, 0.0, CombType::Feedback);
 
     let output = comb_impulse_response(&mut filter, 9);
 
     assert_eq!(
         output,
-        [0.0, 0.0, 0.0, 0.0, -0.0625, 0.5625, 0.5625, -0.0625, 0.0],
-        "because a four-point Lagrange read centred on 5.5 samples weighs frames 4 to 7"
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0],
+        "because 5.5 samples lies halfway between frame 5 and frame 6"
     );
 }
 
 #[test]
-fn comb_delay_under_two_samples_is_read_linearly() {
+fn comb_quarter_sample_delay_weighs_the_nearer_frame_more() {
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 1.25, 0.0, CombType::Feedback);
 
     let output = comb_impulse_response(&mut filter, 5);
@@ -603,11 +603,11 @@ fn comb_between_whole_samples_plays_in_tune() {
     let in_tune = tone_level_db(&response, comb_hz, sample_rate);
     let detuned = tone_level_db(&response, nearest_whole_sample_hz, sample_rate);
     assert!(
-        (in_tune - 39.47).abs() < 0.5,
+        (in_tune - 30.61).abs() < 0.5,
         "because a 14.7-sample comb at full resonance peaks at 3 kHz, got {in_tune:.2} dB"
     );
     assert!(
-        in_tune > detuned + 20.0,
+        in_tune > detuned + 10.0,
         "because 2940 Hz, the pitch of a 15-sample delay, is off the peak: \
          {in_tune:.2} dB at 3 kHz, {detuned:.2} dB at 2940 Hz"
     );
@@ -618,7 +618,7 @@ fn comb_between_whole_samples_never_exceeds_its_whole_sample_level() {
     // A feedback comb at gain g settles a constant input of 1 at 1 / (1 - g).
     let settled_level = (1.0 / (1.0 - CombFilter::MAX_GAIN)) as f32;
 
-    for delay_samples in [1.5, 2.5, 5.25, 5.5, 17.9] {
+    for delay_samples in [1.5, 1.999, 2.0001, 2.5, 5.25, 5.5, 17.9] {
         for alternate in [false, true] {
             let mut filter = CombFilter::new(
                 COMB_TEST_RATE_HZ,
@@ -657,5 +657,31 @@ fn comb_delay_that_is_not_a_number_becomes_the_shortest_delay() {
         output,
         [0.0, 1.0, 0.0],
         "because the shortest delay returns the impulse one frame later"
+    );
+}
+
+#[test]
+fn comb_stays_bounded_while_its_cutoff_is_modulated_at_full_resonance() {
+    // A feedback comb at gain g can hold at most 1 / (1 - g) per unit of input,
+    // however its delay moves, as long as each read is a weighted average.
+    let bound = (1.0 / (1.0 - CombFilter::MAX_GAIN)) as f32;
+    let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100.0, 0.0, CombType::Feedback);
+    filter.set_resonance_control(1.0);
+
+    let loudest = (0..20_000)
+        .map(|frame| {
+            filter.set_cutoff_control(if frame % 2 == 0 { 0.85 } else { 0.87 }, COMB_TEST_RATE_HZ);
+            let input = match frame {
+                0..2_000 if frame % 3 == 0 => 1.0,
+                0..2_000 => -1.0,
+                _ => 0.0,
+            };
+            filter.process(input).abs()
+        })
+        .fold(0.0_f32, f32::max);
+
+    assert!(
+        loudest <= bound,
+        "because moving the delay every frame must not add energy to the loop, peak {loudest}"
     );
 }

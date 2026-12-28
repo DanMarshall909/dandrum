@@ -1,11 +1,12 @@
 ## 1. Fractional comb delay
 
-- [x] 1.1 [frontier] Test first: a half-sample delay spreads an impulse over four frames with known weights; a delay
-      under two samples is read linearly; cutoff keeps a fractional delay; a 3 kHz comb at 44.1 kHz peaks at 3 kHz.
-- [x] 1.2 [frontier] Read the comb line by four-point Lagrange interpolation, linear under two samples; keep
-      whole-sample delays exact and allocation-free.
+- [x] 1.1 [frontier] Test first: half- and quarter-sample delays split an impulse over two frames with known weights;
+      cutoff keeps a fractional delay; a 3 kHz comb at 44.1 kHz peaks at 3 kHz.
+- [x] 1.2 [frontier] Read the comb line by linear interpolation; keep whole-sample delays exact and allocation-free.
 - [x] 1.3 [standard] Test first, then fix: a delay that is not a number becomes the shortest delay.
 - [x] 1.4 [standard] Guard: at full resonance no fractional delay exceeds the level a whole-sample delay settles at.
+- [x] 1.5 [frontier] Test first, then fix (review finding): the comb stays bounded while its cutoff is modulated every
+      frame at full resonance. Lagrange interpolation failed this and was replaced by linear.
 
 ## 2. Spec and test corrections
 

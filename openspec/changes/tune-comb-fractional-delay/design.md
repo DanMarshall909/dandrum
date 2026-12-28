@@ -5,18 +5,17 @@ samples. The filter's `cutoff` input is a single-precision control read per samp
 
 ## Decisions
 
-1. **Third-order Lagrange interpolation, four points centred on the delay.** Linear interpolation is a low-pass whose
-   strength depends on the fractional part, so in the feedback loop a comb's brightness would change from note to
-   note. An all-pass interpolator has a flat response but rings when the delay is modulated, and `cutoff` is modulated
-   per sample. Lagrange needs no state, so modulation is clean, and with the delay between its two middle points its
-   gain is at most 1 at every frequency (checked numerically over 201 fractions × 2001 frequencies: maximum
-   1.0000000000000002), so a feedback comb at the maximum gain of 0.99 stays bounded.
-2. **Linear interpolation under two samples.** The nearest of the four points is one sample nearer than the whole part
-   of the delay; a feedback comb cannot read a sample newer than one frame old. Delays under two samples are reachable
-   only below a 16 kHz sample rate. Linear interpolation also never exceeds unity gain.
-3. **A whole-sample delay stays exact.** At a fractional part of zero the Lagrange weights are exactly 0, 1, 0, 0, so
-   the existing exact scenarios hold without a special case.
-4. **The line holds two samples more than the longest delay**, for the two points further back than the delay.
+1. **Linear interpolation between the two samples either side of the delay.** Its weights are never negative and sum
+   to one, so every read is a weighted average of held samples. A feedback comb at gain g therefore holds at most
+   1 / (1 − g) per unit of input however the delay moves, the same bound the whole-sample comb had. `cutoff` is read
+   per sample with no smoothing, so the bound has to hold under audio-rate modulation.
+2. **Third-order Lagrange interpolation was tried and rejected.** It is flatter (39.5 dB at the peak of the 3 kHz
+   example against 30.6 dB for linear) and never exceeds unity gain at a fixed delay, but its weights have an absolute
+   sum of up to 1.25. With the delay moving every sample the loop gain can exceed one: the independent review made the
+   comb grow without limit at resonance 0.9 and above (for example `cutoff` alternating 0.85 / 0.87 at resonance 1.0).
+   An all-pass interpolator has the same class of problem and rings when modulated.
+3. **A whole-sample delay stays exact.** At a fractional part of zero the weights are exactly 1 and 0.
+4. **The line holds one sample more than the longest delay**, for the older of the two samples read.
 5. **Not-a-number delay requests become the shortest delay.** `f64::clamp` passes NaN through; `max` then `min` does
    not. The cutoff path already maps a NaN control to 20 Hz, so this protects only direct `set_delay` callers.
 
@@ -25,11 +24,12 @@ samples. The filter's `cutoff` input is a single-precision control read per samp
 - A cutoff control cannot name most whole-sample delays exactly in single precision; the delay lands within about
   2e-5 samples of them and neighbouring frames carry that much of an impulse. Two graph-level tests that relied on
   rounding now state a tolerance or use closer control values.
-- Four line reads per sample instead of one. No allocation; the realtime-safety test covers the comb.
-- Lagrange interpolation attenuates high frequencies at fractional delays. The worst case is a half-sample fraction:
-  about −1.1 dB per pass at a quarter of the sample rate, −5.3 dB at three eighths, and a null at Nyquist. High
-  harmonics therefore decay faster than at whole-sample delays. Linear interpolation would lose −3 dB per pass at a
-  quarter of the sample rate in the same case.
+- Two line reads per sample instead of one. No allocation; the realtime-safety test covers the comb.
+- Linear interpolation is a low-pass whose strength depends on the fractional part of the delay: none at a whole
+  sample, and at a half sample −3 dB per pass at a quarter of the sample rate with a null at Nyquist. A comb between
+  whole samples therefore resonates less sharply and decays faster in its upper harmonics than one on a whole sample
+  (30.6 dB against 40 dB at the peak in the 3 kHz example). It is in tune, which the rounded delay was not. A flatter
+  interpolator that keeps the bound under modulation is a possible later improvement and is raised with the owner.
 
 ## Not in this change
 

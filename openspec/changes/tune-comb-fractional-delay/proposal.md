@@ -10,11 +10,14 @@ peaks at multiples of 500 Hz; neither scenario is mapped to a test.
 ## What Changes
 
 - The comb delay is the exact period of the comb frequency, in fractional samples. A whole-sample delay is still
-  exact. Between samples the comb reads four points by third-order Lagrange interpolation, or two points linearly when
-  the delay is under two samples.
+  exact. Between samples the comb weighs the two neighbouring samples linearly, which keeps a feedback comb bounded
+  however fast its cutoff is modulated.
 - The comb peak and notch scenarios state the correct frequencies and levels and are mapped to tests.
 - A delay request that is not a number becomes the shortest delay instead of producing NaN.
 - Test-only: the nested-poly release test asserts that the release tail is audible.
+
+- Test-only: the C++ smoke test's first onset sample is re-pinned from 0.999942 to the measured 0.999935. Both are
+  inside its 1e-5 tolerance; the drift predates this change and is unrelated to the comb.
 
 No checked-in patch uses `algorithm: comb`, so no render baseline changes.
 
