@@ -154,25 +154,45 @@ def parse_map(path: Path) -> dict[AcKey, AcBlock]:
     return blocks
 
 
+MAP_HEADER = [
+    "# Spec acceptance-criteria -> test coverage map.",
+    "#",
+    "# One block per scenario (acceptance criterion) in openspec/specs/**/spec.md.",
+    "# Policy: every AC must have at least one `test`, or a `todo` explaining why not.",
+    "#",
+    "#   AC <capability> :: <Requirement> :: <Scenario>",
+    "#     fp   <fingerprint>   recorded hash of the scenario text",
+    "#     test <id>            rust:<fn_name>, cpp:<path>, js:<path>, or py:<path> (repeatable)",
+    "#     todo <reason>        ratchet backlog until a real test is mapped",
+    "#",
+    "# When a scenario is edited its fingerprint drifts and the check fails: review",
+    "# whether the mapped tests still prove the AC, then re-bless with",
+    "# scripts/check-spec-coverage --update-fingerprints.",
+    "",
+]
+
+
+def read_comments(path: Path) -> tuple[dict[AcKey, list[str]], list[str]]:
+    """Return the map's own comments by the AC they precede, and any after the last AC."""
+    comments: dict[AcKey, list[str]] = {}
+    pending: list[str] = []
+    for raw in path.read_text().splitlines() if path.exists() else []:
+        line = raw.strip()
+        if line.startswith("#") and line not in MAP_HEADER:
+            pending.append(line)
+        elif line.startswith("AC ") and pending:
+            comments[AcKey(*(part.strip() for part in line[3:].split(SEP)))] = pending
+            pending = []
+    return comments, pending
+
+
 def write_map(path: Path, acs: dict[AcKey, str], existing: dict[AcKey, AcBlock]) -> None:
-    lines = [
-        "# Spec acceptance-criteria -> test coverage map.",
-        "#",
-        "# One block per scenario (acceptance criterion) in openspec/specs/**/spec.md.",
-        "# Policy: every AC must have at least one `test`, or a `todo` explaining why not.",
-        "#",
-        "#   AC <capability> :: <Requirement> :: <Scenario>",
-        "#     fp   <fingerprint>   recorded hash of the scenario text",
-        "#     test <id>            rust:<fn_name>, cpp:<path>, js:<path>, or py:<path> (repeatable)",
-        "#     todo <reason>        ratchet backlog until a real test is mapped",
-        "#",
-        "# When a scenario is edited its fingerprint drifts and the check fails: review",
-        "# whether the mapped tests still prove the AC, then re-bless with",
-        "# scripts/check-spec-coverage --update-fingerprints.",
-        "",
-    ]
+    comments, closing_comments = read_comments(path)
+    lines = list(MAP_HEADER)
     for key in sorted(acs, key=lambda k: (k.capability, k.requirement, k.scenario)):
         block = existing.get(key)
+        if key in comments:
+            lines += [*comments[key], ""]
         lines.append(f"AC {key.render()}")
         lines.append(f"  fp {acs[key]}")
         if block and block.tests:
@@ -183,6 +203,8 @@ def write_map(path: Path, acs: dict[AcKey, str], existing: dict[AcKey, AcBlock])
         elif not (block and block.tests):
             lines.append("  todo not yet mapped to a test")
         lines.append("")
+    if closing_comments:
+        lines += [*closing_comments, ""]
     path.write_text("\n".join(lines))
 
 

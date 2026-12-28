@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
@@ -64,6 +66,34 @@ class SpecCoverageMapTest(unittest.TestCase):
         self.assertFalse(
             checker.test_exists("js:web/trigger-v2/tests/../../scripts/demo_launcher.py", set())
         )
+
+    def test_rewriting_the_map_keeps_its_comments(self):
+        for option in ("--update-fingerprints", "--init"):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as temporary:
+                specs = Path(temporary) / "specs"
+                for capability in ("alpha", "beta"):
+                    (specs / capability).mkdir(parents=True)
+                    (specs / capability / "spec.md").write_text(
+                        "### Requirement: R\n\n#### Scenario: S\n\n- **THEN** it works\n"
+                    )
+                map_path = Path(temporary) / "spec-tests.map"
+                with (
+                    mock.patch.object(checker, "SPECS_DIR", specs),
+                    mock.patch.object(checker, "MAP_PATH", map_path),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    checker.main(["--init"])
+                    current = map_path.read_text()
+                    commented = current.replace(
+                        "AC beta ::", "# Section note.\n# Second line.\n\nAC beta ::"
+                    ) + "\n# Closing note.\n"
+                    fingerprint = checker.parse_map(map_path)[checker.AcKey("beta", "R", "S")].fingerprint
+                    map_path.write_text(commented.replace(fingerprint, "000000000000"))
+                    checker.main([option])
+                    self.assertEqual(
+                        map_path.read_text(), commented,
+                        "because only the fingerprints are out of date",
+                    )
 
 
 if __name__ == "__main__":
