@@ -65,31 +65,31 @@ strict src/rust-engine/src/preparation/sample_assets.rs
 
 # The checked-in schema is compiled into the binary. Its construction failure
 # can occur only if that source asset is corrupted at build time.
+allow src/rust-engine/src/kernel/document.rs:1077 embedded schema validator failure
 allow src/rust-engine/src/kernel/document.rs:1079 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:1081 embedded schema validator failure
+allow src/rust-engine/src/kernel/document.rs:1080 embedded schema validator failure
 allow src/rust-engine/src/kernel/document.rs:1082 embedded schema validator failure
-allow src/rust-engine/src/kernel/document.rs:1084 embedded schema validator failure
 
 # The external schema rejects blank preset target names before alias resolution.
+allow src/rust-engine/src/kernel/document.rs:1134 schema rejects blank parameter alias
 allow src/rust-engine/src/kernel/document.rs:1136 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:1138 schema rejects blank parameter alias
-allow src/rust-engine/src/kernel/document.rs:1141 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1139 schema rejects blank parameter alias
+allow src/rust-engine/src/kernel/document.rs:1192 schema rejects blank asset alias
 allow src/rust-engine/src/kernel/document.rs:1194 schema rejects blank asset alias
-allow src/rust-engine/src/kernel/document.rs:1196 schema rejects blank asset alias
-allow src/rust-engine/src/kernel/document.rs:1199 schema rejects blank asset alias
+allow src/rust-engine/src/kernel/document.rs:1197 schema rejects blank asset alias
 
 # The resource arm is entered only after matching StaticType::Resource.
-allow src/rust-engine/src/kernel/document.rs:1215 resource type was already matched
+allow src/rust-engine/src/kernel/document.rs:1213 resource type was already matched
 
 # Legacy binding syntax is rejected by the earlier YAML-shape pass.
+allow src/rust-engine/src/kernel/document.rs:1666 earlier legacy binding validation
+allow src/rust-engine/src/kernel/document.rs:1667 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1668 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1669 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1670 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1671 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1672 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1673 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1674 earlier legacy binding validation
-allow src/rust-engine/src/kernel/document.rs:1675 earlier legacy binding validation
 
 # Declared root inputs always have an interface entry, including empty targets.
 allow src/rust-engine/src/kernel/flatten.rs:401 declared root input has interface entry

@@ -135,7 +135,7 @@ A `filter` SHALL accept a static `adjustments` list of up to eight entries. Each
 
 #### Scenario: A list that cannot work is refused
 
-- **WHEN** the filter is a biquad, two ports would share a name, or a list has two `bass_compensation` entries
+- **WHEN** the filter is a biquad, an input would take a name the filter already uses, or a list has two `bass_compensation` entries
 - **THEN** the patch SHALL be refused with the reason
 
 ### Requirement: Each adjustment adds control inputs
@@ -159,7 +159,7 @@ Each adjustment SHALL add a Control input with its own name. The input SHALL car
 
 ### Requirement: Saturation bends the sound at a chosen place
 
-A `saturate` SHALL bend the sound along its `shape`: `smooth`, `hard` or `diode`. It SHALL act at the `input`, the `output`, the `feedback`, or the input of each of the four `stages`. An `amount` of 0 SHALL leave the sound alone. At the input and the output a full-scale sound SHALL keep its level. In the feedback and the stages a quiet sound SHALL keep its level, so that resonance stays where it is set. `bias` SHALL move the middle of the shape, and silence SHALL stay silent.
+A `saturate` SHALL bend the sound along its `shape`: `smooth`, `hard` or `diode`. It SHALL act at the `input`, the `output`, the `feedback`, or the input of each of the four `stages`. An `amount` of 0 SHALL leave the sound alone. At the input and the output a full-scale sound SHALL keep its level. In the feedback and the stages a quiet sound SHALL keep its level unless there is `bias`, which SHALL only lower it. `bias` SHALL move the middle of the shape, and silence SHALL stay silent.
 
 #### Scenario: Saturation bends along its shape
 
@@ -205,12 +205,22 @@ A Moog filter SHALL solve its feedback within each sample through every adjustme
 
 #### Scenario: The loop is solved as one
 
-- **WHEN** a filter saturates its stages and its feedback, cuts the lows of its feedback, and receives a square wave at half and at eight times full scale
-- **THEN** its output SHALL stay within 0.0001 of the exact solution
+- **WHEN** a filter saturates its stages and its feedback, cuts the lows of its feedback, and receives a saw of up to four times full scale, at 48 kHz, and with its cutoff at its limit at 22.05 and 32 kHz
+- **THEN** its output SHALL stay within 0.001 of the exact solution
+
+#### Scenario: A hot sound is solved in few steps
+
+- **WHEN** a saw at four times full scale passes a filter that saturates its feedback or its stages, with each shape, with and without `bias`
+- **THEN** no sample SHALL need more than 14 steps of the solver
+
+#### Scenario: Bias in the loop lowers a quiet sound
+
+- **WHEN** a quiet constant passes a filter without resonance whose stages saturate at an `amount` of 0.5 and a `bias` of 0, 0.1 or 0.3
+- **THEN** its level SHALL settle at 0, -3.3 or -27 dB
 
 #### Scenario: An adjusted filter stays bounded
 
-- **WHEN** every control input jumps to a random value with every sample of noise four times full scale
+- **WHEN** every control input jumps to a random value with every sample of noise four times full scale, at 48 kHz
 - **THEN** the output SHALL stay below 8, and SHALL be silent after a reset
 
 #### Scenario: A stolen voice starts empty

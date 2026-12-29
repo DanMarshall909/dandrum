@@ -8,9 +8,9 @@ const DRIVE_RANGE: f64 = 17.0;
 /// An error this small is gone after one more step, which is always taken so
 /// that a fading sound goes on fading.
 const SOLVER_TOLERANCE: f64 = 1e-7;
-/// Bounds the work of a sample. A step that Newton's method would take outside
-/// the interval known to hold the answer halves that interval instead.
-const SOLVER_STEPS: usize = 24;
+/// Bounds the work of a sample; most need two to four steps. Where Newton's
+/// method stops closing in, a step halves the interval that holds the answer.
+const SOLVER_STEPS: usize = 40;
 
 /// A signal, and how fast it follows the ladder's input within the sample.
 #[derive(Clone, Copy)]
@@ -37,8 +37,8 @@ impl Traced {
 enum Keeps {
     /// The level of a full-scale sound, so that the filter does not go quiet.
     FullScale,
-    /// The level of a quiet sound. Inside the loop this leaves the resonance
-    /// where it is set, and the loop no stronger at any level.
+    /// The level of a quiet sound, if there is no bias. The shape is then
+    /// nowhere steeper than 1, so inside the loop it cannot add resonance.
     QuietSound,
 }
 
@@ -261,6 +261,9 @@ pub struct AdjustedMoogLadder {
     stages: [(f64, f64); STAGES],
     /// The last solved input of the ladder, where the next search starts.
     drive: f64,
+    /// The most steps any sample has needed.
+    #[cfg(test)]
+    most_steps: usize,
 }
 
 impl AdjustedMoogLadder {
@@ -280,6 +283,8 @@ impl AdjustedMoogLadder {
                 .collect(),
             stages: [(0.0, 0.0); STAGES],
             drive: 0.0,
+            #[cfg(test)]
+            most_steps: 0,
         }
     }
 
@@ -321,7 +326,12 @@ impl AdjustedMoogLadder {
     fn solve(&mut self, target: f64) -> f64 {
         let mut drive = self.drive;
         let (mut low, mut high) = (f64::NEG_INFINITY, f64::INFINITY);
-        for _ in 0..SOLVER_STEPS {
+        let mut last_error = f64::INFINITY;
+        for _step in 1..=SOLVER_STEPS {
+            #[cfg(test)]
+            {
+                self.most_steps = self.most_steps.max(_step);
+            }
             let (_, output) = self.run_stages(drive);
             let feedback = self
                 .pass(SaturatePlace::Feedback, CutPlace::Feedback, output, false)
@@ -336,13 +346,17 @@ impl AdjustedMoogLadder {
             }
             let step = drive - error / (1.0 + feedback.slope);
             if error.abs() < SOLVER_TOLERANCE {
-                return step;
+                drive = step;
+                break;
             }
-            drive = if step > low && step < high {
+            // A flat loop puts the exact answer on the edge of the interval.
+            let closing_in = error.abs() <= last_error / 2.0;
+            drive = if closing_in && step >= low && step <= high {
                 step
             } else {
                 low + (high - low) / 2.0
             };
+            last_error = error.abs();
         }
         drive
     }

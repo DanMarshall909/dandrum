@@ -515,13 +515,11 @@ pub struct SampleRegion {
 
 impl SampleRegion {
     pub fn mapped_playback_mode(&self) -> &str {
-        self.playback_mode
-            .as_deref()
-            .unwrap_or(if self.loop_settings.is_some() {
-                "looped"
-            } else {
-                "one_shot"
-            })
+        self.playback_mode.as_deref().unwrap_or(if self.loop_settings.is_some() {
+            "looped"
+        } else {
+            "one_shot"
+        })
     }
 }
 

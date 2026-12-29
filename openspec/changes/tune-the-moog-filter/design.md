@@ -5,6 +5,8 @@
 - **Inputs are named by the author.** The names must differ from the filter's own ports.
 - **Saturation keeps a different level in the loop.** Outside it a full-scale sound keeps its level. Inside it a quiet
   sound does, and no shape is steeper than 1, so an adjustment cannot make the loop stronger than `resonance` sets it.
+  Bias rests on a flatter part of the shape, so there it lowers quiet sounds, and at the extreme mutes them. Making that
+  level up would make loud parts steeper than 1 and add resonance.
 - **Nothing in the loop falls as its input rises.** The loop then has one solution, which a guarded Newton search finds.
   Wave folding would break this, so it stays outside the filter, in `saturator`.
 - **A cut in the feedback moves the pitch.** It is a property of the circuit and is documented, not corrected.

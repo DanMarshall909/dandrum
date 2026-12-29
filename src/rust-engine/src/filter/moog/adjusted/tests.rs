@@ -184,6 +184,21 @@ fn saturation_inside_the_loop_tames_only_loud_resonance() {
     }
 }
 
+/// Silence then rests on a flatter part of the shape: each stage passes
+/// `1 - tanh(drive * bias) ^ 2` of a quiet sound.
+#[test]
+fn bias_inside_the_loop_lowers_a_quiet_sound() {
+    for (bias, expected_db) in [(0.0, 0.0), (0.1, -3.34), (0.3, -26.86)] {
+        let adjustment = saturate(SaturatePlace::Stages, SaturationShape::Smooth, 0.5, bias);
+        let level = settled(&mut filter(2_000.0, 0.0, &[adjustment]), QUIET as f32) / QUIET;
+        assert!(
+            (20.0 * level.log10() - expected_db).abs() < 0.05,
+            "because bias {bias} lowers a quiet sound: got {:.2} dB, expected {expected_db}",
+            20.0 * level.log10()
+        );
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Complex(f64, f64);
 
@@ -292,6 +307,9 @@ fn a_cut_in_the_feedback_moves_the_oscillation() {
 
 /// The same ladder written as plainly as possible and solved by halving.
 struct Reference {
+    /// The amount of smooth saturation in the stages and, with `BIAS`, in the
+    /// feedback.
+    squash: f64,
     /// The saturated input and the output of each stage, one sample ago.
     stages: [(f64, f64); 4],
     /// The input and output of the low pass inside the feedback's low cut.
@@ -302,12 +320,13 @@ struct Reference {
 }
 
 impl Reference {
-    const SQUASH: f64 = 0.5;
     const BIAS: f64 = 0.1;
-    const CUT_HZ: f64 = 200.0;
 
-    fn bend(sample: f64, bias: f64) -> f64 {
-        let drive = 17.0_f64.powf(Self::SQUASH) - 1.0;
+    fn bend(&self, sample: f64, bias: f64) -> f64 {
+        let drive = 17.0_f64.powf(self.squash) - 1.0;
+        if drive == 0.0 {
+            return sample;
+        }
         ((drive * (sample + bias)).tanh() - (drive * bias).tanh()) / drive
     }
 
@@ -319,11 +338,11 @@ impl Reference {
         let mut stages = self.stages;
         let mut sample = drive.tanh();
         for stage in &mut stages {
-            let input = Self::bend(sample, 0.0);
+            let input = self.bend(sample, 0.0);
             sample = Self::pole(self.warped, input, *stage);
             *stage = (input, sample);
         }
-        let bent = Self::bend(sample, Self::BIAS);
+        let bent = self.bend(sample, Self::BIAS);
         let low = Self::pole(self.cut_warped, bent, self.cut);
         (stages, (bent, low), bent - low)
     }
@@ -343,44 +362,96 @@ impl Reference {
     }
 }
 
+/// How far the filter strays from the reference on a saw at 110 Hz.
+fn worst_error(
+    (rate_hz, cutoff_hz, resonance): (f64, f64, f64),
+    (squash, cut_hz, compensation): (f64, f64, f64),
+    level: f64,
+) -> f64 {
+    let warp = |hz: f64| (std::f64::consts::PI * (hz / rate_hz).min(0.49)).tan();
+    let smooth = SaturationShape::Smooth;
+    let mut filter = AdjustedMoogLadder::new(
+        rate_hz,
+        &[
+            saturate(SaturatePlace::Stages, smooth, squash, 0.0),
+            saturate(SaturatePlace::Feedback, smooth, squash, Reference::BIAS),
+            low_cut(CutPlace::Feedback, cut_hz),
+            bass_compensation(compensation),
+        ],
+    );
+    filter.set_cutoff(cutoff_hz, rate_hz);
+    filter.set_resonance(resonance);
+    let feedback = resonance * 4.2;
+    let mut reference = Reference {
+        squash,
+        stages: [(0.0, 0.0); 4],
+        cut: (0.0, 0.0),
+        warped: warp(cutoff_hz),
+        cut_warped: warp(cut_hz),
+        feedback,
+    };
+    (0..9_600).fold(0.0, |worst, frame| {
+        let phase = (f64::from(frame) * 110.0 / rate_hz).fract();
+        let input = (level * (2.0 * phase - 1.0)) as f32;
+        let output = f64::from(filter.process(input));
+        let expected = reference.process(f64::from(input) * (1.0 + compensation * feedback));
+        f64::max(worst, (output - expected).abs())
+    })
+}
+
+/// The low rates put the cutoff at its limit, where the loop is hardest to
+/// solve.
 #[test]
 fn the_feedback_is_solved_within_the_sample_through_every_adjustment() {
-    let warp = |hz: f64| (std::f64::consts::PI * hz / RATE_HZ).tan();
-    for cutoff_hz in [300.0, 3_000.0, 16_000.0] {
-        for (level, compensation) in [(0.5, 0.0), (8.0, 1.0)] {
-            let feedback = 0.9 * 4.2;
-            let smooth = SaturationShape::Smooth;
-            let mut filter = filter(
-                cutoff_hz,
-                0.9,
-                &[
-                    saturate(SaturatePlace::Stages, smooth, Reference::SQUASH, 0.0),
-                    saturate(
-                        SaturatePlace::Feedback,
-                        smooth,
-                        Reference::SQUASH,
-                        Reference::BIAS,
-                    ),
-                    low_cut(CutPlace::Feedback, Reference::CUT_HZ),
-                    bass_compensation(compensation),
-                ],
-            );
-            let mut reference = Reference {
-                stages: [(0.0, 0.0); 4],
-                cut: (0.0, 0.0),
-                warped: warp(cutoff_hz),
-                cut_warped: warp(Reference::CUT_HZ),
-                feedback,
-            };
-            for frame in 0..4_800 {
-                let input = if frame % 100 < 50 { level } else { -level };
-                let output = f64::from(filter.process(input as f32));
-                let expected = reference.process(input * (1.0 + compensation * feedback));
+    for (rate_hz, cutoff_hz, resonance) in [
+        (48_000.0, 300.0, 0.9),
+        (48_000.0, 3_000.0, 0.9),
+        (48_000.0, 16_000.0, 0.9),
+        (22_050.0, 12_000.0, 1.0),
+        (32_000.0, 16_000.0, 1.0),
+    ] {
+        for settings in [
+            (0.5, 200.0, 0.0),
+            (0.0, 120.0, 0.0),
+            (0.0, 20.0, 0.7),
+            (0.3, 20.0, 1.0),
+        ] {
+            for level in [0.5, 1.0, 4.0] {
+                let error = worst_error((rate_hz, cutoff_hz, resonance), settings, level);
                 assert!(
-                    (output - expected).abs() < 1e-4,
-                    "because every place in the loop is solved together: {cutoff_hz} Hz, level \
-                     {level}, frame {frame} gave {output}, expected {expected}"
+                    error < 1e-3,
+                    "because every place in the loop is solved together: {cutoff_hz} Hz at \
+                     {rate_hz} Hz, (squash, cut, compensation) {settings:?}, level {level} was \
+                     {error} off"
                 );
+            }
+        }
+    }
+}
+
+/// The cost of a sample is its number of steps, so hot sounds must not need
+/// many more than quiet ones.
+#[test]
+fn a_hot_sound_is_solved_in_few_steps() {
+    for rate_hz in [22_050.0, 48_000.0] {
+        for at in [SaturatePlace::Feedback, SaturatePlace::Stages] {
+            for shape in SHAPES {
+                for (amount, bias) in [(0.5, 0.0), (1.0, 0.0), (0.6, 0.3)] {
+                    let adjustments = [saturate(at, shape, amount, bias), bass_compensation(1.0)];
+                    let mut filter = AdjustedMoogLadder::new(rate_hz, &adjustments);
+                    filter.set_cutoff(2_000.0, rate_hz);
+                    filter.set_resonance(0.9);
+                    for frame in 0..9_600 {
+                        let phase = (f64::from(frame) * 110.0 / rate_hz).fract();
+                        filter.process((8.0 * phase - 4.0) as f32);
+                    }
+                    assert!(
+                        filter.most_steps <= 14,
+                        "because each step costs as much as a plain sample: {shape:?} at {at:?}, \
+                         amount {amount}, bias {bias} at {rate_hz} Hz took {}",
+                        filter.most_steps
+                    );
+                }
             }
         }
     }

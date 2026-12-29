@@ -185,7 +185,8 @@ impl FilterAdjustment {
         Ok(self)
     }
 
-    /// Why `adjustments` cannot serve a filter that already has `taken` inputs.
+    /// Why `adjustments` cannot serve a filter that already uses the names in
+    /// `taken`.
     pub fn conflict<'a>(
         adjustments: &[Self],
         taken: impl IntoIterator<Item = &'a str>,
@@ -195,7 +196,7 @@ impl FilterAdjustment {
         for (input, _) in adjustments.iter().flat_map(Self::inputs) {
             if names.contains(&input) {
                 return Some(format!(
-                    "filter adjustments would give the filter two ports named '{input}'"
+                    "filter adjustment input '{input}' has a name the filter already uses"
                 ));
             }
             names.insert(input);

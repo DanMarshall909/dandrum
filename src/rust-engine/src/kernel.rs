@@ -1968,7 +1968,11 @@ impl GraphDefinition {
                     crate::builtins::FILTER_ALGORITHM_MOOG
                 ))
             }
-            _ => FilterAdjustment::conflict(adjustments, self.ports.iter().map(Port::name)),
+            _ => {
+                let ports = self.ports.iter().map(Port::name);
+                let settings = self.static_params.iter().map(StaticParam::name);
+                FilterAdjustment::conflict(adjustments, ports.chain(settings))
+            }
         }
     }
 

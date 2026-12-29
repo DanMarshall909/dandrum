@@ -997,7 +997,7 @@ AC fft-analysis :: Spectral processor round-trip can be verified via FFT :: Spec
   todo not yet mapped to a test
 
 AC filter-module :: A Moog filter takes a list of adjustments :: A list that cannot work is refused
-  fp bcc481377056
+  fp c50dd9bc353c
   test rust:a_list_that_cannot_work_is_refused_with_the_reason
 
 AC filter-module :: A Moog filter takes a list of adjustments :: A wrong entry is named
@@ -1032,16 +1032,24 @@ AC filter-module :: A biquad stays bounded while its settings change :: Resonanc
   fp 6c863aec832f
   test rust:a_biquad_does_not_burst_when_its_resonance_falls
 
+AC filter-module :: Adjustments inside the loop are solved within the sample :: A hot sound is solved in few steps
+  fp d471fc60d28a
+  test rust:a_hot_sound_is_solved_in_few_steps
+
 AC filter-module :: Adjustments inside the loop are solved within the sample :: A stolen voice starts empty
   fp 523ce2189132
   test rust:a_stolen_voice_starts_its_adjusted_filter_empty
 
 AC filter-module :: Adjustments inside the loop are solved within the sample :: An adjusted filter stays bounded
-  fp 5efe6b9074fb
+  fp 37f4bb868106
   test rust:adjusted_filters_stay_bounded_and_silent_from_reset
 
+AC filter-module :: Adjustments inside the loop are solved within the sample :: Bias in the loop lowers a quiet sound
+  fp 0739c29ba7e2
+  test rust:bias_inside_the_loop_lowers_a_quiet_sound
+
 AC filter-module :: Adjustments inside the loop are solved within the sample :: The loop is solved as one
-  fp 074a190a220c
+  fp 458df39be0cb
   test rust:the_feedback_is_solved_within_the_sample_through_every_adjustment
 
 AC filter-module :: Bass compensation gives back what resonance takes :: Compensation returns its share of the bass

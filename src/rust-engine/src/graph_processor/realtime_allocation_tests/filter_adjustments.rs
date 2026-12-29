@@ -144,14 +144,18 @@ fn a_list_that_cannot_work_is_refused_with_the_reason() {
         ),
         (
             patch("{ name: cutoff, type: bass_compensation }", "gain"),
-            "two ports named 'cutoff'",
+            "input 'cutoff' has a name the filter already uses",
+        ),
+        (
+            patch("{ name: mode, type: bass_compensation }", "gain"),
+            "input 'mode' has a name the filter already uses",
         ),
         (
             patch(
                 &format!("{DIRT}, {{ name: dirt_bias, type: bass_compensation }}"),
                 "gain",
             ),
-            "two ports named 'dirt_bias'",
+            "input 'dirt_bias' has a name the filter already uses",
         ),
         (
             patch(
