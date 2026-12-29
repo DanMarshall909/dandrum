@@ -47,8 +47,7 @@ improving a general-purpose primitive, not by adding a drum-specific module.
 
 1. **Oscillator waveform selection.** The oscillator was saw-only. It now takes
    a `waveform` parameter (`saw` — the unchanged default — plus `sine`,
-   `triangle`, `square`). `saw` preserves the historical rising-ramp behaviour so
-   existing patches are byte-identical. In a `poly` voice each note starts the
+   `triangle`, `square`). `saw` keeps the original rising ramp. In a `poly` voice each note starts the
    waveform at the `phase` input, 0 to 1 of a cycle and 0 by default, so every
    hit has the same attack. `phase_mode: free` lets it run on across a voice's
    notes instead. Outside a `poly` no note restarts it, and `phase` is read only
