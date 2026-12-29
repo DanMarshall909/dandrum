@@ -1138,24 +1138,32 @@ AC filter-module :: Filter module supports multiple algorithms :: Moog ladder al
   todo not yet mapped to a test
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A Moog filter does not ring near the Nyquist frequency
-  fp b5bca36604c9
+  fp 670517b455d2
   test rust:moog_does_not_ring_near_the_nyquist_frequency
 
-AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A fully open Moog filter passes its input
-  fp 9a77dda9ebea
-  test rust:a_fully_open_moog_filter_passes_its_input
+AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A Moog filter stays bounded while its settings jump
+  fp 82cbfee5b03e
+  test rust:moog_stays_bounded_while_its_settings_jump
+
+AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A falling Moog cutoff releases no burst
+  fp b8f9109101f2
+  test rust:moog_does_not_burst_when_its_cutoff_falls
+
+AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A silent Moog filter stays silent
+  fp 99e0377d1dc8
+  test rust:moog_stays_silent_until_a_sound_starts_its_oscillation
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog filter has 24 dB/oct rolloff
   fp 3ced5b3ee841
   test rust:moog_rolloff_reaches_four_poles_two_octaves_above_the_cutoff
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog resonance emphasizes cutoff
-  fp 985f9cd1a99b
-  todo not yet mapped to a test
+  fp c77b5268dffe
+  test rust:moog_level_at_the_cutoff_follows_its_resonance_at_any_cutoff
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog self-oscillates at high resonance
-  fp 51e97bbf36f5
-  todo the ladder's feedback stays below what self-oscillation needs; #62 holds the choice of fix
+  fp 92f7f4be6dd2
+  test rust:moog_sustains_an_oscillation_in_tune_with_its_cutoff
 
 AC filter-module :: Non-finite filter inputs do not enter the filter state :: A broken control value reads as the default
   fp 6ebe181e35ca

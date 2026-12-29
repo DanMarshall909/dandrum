@@ -67,9 +67,9 @@ examples/patches/echo-demo.yaml	controls-max	master[0] hash=bab6ca84f29a3325 min
 examples/patches/envelope-ducking.yaml	defaults	left[0] hash=de600f1d5a484d13 min=-0.760903 max=0.760526 sum=-80.721183; right[0] hash=de600f1d5a484d13 min=-0.760903 max=0.760526 sum=-80.721183
 examples/patches/envelope-ducking.yaml	controls-min	left[0] hash=de600f1d5a484d13 min=-0.760903 max=0.760526 sum=-80.721183; right[0] hash=de600f1d5a484d13 min=-0.760903 max=0.760526 sum=-80.721183
 examples/patches/envelope-ducking.yaml	controls-max	left[0] hash=de600f1d5a484d13 min=-0.760903 max=0.760526 sum=-80.721183; right[0] hash=de600f1d5a484d13 min=-0.760903 max=0.760526 sum=-80.721183
-examples/patches/envelope-filter-modulation.yaml	defaults	left[0] hash=913451d505bd4fc5 min=-0.396453 max=0.395123 sum=-129.357648; right[0] hash=913451d505bd4fc5 min=-0.396453 max=0.395123 sum=-129.357648
-examples/patches/envelope-filter-modulation.yaml	controls-min	left[0] hash=913451d505bd4fc5 min=-0.396453 max=0.395123 sum=-129.357648; right[0] hash=913451d505bd4fc5 min=-0.396453 max=0.395123 sum=-129.357648
-examples/patches/envelope-filter-modulation.yaml	controls-max	left[0] hash=913451d505bd4fc5 min=-0.396453 max=0.395123 sum=-129.357648; right[0] hash=913451d505bd4fc5 min=-0.396453 max=0.395123 sum=-129.357648
+examples/patches/envelope-filter-modulation.yaml	defaults	left[0] hash=2203aeffdb9dd3bb min=-0.694288 max=0.725794 sum=-97.300529; right[0] hash=2203aeffdb9dd3bb min=-0.694288 max=0.725794 sum=-97.300529
+examples/patches/envelope-filter-modulation.yaml	controls-min	left[0] hash=2203aeffdb9dd3bb min=-0.694288 max=0.725794 sum=-97.300529; right[0] hash=2203aeffdb9dd3bb min=-0.694288 max=0.725794 sum=-97.300529
+examples/patches/envelope-filter-modulation.yaml	controls-max	left[0] hash=2203aeffdb9dd3bb min=-0.694288 max=0.725794 sum=-97.300529; right[0] hash=2203aeffdb9dd3bb min=-0.694288 max=0.725794 sum=-97.300529
 examples/patches/event-routing-drum-machine.yaml	defaults	master[0] hash=2ba5ba962ad45453 min=-2.316229 max=2.311240 sum=-6.626174; master[1] hash=2ba5ba962ad45453 min=-2.316229 max=2.311240 sum=-6.626174
 examples/patches/event-routing-drum-machine.yaml	controls-min	master[0] hash=2ba5ba962ad45453 min=-2.316229 max=2.311240 sum=-6.626174; master[1] hash=2ba5ba962ad45453 min=-2.316229 max=2.311240 sum=-6.626174
 examples/patches/event-routing-drum-machine.yaml	controls-max	master[0] hash=2ba5ba962ad45453 min=-2.316229 max=2.311240 sum=-6.626174; master[1] hash=2ba5ba962ad45453 min=-2.316229 max=2.311240 sum=-6.626174
@@ -145,18 +145,18 @@ examples/patches/script-velocity-map.yaml	controls-max	velocity[0] hash=66ada9fc
 examples/patches/short-tune-with-delay.yaml	defaults	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
 examples/patches/short-tune-with-delay.yaml	controls-min	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
 examples/patches/short-tune-with-delay.yaml	controls-max	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
-examples/patches/synthetic-808-kick.yaml	defaults	master[0] hash=16f5b09b0590fabc min=-0.166775 max=1.204430 sum=-62.788134; master[1] hash=16f5b09b0590fabc min=-0.166775 max=1.204430 sum=-62.788134
-examples/patches/synthetic-808-kick.yaml	controls-min	master[0] hash=21c0792fb55f03e8 min=-0.072336 max=0.054528 sum=-23.256030; master[1] hash=21c0792fb55f03e8 min=-0.072336 max=0.054528 sum=-23.256030
-examples/patches/synthetic-808-kick.yaml	controls-max	master[0] hash=9aeecc2dd99606ea min=-0.179055 max=1.218374 sum=-64.534579; master[1] hash=9aeecc2dd99606ea min=-0.179055 max=1.218374 sum=-64.534579
+examples/patches/synthetic-808-kick.yaml	defaults	master[0] hash=845dc893b4a0ae64 min=-0.447906 max=1.414414 sum=-9.843518; master[1] hash=845dc893b4a0ae64 min=-0.447906 max=1.414414 sum=-9.843518
+examples/patches/synthetic-808-kick.yaml	controls-min	master[0] hash=71230967620f7e61 min=-0.082885 max=0.100613 sum=-5.791164; master[1] hash=71230967620f7e61 min=-0.082885 max=0.100613 sum=-5.791164
+examples/patches/synthetic-808-kick.yaml	controls-max	master[0] hash=4ed79fa36630f709 min=-0.475513 max=1.438311 sum=-9.594226; master[1] hash=4ed79fa36630f709 min=-0.475513 max=1.438311 sum=-9.594226
 examples/patches/synthetic-hats.yaml	defaults	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-hats.yaml	controls-min	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-hats.yaml	controls-max	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-snare.yaml	defaults	left[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754; right[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754
 examples/patches/synthetic-snare.yaml	controls-min	left[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754; right[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754
 examples/patches/synthetic-snare.yaml	controls-max	left[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754; right[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754
-examples/patches/tb303-acid.yaml	defaults	master[0] hash=58077d1347ace376 min=-0.277001 max=0.254032 sum=3.724223; master[1] hash=58077d1347ace376 min=-0.277001 max=0.254032 sum=3.724223
-examples/patches/tb303-acid.yaml	controls-min	master[0] hash=ec2e8b1fc831a2d0 min=-0.020481 max=0.000000 sum=-60.591911; master[1] hash=ec2e8b1fc831a2d0 min=-0.020481 max=0.000000 sum=-60.591911
-examples/patches/tb303-acid.yaml	controls-max	master[0] hash=5dd3eeebc25347f2 min=-0.426349 max=0.336854 sum=-3.405369; master[1] hash=5dd3eeebc25347f2 min=-0.426349 max=0.336854 sum=-3.405369
+examples/patches/tb303-acid.yaml	defaults	master[0] hash=338791b9202bff85 min=-0.358362 max=0.206554 sum=19.887119; master[1] hash=338791b9202bff85 min=-0.358362 max=0.206554 sum=19.887119
+examples/patches/tb303-acid.yaml	controls-min	master[0] hash=947b58db5720612b min=-0.056474 max=0.007800 sum=-82.623894; master[1] hash=947b58db5720612b min=-0.056474 max=0.007800 sum=-82.623894
+examples/patches/tb303-acid.yaml	controls-max	master[0] hash=e0dea87f2a02bcde min=-0.197160 max=0.195564 sum=-5.585170; master[1] hash=e0dea87f2a02bcde min=-0.197160 max=0.195564 sum=-5.585170
 spikes/filter-ui/filter.yaml	defaults	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-min	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-max	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622

@@ -187,62 +187,245 @@ fn moog_rolloff_reaches_four_poles_two_octaves_above_the_cutoff() {
     }
 }
 
-/// The ladder rings but does not sustain: its feedback stays below what
-/// self-oscillation needs (issue #62).
-#[test]
-fn moog_rings_after_an_impulse_at_high_resonance() {
-    let mut filter = MoogLadder::new(48000.0);
-    filter.set_cutoff(1000.0);
-    filter.set_resonance(0.98);
-    let _ = filter.process(1.0);
-
-    let loudest = (0..480)
-        .map(|_| filter.process(0.0).abs())
-        .fold(0.0_f32, f32::max);
-
-    assert!(
-        loudest > 0.01,
-        "because resonance feeds the impulse back, got {loudest}"
-    );
+/// The frequency of the last half of `samples`, from its rising zero crossings,
+/// and its peak.
+fn settled_oscillation(samples: &[f32], sample_rate: f64) -> (f64, f32) {
+    let settled = &samples[samples.len() / 2..];
+    let crossings: Vec<f64> = settled
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0] < 0.0 && pair[1] >= 0.0)
+        .map(|(frame, pair)| frame as f64 + f64::from(pair[0] / (pair[0] - pair[1])))
+        .collect();
+    let peak = settled
+        .iter()
+        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+    let (Some(first), Some(last)) = (crossings.first(), crossings.last()) else {
+        return (0.0, peak);
+    };
+    let cycles = (crossings.len() - 1) as f64;
+    (cycles * sample_rate / (last - first), peak)
 }
 
 #[test]
-fn a_fully_open_moog_filter_passes_its_input() {
-    const SAMPLE_RATE_HZ: f64 = 48_000.0;
-    const FRAMES: usize = 4_800;
-    // Quiet enough that the stages' tanh is linear.
-    const LEVEL: f64 = 1e-3;
+fn moog_sustains_an_oscillation_in_tune_with_its_cutoff() {
+    for sample_rate in [44_100.0, 48_000.0, 96_000.0] {
+        for cutoff_hz in [200.0, 440.0, 4_000.0, 16_000.0] {
+            for resonance in [0.98, 1.0] {
+                let mut filter = MoogLadder::new(sample_rate);
+                filter.set_cutoff(cutoff_hz);
+                filter.set_resonance(resonance);
+                let rendered = impulse_response(&mut filter, 2 * sample_rate as usize);
 
-    for cutoff_hz in [SAMPLE_RATE_HZ / 6.0, 20_000.0] {
-        for sine_hz in [1_000.0, 8_000.0, 12_000.0, 19_000.0] {
+                let (hz, peak) = settled_oscillation(&rendered, sample_rate);
+                let cents = 1200.0 * (hz / cutoff_hz).log2();
+                assert!(
+                    cents.abs() < 1.0,
+                    "because the filter plays its cutoff: {cutoff_hz} Hz at {sample_rate} Hz, \
+                     resonance {resonance} was {cents:.2} cents off"
+                );
+                assert!(
+                    (0.05..0.2).contains(&peak),
+                    "because the ladder's saturation sets the level: {cutoff_hz} Hz at \
+                     {sample_rate} Hz, resonance {resonance} settled at {peak}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn moog_stays_silent_until_a_sound_starts_its_oscillation() {
+    let mut filter = MoogLadder::new(48_000.0);
+    filter.set_cutoff(1_000.0);
+    filter.set_resonance(1.0);
+    assert!(
+        (0..48_000).all(|_| filter.process(0.0) == 0.0),
+        "because a silent patch must stay silent"
+    );
+}
+
+/// Each stage passes `1 / sqrt(2)` at the cutoff and turns the signal by an
+/// eighth of a cycle, so the four return a quarter of it upside down. Feedback
+/// of `k` then gives `0.25 / (1 - k / 4)`.
+#[test]
+fn moog_level_at_the_cutoff_follows_its_resonance_at_any_cutoff() {
+    // Quiet enough that the ladder does not saturate.
+    const LEVEL: f64 = 1e-3;
+    const SAMPLE_RATE_HZ: f64 = 48_000.0;
+    for cutoff_hz in [400.0, 2_000.0, 12_000.0] {
+        for (resonance, expected_db) in [(0.0, -12.04), (0.5, -5.58), (0.9, 13.15)] {
             let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
             filter.set_cutoff(cutoff_hz);
-            filter.set_resonance(0.0);
-            let mut energy = [0.0f64; 2];
-            for frame in 0..FRAMES {
-                let phase = std::f64::consts::TAU * sine_hz * frame as f64 / SAMPLE_RATE_HZ;
-                let input = (LEVEL * phase.sin()) as f32;
-                let output = filter.process(input);
-                energy[0] += f64::from(input).powi(2);
-                energy[1] += f64::from(output).powi(2);
-            }
-            let gain_db = 10.0 * (energy[1] / energy[0]).log10();
+            filter.set_resonance(resonance);
+            let response: Vec<f32> = (0..1 << 16)
+                .map(|frame| {
+                    filter.process(if frame == 0 { LEVEL as f32 } else { 0.0 }) / LEVEL as f32
+                })
+                .collect();
+            let level = tone_level_db(&response, cutoff_hz, SAMPLE_RATE_HZ);
             assert!(
-                gain_db.abs() < 0.1,
-                "because an open filter is level: cutoff {cutoff_hz} Hz gave {gain_db:.2} dB at {sine_hz} Hz"
+                (level - expected_db).abs() < 0.05,
+                "because resonance means the same at every cutoff: {cutoff_hz} Hz, \
+                 resonance {resonance} gave {level:.2} dB, expected {expected_db}"
             );
         }
     }
 }
 
+/// A cutoff that falls from the top of its range in one step releases no stored
+/// sound: what the stages hold means the same at the new cutoff.
+#[test]
+fn moog_does_not_burst_when_its_cutoff_falls() {
+    const SAMPLE_RATE_HZ: f64 = 48_000.0;
+    const FRAMES: usize = 9_600;
+    for resonance in [0.0, 0.9, 1.0] {
+        for input_level in [0.0, 1.0] {
+            for low_cutoff in [0.0, 0.1, 0.3, 0.5] {
+                let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
+                filter.set_resonance_control(resonance);
+                filter.set_cutoff_control(1.2, SAMPLE_RATE_HZ);
+                filter.process(1.0);
+                let peak_of = |filter: &mut MoogLadder, start: usize| {
+                    (start..start + FRAMES)
+                        .map(|frame| {
+                            let saw = (frame % 437) as f32 / 218.5 - 1.0;
+                            filter.process(input_level * saw).abs()
+                        })
+                        .fold(0.0_f32, f32::max)
+                };
+                let before = peak_of(&mut filter, 0);
+                filter.set_cutoff_control(low_cutoff, SAMPLE_RATE_HZ);
+                let falling = peak_of(&mut filter, FRAMES);
+                let settled = peak_of(&mut filter, 2 * FRAMES);
+                assert!(
+                    falling < 1.5 * before.max(settled) + 0.01,
+                    "because a falling cutoff releases nothing: resonance {resonance}, input \
+                     {input_level}, cutoff to {low_cutoff} peaked at {falling}, from {before} to {settled}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn moog_plays_the_top_of_its_range_at_049_of_the_sample_rate() {
+    const SAMPLE_RATE_HZ: f64 = 48_000.0;
+    let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
+    filter.set_cutoff_control(1.2, SAMPLE_RATE_HZ);
+    filter.set_resonance(1.0);
+    let rendered = impulse_response(&mut filter, SAMPLE_RATE_HZ as usize);
+    let (hz, _) = settled_oscillation(&rendered, SAMPLE_RATE_HZ);
+    assert!(
+        (hz - 23_520.0).abs() < 2.0,
+        "because the cutoff stops at 0.49 of the sample rate, got {hz:.1} Hz"
+    );
+}
+
+/// The ladder's equation, solved by halving an interval 60 times and with its
+/// stages written as the bilinear one-pole recurrence.
+struct SolvedLadder {
+    previous: [f64; 5],
+    warped: f64,
+    feedback: f64,
+}
+
+impl SolvedLadder {
+    fn stages(&self, drive: f64) -> [f64; 5] {
+        let mut next = [drive.tanh(), 0.0, 0.0, 0.0, 0.0];
+        for stage in 0..4 {
+            next[stage + 1] = (self.warped * (next[stage] + self.previous[stage])
+                + (1.0 - self.warped) * self.previous[stage + 1])
+                / (1.0 + self.warped);
+        }
+        next
+    }
+
+    fn process(&mut self, input: f64) -> f64 {
+        let (mut low, mut high) = (-100.0, 100.0);
+        for _ in 0..60 {
+            let drive = (low + high) / 2.0;
+            if drive + self.feedback * self.stages(drive)[4] < input {
+                low = drive;
+            } else {
+                high = drive;
+            }
+        }
+        self.previous = self.stages((low + high) / 2.0);
+        self.previous[4]
+    }
+}
+
+#[test]
+fn moog_solves_its_feedback_for_loud_sounds() {
+    const SAMPLE_RATE_HZ: f64 = 48_000.0;
+    for cutoff_hz in [1_000.0, 8_000.0, 20_000.0] {
+        let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
+        filter.set_cutoff(cutoff_hz);
+        filter.set_resonance(0.9);
+        let mut reference = SolvedLadder {
+            previous: [0.0; 5],
+            warped: (std::f64::consts::PI * cutoff_hz / SAMPLE_RATE_HZ).tan(),
+            feedback: 0.9 * 4.2,
+        };
+        let mut error = 0.0_f64;
+        for frame in 0..4_800 {
+            let input = if frame % 100 < 50 { 2.0 } else { -2.0 };
+            let output = f64::from(filter.process(input));
+            error = error.max((output - reference.process(f64::from(input))).abs());
+        }
+        assert!(
+            error < 1e-3,
+            "because the feedback is solved within the sample: {cutoff_hz} Hz was {error} off"
+        );
+    }
+}
+
+/// The worst peak measured over 200 seeds and several input shapes was 5.7, for
+/// an input four times full scale. The limit leaves room above that: it guards
+/// against a runaway and is not a proven bound.
+#[test]
+fn moog_stays_bounded_while_its_settings_jump() {
+    const FRAMES_PER_SEED: usize = 20_000;
+    for seed in 1..=16_u64 {
+        for square_input in [false, true] {
+            let mut state = seed;
+            let mut random = || {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 40) as f32 / (1_u64 << 24) as f32
+            };
+            let mut filter = MoogLadder::new(48_000.0);
+            for _ in 0..FRAMES_PER_SEED {
+                filter.set_cutoff_control(random() * 1.2, 48_000.0);
+                filter.set_resonance_control(random());
+                let noise = random() * 8.0 - 4.0;
+                let input = if square_input {
+                    4.0_f32.copysign(noise)
+                } else {
+                    noise
+                };
+                let output = filter.process(input);
+                assert!(
+                    output.abs() < 8.0,
+                    "because jumping settings must not make the filter run away: seed {seed}, \
+                     square input {square_input}, got {output}"
+                );
+            }
+        }
+    }
+}
+
+/// At resonances below self-oscillation, whatever the cutoff.
 #[test]
 fn moog_does_not_ring_near_the_nyquist_frequency() {
     const SETTLE_FRAMES: usize = 6_000;
     const MEASURED_FRAMES: usize = 256;
 
     for sample_rate in [22_050.0, 44_100.0, 48_000.0, 96_000.0] {
-        for resonance in [0.0, 0.3, 0.5, 0.65, 1.0] {
-            for step in 0..=115 {
+        for resonance in [0.0, 0.3, 0.5, 0.65, 0.9] {
+            for step in 0..=120 {
                 let control = step as f32 / 100.0;
                 let mut filter = MoogLadder::new(sample_rate);
                 filter.set_cutoff_control(control, sample_rate);

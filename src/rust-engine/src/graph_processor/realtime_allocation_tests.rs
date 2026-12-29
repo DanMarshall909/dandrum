@@ -1612,6 +1612,9 @@ fn stolen_poly_slew_voice_restarts_from_zero_without_realtime_allocation() {
     );
 }
 
+/// The expected values come from `tanh` of the input through the bilinear
+/// one-pole low-pass `(1 + z^-1) w / ((1 + w) - (1 - w) z^-1)`, four times, with
+/// `w = tan(pi * 728 / 48000)`.
 #[test]
 fn filter_renders_signed_ladder_output_and_resets_without_realtime_allocation() {
     let outputs = probe_two_blocks(
@@ -1632,14 +1635,14 @@ connections: []
     assert_signal(
         &outputs[0],
         &[
-            4.1190735e-5,
-            0.00012844938,
-            0.00034457134,
-            0.0006556976,
-            0.0009923547,
-            0.0013674336,
-            0.0017761061,
-            0.0022326563,
+            1.98527e-06,
+            1.41069e-05,
+            5.24235e-05,
+            1.38077e-04,
+            2.85507e-04,
+            4.88612e-04,
+            7.28831e-04,
+            9.95213e-04,
         ],
     );
 }

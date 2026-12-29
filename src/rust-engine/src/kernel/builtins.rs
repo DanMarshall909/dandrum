@@ -66,8 +66,8 @@ pub const OSCILLATOR_PHASE_DEFAULT: f64 = 0.0;
 /// `ln(400 / 20) / ln(20_000 / 20)`.
 pub const FILTER_CUTOFF_DEFAULT: f64 = 0.433_676_665;
 /// The furthest modulation can take `filter.cutoff`, about 80 kHz. The top of
-/// the audible range is 1.0; the room above it lets a Moog filter open fully at
-/// sample rates up to 384 kHz.
+/// the audible range is 1.0; the room above it lets a filter go on opening at
+/// high sample rates.
 pub const FILTER_CUTOFF_MAX: f64 = 1.2;
 /// Defaults of `filter.resonance`, none, and of `filter.gain`, 0 dB.
 pub const FILTER_RESONANCE_DEFAULT: f64 = 0.0;

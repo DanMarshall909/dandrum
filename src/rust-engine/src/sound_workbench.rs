@@ -1142,6 +1142,10 @@ mod tests {
         /// The legacy renderer stops the oscillator while the voice is silent and
         /// the kernel lets it run, so the phases part from the second note on.
         const SECOND_NOTE_FRAME: usize = 54_000;
+        /// The renderers differ for a moment where the first note is released, and
+        /// the filter's resonance rings with the difference.
+        const FIRST_RELEASE_FRAME: usize = 48_000;
+        const RELEASE_SETTLED_FRAME: usize = 49_000;
 
         let fixture =
             load_sound_fixture_file(acid_fixture_path()).expect("TB-303 sound fixture should load");
@@ -1162,23 +1166,35 @@ mod tests {
             let actual = render_sound_fixture_with_public_numeric_values(&fixture, &values)
                 .expect("kernel acid patch should render");
             if values.is_empty() {
-                assert!(actual.left[49_000] < -0.04);
+                assert!(
+                    actual.left[49_000] < -0.03,
+                    "because the first note is still sounding and its sign is kept"
+                );
             }
             for (name, actual, expected) in [
                 ("left", &actual.left, &expected.left),
                 ("right", &actual.right, &expected.right),
             ] {
                 assert_eq!(actual.len(), expected.len());
-                let max_difference = actual[..SECOND_NOTE_FRAME]
-                    .iter()
-                    .zip(&expected[..SECOND_NOTE_FRAME])
-                    .map(|(actual, expected)| (actual - expected).abs())
-                    .fold(0.0_f32, f32::max);
-                assert!(
-                    max_difference < 0.01,
-                    "because the first note and its release match, except for onset transients: \
-                     {name} peak difference {max_difference} for {values:?}"
-                );
+                let peak_difference = |frames: std::ops::Range<usize>| {
+                    actual[frames.clone()]
+                        .iter()
+                        .zip(&expected[frames])
+                        .map(|(actual, expected)| (actual - expected).abs())
+                        .fold(0.0_f32, f32::max)
+                };
+                for (frames, limit) in [
+                    (0..FIRST_RELEASE_FRAME, 0.001),
+                    (FIRST_RELEASE_FRAME..RELEASE_SETTLED_FRAME, 0.04),
+                    (RELEASE_SETTLED_FRAME..SECOND_NOTE_FRAME, 0.001),
+                ] {
+                    let difference = peak_difference(frames.clone());
+                    assert!(
+                        difference < limit,
+                        "because the first note and its release match, except where the release \
+                         starts: {name} peak difference {difference} in {frames:?} for {values:?}"
+                    );
+                }
                 let level = |samples: &[f32]| {
                     let energy: f64 = samples.iter().map(|&s| f64::from(s).powi(2)).sum();
                     (energy / samples.len() as f64).sqrt()

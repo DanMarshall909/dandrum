@@ -66,10 +66,11 @@ int main()
         }
     }
 
-    // Characterized from the checked-in kick at 48 kHz with this note/velocity:
-    // the onset click is positive, followed by the negative oscillator/filter tail.
+    // Worked out from the checked-in kick at 48 kHz: the click of 1 plus the first two
+    // samples of the saw, -1 and -0.946, through the Moog ladder at 400 Hz and through the
+    // low-pass at 121 Hz with a Q of 0.1, each times its envelope.
     // 1e-5 tolerates float rounding while rejecting silence or a shifted onset.
-    constexpr float expectedOnset[] { 0.999935f, -0.000312989f };
+    constexpr float expectedOnset[] { 0.999942f, -0.000280309f };
     for (std::size_t i = 0; i < 2; ++i)
     {
         const auto frame = noteOnOffset + i;
