@@ -44,8 +44,8 @@ int main (int argc, char** argv)
         return fail ("expected 32 knobs, found " + juce::String (knobs));
     const auto isInstrument = found[0]->isInstrument;
     const auto controls = isInstrument
-                              ? juce::StringArray { "cutoff", "resonance", "sweep", "attack_ms", "decay_ms", "release_ms", "level" }
-                              : juce::StringArray { "cutoff", "resonance", "wobble", "wobble_hz", "level" };
+                              ? juce::StringArray { "cutoff", "resonance", "sweep", "attack_ms", "decay_ms", "release_ms", "level", "bass", "drive" }
+                              : juce::StringArray { "cutoff", "resonance", "wobble", "wobble_hz", "level", "bass", "drive" };
     for (int index = 0; index < controls.size(); ++index)
         if (const auto name = plugin->getParameters()[index]->getName (100); name != controls[index])
             return fail ("knob " + juce::String (index + 1) + " should be named " + controls[index] + ", got " + name);

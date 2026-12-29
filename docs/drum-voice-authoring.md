@@ -22,7 +22,7 @@ library is built from this set alone:
 | `noise`          | Snare/clap/hat noise source (global-scoped, always running)     |
 | `decay`          | One-shot exponential/linear envelopes for amp, pitch, transient |
 | `adsr`           | Gated envelope where sustain/release matter                     |
-| `filter`         | Highpass/lowpass/peaking shaping of body and noise (biquad/moog) |
+| `filter`         | Highpass/lowpass/peaking shaping of body and noise (biquad/moog); see [tuning](filter-tuning.md) |
 | `impulse`        | Click/transient excitation                                      |
 | `gain`           | Per-voice VCA and static level trims                            |
 | `curve_mapper`   | Pitch-sweep shaping and constant/scaled control values          |

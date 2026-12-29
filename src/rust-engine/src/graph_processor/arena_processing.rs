@@ -8,7 +8,8 @@ use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
 use crate::kernel::builtins::{
     ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
-    FILTER_CUTOFF_DEFAULT, FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
+    FILTER_BASS_COMPENSATION_DEFAULT, FILTER_CUTOFF_DEFAULT, FILTER_DRIVE_DEFAULT,
+    FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
     SATURATOR_CURVE_SELECT_DEFAULT, SATURATOR_DRIVE_DEFAULT, SPECTRAL_DEFAULT_THRESHOLD_DB,
 };
 use crate::kernel::document::{SampleLoop, SampleRegion, SampleSlice};
@@ -1487,6 +1488,11 @@ pub(super) fn process_filter_states(
             filter.set_gain_db(
                 finite_input(channels + 2, FILTER_GAIN_DEFAULT as f32) as f64 * 48.0 - 24.0,
             );
+            filter.set_bass_compensation(finite_input(
+                channels + 3,
+                FILTER_BASS_COMPENSATION_DEFAULT as f32,
+            ));
+            filter.set_drive(finite_input(channels + 4, FILTER_DRIVE_DEFAULT as f32));
 
             let output = filter.process(finite_input(channel, 0.0));
             context

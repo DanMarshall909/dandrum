@@ -1173,6 +1173,26 @@ AC filter-module :: Non-finite filter inputs do not enter the filter state :: On
   fp 7e856baa6110
   test rust:a_non_finite_audio_sample_reads_as_silence_in_every_filter
 
+AC filter-module :: The Moog filter has tuning controls :: Bass compensation gives back the bass that resonance takes
+  fp 4c88729f06cb
+  test rust:moog_bass_compensation_gives_back_the_bass_that_resonance_takes
+
+AC filter-module :: The Moog filter has tuning controls :: Drive pushes the sound into saturation
+  fp 71da0bf69d84
+  test rust:moog_drive_pushes_the_sound_into_its_saturation
+
+AC filter-module :: The Moog filter has tuning controls :: Tuning acts on the Moog filter only
+  fp 79222d55168b
+  test rust:filter_tuning_changes_the_moog_and_only_the_moog
+
+AC filter-module :: The Moog filter has tuning controls :: Tuning beyond its range reads as the nearest end
+  fp 158648893e0e
+  test rust:filter_tuning_changes_the_moog_and_only_the_moog
+
+AC filter-module :: The Moog filter has tuning controls :: Tuning keeps the feedback solved within the sample
+  fp 2b7215ffbc6f
+  test rust:moog_solves_its_feedback_for_loud_sounds
+
 AC frequency-splitter :: Frequency splitter handles edge cases :: Crossover at frequency extremes does not produce silence
   fp 6778670132fc
   todo not yet mapped to a test

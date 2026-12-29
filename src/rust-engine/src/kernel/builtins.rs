@@ -72,6 +72,9 @@ pub const FILTER_CUTOFF_MAX: f64 = 1.2;
 /// Defaults of `filter.resonance`, none, and of `filter.gain`, 0 dB.
 pub const FILTER_RESONANCE_DEFAULT: f64 = 0.0;
 pub const FILTER_GAIN_DEFAULT: f64 = 0.5;
+/// Defaults of the Moog filter's tuning inputs: the plain ladder.
+pub const FILTER_BASS_COMPENSATION_DEFAULT: f64 = 0.0;
+pub const FILTER_DRIVE_DEFAULT: f64 = 0.0;
 /// Default of `spectral_processor.threshold`, in decibels relative to full
 /// scale (dBFS).
 pub const SPECTRAL_DEFAULT_THRESHOLD_DB: f64 = -40.0;
@@ -323,6 +326,11 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             ))
             .with_port(defaulted(ports::RESONANCE, FILTER_RESONANCE_DEFAULT))
             .with_port(defaulted(ports::GAIN, FILTER_GAIN_DEFAULT))
+            .with_port(normalized(
+                ports::BASS_COMPENSATION,
+                FILTER_BASS_COMPENSATION_DEFAULT,
+            ))
+            .with_port(normalized(ports::DRIVE, FILTER_DRIVE_DEFAULT))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
         channel_primitive(names::AUDIO_DELAY_ONE_SAMPLE)
             .with_port(poly_audio_in(ports::AUDIO_IN))

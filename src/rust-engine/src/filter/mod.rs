@@ -26,6 +26,10 @@ pub trait FilterAlgorithm: Send {
     }
     fn set_resonance(&mut self, _q: f64) {}
     fn set_gain_db(&mut self, _db: f64) {}
+    /// Tuning for filters that lose bass as resonance rises, 0 to 1.
+    fn set_bass_compensation(&mut self, _amount: f32) {}
+    /// Tuning for filters that saturate, 0 to 1.
+    fn set_drive(&mut self, _amount: f32) {}
 }
 
 #[cfg(test)]

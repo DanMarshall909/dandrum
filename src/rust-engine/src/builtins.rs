@@ -456,6 +456,8 @@ fn filter_definition() -> BuiltInModuleDefinition {
             (CUTOFF, Control),
             (RESONANCE, Control),
             (builtin_ports::GAIN, Control),
+            (builtin_ports::BASS_COMPENSATION, Control),
+            (builtin_ports::DRIVE, Control),
         ])
         .with_output(Port::output(AUDIO_OUT, Audio))
         .with_parameter(

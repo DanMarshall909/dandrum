@@ -6,7 +6,10 @@
 use super::*;
 
 use crate::core::TimedInputEvent;
-use crate::kernel::builtins::{FILTER_CUTOFF_DEFAULT, FILTER_CUTOFF_MAX};
+use crate::kernel::builtins::{
+    FILTER_BASS_COMPENSATION_DEFAULT, FILTER_CUTOFF_DEFAULT, FILTER_CUTOFF_MAX,
+    FILTER_DRIVE_DEFAULT,
+};
 use crate::script::ScriptEvent;
 
 /// About -42 dBFS, just below the default gate threshold of -40 dB. Every
@@ -495,6 +498,8 @@ fn a_non_finite_filter_control_reads_as_its_default() {
             ("cutoff", FILTER_CUTOFF_DEFAULT as f32),
             ("resonance", 0.0),
             ("gain", 0.5),
+            ("bass_compensation", FILTER_BASS_COMPENSATION_DEFAULT as f32),
+            ("drive", FILTER_DRIVE_DEFAULT as f32),
         ] {
             for broken in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
                 let mut control = [default; 2 * PROBE_BLOCK_FRAMES];
@@ -504,6 +509,27 @@ fn a_non_finite_filter_control_reads_as_its_default() {
                     filtered(algorithm, port, &control),
                     expected,
                     "because {broken} on {port} must not reach the filter's state: {algorithm}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn filter_tuning_changes_the_moog_and_only_the_moog() {
+    for algorithm in FILTER_ALGORITHMS {
+        for port in ["bass_compensation", "drive"] {
+            let tuned = |amount: f32| filtered(algorithm, port, &[amount; 2 * PROBE_BLOCK_FRAMES]);
+            assert_eq!(
+                tuned(1.0) != tuned(0.0),
+                algorithm == "algorithm: moog",
+                "because only the ladder has a use for {port}: {algorithm}"
+            );
+            for (beyond, end) in [(-1.0, 0.0), (2.0, 1.0)] {
+                assert_eq!(
+                    tuned(beyond),
+                    tuned(end),
+                    "because {port} stops at {end}, so {beyond} reads as it: {algorithm}"
                 );
             }
         }

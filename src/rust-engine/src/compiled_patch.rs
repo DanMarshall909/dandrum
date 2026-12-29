@@ -1079,6 +1079,12 @@ pub(crate) fn effective_legacy_control_default(
         }
         (ModuleKind::Filter, builtin_ports::RESONANCE) => Some(0.0),
         (ModuleKind::Filter, builtin_ports::GAIN) => Some(0.5),
+        (ModuleKind::Filter, builtin_ports::BASS_COMPENSATION) => {
+            Some(crate::kernel::builtins::FILTER_BASS_COMPENSATION_DEFAULT as f32)
+        }
+        (ModuleKind::Filter, builtin_ports::DRIVE) => {
+            Some(crate::kernel::builtins::FILTER_DRIVE_DEFAULT as f32)
+        }
         (ModuleKind::Saturator, builtin_ports::DRIVE) => {
             Some(crate::kernel::builtins::SATURATOR_DRIVE_DEFAULT as f32)
         }

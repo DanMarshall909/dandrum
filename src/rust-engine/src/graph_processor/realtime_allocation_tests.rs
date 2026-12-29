@@ -104,6 +104,8 @@ fn expanded_non_event_arena_graph() -> Graph {
                 .with_input(builtin_ports::CUTOFF, SignalType::Control)
                 .with_input(builtin_ports::RESONANCE, SignalType::Control)
                 .with_input(builtin_ports::GAIN, SignalType::Control)
+                .with_input(builtin_ports::BASS_COMPENSATION, SignalType::Control)
+                .with_input(builtin_ports::DRIVE, SignalType::Control)
                 .with_output(builtin_ports::AUDIO_OUT, SignalType::Audio),
             ModuleNode::new(ModuleId::new("noise"), module_types::NOISE)
                 .with_output(builtin_ports::AUDIO, SignalType::Audio),

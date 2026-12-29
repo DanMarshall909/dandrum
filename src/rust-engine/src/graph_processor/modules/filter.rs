@@ -8,8 +8,9 @@ use crate::graph_processor::process_context::ProcessContext;
 use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, PreparedStepExecutor};
 use crate::graph_processor::render_plan::RenderStep;
 
-/// `cutoff`, `resonance` and `gain`, after the audio channels.
-const CONTROL_INPUTS: usize = 3;
+/// `cutoff`, `resonance`, `gain`, `bass_compensation` and `drive`, after the
+/// audio channels.
+const CONTROL_INPUTS: usize = 5;
 /// Biquad corner and Q before the first control sample retunes it.
 pub(in crate::graph_processor) const INITIAL_BIQUAD_HZ: f64 = 1000.0;
 pub(in crate::graph_processor) const INITIAL_BIQUAD_Q: f64 = 0.707;
