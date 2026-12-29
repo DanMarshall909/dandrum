@@ -8,8 +8,7 @@ use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
 use crate::kernel::builtins::{
     ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
-    FILTER_BASS_COMPENSATION_DEFAULT, FILTER_CUTOFF_DEFAULT, FILTER_DRIVE_DEFAULT,
-    FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
+    FILTER_CUTOFF_DEFAULT, FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
     SATURATOR_CURVE_SELECT_DEFAULT, SATURATOR_DRIVE_DEFAULT, SPECTRAL_DEFAULT_THRESHOLD_DB,
 };
 use crate::kernel::document::{SampleLoop, SampleRegion, SampleSlice};
@@ -1465,11 +1464,12 @@ pub(super) fn process_filter(state: &mut PerModuleState, context: &mut ProcessCo
         } => (filters, *sample_rate),
         _ => unreachable!(),
     };
-    process_filter_states(filters, sample_rate, context);
+    process_filter_states(filters, &[], sample_rate, context);
 }
 
 pub(super) fn process_filter_states(
     filters: &mut [Box<dyn crate::filter::FilterAlgorithm>],
+    adjustment_defaults: &[f32],
     sample_rate: f64,
     context: &mut ProcessContext<'_>,
 ) {
@@ -1488,11 +1488,10 @@ pub(super) fn process_filter_states(
             filter.set_gain_db(
                 finite_input(channels + 2, FILTER_GAIN_DEFAULT as f32) as f64 * 48.0 - 24.0,
             );
-            filter.set_bass_compensation(finite_input(
-                channels + 3,
-                FILTER_BASS_COMPENSATION_DEFAULT as f32,
-            ));
-            filter.set_drive(finite_input(channels + 4, FILTER_DRIVE_DEFAULT as f32));
+            for (index, default) in adjustment_defaults.iter().enumerate() {
+                let port = channels + super::modules::filter::CONTROL_INPUTS + index;
+                filter.set_adjustment(index, finite_input(port, *default));
+            }
 
             let output = filter.process(finite_input(channel, 0.0));
             context

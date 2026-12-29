@@ -1,5 +1,9 @@
 use super::FilterAlgorithm;
 
+mod adjusted;
+
+pub use adjusted::AdjustedMoogLadder;
+
 const STAGES: usize = 4;
 /// The feedback at full resonance. A four-pole ladder sustains its own
 /// oscillation from 4.0, which it reaches at a resonance of about 0.95.
@@ -7,8 +11,6 @@ const MAX_FEEDBACK: f64 = 4.2;
 /// Newton steps that solve the feedback loop for each sample. Two leave an
 /// error far below audibility at any setting held for more than a sample.
 const SOLVER_STEPS: usize = 2;
-/// How far `drive` at 1 raises the input, in decibels.
-const MAX_DRIVE_DB: f64 = 24.0;
 /// The highest cutoff, as a part of the sample rate.
 const MAX_NORMALIZED_CUTOFF: f64 = 0.49;
 
@@ -25,11 +27,6 @@ pub struct MoogLadder {
     /// How much of a stage's input reaches its output within the sample.
     stage_gain: f64,
     feedback: f64,
-    /// The share of the bass lost to resonance that is given back, 0 to 1.
-    bass_compensation: f64,
-    /// The `drive` control, kept so its gain is worked out only when it moves.
-    drive: f32,
-    drive_gain: f64,
     sample_rate: f64,
 }
 
@@ -40,9 +37,6 @@ impl MoogLadder {
             warped: 0.0,
             stage_gain: 0.0,
             feedback: 0.0,
-            bass_compensation: 0.0,
-            drive: 0.0,
-            drive_gain: 1.0,
             sample_rate,
         };
         filter.set_cutoff(1000.0);
@@ -57,12 +51,6 @@ impl MoogLadder {
 
     pub fn set_resonance(&mut self, resonance: f64) {
         self.feedback = resonance.clamp(0.0, 1.0) * MAX_FEEDBACK;
-    }
-
-    /// Feedback of `k` leaves a constant at `1 / (1 + k)` of its level. Raising
-    /// the input by `1 + k` undoes that, and compensation applies a share of it.
-    fn input_gain(&self) -> f64 {
-        self.drive_gain * (1.0 + self.bass_compensation * self.feedback)
     }
 
     /// Solves `drive = input - feedback * output(tanh(drive))`. The output is
@@ -91,9 +79,7 @@ impl FilterAlgorithm for MoogLadder {
             let [input, output] = [self.levels[stage], self.levels[stage + 1]];
             output + self.warped * (input - output)
         });
-        self.levels[0] = self
-            .solve_drive(input as f64 * self.input_gain(), &held)
-            .tanh();
+        self.levels[0] = self.solve_drive(input as f64, &held).tanh();
         for (stage, held) in held.into_iter().enumerate() {
             self.levels[stage + 1] = held + (self.levels[stage] - held) * self.stage_gain;
         }
@@ -110,16 +96,5 @@ impl FilterAlgorithm for MoogLadder {
 
     fn set_resonance(&mut self, q: f64) {
         self.set_resonance(q);
-    }
-
-    fn set_bass_compensation(&mut self, amount: f32) {
-        self.bass_compensation = f64::from(amount);
-    }
-
-    fn set_drive(&mut self, amount: f32) {
-        if amount != self.drive {
-            self.drive = amount;
-            self.drive_gain = 10.0_f64.powf(f64::from(amount) * MAX_DRIVE_DB / 20.0);
-        }
     }
 }

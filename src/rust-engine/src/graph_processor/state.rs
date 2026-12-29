@@ -574,7 +574,7 @@ impl PerModuleState {
                 PerModuleState::Convolution { processors }
             }
             ModuleKind::Filter => {
-                let CompiledConstruction::Filter { algorithm } = construction else {
+                let CompiledConstruction::Filter { algorithm, .. } = construction else {
                     panic!("filter module {module_id} has mismatched construction data")
                 };
                 let sample_rate_f64 = sample_rate as f64;

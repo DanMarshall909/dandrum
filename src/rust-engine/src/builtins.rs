@@ -81,6 +81,7 @@ pub const FILTER_MODE_LOWPASS: &str = "lowpass";
 pub const FILTER_MODE_HIGHPASS: &str = "highpass";
 pub const FILTER_MODE_PEAKING: &str = "peaking";
 pub const FILTER_COMB_TYPE_PARAMETER: &str = "comb_type";
+pub const FILTER_ADJUSTMENTS_PARAMETER: &str = "adjustments";
 pub const SPECTRAL_MODE_PARAMETER: &str = "mode";
 pub const SPECTRAL_MODE_GATE: &str = "gate";
 pub const SPECTRAL_MODE_PASSTHROUGH: &str = "passthrough";
@@ -456,8 +457,6 @@ fn filter_definition() -> BuiltInModuleDefinition {
             (CUTOFF, Control),
             (RESONANCE, Control),
             (builtin_ports::GAIN, Control),
-            (builtin_ports::BASS_COMPENSATION, Control),
-            (builtin_ports::DRIVE, Control),
         ])
         .with_output(Port::output(AUDIO_OUT, Audio))
         .with_parameter(

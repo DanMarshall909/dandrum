@@ -278,6 +278,9 @@ $defs:
       type: { $ref: '#/$defs/name' }
       static:
         type: object
+        properties:
+          # The engine checks the entries, so that its message names the wrong one.
+          adjustments: { type: array }
         additionalProperties: { $ref: '#/$defs/staticValue' }
       defaults:
         type: object

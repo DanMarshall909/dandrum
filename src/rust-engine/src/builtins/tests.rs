@@ -104,14 +104,7 @@ fn initialized_registry_contains_synthesis_control_and_mixer_definitions() {
 
     let filter = registry.get(FILTER).expect("filter should be built in");
     assert_has_audio_input(filter, AUDIO_IN);
-    assert_control_inputs!(
-        filter,
-        CUTOFF,
-        RESONANCE,
-        builtin_ports::GAIN,
-        builtin_ports::BASS_COMPENSATION,
-        builtin_ports::DRIVE,
-    );
+    assert_control_inputs!(filter, CUTOFF, RESONANCE, builtin_ports::GAIN,);
     assert_has_audio_output(filter, AUDIO_OUT);
 }
 

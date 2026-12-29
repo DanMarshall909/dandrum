@@ -1,16 +1,18 @@
 //! Filter: one selectable filter algorithm per audio channel.
 
 use crate::compiled_patch::{CompiledConstruction, CompiledFilterAlgorithm};
-use crate::filter::{BiquadFilter, BiquadMode, CombFilter, FilterAlgorithm, MoogLadder};
+use crate::filter::{
+    AdjustedMoogLadder, BiquadFilter, BiquadMode, CombFilter, FilterAdjustment, FilterAlgorithm,
+    MoogLadder,
+};
 use crate::graph_processor::arena_processing;
 use crate::graph_processor::module_runtime::{ModuleBindContext, ModuleRuntime};
 use crate::graph_processor::process_context::ProcessContext;
 use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, PreparedStepExecutor};
 use crate::graph_processor::render_plan::RenderStep;
 
-/// `cutoff`, `resonance`, `gain`, `bass_compensation` and `drive`, after the
-/// audio channels.
-const CONTROL_INPUTS: usize = 5;
+/// `cutoff`, `resonance` and `gain`, after the audio channels.
+pub(in crate::graph_processor) const CONTROL_INPUTS: usize = 3;
 /// Biquad corner and Q before the first control sample retunes it.
 pub(in crate::graph_processor) const INITIAL_BIQUAD_HZ: f64 = 1000.0;
 pub(in crate::graph_processor) const INITIAL_BIQUAD_Q: f64 = 0.707;
@@ -27,16 +29,24 @@ pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
 };
 
 fn supports_step(step: &RenderStep) -> bool {
-    step.input_buffers.len() == step.output_buffers.len() + CONTROL_INPUTS
+    // Adjustments add control inputs after these.
+    step.input_buffers.len() >= step.output_buffers.len() + CONTROL_INPUTS
 }
 
 fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
-    let CompiledConstruction::Filter { algorithm } = &context.node.construction else {
+    let CompiledConstruction::Filter {
+        algorithm,
+        adjustments,
+    } = &context.node.construction
+    else {
         context.construction_mismatch()
     };
     let sample_rate = context.sample_rate as f64;
     let make_filter = || -> Box<dyn FilterAlgorithm> {
         match algorithm {
+            CompiledFilterAlgorithm::Moog if !adjustments.is_empty() => {
+                Box::new(AdjustedMoogLadder::new(sample_rate, adjustments))
+            }
             CompiledFilterAlgorithm::Moog => Box::new(MoogLadder::new(sample_rate)),
             CompiledFilterAlgorithm::Biquad(mode) => {
                 let norm = INITIAL_BIQUAD_HZ / sample_rate;
@@ -66,12 +76,19 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
         filters: (0..context.node.widest_output_channel_count())
             .map(|_| make_filter())
             .collect(),
+        adjustment_defaults: adjustments
+            .iter()
+            .flat_map(FilterAdjustment::inputs)
+            .map(|(_, control)| control.default() as f32)
+            .collect(),
         sample_rate,
     })
 }
 
 struct FilterStepExecutor {
     filters: Box<[Box<dyn crate::filter::FilterAlgorithm>]>,
+    /// The default of each control input that the adjustments added.
+    adjustment_defaults: Box<[f32]>,
     sample_rate: f64,
 }
 
@@ -85,6 +102,7 @@ impl PreparedStepExecutor for FilterStepExecutor {
         );
         arena_processing::process_filter_states(
             &mut self.filters,
+            &self.adjustment_defaults,
             self.sample_rate,
             &mut process_context,
         );

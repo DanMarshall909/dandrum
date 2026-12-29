@@ -1,11 +1,13 @@
+mod adjustment;
 mod biquad;
 mod comb;
 mod moog;
 mod one_pole;
 
+pub use adjustment::{CutPlace, FilterAdjustment, SaturatePlace, SaturationShape};
 pub use biquad::{BiquadFilter, BiquadMode};
 pub use comb::{CombFilter, CombType};
-pub use moog::MoogLadder;
+pub use moog::{AdjustedMoogLadder, MoogLadder};
 pub use one_pole::OnePoleFilter;
 
 /// Frequencies the lowest and highest `cutoff` control values ask for.
@@ -26,10 +28,9 @@ pub trait FilterAlgorithm: Send {
     }
     fn set_resonance(&mut self, _q: f64) {}
     fn set_gain_db(&mut self, _db: f64) {}
-    /// Tuning for filters that lose bass as resonance rises, 0 to 1.
-    fn set_bass_compensation(&mut self, _amount: f32) {}
-    /// Tuning for filters that saturate, 0 to 1.
-    fn set_drive(&mut self, _amount: f32) {}
+    /// Moves one of the control inputs that the filter's adjustments added,
+    /// counted across all of them in the order they are listed.
+    fn set_adjustment(&mut self, _input: usize, _value: f32) {}
 }
 
 #[cfg(test)]

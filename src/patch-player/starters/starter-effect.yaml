@@ -13,14 +13,23 @@ ports:
   - { name: wobble, direction: input, signal: control, channels: 1, default: 0.1, min: 0, max: 0.4, maps_to: cutoff_sweep.scale }
   - { name: wobble_hz, direction: input, signal: control, channels: 1, default: 2, min: 0.05, max: 20, maps_to: lfo.rate }
   - { name: level, direction: input, signal: control, channels: 1, default: 1, min: 0, max: 2, maps_to: output.gain }
-  - { name: bass, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: filter.bass_compensation }
-  - { name: drive, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: filter.drive }
+  - { name: bass, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: filter.bass }
+  - { name: dirt, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: filter.dirt }
   - { name: master, direction: output, signal: audio, channels: 2, maps_from: output.audio_out }
   - { name: lfo_out, direction: output, signal: control, channels: 1, maps_from: lfo.value }
 modules:
   - { id: lfo, type: lfo }
   - { id: cutoff_sweep, type: curve_mapper, defaults: { amount: 0 } }
-  - { id: filter, type: filter, static: { algorithm: moog, channels: 2 } }
+  # Each adjustment has a type and a name, and its name is an input. The other
+  # types are low_cut and high_cut. See docs/filter-tuning.md.
+  - id: filter
+    type: filter
+    static:
+      algorithm: moog
+      channels: 2
+      adjustments:
+        - { name: bass, type: bass_compensation }
+        - { name: dirt, type: saturate, at: input, shape: smooth }
   - { id: output, type: gain, static: { channels: 2 } }
 connections:
   - { from: filter.audio_out, to: output.audio_in }

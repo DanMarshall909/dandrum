@@ -1,25 +1,51 @@
 # Tuning the Moog filter
 
-`filter` with `algorithm: moog` has four inputs that set its sound. Each is a control input, so a knob, MIDI, an envelope
-or an LFO can move it while it plays.
-
-| Input | Range | Default | What it does |
-| --- | --- | --- | --- |
-| `cutoff` | 0 to 1.2 | 400 Hz | 0 is 20 Hz, 1 is 20 kHz, evenly in pitch |
-| `resonance` | 0 to 1 | 0 | Emphasis at the cutoff; from about 0.95 the filter plays its own note |
-| `bass_compensation` | 0 to 1 | 0 | Gives back that share of the bass that resonance takes |
-| `drive` | 0 to 1 | 0 | Up to 24 dB more input before the filter saturates |
+A `filter` with `algorithm: moog` can take a list of `adjustments`. Each one has a type, a place where it acts and an
+amount:
 
 ```yaml
-- { id: filter, type: filter, static: { algorithm: moog }, defaults: { resonance: 0.6, bass_compensation: 0.5, drive: 0.25 } }
+- id: filter
+  type: filter
+  static:
+    algorithm: moog
+    adjustments:
+      - { name: weight, type: bass_compensation, amount: 0.5 }
+      - { name: dirt, type: saturate, at: feedback, shape: diode, amount: 0.3 }
+      - { name: tight, type: low_cut, at: feedback, frequency: 120 }
 ```
 
-Starting points:
+You choose each `name`, and it becomes a control input: here `filter.weight`, `filter.dirt` and `filter.tight`. A knob,
+MIDI, an envelope or an LFO can move it while it plays. The value in the list is where it starts.
 
-- **Classic ladder:** both at 0. The sound thins out as resonance rises.
-- **Resonant bass that keeps its weight:** `bass_compensation` near 0.5.
-- **Dirty or squashed:** raise `drive`. Resonance stands out less, because the input saturates.
+## Types
 
-Both inputs make a sound louder and nothing makes the level up again, so lower a `gain` after the filter. To change how a
-knob feels, put a `curve_mapper` before `cutoff` or `resonance`. The biquad and comb algorithms ignore
-`bass_compensation` and `drive`.
+| Type | Settings | What it does |
+| --- | --- | --- |
+| `saturate` | `at`, `shape`, `amount` 0 to 1, `bias` -1 to 1 | Distorts. `amount` 0 leaves the sound alone |
+| `low_cut` | `at`, `frequency` 20 to 20000 Hz | Removes lows, 6 dB per octave |
+| `high_cut` | `at`, `frequency` 20 to 20000 Hz | Removes highs, 6 dB per octave |
+| `bass_compensation` | `amount` 0 to 1 | Gives back that share of the bass that resonance takes |
+
+Shapes: `smooth` rounds off up to a ceiling, `hard` cuts off at the ceiling, and `diode` rounds off early without one.
+`bias` makes the two halves of a wave bend differently, which adds even harmonics. It has an input too: `dirt_bias`.
+
+## Places
+
+| `at` | Effect |
+| --- | --- |
+| `input` | Everything the filter hears. The filter then smooths the new harmonics |
+| `feedback` | Only the resonance. Saturation tames loud resonance, and cuts choose which frequencies resonate |
+| `stages` | Saturation before each of the four stages, as in the circuit. The densest |
+| `output` | After the filter, so new harmonics stay bright |
+
+Adjustments at one place act in the order of the list.
+
+## Good to know
+
+- `bass_compensation` and `saturate` can make a sound louder. Lower a `gain` after the filter.
+- A cut in the feedback moves the note the filter plays at high resonance. A `high_cut` lowers it and starts it sooner; a
+  `low_cut` raises it and may stop it.
+- A `saturate` with a bias can leave a constant offset. A `low_cut` at the `output` removes it.
+- `hard` at a high amount can add harsh tones that are out of tune, most on high notes. There is no oversampling yet.
+- A list takes up to eight adjustments. The biquad and comb algorithms refuse one.
+- To make your own named filter sound, put the filter in a `module_definitions` entry and give that the knobs you want.

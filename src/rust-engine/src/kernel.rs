@@ -13,6 +13,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::diagnostics::{Diagnostic, Diagnostics, Severity, error_codes};
+use crate::filter::FilterAdjustment;
 use crate::graph::{PortDirection, SignalType};
 use capability::ParameterUpdateTiming;
 
@@ -140,6 +141,8 @@ pub enum StaticType {
     String,
     /// Reference to an external resource of a declared semantic kind.
     Resource(ResourceKind),
+    /// The list of adjustments inside a filter, each adding control inputs.
+    FilterAdjustments,
 }
 
 /// Semantic kind of immutable resource accepted by a static parameter.
@@ -220,6 +223,7 @@ pub enum StaticValue {
         resolved: String,
     },
     Resource(ResourceRef),
+    FilterAdjustments(Vec<FilterAdjustment>),
 }
 
 impl StaticValue {
@@ -230,6 +234,7 @@ impl StaticValue {
             Self::Enum(_) => StaticType::Enum,
             Self::String(_) | Self::ScopedString { .. } => StaticType::String,
             Self::Resource(reference) => StaticType::Resource(reference.kind()),
+            Self::FilterAdjustments(_) => StaticType::FilterAdjustments,
         }
     }
 
@@ -975,6 +980,31 @@ impl ResolvedPort {
     }
 }
 
+pub(crate) fn adjustments_in(static_args: &BTreeMap<String, StaticValue>) -> &[FilterAdjustment] {
+    match static_args.get(crate::builtins::FILTER_ADJUSTMENTS_PARAMETER) {
+        Some(StaticValue::FilterAdjustments(adjustments)) => adjustments,
+        _ => &[],
+    }
+}
+
+/// The control inputs that a filter's adjustments add to its declared ports.
+fn adjustment_ports(
+    static_args: &BTreeMap<String, StaticValue>,
+) -> impl Iterator<Item = ResolvedPort> + '_ {
+    adjustments_in(static_args)
+        .iter()
+        .flat_map(FilterAdjustment::inputs)
+        .map(|(name, control)| ResolvedPort {
+            name,
+            direction: PortDirection::Input,
+            signal_type: SignalType::Control,
+            channels: 1,
+            multiplicity: Multiplicity::SingleSource,
+            control_default: Some(control),
+            update_timing: ParameterUpdateTiming::Live,
+        })
+}
+
 /// A compiler-recorded step promoting a `control` output to an `audio` input.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PromotionStep {
@@ -1422,6 +1452,7 @@ impl GraphDefinition {
                     update_timing: port.update_timing(),
                 }
             })
+            .chain(adjustment_ports(static_args))
             .collect()
     }
 
@@ -1871,6 +1902,18 @@ impl GraphDefinition {
             }
         }
 
+        if let Some(conflict) = self.adjustment_conflict(static_args) {
+            diagnostics.push(
+                Diagnostic::new(
+                    error_codes::KERNEL_FILTER_ADJUSTMENTS_INVALID,
+                    Severity::Error,
+                    conflict,
+                )
+                .with_module_id(self.name()),
+            );
+            ok = false;
+        }
+
         if let LatencySpec::StaticParam { name, minus } = &self.latency
             && let Some(StaticValue::Int(value)) = static_args.get(name)
         {
@@ -1908,6 +1951,25 @@ impl GraphDefinition {
         }
 
         ok
+    }
+
+    /// Why the filter adjustments in `static_args` cannot work here, if they
+    /// cannot.
+    fn adjustment_conflict(&self, static_args: &BTreeMap<String, StaticValue>) -> Option<String> {
+        let adjustments = adjustments_in(static_args);
+        let algorithm = static_args.get(crate::builtins::FILTER_ALGORITHM_PARAMETER);
+        match algorithm {
+            Some(StaticValue::Enum(algorithm))
+                if !adjustments.is_empty()
+                    && algorithm != crate::builtins::FILTER_ALGORITHM_MOOG =>
+            {
+                Some(format!(
+                    "filter adjustments need algorithm: {}, not {algorithm}",
+                    crate::builtins::FILTER_ALGORITHM_MOOG
+                ))
+            }
+            _ => FilterAdjustment::conflict(adjustments, self.ports.iter().map(Port::name)),
+        }
     }
 
     /// Validate this definition against the referenced definitions in

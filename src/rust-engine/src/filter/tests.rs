@@ -189,7 +189,7 @@ fn moog_rolloff_reaches_four_poles_two_octaves_above_the_cutoff() {
 
 /// The frequency of the last half of `samples`, from its rising zero crossings,
 /// and its peak.
-fn settled_oscillation(samples: &[f32], sample_rate: f64) -> (f64, f32) {
+pub(in crate::filter) fn settled_oscillation(samples: &[f32], sample_rate: f64) -> (f64, f32) {
     let settled = &samples[samples.len() / 2..];
     let crossings: Vec<f64> = settled
         .windows(2)
@@ -273,56 +273,6 @@ fn moog_level_at_the_cutoff_follows_its_resonance_at_any_cutoff() {
     }
 }
 
-/// A constant passes every stage unchanged, so the feedback of `k` leaves
-/// `1 / (1 + k)` of it, and compensation of `c` raises that to
-/// `(1 + c * k) / (1 + k)`.
-#[test]
-fn moog_bass_compensation_gives_back_the_bass_that_resonance_takes() {
-    const LEVEL: f64 = 1e-3;
-    for (resonance, compensation, expected_db) in [
-        (0.0, 0.0, 0.0),
-        (0.0, 1.0, 0.0),
-        (0.5, 0.0, -9.83),
-        (0.5, 1.0, 0.0),
-        (0.9, 0.0, -13.59),
-        (0.9, 0.5, -4.37),
-        (0.9, 1.0, 0.0),
-    ] {
-        let mut filter = MoogLadder::new(48_000.0);
-        filter.set_cutoff(2_000.0);
-        filter.set_bass_compensation(compensation);
-        filter.set_resonance(resonance);
-        let settled = (0..48_000).fold(0.0, |_, _| filter.process(LEVEL as f32));
-        let level = 20.0 * (f64::from(settled) / LEVEL).log10();
-        assert!(
-            (level - expected_db).abs() < 0.05,
-            "because compensation returns its share of the bass: resonance {resonance}, \
-             compensation {compensation} gave {level:.2} dB, expected {expected_db}"
-        );
-    }
-}
-
-/// Without resonance a constant leaves the ladder as `tanh(input * drive)`.
-#[test]
-fn moog_drive_pushes_the_sound_into_its_saturation() {
-    for (input, drive, expected) in [
-        (0.1, 0.0, 0.099_668),
-        (0.1, 0.5, 0.378_328),
-        (-0.1, 1.0, -0.919_363),
-        (0.001, 1.0, 0.015_848),
-    ] {
-        let mut filter = MoogLadder::new(48_000.0);
-        filter.set_cutoff(2_000.0);
-        filter.set_drive(drive);
-        let settled = (0..48_000).fold(0.0, |_, _| filter.process(input));
-        assert!(
-            (settled - expected).abs() < 1e-5,
-            "because drive raises the input by up to 24 dB before it saturates: \
-             {input} at drive {drive} gave {settled}, expected {expected}"
-        );
-    }
-}
-
 /// A cutoff that falls from the top of its range in one step releases no stored
 /// sound: what the stages hold means the same at the new cutoff.
 #[test]
@@ -392,7 +342,7 @@ impl SolvedLadder {
     }
 
     fn process(&mut self, input: f64) -> f64 {
-        let (mut low, mut high) = (-1_000.0, 1_000.0);
+        let (mut low, mut high) = (-100.0, 100.0);
         for _ in 0..60 {
             let drive = (low + high) / 2.0;
             if drive + self.feedback * self.stages(drive)[4] < input {
@@ -409,36 +359,25 @@ impl SolvedLadder {
 #[test]
 fn moog_solves_its_feedback_for_loud_sounds() {
     const SAMPLE_RATE_HZ: f64 = 48_000.0;
-    const FEEDBACK: f64 = 0.9 * 4.2;
-    for (bass_compensation, drive, input_gain) in [
-        (0.0, 0.0, 1.0),
-        (1.0, 0.0, 1.0 + FEEDBACK),
-        (1.0, 1.0, (1.0 + FEEDBACK) * 10.0_f64.powf(1.2)),
-    ] {
-        for cutoff_hz in [1_000.0, 8_000.0, 20_000.0] {
-            let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
-            filter.set_cutoff(cutoff_hz);
-            filter.set_resonance(0.9);
-            filter.set_bass_compensation(bass_compensation);
-            filter.set_drive(drive);
-            let mut reference = SolvedLadder {
-                previous: [0.0; 5],
-                warped: (std::f64::consts::PI * cutoff_hz / SAMPLE_RATE_HZ).tan(),
-                feedback: FEEDBACK,
-            };
-            let mut error = 0.0_f64;
-            for frame in 0..4_800 {
-                let input = if frame % 100 < 50 { 2.0 } else { -2.0 };
-                let output = f64::from(filter.process(input));
-                let expected = reference.process(f64::from(input) * input_gain);
-                error = error.max((output - expected).abs());
-            }
-            assert!(
-                error < 1e-3,
-                "because the feedback is solved within the sample: {cutoff_hz} Hz with bass \
-                 compensation {bass_compensation} and drive {drive} was {error} off"
-            );
+    for cutoff_hz in [1_000.0, 8_000.0, 20_000.0] {
+        let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
+        filter.set_cutoff(cutoff_hz);
+        filter.set_resonance(0.9);
+        let mut reference = SolvedLadder {
+            previous: [0.0; 5],
+            warped: (std::f64::consts::PI * cutoff_hz / SAMPLE_RATE_HZ).tan(),
+            feedback: 0.9 * 4.2,
+        };
+        let mut error = 0.0_f64;
+        for frame in 0..4_800 {
+            let input = if frame % 100 < 50 { 2.0 } else { -2.0 };
+            let output = f64::from(filter.process(input));
+            error = error.max((output - reference.process(f64::from(input))).abs());
         }
+        assert!(
+            error < 1e-3,
+            "because the feedback is solved within the sample: {cutoff_hz} Hz was {error} off"
+        );
     }
 }
 
@@ -450,7 +389,7 @@ fn moog_solves_its_feedback_for_loud_sounds() {
 fn moog_stays_bounded_while_its_settings_jump() {
     const FRAMES_PER_SEED: usize = 20_000;
     for seed in 1..=16_u64 {
-        for (square_input, tuned) in [(false, false), (true, false), (false, true), (true, true)] {
+        for square_input in [false, true] {
             let mut state = seed;
             let mut random = || {
                 state ^= state << 13;
@@ -462,10 +401,6 @@ fn moog_stays_bounded_while_its_settings_jump() {
             for _ in 0..FRAMES_PER_SEED {
                 filter.set_cutoff_control(random() * 1.2, 48_000.0);
                 filter.set_resonance_control(random());
-                if tuned {
-                    filter.set_bass_compensation(random());
-                    filter.set_drive(random());
-                }
                 let noise = random() * 8.0 - 4.0;
                 let input = if square_input {
                     4.0_f32.copysign(noise)
@@ -476,7 +411,7 @@ fn moog_stays_bounded_while_its_settings_jump() {
                 assert!(
                     output.abs() < 8.0,
                     "because jumping settings must not make the filter run away: seed {seed}, \
-                     square input {square_input}, tuned {tuned}, got {output}"
+                     square input {square_input}, got {output}"
                 );
             }
         }

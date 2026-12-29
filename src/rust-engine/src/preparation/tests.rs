@@ -3100,6 +3100,7 @@ modules:
             algorithm: crate::compiled_patch::CompiledFilterAlgorithm::Biquad(
                 crate::filter::BiquadMode::Highpass,
             ),
+            adjustments: Box::default(),
         }
     );
     assert_eq!(

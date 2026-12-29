@@ -461,7 +461,8 @@ cp -r build/patch-player-release/dandrum-patch-player*_artefacts/Release/VST3/*.
 logarithmically. The host's project keeps the bindings, the knob values and a copy of the patch. Script modules cannot
 play live, patches cannot send notes, and the sustain pedal is only a bindable CC.
 
-Both starter patches have `bass` and `drive` knobs that tune their Moog filter. See [tuning the Moog filter](docs/filter-tuning.md).
+Both starter patches have `bass` and `dirt` knobs that adjust the inside of their Moog filter. See
+[tuning the Moog filter](docs/filter-tuning.md).
 
 ## Realtime Callback Contract
 

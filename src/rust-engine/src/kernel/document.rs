@@ -11,7 +11,9 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_yaml::{Mapping, Value};
 
+use crate::builtins::FILTER_ADJUSTMENTS_PARAMETER;
 use crate::diagnostics::{Diagnostic, Diagnostics, Severity, error_codes};
+use crate::filter::FilterAdjustment;
 use crate::graph::{PortDirection, SignalType};
 use crate::patch::{InstrumentIdentity, ParameterValue, PresetDocument};
 
@@ -216,6 +218,11 @@ impl KernelPatch {
                 },
                 StaticType::Enum => StaticValue::Enum(raw_value.to_string()),
                 StaticType::String => StaticValue::String(raw_value.to_string()),
+                StaticType::FilterAdjustments => {
+                    return Err(invalid(format!(
+                        "CLI override '{module_id}.{parameter_name}' cannot replace a list"
+                    )));
+                }
                 StaticType::Resource(kind) => StaticValue::Resource(ResourceRef::new(
                     kind,
                     raw_value,
@@ -238,9 +245,22 @@ impl KernelPatch {
             return Ok(());
         }
 
+        let adjustments = match node.static_args.get(FILTER_ADJUSTMENTS_PARAMETER) {
+            Some(StaticArg::Literal(StaticValue::FilterAdjustments(adjustments))) => adjustments,
+            _ => &Vec::new(),
+        };
+        let adjustment_ports =
+            adjustments
+                .iter()
+                .flat_map(FilterAdjustment::inputs)
+                .map(|(name, control)| {
+                    Port::input(name, SignalType::Control, 1).with_control_default(control)
+                });
         if let Some(port) = definition
             .ports()
             .iter()
+            .cloned()
+            .chain(adjustment_ports)
             .find(|port| port.name() == parameter_name)
         {
             if port.direction() != PortDirection::Input || port.signal_type() != SignalType::Control
@@ -495,11 +515,13 @@ pub struct SampleRegion {
 
 impl SampleRegion {
     pub fn mapped_playback_mode(&self) -> &str {
-        self.playback_mode.as_deref().unwrap_or(if self.loop_settings.is_some() {
-            "looped"
-        } else {
-            "one_shot"
-        })
+        self.playback_mode
+            .as_deref()
+            .unwrap_or(if self.loop_settings.is_some() {
+                "looped"
+            } else {
+                "one_shot"
+            })
     }
 }
 
@@ -1696,6 +1718,18 @@ fn convert_static_value(
     origin: &ResourceOrigin,
 ) -> Result<StaticValue, Diagnostics> {
     let converted = match expected {
+        StaticType::FilterAdjustments => {
+            return FilterAdjustment::parse_list(value)
+                .map(StaticValue::FilterAdjustments)
+                .map_err(|message| {
+                    Diagnostic::new(
+                        error_codes::KERNEL_FILTER_ADJUSTMENTS_INVALID,
+                        Severity::Error,
+                        message,
+                    )
+                    .into()
+                });
+        }
         StaticType::Int => value.as_i64().map(StaticValue::Int),
         StaticType::Enum => value.as_str().map(|value| StaticValue::Enum(value.into())),
         StaticType::String => value

@@ -952,6 +952,9 @@ fn cache_key(name: &str, static_args: &BTreeMap<String, StaticValue>) -> String 
                     key.push_str(resolved);
                 }
             }
+            StaticValue::FilterAdjustments(adjustments) => {
+                key.push_str(&format!("adjustments:{adjustments:?}"));
+            }
             StaticValue::Resource(reference) => {
                 key.push_str("res:");
                 key.push_str(reference.kind().as_str());

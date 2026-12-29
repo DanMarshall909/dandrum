@@ -22,7 +22,7 @@ use crate::delay_line::InterpolationMode;
 use crate::diagnostics::{Diagnostic, Severity, error_codes};
 use crate::dynamics_processor::{ProcessorMode, Topology};
 use crate::envelope_follower::DetectionMode;
-use crate::filter::{BiquadMode, CombType};
+use crate::filter::{BiquadMode, CombType, FilterAdjustment};
 #[cfg(test)]
 use crate::graph::ExecutionScope;
 #[cfg(test)]
@@ -329,6 +329,7 @@ pub enum CompiledConstruction {
     },
     Filter {
         algorithm: CompiledFilterAlgorithm,
+        adjustments: Box<[FilterAdjustment]>,
     },
     Echo {
         interpolation: InterpolationMode,
@@ -769,6 +770,7 @@ fn construction_from_static_values(
                 enum_value(FILTER_MODE_PARAMETER),
                 enum_value(FILTER_COMB_TYPE_PARAMETER),
             ),
+            adjustments: crate::kernel::adjustments_in(args).into(),
         },
         ModuleKind::Echo => CompiledConstruction::Echo {
             interpolation: interpolation_construction(enum_value(INTERPOLATION_PARAMETER)),
@@ -966,6 +968,7 @@ fn construction_from_legacy_values(
                 value(FILTER_MODE_PARAMETER),
                 value(FILTER_COMB_TYPE_PARAMETER),
             ),
+            adjustments: Box::default(),
         },
         ModuleKind::Echo => CompiledConstruction::Echo {
             interpolation: interpolation_construction(value(INTERPOLATION_PARAMETER)),
@@ -1079,12 +1082,6 @@ pub(crate) fn effective_legacy_control_default(
         }
         (ModuleKind::Filter, builtin_ports::RESONANCE) => Some(0.0),
         (ModuleKind::Filter, builtin_ports::GAIN) => Some(0.5),
-        (ModuleKind::Filter, builtin_ports::BASS_COMPENSATION) => {
-            Some(crate::kernel::builtins::FILTER_BASS_COMPENSATION_DEFAULT as f32)
-        }
-        (ModuleKind::Filter, builtin_ports::DRIVE) => {
-            Some(crate::kernel::builtins::FILTER_DRIVE_DEFAULT as f32)
-        }
         (ModuleKind::Saturator, builtin_ports::DRIVE) => {
             Some(crate::kernel::builtins::SATURATOR_DRIVE_DEFAULT as f32)
         }

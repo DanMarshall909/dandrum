@@ -1,8 +1,9 @@
 ## 1. Filter
 
-- [x] 1.1 [frontier] Tests first: bass level, drive, bounds, exact feedback, range and the other algorithms.
-- [x] 1.2 [frontier] Add `bass_compensation` and `drive` to the ladder and the `filter` module.
-- [x] 1.3 [standard] Add both knobs to the Patch Player starters.
+- [x] 1.1 [frontier] Tests first: shapes, places, cuts, compensation, exact feedback, bounds and neutrality.
+- [x] 1.2 [frontier] The adjusted ladder, beside the plain one.
+- [x] 1.3 [frontier] The `adjustments` list: parsing, added inputs, refusals and overrides.
+- [x] 1.4 [standard] `bass` and `dirt` knobs in the Patch Player starters, and the guide.
 
 ## 2. Verification
 

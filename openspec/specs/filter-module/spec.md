@@ -114,34 +114,109 @@ the sample rate. Low frequencies lose level as `resonance` rises, as in the anal
 - **WHEN** `cutoff` falls from 1.2 to between 0 and 0.5 in one step at 48 kHz, with silence or a full-scale saw as input
 - **THEN** the peak after the step SHALL stay below 1.5 times the louder of the levels before it and after it settles
 
-### Requirement: The Moog filter has tuning controls
+### Requirement: A Moog filter takes a list of adjustments
 
-The `filter` SHALL expose the Control inputs `bass_compensation` and `drive`, each with the range 0 to 1 and the default 0, at which the Moog filter is the plain ladder. `bass_compensation` SHALL give back that share of the low-frequency level that resonance takes. `drive` SHALL raise the input by up to 24 dB before the ladder saturates, evenly in decibels, with no make-up of the level. The other algorithms SHALL ignore both. A non-finite value SHALL read as the default.
+A `filter` SHALL accept a static `adjustments` list of up to eight entries. Each entry SHALL state its `name`, its `type` and its own settings, and `saturate`, `low_cut` and `high_cut` SHALL state the place they act with `at`. Entries at one place SHALL act in the order listed. A filter without entries SHALL render exactly as one without the list. A list that cannot work SHALL be refused with the reason, and SHALL NOT be ignored.
 
-#### Scenario: Bass compensation gives back the bass that resonance takes
+#### Scenario: Every type reads its own settings
 
-- **WHEN** a quiet constant passes a Moog filter with `resonance` at 0.9 and `bass_compensation` at 0, 0.5 or 1
+- **WHEN** a list holds a `saturate`, a `low_cut`, a `high_cut` and a `bass_compensation`, with and without their optional settings
+- **THEN** each SHALL take the settings it states and neutral defaults for the rest
+
+#### Scenario: An empty list changes nothing
+
+- **WHEN** a Moog filter has an empty `adjustments` list
+- **THEN** its render SHALL equal the one of a filter without the list
+
+#### Scenario: A wrong entry is named
+
+- **WHEN** an entry has an unknown type, place or setting, lacks its place, or has a name or a number that is not allowed
+- **THEN** loading SHALL fail with a message that gives the position of the entry and what is wrong
+
+#### Scenario: A list that cannot work is refused
+
+- **WHEN** the filter is a biquad, two ports would share a name, or a list has two `bass_compensation` entries
+- **THEN** the patch SHALL be refused with the reason
+
+### Requirement: Each adjustment adds control inputs
+
+Each adjustment SHALL add a Control input with its own name. The input SHALL carry the `amount` from 0 to 1 of a `saturate` or `bass_compensation`, or the `frequency` from 20 to 20000 Hz of a cut. A `saturate` SHALL also add `<name>_bias`, from -1 to 1. The value stated in the list SHALL be the default. The inputs SHALL behave as any other: they are clamped to their range, read a non-finite value as the default, and take effect on the frame they move.
+
+#### Scenario: A cable moves an adjustment by name
+
+- **WHEN** a cable carries a value, a value beyond the range or NaN into the input of an adjustment
+- **THEN** the render SHALL equal the one of a filter whose list states that value, the nearest end, or the default
+
+#### Scenario: An adjustment moves within a block
+
+- **WHEN** the input of an adjustment steps in the middle of a block
+- **THEN** the sound SHALL change from that frame and not before
+
+#### Scenario: A command-line override reaches an adjustment
+
+- **WHEN** a render overrides the input of an adjustment by module and name
+- **THEN** the filter SHALL take the value, and SHALL refuse one outside the range
+
+### Requirement: Saturation bends the sound at a chosen place
+
+A `saturate` SHALL bend the sound along its `shape`: `smooth`, `hard` or `diode`. It SHALL act at the `input`, the `output`, the `feedback`, or the input of each of the four `stages`. An `amount` of 0 SHALL leave the sound alone. At the input and the output a full-scale sound SHALL keep its level. In the feedback and the stages a quiet sound SHALL keep its level, so that resonance stays where it is set. `bias` SHALL move the middle of the shape, and silence SHALL stay silent.
+
+#### Scenario: Saturation bends along its shape
+
+- **WHEN** a constant passes a filter that saturates its input or output with each shape, with and without `bias`
+- **THEN** the output SHALL settle at the level the shape gives
+
+#### Scenario: Saturation in the loop tames only loud resonance
+
+- **WHEN** a quiet and a full-scale sine pass a filter that saturates its feedback or its stages without `bias`
+- **THEN** the quiet one SHALL keep its level to within 0.1 %, and the loud one SHALL NOT
+
+#### Scenario: Neutral adjustments leave the filter as it is
+
+- **WHEN** a filter has a `saturate` at every place and a `bass_compensation`, all with an `amount` of 0
+- **THEN** its output SHALL stay within 0.00001 of the plain filter's
+
+### Requirement: Cuts act at a chosen place
+
+A `low_cut` or `high_cut` SHALL be a one-pole filter, 3 dB down at its `frequency`, at the `input`, the `feedback` or the `output`. In the feedback it SHALL set which frequencies resonance acts on. There it also moves the note and the `resonance` at which the filter starts to oscillate.
+
+#### Scenario: Cuts have their exact response
+
+- **WHEN** a quiet sound passes a Moog filter with a low or high cut at any of its places
+- **THEN** its level SHALL be within 0.05 dB of the response of the filter and the cut together
+
+#### Scenario: A cut in the feedback moves the oscillation
+
+- **WHEN** a filter at 1 kHz has a `high_cut` of 1 kHz in its feedback
+- **THEN** it SHALL sustain 727 Hz at a `resonance` of 0.75, and nothing at 0.65
+
+### Requirement: Bass compensation gives back what resonance takes
+
+A `bass_compensation` SHALL give back the share `amount` of the low-frequency level that resonance takes. It SHALL NOT make up for the rise in level at the cutoff.
+
+#### Scenario: Compensation returns its share of the bass
+
+- **WHEN** a quiet constant passes a Moog filter with `resonance` at 0.9 and an `amount` of 0, 0.5 or 1
 - **THEN** its level SHALL settle at -13.6, -4.4 or 0 dB
 
-#### Scenario: Drive pushes the sound into saturation
+### Requirement: Adjustments inside the loop are solved within the sample
 
-- **WHEN** a constant 0.1 passes a Moog filter with `resonance` at 0 and `drive` at 0, 0.5 or 1
-- **THEN** the output SHALL settle at 0.0997, 0.3783 or 0.9193
+A Moog filter SHALL solve its feedback within each sample through every adjustment in the loop. It SHALL stay bounded while any of its inputs move, SHALL NOT allocate while it renders, and SHALL start each new voice empty.
 
-#### Scenario: Tuning acts on the Moog filter only
+#### Scenario: The loop is solved as one
 
-- **WHEN** `bass_compensation` or `drive` moves from 0 to 1
-- **THEN** the render SHALL change with `algorithm: moog`, and SHALL NOT change with a biquad or a comb
+- **WHEN** a filter saturates its stages and its feedback, cuts the lows of its feedback, and receives a square wave at half and at eight times full scale
+- **THEN** its output SHALL stay within 0.0001 of the exact solution
 
-#### Scenario: Tuning beyond its range reads as the nearest end
+#### Scenario: An adjusted filter stays bounded
 
-- **WHEN** a cable carries -1 or 2 into `bass_compensation` or `drive`
-- **THEN** the filter SHALL render exactly as it does at 0, or at 1
+- **WHEN** every control input jumps to a random value with every sample of noise four times full scale
+- **THEN** the output SHALL stay below 8, and SHALL be silent after a reset
 
-#### Scenario: Tuning keeps the feedback solved within the sample
+#### Scenario: A stolen voice starts empty
 
-- **WHEN** a square wave at twice full scale passes a Moog filter with `resonance` at 0.9 and both tuning inputs at 1
-- **THEN** the output SHALL stay within 0.001 of the exact solution of the ladder at 1, 8 and 20 kHz
+- **WHEN** a `poly` steals a voice whose filter has adjustments
+- **THEN** the new note SHALL render as the first note did
 
 ### Requirement: Comb filter produces periodic notches or peaks
 

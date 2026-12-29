@@ -996,6 +996,22 @@ AC fft-analysis :: Spectral processor round-trip can be verified via FFT :: Spec
   fp 7dfdb0683ab1
   todo not yet mapped to a test
 
+AC filter-module :: A Moog filter takes a list of adjustments :: A list that cannot work is refused
+  fp bcc481377056
+  test rust:a_list_that_cannot_work_is_refused_with_the_reason
+
+AC filter-module :: A Moog filter takes a list of adjustments :: A wrong entry is named
+  fp 05a09047eaad
+  test rust:a_wrong_adjustment_is_named_with_what_is_wrong
+
+AC filter-module :: A Moog filter takes a list of adjustments :: An empty list changes nothing
+  fp ab83989c7b5e
+  test rust:an_empty_list_is_the_plain_filter
+
+AC filter-module :: A Moog filter takes a list of adjustments :: Every type reads its own settings
+  fp 0d70a3dd9447
+  test rust:every_type_reads_its_own_settings_and_neutral_defaults
+
 AC filter-module :: A biquad stays bounded while its settings change :: A low-pass keeps its resonance while it is modulated
   fp d01f3c89182e
   test rust:a_low_pass_keeps_its_resonance_while_it_is_modulated
@@ -1015,6 +1031,22 @@ AC filter-module :: A biquad stays bounded while its settings change :: Resonanc
 AC filter-module :: A biquad stays bounded while its settings change :: Resonance falls under a ringing filter
   fp 6c863aec832f
   test rust:a_biquad_does_not_burst_when_its_resonance_falls
+
+AC filter-module :: Adjustments inside the loop are solved within the sample :: A stolen voice starts empty
+  fp 523ce2189132
+  test rust:a_stolen_voice_starts_its_adjusted_filter_empty
+
+AC filter-module :: Adjustments inside the loop are solved within the sample :: An adjusted filter stays bounded
+  fp 5efe6b9074fb
+  test rust:adjusted_filters_stay_bounded_and_silent_from_reset
+
+AC filter-module :: Adjustments inside the loop are solved within the sample :: The loop is solved as one
+  fp 074a190a220c
+  test rust:the_feedback_is_solved_within_the_sample_through_every_adjustment
+
+AC filter-module :: Bass compensation gives back what resonance takes :: Compensation returns its share of the bass
+  fp a3f3c717474d
+  test rust:bass_compensation_gives_back_the_bass_that_resonance_takes
 
 AC filter-module :: Biquad high-pass filter attenuates low frequencies :: High-pass attenuates low frequencies
   fp 9e2e9f6e26a3
@@ -1101,6 +1133,26 @@ AC filter-module :: Cutoff spans the audible range :: The control's ends and thi
   fp d6be0ece3049
   test rust:cutoff_control_spans_the_audible_range_evenly_in_pitch
 
+AC filter-module :: Cuts act at a chosen place :: A cut in the feedback moves the oscillation
+  fp 49f6789e4374
+  test rust:a_cut_in_the_feedback_moves_the_oscillation
+
+AC filter-module :: Cuts act at a chosen place :: Cuts have their exact response
+  fp 51206da7c988
+  test rust:cuts_have_their_exact_response_at_every_place
+
+AC filter-module :: Each adjustment adds control inputs :: A cable moves an adjustment by name
+  fp d8846d401db2
+  test rust:a_cable_moves_an_adjustment_by_name_within_its_range
+
+AC filter-module :: Each adjustment adds control inputs :: A command-line override reaches an adjustment
+  fp e68139d3d4bb
+  test rust:a_command_line_override_reaches_an_adjustment
+
+AC filter-module :: Each adjustment adds control inputs :: An adjustment moves within a block
+  fp 023c6dce9b58
+  test rust:an_adjustment_moves_within_a_block_and_beside_others
+
 AC filter-module :: Filter algorithms handle edge cases :: Filter state is isolated per voice
   fp 95505e0911d3
   todo not yet mapped to a test
@@ -1173,25 +1225,17 @@ AC filter-module :: Non-finite filter inputs do not enter the filter state :: On
   fp 7e856baa6110
   test rust:a_non_finite_audio_sample_reads_as_silence_in_every_filter
 
-AC filter-module :: The Moog filter has tuning controls :: Bass compensation gives back the bass that resonance takes
-  fp 4c88729f06cb
-  test rust:moog_bass_compensation_gives_back_the_bass_that_resonance_takes
+AC filter-module :: Saturation bends the sound at a chosen place :: Neutral adjustments leave the filter as it is
+  fp 9c54776539ae
+  test rust:neutral_adjustments_leave_the_ladder_as_it_is
 
-AC filter-module :: The Moog filter has tuning controls :: Drive pushes the sound into saturation
-  fp 71da0bf69d84
-  test rust:moog_drive_pushes_the_sound_into_its_saturation
+AC filter-module :: Saturation bends the sound at a chosen place :: Saturation bends along its shape
+  fp 4a901f70b989
+  test rust:saturation_bends_the_input_and_the_output_along_its_shape
 
-AC filter-module :: The Moog filter has tuning controls :: Tuning acts on the Moog filter only
-  fp 79222d55168b
-  test rust:filter_tuning_changes_the_moog_and_only_the_moog
-
-AC filter-module :: The Moog filter has tuning controls :: Tuning beyond its range reads as the nearest end
-  fp 158648893e0e
-  test rust:filter_tuning_changes_the_moog_and_only_the_moog
-
-AC filter-module :: The Moog filter has tuning controls :: Tuning keeps the feedback solved within the sample
-  fp 2b7215ffbc6f
-  test rust:moog_solves_its_feedback_for_loud_sounds
+AC filter-module :: Saturation bends the sound at a chosen place :: Saturation in the loop tames only loud resonance
+  fp 1c6e513efa16
+  test rust:saturation_inside_the_loop_tames_only_loud_resonance
 
 AC frequency-splitter :: Frequency splitter handles edge cases :: Crossover at frequency extremes does not produce silence
   fp 6778670132fc
