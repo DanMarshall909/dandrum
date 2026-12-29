@@ -12,6 +12,6 @@
 ## 3. Verification
 
 - [x] 3.1 Map the scenarios.
-- [ ] 3.2 Run cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 3.3 Independent completion review PASS, push.
+- [x] 3.2 Run cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
+- [x] 3.3 Independent completion review PASS, push.
 - [ ] 3.4 Owner tries both plugins in a DAW.
