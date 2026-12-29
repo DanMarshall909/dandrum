@@ -8,6 +8,8 @@
 #include <new>
 #include <stdexcept>
 
+#include <juce_audio_formats/juce_audio_formats.h>
+
 #include "PatchPlayerProcessor.h"
 
 namespace
@@ -85,6 +87,15 @@ const juce::String sidechainPatch = R"(ports:
 modules:
   - { id: a, type: gain }
   - { id: b, type: gain }
+connections: []
+)";
+
+const juce::String impulsePatch = R"(metadata: { name: Space }
+ports:
+  - { name: in, direction: input, signal: audio, channels: 1, maps_to: space.audio_in }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: space.audio_out }
+modules:
+  - { id: space, type: convolution, static: { channels: 1, impulse_response: { kind: impulse_response, path: impulse.wav } } }
 connections: []
 )";
 
@@ -438,6 +449,38 @@ void aProjectThatCannotLoadIsNotOverwritten()
     require (saved == state, "and is saved as usual again");
 }
 
+// Hosts restore a project before they say at which rate it runs.
+void aProjectRestoresAtItsOwnSampleRate()
+{
+    constexpr double projectRate = 44100.0;
+    const Folder folder;
+    {
+        juce::AudioBuffer<float> impulse (1, 1);
+        impulse.setSample (0, 0, 0.5f);
+        auto stream = std::make_unique<juce::FileOutputStream> (folder.directory.getChildFile ("impulse.wav"));
+        const std::unique_ptr<juce::AudioFormatWriter> writer (
+            juce::WavAudioFormat().createWriterFor (stream.get(), projectRate, 1, 16, {}, 0));
+        require (writer != nullptr, "the impulse response is written");
+        juce::ignoreUnused (stream.release()); // the writer owns it
+        writer->writeFromAudioSampleBuffer (impulse, 0, 1);
+    }
+    const auto file = folder.write ("space.yaml", impulsePatch);
+    juce::MemoryBlock state;
+    {
+        Host host;
+        host.processor.prepareToPlay (projectRate, blockSize);
+        require (host.processor.openFile (file), host.processor.errorText());
+        host.processor.getStateInformation (state);
+    }
+    Host host;
+    host.processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    require (host.processor.surface().patchName != "Space", "this patch does not play at another rate");
+    host.processor.prepareToPlay (projectRate, blockSize);
+    require (host.processor.surface().patchName == "Space", "it loads once the rate is known: "
+                                                                + host.processor.errorText());
+    require (host.processor.errorText().isEmpty(), "and the error is gone");
+}
+
 void savedProjectsRestore()
 {
     const Folder folder;
@@ -581,6 +624,7 @@ int main (int argc, char** argv)
         { "a file that fails to open loads once corrected", aFileThatFailsToOpenLoadsOnceCorrected },
         { "a failed open leaves the current file followed", aFailedOpenLeavesTheCurrentFileFollowed },
         { "a project that cannot load is not overwritten", aProjectThatCannotLoadIsNotOverwritten },
+        { "a project restores at its own sample rate", aProjectRestoresAtItsOwnSampleRate },
         { "saved projects restore", savedProjectsRestore },
         { "any size of block plays", anySizeOfBlockPlays },
         { "the callback does not allocate", theCallbackDoesNotAllocate },

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -61,8 +62,8 @@ public:
     /// Checks the file once; the watcher's timer does this while the host runs.
     void pollFile()
     {
-        watcher.poll();
-        failedWatcher.poll();
+        for (auto& watcher : watchers)
+            watcher.poll();
     }
     /// Writes the current patch to a new file, then opens it for editing.
     bool saveCopyAndOpen (const juce::File& file);
@@ -202,9 +203,13 @@ private:
     std::atomic<bool> resetRequested { false };
     MidiState midiState;                              // audio callback only
     juce::MidiBuffer midiOut;
-    // Last, so their timers stop first. The second follows a file that was asked
-    // for but failed to load, while the first still follows the one that plays.
-    InstrumentFileWatcher watcher, failedWatcher;
+    // One follows the file that plays, the other a file that was asked for and is
+    // loading or failed to. They change roles when that file loads, so that no
+    // save in between is missed. Last, so that their timers stop first.
+    InstrumentFileWatcher& playingWatcher() noexcept { return watchers[playingIndex.load()]; }
+    InstrumentFileWatcher& requestedWatcher() noexcept { return watchers[1 - playingIndex.load()]; }
+    std::atomic<std::size_t> playingIndex { 0 };
+    std::array<InstrumentFileWatcher, 2> watchers;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PatchPlayerProcessor)
 };

@@ -2189,6 +2189,10 @@ AC patch-player :: Outputs and audio inputs bind to the host :: Audio ports are 
   fp 6b6621125e39
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
+AC patch-player :: Projects restore the patch :: A patch needs the project's sample rate
+  fp 52b9087203b2
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
 AC patch-player :: Projects restore the patch :: A project is opened again
   fp 15c3839a7044
   test cpp:tests/cpp/PatchPlayerTest.cpp

@@ -86,6 +86,11 @@ The plugin's saved state SHALL hold the file's path, the text of the patch, the 
 - **WHEN** a host restores saved state
 - **THEN** the plugin SHALL load the file, or the saved text with a message when the file is missing or broken
 
+#### Scenario: A patch needs the project's sample rate
+
+- **WHEN** a host restores a patch that loads only at one sample rate, and then announces that rate
+- **THEN** the patch SHALL load
+
 #### Scenario: Neither the file nor the saved text loads
 
 - **WHEN** a restored patch cannot be loaded at all, for example because a sample is missing

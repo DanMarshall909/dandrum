@@ -113,15 +113,15 @@ PatchPlayerProcessor::PatchPlayerProcessor (Kind kindToUse)
         addParameter (parameter.release());
     }
     midiOut.ensureSize (LivePatch::midiOutBytes);
-    watcher.onReload ([this] (const juce::File& file) { openFile (file); });
-    failedWatcher.onReload ([this] (const juce::File& file) { openFile (file); });
+    for (auto& watcher : watchers)
+        watcher.onReload ([this] (const juce::File& file) { openFile (file); });
     replacePatch (starterYaml (pluginKind), {}, {});
 }
 
 PatchPlayerProcessor::~PatchPlayerProcessor()
 {
-    watcher.stopWatching();
-    failedWatcher.stopWatching();
+    for (auto& watcher : watchers)
+        watcher.stopWatching();
 }
 
 bool PatchPlayerProcessor::openFile (const juce::File& file)
@@ -138,7 +138,7 @@ bool PatchPlayerProcessor::openFile (const juce::File& file)
             settings.bindings = currentBindings();
     }
     // Follow the file before reading it, so that no change is missed.
-    auto& follower = file == watcher.watchedFile() ? watcher : failedWatcher;
+    auto& follower = file == playingWatcher().watchedFile() ? playingWatcher() : requestedWatcher();
     follower.watchFile (file);
     if (! file.existsAsFile() || ! file.loadFileAsData (contents))
     {
@@ -159,9 +159,9 @@ bool PatchPlayerProcessor::openFile (const juce::File& file)
 
 void PatchPlayerProcessor::follow (const juce::File& file)
 {
-    failedWatcher.stopWatching();
-    if (watcher.watchedFile() != file)
-        watcher.watchFile (file);
+    if (requestedWatcher().watchedFile() == file)
+        playingIndex = 1 - playingIndex.load();
+    requestedWatcher().stopWatching();
 }
 
 bool PatchPlayerProcessor::reload()
@@ -180,7 +180,7 @@ bool PatchPlayerProcessor::reload()
         const std::scoped_lock lock (mutex);
         return ! unloaded.has_value();
     }
-    const auto failed = failedWatcher.watchedFile();
+    const auto failed = requestedWatcher().watchedFile();
     if (failed == juce::File())
         return current != juce::File() && openFile (current);
     if (openFile (failed))
@@ -188,7 +188,7 @@ bool PatchPlayerProcessor::reload()
     const auto error = errorText();
     if (current != juce::File() && openFile (current))
     {
-        failedWatcher.watchFile (failed);
+        requestedWatcher().watchFile (failed);
         const std::scoped_lock lock (mutex);
         setError (error);
     }
@@ -197,13 +197,13 @@ bool PatchPlayerProcessor::reload()
 
 void PatchPlayerProcessor::setAutoReload (bool shouldReload)
 {
-    watcher.setEnabled (shouldReload);
-    failedWatcher.setEnabled (shouldReload);
+    for (auto& watcher : watchers)
+        watcher.setEnabled (shouldReload);
 }
 
 bool PatchPlayerProcessor::isAutoReload() const
 {
-    return watcher.isEnabled();
+    return watchers.front().isEnabled();
 }
 
 bool PatchPlayerProcessor::saveCopyAndOpen (const juce::File& file)
@@ -220,11 +220,10 @@ bool PatchPlayerProcessor::saveCopyAndOpen (const juce::File& file)
         yaml = patchYaml;
         settings.bindings = currentBindings();
     }
+    auto& follower = file == playingWatcher().watchedFile() ? playingWatcher() : requestedWatcher();
+    follower.watchFile (file);
     if (! replacePatch (yaml, file, settings))
-    {
-        failedWatcher.watchFile (file);
         return false;
-    }
     follow (file);
     return true;
 }
@@ -442,11 +441,22 @@ PatchPlayerProcessor::ControllerEvent PatchPlayerProcessor::lastController() con
 
 void PatchPlayerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    int latency = 0;
+    juce::MemoryBlock projectState;
     {
         const std::scoped_lock lock (mutex);
         preparedRate = sampleRate;
         preparedBlock = juce::jmax (1, samplesPerBlock);
+        if (unloaded.has_value())
+            projectState = unloaded->data;
+    }
+    // Hosts restore a project before they say at which rate it runs, and a patch
+    // may need that rate, for example for an impulse response.
+    if (! projectState.isEmpty())
+        setStateInformation (projectState.getData(), static_cast<int> (projectState.getSize()));
+
+    int latency = 0;
+    {
+        const std::scoped_lock lock (mutex);
         // From the text that plays now: the file on disk may be half edited. The
         // host is not told of a change, as it could answer by preparing again.
         const auto yaml = patchYaml;
@@ -587,11 +597,11 @@ void PatchPlayerProcessor::setStateInformation (const void* data, int size)
     const auto file = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
     const auto savedYaml = state[yamlKey].toString();
     setAutoReload (state.getProperty (autoReloadKey, true));
-    failedWatcher.stopWatching();
+    requestedWatcher().stopWatching();
     if (file == juce::File())
-        watcher.stopWatching();
+        playingWatcher().stopWatching();
     else
-        watcher.watchFile (file);
+        playingWatcher().watchFile (file);
 
     // The file is what the user edits, so it wins; the saved text covers a file
     // that is gone or broken.
