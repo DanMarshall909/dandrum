@@ -6,7 +6,7 @@
 use super::*;
 
 use crate::core::TimedInputEvent;
-use crate::kernel::builtins::FILTER_CUTOFF_DEFAULT;
+use crate::kernel::builtins::{FILTER_CUTOFF_DEFAULT, FILTER_CUTOFF_MAX};
 use crate::script::ScriptEvent;
 
 /// About -42 dBFS, just below the default gate threshold of -40 dB. Every
@@ -387,6 +387,11 @@ const FILTER_ALGORITHMS: [&str; 5] = [
 ];
 
 fn filtered(algorithm: &str, port: &str, samples: &[f32]) -> Vec<f32> {
+    filtered_at(EVENT_PROBE_RATE_HZ, algorithm, port, samples)
+}
+
+/// Two blocks of a filter at `rate_hz`, with `samples` into `port`.
+fn filtered_at(rate_hz: u32, algorithm: &str, port: &str, samples: &[f32]) -> Vec<f32> {
     let signal = if port == "audio_in" {
         "audio"
     } else {
@@ -414,8 +419,8 @@ connections: {}
                 format!("\n{source}")
             }
         ),
-        EVENT_PROBE_RATE_HZ,
-        PROBE_BLOCK_FRAMES,
+        rate_hz,
+        samples.len() / 2,
         Some(("source", samples)),
         &["master"],
     )
@@ -436,6 +441,50 @@ fn a_non_finite_audio_sample_reads_as_silence_in_every_filter() {
                 "because {broken} must not stay in the filter's state: {algorithm}"
             );
         }
+    }
+}
+
+/// At this rate no filter reaches a limit of its own before the end of the
+/// cutoff range.
+const CUTOFF_RANGE_RATE_HZ: u32 = 768_000;
+const CUTOFF_RANGE_FRAMES: usize = 128;
+
+fn filtered_with_cutoff(algorithm: &str, cutoff: f32) -> Vec<f32> {
+    filtered_at(
+        CUTOFF_RANGE_RATE_HZ,
+        algorithm,
+        "cutoff",
+        &[cutoff; CUTOFF_RANGE_FRAMES],
+    )
+}
+
+#[test]
+fn a_filter_cutoff_beyond_its_range_reads_as_the_nearest_end() {
+    let highest = FILTER_CUTOFF_MAX as f32;
+    for algorithm in FILTER_ALGORITHMS {
+        for (end, beyond) in [(0.0, [-0.25, -100.0]), (highest, [1.25, 100.0])] {
+            for cutoff in beyond {
+                assert_eq!(
+                    filtered_with_cutoff(algorithm, cutoff),
+                    filtered_with_cutoff(algorithm, end),
+                    "because cutoff stops at {end}, so {cutoff} reads as it: {algorithm}"
+                );
+            }
+        }
+    }
+}
+
+/// A feedforward comb's echo arrives one period of its cutoff late, which shows
+/// the frequency the filter was given: 20 Hz * 1000 ^ cutoff.
+#[test]
+fn modulation_takes_a_filter_cutoff_past_20_khz_up_to_its_limit() {
+    for (cutoff, period_frames) in [(1.0, 38), (1.1, 19), (1.2, 9), (1.25, 9)] {
+        let rendered = filtered_with_cutoff("algorithm: comb, comb_type: feedforward", cutoff);
+        assert_eq!(
+            rendered.iter().position(|sample| *sample > 0.5),
+            Some(period_frames),
+            "because the constant 0.5 meets its echo one period late at cutoff {cutoff}"
+        );
     }
 }
 

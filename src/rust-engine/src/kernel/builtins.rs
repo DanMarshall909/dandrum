@@ -63,6 +63,10 @@ pub const ADSR_RELEASE_DEFAULT_MS: f64 = 200.0;
 /// Default of `filter.cutoff`: 400 Hz on the shared cutoff curve, which is
 /// `ln(400 / 20) / ln(20_000 / 20)`.
 pub const FILTER_CUTOFF_DEFAULT: f64 = 0.433_676_665;
+/// The furthest modulation can take `filter.cutoff`, about 80 kHz. The top of
+/// the audible range is 1.0; the room above it lets a Moog filter open fully at
+/// sample rates up to 384 kHz.
+pub const FILTER_CUTOFF_MAX: f64 = 1.2;
 /// Defaults of `filter.resonance`, none, and of `filter.gain`, 0 dB.
 pub const FILTER_RESONANCE_DEFAULT: f64 = 0.0;
 pub const FILTER_GAIN_DEFAULT: f64 = 0.5;
@@ -302,7 +306,13 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 &[DYNAMICS_TOPOLOGY_FEEDBACK, DYNAMICS_TOPOLOGY_FEEDFORWARD],
             ))
             .with_port(poly_audio_in(ports::AUDIO_IN))
-            .with_port(defaulted(ports::CUTOFF, FILTER_CUTOFF_DEFAULT))
+            .with_port(tunable(
+                ports::CUTOFF,
+                FILTER_CUTOFF_DEFAULT,
+                0.0,
+                FILTER_CUTOFF_MAX,
+                ControlDefault::UNIT_NORMALIZED,
+            ))
             .with_port(defaulted(ports::RESONANCE, FILTER_RESONANCE_DEFAULT))
             .with_port(defaulted(ports::GAIN, FILTER_GAIN_DEFAULT))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),

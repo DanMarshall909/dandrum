@@ -1117,6 +1117,14 @@ AC filter-module :: Filter has algorithm-adaptive control ports :: Filter ports 
   fp d696b79844b2
   todo not yet mapped to a test
 
+AC filter-module :: Filter has algorithm-adaptive control ports :: Modulation drives cutoff beyond its range
+  fp 03d64ef9e485
+  test rust:a_filter_cutoff_beyond_its_range_reads_as_the_nearest_end
+
+AC filter-module :: Filter has algorithm-adaptive control ports :: Modulation takes cutoff past 20 kHz
+  fp 156c94984a05
+  test rust:modulation_takes_a_filter_cutoff_past_20_khz_up_to_its_limit
+
 AC filter-module :: Filter module supports multiple algorithms :: Comb algorithm provides delay-based filtering
   fp 36e34448561a
   todo not yet mapped to a test
