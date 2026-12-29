@@ -29,11 +29,33 @@ modules:
     type: $LIB/1.0.0/drum_voice/drum_voice.yaml
 ```
 
-`$LIB` is the read-only standard library. The bundled `1.0.0` release includes `drum_voice` and `drum_machine` in one seed zip; preparation checks the zip's CRC and extracts it when needed. By default it lives at `<home>/.dandrum/lib`. Set `DANDRUM_MODULE_LIBRARY_ROOT` to use another directory. The engine never seeds it from the audio callback.
+`$LIB` is the read-only standard library. The bundled `1.0.0` release includes `drum_voice`, `drum_machine`, `sample_voice` and `exciter` in one seed zip; preparation checks the zip's CRC and extracts it when needed. By default it lives at `<home>/.dandrum/lib`. Set `DANDRUM_MODULE_LIBRARY_ROOT` to use another directory. The engine never seeds it from the audio callback.
 
 `$USER_LIB` is a mutable directory for your packages. It defaults to `<home>/.dandrum/modules`; set `DANDRUM_USER_LIBRARY_ROOT` to override it. A user package can be referenced as `type: $USER_LIB/my_kit/my_kit.yaml`. The engine does not seed or replace files there.
 
 Pin a version such as `1.0.0` when a patch must reproduce the same package. `$LIB/latest/drum_voice/drum_voice.yaml` resolves to the newest numeric version containing `drum_voice`, so it can change after a library upgrade. Unknown macros and paths containing `..` are preparation errors.
+
+## Exciter
+
+`exciter` brightens a dull sound. It distorts only the part above `frequency` and mixes the new harmonics with the
+untouched sound. The [exciter example](../examples/patches/module-exciter.yaml) is an effect for Dandrum Patch Player FX.
+
+```yaml
+modules:
+  - id: exciter
+    type: $LIB/1.0.0/exciter/exciter.yaml
+    defaults: { amount: 0.2 }
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `frequency` | 0.725 (3 kHz) | Where the brightness starts. 0.6 is 1.3 kHz and 0.95 is 14 kHz. |
+| `drive` | 0.375 (18 dB) | How hard the high part is distorted, up to 48 dB. |
+| `amount` | 0.15 | Level of the new harmonics. 0 returns the sound unchanged. |
+
+The static `channels` is 2 by default. The added part also makes the sound a little louder, so match levels before
+comparing. The curve is not oversampled: harmonics above half the sample rate fold back as unrelated tones, which can
+be heard on bright pitched sounds at high `drive`.
 
 ## Resources and note voices
 

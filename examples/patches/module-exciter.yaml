@@ -1,0 +1,16 @@
+# Brightens the track with new harmonics. Load it in Dandrum Patch Player FX.
+metadata:
+  name: Exciter
+  version: "0.1"
+ports:
+  - { name: input, direction: input, signal: audio, channels: 2, maps_to: exciter.audio_in }
+  - { name: frequency, direction: input, signal: control, channels: 1, default: 0.725, min: 0.6, max: 0.95, maps_to: exciter.frequency }
+  - { name: drive, direction: input, signal: control, channels: 1, default: 0.375, min: 0, max: 1, maps_to: exciter.drive }
+  - { name: amount, direction: input, signal: control, channels: 1, default: 0.15, min: 0, max: 1, maps_to: exciter.amount }
+  - { name: level, direction: input, signal: control, channels: 1, default: 1, min: 0, max: 2, maps_to: output.gain }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: output.audio_out }
+modules:
+  - { id: exciter, type: $LIB/1.0.0/exciter/exciter.yaml }
+  - { id: output, type: gain, static: { channels: 2 } }
+connections:
+  - { from: exciter.audio_out, to: output.audio_in }

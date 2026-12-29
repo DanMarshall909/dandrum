@@ -484,6 +484,7 @@ mod tests {
         );
         assert!(paths.contains("sample_voice/sample_voice.yaml"));
         assert!(paths.contains("sample_voice/samples/hit.wav"));
+        assert!(paths.contains("exciter/exciter.yaml"));
     }
 
     #[test]

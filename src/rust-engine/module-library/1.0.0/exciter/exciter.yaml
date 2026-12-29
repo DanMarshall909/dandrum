@@ -1,0 +1,38 @@
+# Adds new harmonics above `frequency` and mixes them with the untouched sound.
+#
+# frequency  where the added brightness starts: 0 is 20 Hz, 1 is 20 kHz, 0.725 is 3 kHz
+# drive      how hard the high band is pushed into the curve: 0 to 48 dB
+# amount     level of the added harmonics; 0 leaves the sound as it was
+static_params:
+  - { name: channels, type: int, default: 2 }
+ports:
+  - { name: audio_in, direction: input, signal: audio, channels: $channels, maps_to: dry.audio_in }
+  - { name: frequency, direction: input, signal: control, channels: 1, default: 0.725, min: 0.6, max: 0.95, maps_to: [band.cutoff, tidy.cutoff] }
+  - { name: drive, direction: input, signal: control, channels: 1, default: 0.375, min: 0, max: 1, maps_to: shaper.drive }
+  - { name: amount, direction: input, signal: control, channels: 1, default: 0.15, min: 0, max: 1, maps_to: wet.gain }
+  - { name: audio_out, direction: output, signal: audio, channels: $channels, maps_from: sum.mix }
+modules:
+  - { id: dry, type: gain, static: { channels: $channels } }
+  # Keeps bass out of the curve. A resonance of 0.061 is a Q of 0.7: no peak.
+  - { id: band, type: filter, static: { algorithm: biquad, mode: highpass, channels: $channels }, defaults: { resonance: 0.061 } }
+  # The bias makes the curve lopsided, which adds even harmonics to the odd ones.
+  - { id: shaper, type: saturator, static: { channels: $channels }, defaults: { bias: 0.6 } }
+  # The same curve with no input is the offset the bias adds. Subtracting it
+  # keeps silence silent, where the highpass alone would click at the start.
+  - { id: offset, type: saturator, static: { channels: $channels }, defaults: { bias: 0.6 } }
+  - { id: cancel, type: gain, static: { channels: $channels }, defaults: { gain: -1 } }
+  - { id: harmonics, type: audio_mixer, static: { channels: $channels } }
+  # Removes what the curve added below the band.
+  - { id: tidy, type: filter, static: { algorithm: biquad, mode: highpass, channels: $channels }, defaults: { resonance: 0.061 } }
+  - { id: wet, type: gain, static: { channels: $channels } }
+  - { id: sum, type: audio_mixer, static: { channels: $channels } }
+connections:
+  - { from: dry.audio_out, to: sum.inputs }
+  - { from: dry.audio_out, to: band.audio_in }
+  - { from: band.audio_out, to: shaper.audio_in }
+  - { from: shaper.audio_out, to: harmonics.inputs }
+  - { from: offset.audio_out, to: cancel.audio_in }
+  - { from: cancel.audio_out, to: harmonics.inputs }
+  - { from: harmonics.mix, to: tidy.audio_in }
+  - { from: tidy.audio_out, to: wet.audio_in }
+  - { from: wet.audio_out, to: sum.inputs }

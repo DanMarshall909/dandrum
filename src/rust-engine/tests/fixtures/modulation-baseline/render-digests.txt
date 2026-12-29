@@ -100,6 +100,9 @@ examples/patches/module-drum-voice.yaml	controls-max	left[0] hash=add39f0071b35e
 examples/patches/module-echo.yaml	defaults	master[0] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000; master[1] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000
 examples/patches/module-echo.yaml	controls-min	master[0] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000; master[1] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000
 examples/patches/module-echo.yaml	controls-max	master[0] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000; master[1] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000
+examples/patches/module-exciter.yaml	defaults	master[0] hash=8aa5858beac9281a min=-0.635937 max=0.484376 sum=-95.999998; master[1] hash=8aa5858beac9281a min=-0.635937 max=0.484376 sum=-95.999998
+examples/patches/module-exciter.yaml	controls-min	master[0] hash=58ae38939d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=58ae38939d512325 min=0.000000 max=0.000000 sum=0.000000
+examples/patches/module-exciter.yaml	controls-max	master[0] hash=1a9df904d5e2284f min=-3.066206 max=0.968750 sum=-192.000034; master[1] hash=1a9df904d5e2284f min=-3.066206 max=0.968750 sum=-192.000034
 examples/patches/module-hidden-internals.yaml	defaults	master[0] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909; master[1] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909
 examples/patches/module-hidden-internals.yaml	controls-min	master[0] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909; master[1] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909
 examples/patches/module-hidden-internals.yaml	controls-max	master[0] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909; master[1] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909
@@ -169,6 +172,9 @@ src/rust-engine/module-library/1.0.0/drum_machine/drum_machine.yaml	controls-max
 src/rust-engine/module-library/1.0.0/drum_voice/drum_voice.yaml	defaults	audio[0] hash=2ff28125c39094a5 min=-0.000000 max=-0.000000 sum=0.000000
 src/rust-engine/module-library/1.0.0/drum_voice/drum_voice.yaml	controls-min	audio[0] hash=2ff28125c39094a5 min=-0.000000 max=-0.000000 sum=0.000000
 src/rust-engine/module-library/1.0.0/drum_voice/drum_voice.yaml	controls-max	audio[0] hash=2ff28125c39094a5 min=-0.000000 max=-0.000000 sum=0.000000
+src/rust-engine/module-library/1.0.0/exciter/exciter.yaml	defaults	unprepared kernel.host_bus.missing_output
+src/rust-engine/module-library/1.0.0/exciter/exciter.yaml	controls-min	unprepared kernel.host_bus.missing_output
+src/rust-engine/module-library/1.0.0/exciter/exciter.yaml	controls-max	unprepared kernel.host_bus.missing_output
 src/rust-engine/module-library/1.0.0/sample_voice/sample_voice.yaml	defaults	left[0] hash=6fb6bae68dc72325 min=0.000000 max=0.250000 sum=1.500000; right[0] hash=6fb6bae68dc72325 min=0.000000 max=0.250000 sum=1.500000
 src/rust-engine/module-library/1.0.0/sample_voice/sample_voice.yaml	controls-min	left[0] hash=6fb6bae68dc72325 min=0.000000 max=0.250000 sum=1.500000; right[0] hash=6fb6bae68dc72325 min=0.000000 max=0.250000 sum=1.500000
 src/rust-engine/module-library/1.0.0/sample_voice/sample_voice.yaml	controls-max	left[0] hash=6fb6bae68dc72325 min=0.000000 max=0.250000 sum=1.500000; right[0] hash=6fb6bae68dc72325 min=0.000000 max=0.250000 sum=1.500000

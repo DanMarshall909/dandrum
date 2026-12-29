@@ -938,6 +938,30 @@ AC event-routing-primitives :: Simple poly-synth dogfood uses generic routing ::
   fp e12fea3939a3
   todo not yet mapped to a test
 
+AC exciter-module :: The standard library provides an exciter :: A bright sound gains harmonics
+  fp 359d7a37005a
+  test rust:exciter_adds_even_and_odd_harmonics_to_a_bright_sound
+
+AC exciter-module :: The standard library provides an exciter :: A low sound is left alone
+  fp 93134d1c1f2f
+  test rust:exciter_leaves_a_low_sound_alone
+
+AC exciter-module :: The standard library provides an exciter :: An instance without settings uses the module's own
+  fp 3d248a3cc724
+  test rust:exciter_placed_in_a_patch_uses_its_own_settings
+
+AC exciter-module :: The standard library provides an exciter :: Channel count follows the instance
+  fp 811bc24ca604
+  test rust:exciter_in_mono_sounds_like_one_side_of_stereo
+
+AC exciter-module :: The standard library provides an exciter :: No amount leaves the sound unchanged
+  fp 538a71937722
+  test rust:exciter_with_no_amount_returns_the_sound_unchanged
+
+AC exciter-module :: The standard library provides an exciter :: Silence stays silent
+  fp 26a6618601d9
+  test rust:exciter_keeps_silence_silent_at_full_amount_and_drive
+
 AC feedback-routing :: Audio feedback requires delay boundary :: Audio feedback through feedback_delay is valid
   fp 2092c34276e5
   test rust:audio_feedback_through_feedback_delay_is_valid

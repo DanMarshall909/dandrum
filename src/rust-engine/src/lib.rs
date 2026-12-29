@@ -10,6 +10,9 @@ mod test_allocator;
 mod drum_voice_authoring_tests;
 
 #[cfg(test)]
+mod exciter_module_tests;
+
+#[cfg(test)]
 mod render_baseline_tests;
 
 #[cfg(test)]
