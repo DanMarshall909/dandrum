@@ -38,6 +38,13 @@ extern"C"fndandrum_kernel_waveform_reduce(source:*constDandrumKernelWaveformSour
 extern"C"fndandrum_kernel_waveform_source_create(engine:*constDandrumKernelInstrument,source_index:usize)->*mutDandrumKernelWaveformSource
 extern"C"fndandrum_kernel_waveform_source_destroy(source:*mutDandrumKernelWaveformSource)
 extern"C"fndandrum_kernel_waveform_source_info(source:*constDandrumKernelWaveformSource,output:*mutDandrumKernelWaveformSourceInfo)->bool
+extern"C"fndandrum_patch_destroy(patch:*mutDandrumPatch)
+extern"C"fndandrum_patch_error(patch:*constDandrumPatch)->DandrumKernelStringView
+extern"C"fndandrum_patch_name(patch:*constDandrumPatch)->DandrumKernelStringView
+extern"C"fndandrum_patch_open(yaml:*constu8,yaml_size:usize,base_directory:*conststd::ffi::c_char)->*mutDandrumPatch
+extern"C"fndandrum_patch_port(patch:*constDandrumPatch,index:usize,output:*mutDandrumPatchPort)->bool
+extern"C"fndandrum_patch_port_count(patch:*constDandrumPatch)->usize
+extern"C"fndandrum_patch_prepare(patch:*mutDandrumPatch,sample_rate_hz:u32,max_block_size:u32)->*mutDandrumKernelInstrument
 extern"C"fndandrum_patch_public_numeric_parameter_count(path:*constc_char)->usize
 extern"C"fndandrum_patch_public_numeric_parameter_descriptor(path:*constc_char,index:usize,id_buffer:*mutc_char,id_buffer_capacity:usize,name_buffer:*mutc_char,name_buffer_capacity:usize,default_value:*mutf64,min_value:*mutf64,max_value:*mutf64)->bool
 extern"C"fndandrum_patch_public_numeric_parameter_port_name(path:*constc_char,index:usize,buffer:*mutc_char,capacity:usize)->bool

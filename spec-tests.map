@@ -2173,6 +2173,54 @@ AC parameter-control-interaction :: Validation and formatting preserve authorita
   fp 835c6e7278e2
   test js:tests/js/TriggerReactShellTest.mjs
 
+AC patch-player :: Control inputs bind to host sources :: A knob drives a control input
+  fp ce3eb1999196
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Control inputs bind to host sources :: MIDI drives a control input
+  fp c0c58bd22126
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Outputs and audio inputs bind to the host :: A control output sends MIDI
+  fp 34ab4b69ff1e
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Outputs and audio inputs bind to the host :: Audio ports are routed
+  fp 6b6621125e39
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Projects restore the patch :: A project is opened again
+  fp 15c3839a7044
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Saving the patch file reloads it :: A saved edit is broken
+  fp e3572d6d43e9
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Saving the patch file reloads it :: A saved edit is heard
+  fp bdc299f1f07b
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: The Patch Player plays any live patch in a host :: A host loads the built plugins
+  fp 68bb63b8de94
+  test cpp:tests/cpp/PatchPlayerHostTest.cpp
+
+AC patch-player :: The Patch Player plays any live patch in a host :: A patch cannot be loaded
+  fp 63f1142f73a4
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: The Patch Player plays any live patch in a host :: Notes play the patch
+  fp 19815e3f225d
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: The audio callback is realtime safe :: A block is longer than announced
+  fp 8064490ccc92
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: The audio callback is realtime safe :: A block is rendered with MIDI
+  fp cdecfe6ce6f7
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
 AC plugin-integration :: Audio processing remains realtime safe :: Host calls processBlock
   fp 87ab7d33cbc7
   todo not yet mapped to a test

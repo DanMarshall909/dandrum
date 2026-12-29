@@ -7,6 +7,7 @@ extern "C"
 {
 struct DandrumKernelInstrument;
 struct DandrumKernelUiSnapshot;
+struct DandrumPatch;
 struct DandrumKernelWaveformSource;
 struct DandrumRealtimeEventQueue;
 struct DandrumSoundFixtureRender;
@@ -133,6 +134,42 @@ struct DandrumKernelUiZone
     bool hasPitchSemitones;
     double pitchSemitones;
 };
+
+inline constexpr std::uint32_t dandrumDirectionInput = 1;
+inline constexpr std::uint32_t dandrumDirectionOutput = 2;
+inline constexpr std::uint32_t dandrumSignalAudio = 1;
+inline constexpr std::uint32_t dandrumSignalControl = 2;
+inline constexpr std::uint32_t dandrumSignalEvent = 3;
+
+// One root port of a patch. The name lives as long as the patch handle.
+struct DandrumPatchPort
+{
+    DandrumKernelStringView name;
+    std::uint32_t direction;
+    std::uint32_t signalType;
+    std::size_t channelCount;
+    double defaultValue;
+    bool hasMin;
+    double minValue;
+    bool hasMax;
+    double maxValue;
+};
+
+// Opens patch text for a host that takes its ports from the patch. A patch that
+// does not parse still gives a handle, which holds the reason. Samples and
+// modules are found from baseDirectory. Not for the audio callback.
+DandrumPatch* dandrum_patch_open (const std::uint8_t* yaml, std::size_t yamlSize, const char* baseDirectory);
+void dandrum_patch_destroy (DandrumPatch* patch);
+// Why the last open or prepare failed; empty after a success.
+DandrumKernelStringView dandrum_patch_error (const DandrumPatch* patch);
+DandrumKernelStringView dandrum_patch_name (const DandrumPatch* patch);
+std::size_t dandrum_patch_port_count (const DandrumPatch* patch);
+bool dandrum_patch_port (const DandrumPatch* patch, std::size_t index, DandrumPatchPort* output);
+// Every audio and control root port becomes a host bus. A view's busIndex counts
+// those ports of the same direction in declaration order. A control input
+// without a view reads zero. The instrument outlives the patch handle.
+DandrumKernelInstrument* dandrum_patch_prepare (DandrumPatch* patch, std::uint32_t sampleRateHz,
+                                                std::uint32_t maxBlockSize);
 
 DandrumKernelInstrument* dandrum_kernel_prepare_file (const char* path,
                                                        std::uint32_t sampleRateHz,

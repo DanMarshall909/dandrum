@@ -1,0 +1,45 @@
+# A starting point for Dandrum Patch Player. Edit and save: it reloads.
+#
+# Each `control` input under `ports` appears in the plugin, where a knob, a MIDI
+# controller, pitch bend or pressure can drive it. `min` and `max` set its range.
+metadata:
+  name: Starter Synth
+ports:
+  - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }
+  - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.45, min: 0, max: 1, maps_to: voices.cutoff }
+  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.3, min: 0, max: 1, maps_to: voices.resonance }
+  - { name: sweep, direction: input, signal: control, channels: 1, default: 0.3, min: 0, max: 0.7, maps_to: voices.sweep }
+  - { name: attack_ms, direction: input, signal: control, channels: 1, default: 5, min: 1, max: 2000, maps_to: voices.attack_ms }
+  - { name: decay_ms, direction: input, signal: control, channels: 1, default: 300, min: 5, max: 3000, maps_to: voices.decay_ms }
+  - { name: release_ms, direction: input, signal: control, channels: 1, default: 250, min: 5, max: 4000, maps_to: voices.release_ms }
+  - { name: level, direction: input, signal: control, channels: 1, default: 0.3, min: 0, max: 1, maps_to: output.gain }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: output.audio_out }
+module_definitions:
+  - type: synth_voice
+    ports:
+      - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.45, maps_to: cutoff_sweep.offset }
+      - { name: resonance, direction: input, signal: control, channels: 1, default: 0.3, maps_to: filter.resonance }
+      - { name: sweep, direction: input, signal: control, channels: 1, default: 0.3, maps_to: cutoff_sweep.scale }
+      - { name: attack_ms, direction: input, signal: control, channels: 1, default: 5, maps_to: envelope.attack }
+      - { name: decay_ms, direction: input, signal: control, channels: 1, default: 300, maps_to: envelope.decay }
+      - { name: release_ms, direction: input, signal: control, channels: 1, default: 250, maps_to: envelope.release }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: amp.audio_out }
+    modules:
+      - { id: osc, type: oscillator, static: { waveform: saw, channels: 2 } }
+      - { id: envelope, type: adsr, defaults: { sustain: 0.5 } }
+      - { id: cutoff_sweep, type: curve_mapper, defaults: { amount: 0 } }
+      - { id: filter, type: filter, static: { algorithm: moog, channels: 2 } }
+      - { id: amp, type: gain, static: { channels: 2 } }
+    connections:
+      - { from: voice.note, to: osc.pitch }
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: cutoff_sweep.value }
+      - { from: cutoff_sweep.value, to: filter.cutoff }
+      - { from: osc.audio, to: filter.audio_in }
+      - { from: filter.audio_out, to: amp.audio_in }
+      - { from: envelope.value, to: amp.gain }
+modules:
+  - { id: voices, type: poly, static: { definition: synth_voice, max_voices: 8, allocation: oldest-steal } }
+  - { id: output, type: gain, static: { channels: 2 } }
+connections:
+  - { from: voices.audio, to: output.audio_in }

@@ -28,6 +28,8 @@ macro_rules! ref_or {
     };
 }
 
+mod patch_handle;
+pub use patch_handle::*;
 mod ui;
 pub use ui::*;
 
@@ -191,7 +193,11 @@ pub fn kernel_instrument_from_prepared_yaml(
         max_block_size,
         declarations,
     )
+    .ok()
 }
+
+/// Starts the reason for refusing a patch; the modules at fault follow it.
+pub const NOT_LIVE_MESSAGE: &str = "these modules cannot play live";
 
 fn build_kernel_instrument(
     patch: &crate::kernel::document::KernelPatch,
@@ -199,7 +205,7 @@ fn build_kernel_instrument(
     sample_rate_hz: u32,
     max_block_size: usize,
     declarations: &[PlanarBusDeclaration],
-) -> Option<Box<DandrumKernelInstrument>> {
+) -> Result<Box<DandrumKernelInstrument>, String> {
     let ports = prepared.root_port_metadata();
     let prepared_input_names = ports
         .iter()
@@ -245,7 +251,8 @@ fn build_kernel_instrument(
                 })
                 .flatten()
         })
-        .collect::<Option<Vec<_>>>()?;
+        .collect::<Option<Vec<_>>>()
+        .ok_or("a host output bus names no audio or control output of the patch")?;
     let scratch = |direction| {
         ports
             .iter()
@@ -292,9 +299,12 @@ fn build_kernel_instrument(
         max_block_size,
     );
     if !runtime.can_render_root_buses() {
-        return None;
+        return Err(format!(
+            "{NOT_LIVE_MESSAGE}: {}",
+            runtime.modules_blocking_live_play().join(", ")
+        ));
     }
-    Some(Box::new(DandrumKernelInstrument {
+    Ok(Box::new(DandrumKernelInstrument {
         prepared,
         runtime,
         ports,

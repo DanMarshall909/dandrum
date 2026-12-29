@@ -1,0 +1,184 @@
+#pragma once
+
+#include <atomic>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <vector>
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "InstrumentFileWatcher.h"
+#include "LivePatch.h"
+
+namespace patch_player
+{
+/// A host parameter that takes its name and displayed value from the control
+/// input it drives. Its identity and count never change, as hosts require.
+class KnobParameter final : public juce::AudioParameterFloat
+{
+public:
+    explicit KnobParameter (int index);
+
+    static juce::String idFor (int index);
+    void describeAs (const juce::String& portName, ControlRange portRange);
+    void describeAsUnused();
+
+    juce::String getName (int maximumLength) const override;
+    juce::String getText (float normalised, int maximumLength) const override;
+    float getValueForText (const juce::String& text) const override;
+
+private:
+    const int number;
+    mutable juce::CriticalSection labelLock; // hosts ask from several threads, never the audio callback
+    juce::String label;
+    ControlRange portValues;
+};
+
+/// Plays any Dandrum patch in a host. All sound comes from the patch: this class
+/// loads it, connects its ports to the host, and reloads it when it is saved.
+class PatchPlayerProcessor final : public juce::AudioProcessor
+{
+public:
+    enum class Kind { instrument, effect };
+
+    explicit PatchPlayerProcessor (Kind kindToUse);
+    ~PatchPlayerProcessor() override;
+
+    /// Opens a patch file and follows its changes. On failure the current patch
+    /// plays on and errorText() says why; saving a corrected file then loads it.
+    bool openFile (const juce::File& file);
+    bool reload();
+    void setAutoReload (bool shouldReload);
+    bool isAutoReload() const;
+    /// Checks the file once; the watcher's timer does this while the host runs.
+    void pollFile() { watcher.poll(); }
+    /// Writes the current patch to a new file, then opens it for editing.
+    bool saveCopyAndOpen (const juce::File& file);
+
+    struct ControlInputInfo
+    {
+        juce::String name;
+        ControlRange range;
+        ControlSource source;
+    };
+    struct ControlOutputInfo
+    {
+        juce::String name;
+        int controller;
+    };
+    struct AudioInputInfo
+    {
+        juce::String name;
+        AudioSource source;
+    };
+    struct AudioOutputInfo
+    {
+        juce::String name;
+        AudioTarget target;
+    };
+    struct Surface
+    {
+        juce::String patchName;
+        juce::File file;
+        std::vector<ControlInputInfo> controlInputs;
+        std::vector<ControlOutputInfo> controlOutputs;
+        std::vector<AudioInputInfo> audioInputs;
+        std::vector<AudioOutputInfo> audioOutputs;
+    };
+    Surface surface() const;
+    /// Changes whenever surface() or errorText() may have.
+    std::uint32_t surfaceVersion() const noexcept { return version.load(); }
+    juce::String errorText() const;
+
+    void bindControlInput (const juce::String& port, ControlSource source);
+    void bindControlOutput (const juce::String& port, int controller);
+    void bindAudioInput (const juce::String& port, AudioSource source);
+    void bindAudioOutput (const juce::String& port, AudioTarget target);
+    float controlInputValue (std::size_t index) const;
+    float controlOutputValue (std::size_t index) const;
+
+    KnobParameter& knob (int index) const { return *knobs[static_cast<std::size_t> (index)]; }
+    /// The last MIDI controller to arrive and a count of arrivals, for MIDI learn.
+    struct ControllerEvent
+    {
+        std::uint32_t count;
+        int number;
+    };
+    ControllerEvent lastController() const noexcept;
+
+    Kind kind() const noexcept { return pluginKind; }
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    using juce::AudioProcessor::processBlock;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override;
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    double getTailLengthSeconds() const override;
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock& destination) override;
+    void setStateInformation (const void* data, int size) override;
+
+    static constexpr const char* instrumentName = "Dandrum Patch Player";
+    static constexpr const char* effectName = "Dandrum Patch Player FX";
+
+private:
+    struct Bindings
+    {
+        std::map<juce::String, int> controlInputs, controlOutputs, audioInputs, audioOutputs;
+    };
+    struct KnobDefault
+    {
+        int knob;
+        float value;
+    };
+
+    static BusesProperties hostBuses();
+    Bindings currentBindings() const;
+    std::vector<KnobDefault> applyBindings (LivePatch& next, const Bindings& saved) const;
+    /// Prepares and exchanges the patch without telling the host. Empty on failure.
+    std::optional<std::vector<KnobDefault>> exchangePatch (const juce::String& yaml, const juce::File& file,
+                                                           const Bindings& bindings);
+    /// Exchanges the patch, then tells the host. Call it with nothing locked:
+    /// hosts may call back.
+    bool replacePatch (const juce::String& yaml, const juce::File& file, const Bindings& bindings);
+    void setError (const juce::String& message);
+    void describeKnobs();
+    void announceChange();
+    template <typename Ports, typename Field>
+    void setBinding (Ports LivePatch::* ports, const juce::String& name, Field field, int value);
+
+    const Kind pluginKind;
+    std::vector<KnobParameter*> knobs;
+
+    // Held by everything but the audio callback, which takes only patchLock and
+    // never waits for it.
+    mutable std::recursive_mutex mutex;
+    juce::SpinLock patchLock;
+    std::unique_ptr<LivePatch> patch;
+    juce::String patchYaml, lastError;
+    juce::File patchFile;
+    double preparedRate = 48000.0;
+    int preparedBlock = 512;
+
+    std::atomic<std::uint32_t> version { 0 };
+    std::atomic<std::uint32_t> controllerEvent { 0 }; // arrivals above the low byte, number in it
+    MidiState midiState;                              // audio callback only
+    juce::MidiBuffer midiOut;
+    InstrumentFileWatcher watcher; // last, so its timer stops first
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PatchPlayerProcessor)
+};
+
+juce::AudioProcessorEditor* createPatchPlayerEditor (PatchPlayerProcessor& processor);
+} // namespace patch_player

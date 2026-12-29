@@ -8,8 +8,7 @@
 /// Watches a single instrument YAML file for external edits off the audio
 /// thread and, once a change has stabilised, invokes a reload callback.
 ///
-/// The change signal is a cheap (modification-time, size) pair, falling back to
-/// a content hash when the filesystem reports no usable modification time. A
+/// The change signal is the modification time, size and content hash. A
 /// detected change must repeat unchanged across `kStableChecksRequired`
 /// consecutive polls before it is treated as stable, so a partially-written
 /// file cannot trigger a premature reload.

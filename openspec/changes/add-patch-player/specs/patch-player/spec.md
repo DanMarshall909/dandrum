@@ -1,0 +1,92 @@
+## ADDED Requirements
+
+### Requirement: The Patch Player plays any live patch in a host
+
+The Patch Player SHALL be built as an instrument, `Dandrum Patch Player`, and an audio effect, `Dandrum Patch Player FX`.
+Each SHALL take its whole sound from one patch file and start with a built-in starter patch.
+
+#### Scenario: A host loads the built plugins
+
+- **WHEN** a VST3 host loads either bundle and plays its starter patch
+- **THEN** the plugin SHALL offer 32 knobs named after the patch's controls, make sound, and save and restore its state
+
+#### Scenario: Notes play the patch
+
+- **WHEN** the host sends a note to a patch with an event input
+- **THEN** the note SHALL start at its frame and end with its note off, or with an all notes off message
+
+#### Scenario: A patch cannot be loaded
+
+- **WHEN** a file is missing, is invalid, or uses modules that cannot play live
+- **THEN** the current patch SHALL play on and the plugin SHALL show the reason
+
+### Requirement: Control inputs bind to host sources
+
+Each control input of the patch SHALL be drivable by one of 32 automatable knobs, a MIDI controller, pitch bend or
+channel pressure, or stay at its default. A source SHALL cover the port's range from end to end, logarithmically when
+the range is positive and spans a factor of 100 or more.
+
+#### Scenario: A knob drives a control input
+
+- **WHEN** a patch with control inputs is opened
+- **THEN** each input SHALL take the next free knob, which starts at the port's default, takes the port's name, and
+  shows and sets values in the port's range
+
+#### Scenario: MIDI drives a control input
+
+- **WHEN** a control input is bound to a controller, pitch bend or pressure
+- **THEN** it SHALL hold its default until the first message, then move to each value from that message's frame
+
+### Requirement: Outputs and audio inputs bind to the host
+
+Audio inputs SHALL read the main input, the sidechain or silence. Audio outputs SHALL reach the main output, one side of
+it, one of three auxiliary outputs, or nothing. Each control output SHALL show its value and MAY be sent as a MIDI
+controller.
+
+#### Scenario: Audio ports are routed
+
+- **WHEN** a patch has two audio inputs, or one named `sidechain`
+- **THEN** the plugin SHALL read the main input and the sidechain, and each audio port SHALL be movable to another bus
+
+#### Scenario: A control output sends MIDI
+
+- **WHEN** a control output is bound to a controller
+- **THEN** the plugin SHALL send its value, limited to 0 to 1, each time the 7-bit value changes
+
+### Requirement: Saving the patch file reloads it
+
+The plugin SHALL reload its file when it is saved, unless automatic reload is off, and SHALL keep bindings by port name.
+
+#### Scenario: A saved edit is heard
+
+- **WHEN** the open file is saved with a change
+- **THEN** the new version SHALL play, ports that remain SHALL keep their bindings, and new control inputs SHALL take
+  free knobs at their defaults
+
+#### Scenario: A saved edit is broken
+
+- **WHEN** the open file is saved with a mistake
+- **THEN** the last good version SHALL play on with the error shown, until a corrected file is saved
+
+### Requirement: Projects restore the patch
+
+The plugin's saved state SHALL hold the file's path, the text of the patch, the knob values and all bindings.
+
+#### Scenario: A project is opened again
+
+- **WHEN** a host restores saved state
+- **THEN** the plugin SHALL load the file, or the saved text with a message when the file is missing or broken
+
+### Requirement: The audio callback is realtime safe
+
+The audio callback SHALL NOT allocate, block or read files, and SHALL render blocks of any size.
+
+#### Scenario: A block is rendered with MIDI
+
+- **WHEN** a block carries notes, controllers and system exclusive data
+- **THEN** the callback SHALL allocate nothing
+
+#### Scenario: A block is longer than announced
+
+- **WHEN** a host sends more frames than it announced
+- **THEN** every frame SHALL be rendered and MIDI SHALL keep its timing

@@ -16,6 +16,8 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo trigger-slint                  # silent native Slint macro performance preview
 ./demo slint-library                  # complete guide component catalog, silent native UI
 ./demo sampler-slint                  # advanced native sampler editor, silent mock engine
+./demo patch-player                   # play and edit any YAML synth, real audio
+./demo patch-player-fx                # play and edit any YAML effect, real audio
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -430,6 +432,34 @@ ctest --test-dir build-native -R native-editor-smoke --output-on-failure
 The native editor target currently verifies processor ownership, instrument identity and editor construction. Parameter editing and prepared sample views are subsequent UI tasks.
 
 The `Dandrum` TB-303 plugin embeds its default patch and Sound Lab fixture, then stages them in the user's application data directory before loading, so its instrument and React panel work outside the source checkout. The sampler VST3 likewise embeds its default patch and synthetic WAV. The optional 808 kick developer demo still resolves its patch and fixture from the CMake source checkout. The executable browser, bridge, processor, and Rust checks run through `ctest --test-dir build --output-on-failure`.
+
+## Patch Player: try patches in a DAW
+
+`Dandrum Patch Player` (instrument) and `Dandrum Patch Player FX` (effect) play any patch file. The sound is only the
+YAML; the plugin connects its `ports` to the host.
+
+```bash
+$HOME/.local/bin/cmake -S . -B build/patch-player-release -DCMAKE_BUILD_TYPE=Release -DDANDRUM_NATIVE_ONLY=ON
+$HOME/.local/bin/cmake --build build/patch-player-release --target dandrum-patch-player_VST3 dandrum-patch-player-fx_VST3
+cp -r build/patch-player-release/dandrum-patch-player*_artefacts/Release/VST3/*.vst3 ~/.vst3/
+```
+
+1. Load the plugin. It starts with a small synth or filter effect.
+2. Choose **Save as** to write that patch to a file, or **Open** for one of your own, such as those in
+   `examples/patches`.
+3. Edit the file in any editor. Each save reloads it. A mistake is shown and the last good version plays on.
+
+| Port in the patch | What it can be bound to |
+| --- | --- |
+| `control` input | One of 32 knobs the host can automate, a MIDI CC (**Learn** binds the next one you move), pitch bend, channel pressure, or its default |
+| `audio` input | Main input, sidechain or nothing |
+| `audio` output | Main output, its left or right side, one of three aux outputs, or nothing |
+| `control` output | A meter, and optionally a MIDI CC |
+| `event` input | Receives the notes |
+
+`default`, `min` and `max` on a control port set its range; a positive range that spans a factor of 100 or more moves
+logarithmically. The host's project keeps the bindings, the knob values and a copy of the patch. Script modules cannot
+play live, patches cannot send notes, and the sustain pedal is only a bindable CC.
 
 ## Realtime Callback Contract
 

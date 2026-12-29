@@ -823,6 +823,27 @@ juce_add_binary_data(dandrum-sampler-resources
         examples/patches/advanced-drum-kit.yaml
         examples/patches/assets/advanced-drums.wav)
 
+# Two builds of one processor: hosts offer an instrument and an effect in different places.
+juce_add_plugin(dandrum-patch-player
+    COMPANY_NAME Dandrum
+    PLUGIN_MANUFACTURER_CODE Dndr
+    PLUGIN_CODE Dnpp
+    FORMATS AU VST3 Standalone
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT TRUE
+    PRODUCT_NAME "Dandrum Patch Player")
+juce_add_plugin(dandrum-patch-player-fx
+    COMPANY_NAME Dandrum
+    PLUGIN_MANUFACTURER_CODE Dndr
+    PLUGIN_CODE Dnpf
+    FORMATS AU VST3 Standalone
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT TRUE
+    PRODUCT_NAME "Dandrum Patch Player FX")
+include(cmake/PatchPlayerTargets.cmake)
+
 juce_add_plugin(dandrum-sampler-plugin
     PLUGIN_MANUFACTURER_CODE Dndr
     PLUGIN_CODE Dnsm

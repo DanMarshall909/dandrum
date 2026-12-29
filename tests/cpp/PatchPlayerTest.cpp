@@ -1,0 +1,489 @@
+// Plays patches through the Patch Player's processor as a host would.
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+#include <functional>
+#include <iostream>
+#include <new>
+#include <stdexcept>
+
+#include "PatchPlayerProcessor.h"
+
+namespace
+{
+std::atomic<bool> countAllocations { false };
+std::atomic<int> allocations { 0 };
+} // namespace
+
+void* operator new (std::size_t size)
+{
+    if (countAllocations.load())
+        ++allocations;
+    if (auto* memory = std::malloc (size == 0 ? 1 : size))
+        return memory;
+    throw std::bad_alloc();
+}
+void operator delete (void* memory) noexcept { std::free (memory); }
+void operator delete (void* memory, std::size_t) noexcept { std::free (memory); }
+
+namespace
+{
+using namespace patch_player;
+using Kind = PatchPlayerProcessor::Kind;
+
+constexpr double sampleRate = 48000.0;
+constexpr int blockSize = 256;
+constexpr int settledBlocks = 4; // longer than the 10 ms glide
+
+// `level` multiplies the input; its value is also the control output `copy`.
+const juce::String levelPatch = R"(metadata: { name: Level }
+ports:
+  - { name: in, direction: input, signal: audio, channels: 2, maps_to: amp.audio_in }
+  - { name: level, direction: input, signal: control, channels: 1, default: 0.5, min: 0, max: 2, maps_to: [amp.gain, watch.offset] }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: amp.audio_out }
+  - { name: copy, direction: output, signal: control, channels: 1, maps_from: watch.value }
+modules:
+  - { id: amp, type: gain, static: { channels: 2 } }
+  - { id: watch, type: curve_mapper }
+connections: []
+)";
+
+// The track plus the sidechain, each with its own gain.
+const juce::String sidechainPatch = R"(ports:
+  - { name: key, direction: input, signal: audio, channels: 1, maps_to: b.audio_in }
+  - { name: track, direction: input, signal: audio, channels: 1, maps_to: a.audio_in }
+  - { name: left, direction: output, signal: audio, channels: 1, maps_from: a.audio_out }
+  - { name: right, direction: output, signal: audio, channels: 1, maps_from: b.audio_out }
+modules:
+  - { id: a, type: gain }
+  - { id: b, type: gain }
+connections: []
+)";
+
+void require (bool condition, const juce::String& reason)
+{
+    if (! condition)
+        throw std::runtime_error (reason.toStdString());
+}
+
+void requireNear (float actual, float expected, const juce::String& reason, float tolerance = 1.0e-5f)
+{
+    require (std::abs (actual - expected) <= tolerance,
+             reason + ": expected " + juce::String (expected, 6) + ", got " + juce::String (actual, 6));
+}
+
+struct Folder
+{
+    Folder() { directory.createDirectory(); }
+    ~Folder() { directory.deleteRecursively(); }
+    juce::File write (const juce::String& name, const juce::String& text) const
+    {
+        const auto file = directory.getChildFile (name);
+        file.replaceWithText (text, false, false, "\n");
+        return file;
+    }
+    const juce::File directory = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                     .getNonexistentChildFile ("patch-player-test", {});
+};
+
+/// A processor with all its buses on: main in 0-1, sidechain 2-3, main out 0-1, aux 2-7.
+struct Host
+{
+    explicit Host (Kind kind = Kind::effect, int preparedBlock = blockSize) : processor (kind)
+    {
+        processor.enableAllBuses();
+        processor.setRateAndBufferSizeDetails (sampleRate, preparedBlock);
+        processor.prepareToPlay (sampleRate, preparedBlock);
+    }
+
+    juce::AudioBuffer<float>& play (float track = 0.0f, float sidechain = 0.0f, int frames = blockSize)
+    {
+        buffer.setSize (juce::jmax (processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()),
+                        frames);
+        buffer.clear();
+        for (int channel = 0; channel < 4; ++channel)
+            juce::FloatVectorOperations::fill (buffer.getWritePointer (channel), channel < 2 ? track : sidechain, frames);
+        processor.processBlock (buffer, midi);
+        midiOut = midi;
+        midi.clear();
+        return buffer;
+    }
+
+    float settled (float track = 0.0f, float sidechain = 0.0f, int channel = 0)
+    {
+        for (int block = 1; block < settledBlocks; ++block)
+            play (track, sidechain);
+        return play (track, sidechain).getSample (channel, blockSize - 1);
+    }
+
+    float peak (int blocks)
+    {
+        auto result = 0.0f;
+        for (int block = 0; block < blocks; ++block)
+            result = juce::jmax (result, play().getMagnitude (0, 0, blockSize));
+        return result;
+    }
+
+    void send (const juce::MidiMessage& message, int frame = 0) { midi.addEvent (message, frame); }
+
+    PatchPlayerProcessor processor;
+    juce::AudioBuffer<float> buffer;
+    juce::MidiBuffer midi, midiOut;
+};
+
+ControlSource sourceOf (const PatchPlayerProcessor& processor, const juce::String& name)
+{
+    for (const auto& port : processor.surface().controlInputs)
+        if (port.name == name)
+            return port.source;
+    throw std::runtime_error ("no control input " + name.toStdString());
+}
+
+void knobDrivesAControlInput()
+{
+    const Folder folder;
+    Host host;
+    require (host.processor.openFile (folder.write ("level.yaml", levelPatch)), host.processor.errorText());
+    require (sourceOf (host.processor, "level") == ControlSource::knob (0), "the first control takes the first knob");
+    requireNear (host.settled (0.5f), 0.25f, "the knob starts at the port's default of 0.5");
+    auto& knob = host.processor.knob (0);
+    require (knob.getName (100) == "level", "the knob is named after its port, got " + knob.getName (100));
+    require (knob.getText (0.75f, 0) == "1.500", "the knob shows the port's value, got " + knob.getText (0.75f, 0));
+    requireNear (knob.getValueForText ("1.5"), 0.75f, "typing a value sets it");
+
+    knob.setValueNotifyingHost (0.75f);
+    const auto first = host.play (0.5f).getSample (0, 0);
+    require (first > 0.25f && first < 0.3f, "a knob move glides instead of clicking, got " + juce::String (first));
+    requireNear (host.settled (0.5f), 0.75f, "a knob at 0.75 of 0..2 multiplies by 1.5");
+    requireNear (host.processor.controlOutputValue (0), 1.5f, "the control output shows the value");
+}
+
+void knobsKeepDefaultsAndSpreadWideRanges()
+{
+    Host host (Kind::instrument);
+    host.settled();
+    const auto ports = host.processor.surface().controlInputs;
+    const std::map<juce::String, float> defaults { { "cutoff", 0.45f }, { "attack_ms", 5.0f }, { "decay_ms", 300.0f } };
+    for (std::size_t index = 0; index < ports.size(); ++index)
+        if (const auto found = defaults.find (ports[index].name); found != defaults.end())
+            requireNear (host.processor.controlInputValue (index), found->second,
+                         "a knob starts exactly at the default of " + found->first, found->second * 1.0e-4f);
+
+    const Folder folder;
+    host.processor.openFile (folder.write ("wide.yaml", levelPatch.replace ("min: 0, max: 2", "min: 0.01, max: 100")));
+    host.processor.knob (0).setValueNotifyingHost (0.5f);
+    host.settled();
+    requireNear (host.processor.controlInputValue (0), 1.0f, "half way through 0.01 to 100 is 1");
+    require (host.processor.knob (0).getText (0.75f, 0) == "10.000", "and the knob shows the same scale, got "
+                                                                        + host.processor.knob (0).getText (0.75f, 0));
+    requireNear (host.processor.knob (0).getValueForText ("10"), 0.75f, "both ways");
+}
+
+void midiDrivesAControlInput()
+{
+    const Folder folder;
+    Host host;
+    host.processor.openFile (folder.write ("level.yaml", levelPatch));
+    host.processor.bindControlInput ("level", ControlSource::controller (74));
+    require (host.processor.knob (0).getName (100).contains ("unused"), "an unbound knob says so");
+    requireNear (host.settled (0.5f), 0.25f, "the default holds until a controller arrives");
+
+    host.send (juce::MidiMessage::controllerEvent (3, 74, 127), 100);
+    const auto& block = host.play (0.5f);
+    requireNear (block.getSample (0, 99), 0.25f, "nothing changes before the message");
+    require (block.getSample (0, 101) > 0.25f, "the change starts at the message");
+    requireNear (host.settled (0.5f), 1.0f, "controller 127 is the top of the range");
+    require (host.processor.lastController().number == 74, "MIDI learn sees the controller");
+    host.send (juce::MidiMessage::controllerEvent (1, 73, 0));
+    requireNear (host.settled (0.5f), 1.0f, "another controller changes nothing");
+
+    host.processor.bindControlInput ("level", { ControlSource::Kind::pitchBend, 0 });
+    host.send (juce::MidiMessage::pitchWheel (1, 8192));
+    requireNear (host.settled (0.5f), 0.5f, "a centred wheel is the middle of the range");
+    host.send (juce::MidiMessage::pitchWheel (1, 16383));
+    requireNear (host.settled (0.5f), 1.0f, "a raised wheel is the top");
+    host.processor.bindControlInput ("level", { ControlSource::Kind::pressure, 0 });
+    host.send (juce::MidiMessage::channelPressureChange (1, 0));
+    requireNear (host.settled (0.5f), 0.0f, "no pressure is the bottom");
+    host.processor.bindControlInput ("level", {});
+    requireNear (host.settled (0.5f), 0.25f, "an unbound control returns to its default");
+}
+
+void controlOutputSendsMidi()
+{
+    const Folder folder;
+    Host host;
+    host.processor.openFile (folder.write ("level.yaml", levelPatch));
+    host.settled();
+    require (host.midiOut.isEmpty(), "nothing is sent until an output is bound");
+    host.processor.bindControlOutput ("copy", 20);
+    host.play();
+    require (host.midiOut.getNumEvents() == 1, "binding an output sends its value");
+    const auto message = (*host.midiOut.begin()).getMessage();
+    require (message.isControllerOfType (20) && message.getControllerValue() == 64,
+             "0.5 is controller value 64, got " + message.getDescription());
+    host.play();
+    require (host.midiOut.isEmpty(), "an unchanged value is not sent again");
+}
+
+void audioPortsReachHostBuses()
+{
+    const Folder folder;
+    Host host;
+    host.processor.openFile (folder.write ("sidechain.yaml", sidechainPatch.replace ("name: key", "name: sidechain")));
+    requireNear (host.settled (0.25f, -0.5f, 0), 0.25f, "the port `track` reads the main input");
+    requireNear (host.play (0.25f, -0.5f).getSample (1, 0), -0.5f, "the port `sidechain` reads the sidechain");
+    host.processor.bindAudioInput ("track", AudioSource::sidechain);
+    host.processor.bindAudioInput ("sidechain", AudioSource::none);
+    requireNear (host.settled (0.25f, -0.5f, 0), -0.5f, "an input can be moved to the sidechain");
+    requireNear (host.play (0.25f, -0.5f).getSample (1, 0), 0.0f, "and another to silence");
+    host.processor.bindAudioOutput ("left", static_cast<AudioTarget> (static_cast<int> (AudioTarget::firstAux) + 1));
+    const auto& block = host.play (0.25f, -0.5f);
+    requireNear (block.getSample (0, 0), 0.0f, "a moved output leaves the main bus");
+    requireNear (block.getSample (4, 0), -0.5f, "and reaches the second aux bus on the left");
+    requireNear (block.getSample (5, 0), -0.5f, "and on the right");
+}
+
+void notesPlayTheStarter()
+{
+    Host host (Kind::instrument);
+    require (host.peak (10) <= 0.0f, "the synth is silent before a note");
+    host.send (juce::MidiMessage::noteOn (1, 60, 0.8f), 30);
+    const auto& block = host.play();
+    require (block.getMagnitude (0, 0, 30) <= 0.0f, "the note does not start early");
+    require (host.peak (20) > 0.02f, "the note sounds");
+    host.send (juce::MidiMessage::allNotesOff (1));
+    host.peak (400);
+    require (host.peak (10) < 1.0e-4f, "all notes off releases it");
+    host.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+    host.peak (10);
+    host.send (juce::MidiMessage::allSoundOff (1));
+    require (host.peak (10) <= 0.0f, "all sound off cuts it at once");
+}
+
+void effectStarterFiltersItsInput()
+{
+    Host host (Kind::effect);
+    require (host.peak (10) <= 0.0f, "the effect is silent without input");
+    require (host.settled (0.25f) > 0.05f, "the input comes through");
+}
+
+void editsReloadAndKeepBindings()
+{
+    const Folder folder;
+    Host host;
+    const auto file = folder.write ("level.yaml", levelPatch);
+    host.processor.openFile (file);
+    host.processor.bindControlInput ("level", ControlSource::knob (4));
+    host.processor.knob (4).setValueNotifyingHost (1.0f);
+    requireNear (host.settled (0.5f), 1.0f, "the bound knob is used");
+
+    const auto edit = [&] (const juce::String& text)
+    {
+        file.replaceWithText (text, false, false, "\n");
+        for (int poll = 0; poll < InstrumentFileWatcher::kStableChecksRequired; ++poll)
+            host.processor.pollFile();
+    };
+    edit (levelPatch.replace ("type: gain", "type: gian"));
+    require (host.processor.errorText().contains ("gian"), "the error names the mistake: " + host.processor.errorText());
+    requireNear (host.settled (0.5f), 1.0f, "the last good version plays on");
+    host.processor.prepareToPlay (sampleRate, blockSize);
+    requireNear (host.settled (0.5f), 1.0f, "also after the host prepares again");
+    require (host.processor.errorText().contains ("gian"), "and the error stays while the file is broken");
+
+    edit (levelPatch.replace ("max: 2", "max: 4")
+              .replace ("  - { name: master", "  - { name: extra, direction: input, signal: control, channels: 1, "
+                                              "default: 0.25, maps_to: watch.bias }\n  - { name: master"));
+    require (host.processor.errorText().isEmpty(), "a corrected file clears it: " + host.processor.errorText());
+    require (sourceOf (host.processor, "level") == ControlSource::knob (4), "the binding is kept");
+    requireNear (host.settled (0.5f), 2.0f, "with the new range");
+    require (sourceOf (host.processor, "extra") == ControlSource::knob (0), "a new port takes a free knob");
+    requireNear (host.processor.knob (0).get(), 0.25f, "at its default");
+
+    host.processor.setAutoReload (false);
+    edit (levelPatch);
+    requireNear (host.settled (0.5f), 2.0f, "nothing reloads while it is off");
+    require (host.processor.reload(), "but Reload does");
+    requireNear (host.settled (0.5f), 1.0f, "with the file's range");
+}
+
+void aFileThatFailsToOpenLoadsOnceCorrected()
+{
+    const Folder folder;
+    Host host;
+    const auto before = host.processor.surface().patchName;
+    const auto file = folder.write ("new.yaml", "ports: [");
+    require (! host.processor.openFile (file), "a broken file does not open");
+    require (host.processor.surface().patchName == before, "the current patch stays");
+    file.replaceWithText (levelPatch);
+    for (int poll = 0; poll < InstrumentFileWatcher::kStableChecksRequired; ++poll)
+        host.processor.pollFile();
+    require (host.processor.surface().patchName == "Level", "correcting the file loads it");
+    require (! host.processor.openFile (folder.directory.getChildFile ("missing.yaml")), "a missing file does not open");
+    require (host.processor.errorText().contains ("missing.yaml"), "and the error names it");
+}
+
+void savedProjectsRestore()
+{
+    const Folder folder;
+    juce::MemoryBlock state;
+    const auto file = folder.write ("level.yaml", levelPatch);
+    {
+        Host host;
+        host.processor.openFile (file);
+        host.processor.bindControlInput ("level", ControlSource::knob (7));
+        host.processor.bindControlOutput ("copy", 20);
+        host.processor.bindAudioInput ("in", AudioSource::sidechain);
+        host.processor.knob (7).setValueNotifyingHost (0.75f);
+        host.processor.getStateInformation (state);
+    }
+    const auto check = [&] (const juce::String& when)
+    {
+        Host host;
+        host.processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        requireNear (host.play (0.1f, 0.5f).getSample (0, 0), 0.75f, "sound, knob and routing restore " + when);
+        require (host.midiOut.getNumEvents() == 1, "the control output restores " + when);
+        return host.processor.errorText();
+    };
+    require (check ("from the file").isEmpty(), "with no message");
+    file.replaceWithText ("ports: [");
+    require (check ("from the saved copy of a broken file").isNotEmpty(), "with the reason");
+    file.deleteFile();
+    require (check ("without the file").contains ("missing"), "with a note that it is missing");
+
+    Host host;
+    host.processor.setStateInformation ("nonsense", 8);
+    require (host.processor.errorText().isEmpty() && host.settled (0.25f) > 0.05f, "unknown state is ignored");
+}
+
+void anySizeOfBlockPlays()
+{
+    const Folder folder;
+    Host host (Kind::effect, 32);
+    host.processor.openFile (folder.write ("level.yaml", levelPatch));
+    host.processor.bindControlInput ("level", ControlSource::controller (1));
+    host.send (juce::MidiMessage::controllerEvent (1, 1, 127), 200);
+    const auto& block = host.play (0.5f, 0.0f, 1000);
+    requireNear (block.getSample (0, 199), 0.25f, "a message in a later part waits for its frame");
+    requireNear (block.getSample (1, 999), 1.0f, "and the block is rendered to its end");
+}
+
+void theCallbackDoesNotAllocate()
+{
+    for (const auto kind : { Kind::instrument, Kind::effect })
+    {
+        Host host (kind);
+        host.processor.bindControlInput ("cutoff", ControlSource::controller (1));
+        for (const auto& port : host.processor.surface().controlOutputs)
+            host.processor.bindControlOutput (port.name, 20);
+        host.midi.ensureSize (4096);
+        host.play();
+        host.midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 3);
+        host.midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, 90), 9);
+        const juce::uint8 sysex[] { 0xf0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0xf7 };
+        host.midi.addEvent (sysex, sizeof (sysex), 12);
+        allocations = 0;
+        countAllocations = true;
+        host.processor.processBlock (host.buffer, host.midi);
+        countAllocations = false;
+        require (allocations == 0, "the audio callback allocated " + juce::String (allocations.load()) + " times");
+    }
+}
+
+void theEditorShowsEveryPort (const juce::File& pictures)
+{
+    const Folder folder;
+    for (const auto kind : { Kind::instrument, Kind::effect })
+    {
+        Host host (kind);
+        const std::unique_ptr<juce::AudioProcessorEditor> editor (host.processor.createEditor());
+        const auto draw = [&] (const juce::String& name)
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+            const auto picture = editor->createComponentSnapshot (editor->getLocalBounds());
+            if (pictures == juce::File())
+                return;
+            pictures.createDirectory();
+            juce::FileOutputStream stream (pictures.getChildFile (host.processor.getName() + name + ".png"));
+            juce::PNGImageFormat().writeImageToStream (picture, stream);
+        };
+        host.settled (0.25f);
+        draw ("");
+        std::set<juce::String> labels;
+        const std::function<void (juce::Component&)> collect = [&] (juce::Component& component)
+        {
+            if (const auto* label = dynamic_cast<juce::Label*> (&component))
+                labels.insert (label->getText());
+            for (auto* child : component.getChildren())
+                collect (*child);
+        };
+        collect (*editor);
+        const auto surface = host.processor.surface();
+        for (const auto& port : surface.controlInputs)
+            require (labels.contains (port.name), "the editor has a row for " + port.name);
+        for (const auto& port : surface.controlOutputs)
+            require (labels.contains (port.name), "the editor has a row for " + port.name);
+        for (const auto& port : surface.audioInputs)
+            require (labels.contains (port.name), "the editor has a row for " + port.name);
+        for (const auto& port : surface.audioOutputs)
+            require (labels.contains (port.name), "the editor has a row for " + port.name);
+
+        host.processor.openFile (folder.write ("broken.yaml", levelPatch.replace ("type: gain", "type: gian")));
+        draw (" error");
+    }
+}
+
+/// Every checked-in example either plays or gives a reason.
+void theExamplesOpen (const juce::File& examples)
+{
+    auto playable = 0;
+    for (const auto& file : examples.findChildFiles (juce::File::findFiles, false, "*.yaml"))
+    {
+        Host host (Kind::instrument);
+        const auto opened = host.processor.openFile (file);
+        require (opened == host.processor.errorText().isEmpty(), file.getFileName() + " opens or says why not");
+        host.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+        host.play();
+        playable += opened ? 1 : 0;
+    }
+    require (playable > 30, "most examples play, got " + juce::String (playable));
+}
+} // namespace
+
+int main (int argc, char** argv)
+{
+    const juce::ScopedJuceInitialiser_GUI juceLibrary;
+    const auto pictures = argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]) : juce::File();
+    const std::pair<const char*, std::function<void()>> tests[] {
+        { "a knob drives a control input", knobDrivesAControlInput },
+        { "knobs keep defaults and spread wide ranges", knobsKeepDefaultsAndSpreadWideRanges },
+        { "MIDI drives a control input", midiDrivesAControlInput },
+        { "a control output sends MIDI", controlOutputSendsMidi },
+        { "audio ports reach host buses", audioPortsReachHostBuses },
+        { "notes play the starter synth", notesPlayTheStarter },
+        { "the starter effect filters its input", effectStarterFiltersItsInput },
+        { "edits reload and keep bindings", editsReloadAndKeepBindings },
+        { "a file that fails to open loads once corrected", aFileThatFailsToOpenLoadsOnceCorrected },
+        { "saved projects restore", savedProjectsRestore },
+        { "any size of block plays", anySizeOfBlockPlays },
+        { "the callback does not allocate", theCallbackDoesNotAllocate },
+        { "the editor shows every port", [&] { theEditorShowsEveryPort (pictures); } },
+        { "the examples open", [] { theExamplesOpen (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches")); } },
+    };
+    auto failures = 0;
+    for (const auto& [name, test] : tests)
+    {
+        try
+        {
+            test();
+            std::cout << "ok   " << name << '\n';
+        }
+        catch (const std::exception& error)
+        {
+            countAllocations = false;
+            ++failures;
+            std::cout << "FAIL " << name << ": " << error.what() << '\n';
+        }
+    }
+    return failures == 0 ? 0 : 1;
+}

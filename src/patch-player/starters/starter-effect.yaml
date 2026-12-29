@@ -1,0 +1,26 @@
+# A starting point for Dandrum Patch Player FX. Edit and save: it reloads.
+#
+# The first audio input is the track. A second one would be the sidechain. Each
+# `control` input under `ports` appears in the plugin, where a knob, a MIDI
+# controller, pitch bend or pressure can drive it. Each `control` output has a
+# meter and can be sent to the host as a MIDI controller.
+metadata:
+  name: Starter Effect
+ports:
+  - { name: input, direction: input, signal: audio, channels: 2, maps_to: filter.audio_in }
+  - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: cutoff_sweep.offset }
+  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.3, min: 0, max: 1, maps_to: filter.resonance }
+  - { name: wobble, direction: input, signal: control, channels: 1, default: 0.1, min: 0, max: 0.4, maps_to: cutoff_sweep.scale }
+  - { name: wobble_hz, direction: input, signal: control, channels: 1, default: 2, min: 0.05, max: 20, maps_to: lfo.rate }
+  - { name: level, direction: input, signal: control, channels: 1, default: 1, min: 0, max: 2, maps_to: output.gain }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: output.audio_out }
+  - { name: lfo_out, direction: output, signal: control, channels: 1, maps_from: lfo.value }
+modules:
+  - { id: lfo, type: lfo }
+  - { id: cutoff_sweep, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: filter, type: filter, static: { algorithm: moog, channels: 2 } }
+  - { id: output, type: gain, static: { channels: 2 } }
+connections:
+  - { from: filter.audio_out, to: output.audio_in }
+  - { from: lfo.value, to: cutoff_sweep.value }
+  - { from: cutoff_sweep.value, to: filter.cutoff }

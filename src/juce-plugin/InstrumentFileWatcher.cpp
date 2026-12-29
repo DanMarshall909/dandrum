@@ -29,11 +29,9 @@ InstrumentFileWatcher::ChangeSignal InstrumentFileWatcher::readSignal (const juc
     signal.modificationTimeMs = file.getLastModificationTime().toMilliseconds();
     signal.sizeBytes = file.getSize();
 
-    // Fall back to a content hash only when the filesystem reports no usable
-    // modification time; the mtime/size pair is enough on every platform that
-    // does. Hashing every poll would defeat the point of a cheap change signal.
-    if (signal.modificationTimeMs == 0)
-        signal.contentHash = file.loadFileAsString().hashCode64();
+    // Modification times come in whole seconds, so a quick second save of the
+    // same length changes only the content. Patches are small text files.
+    signal.contentHash = file.loadFileAsString().hashCode64();
 
     return signal;
 }

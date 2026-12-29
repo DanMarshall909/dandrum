@@ -568,6 +568,19 @@ impl RealtimeGraphProcessor {
         self.can_render_root_buses_with_scripts(false)
     }
 
+    /// Names the modules that keep a patch from playing live, as `type 'id'`.
+    pub(crate) fn modules_blocking_live_play(&self) -> Vec<String> {
+        self.render_plan
+            .global_steps
+            .iter()
+            .filter(|step| !supports_root_step(step, false))
+            .map(|step| {
+                let node = &self.compiled.nodes()[step.module_index];
+                format!("{} '{}'", node.module_type, node.id.as_str())
+            })
+            .collect()
+    }
+
     pub(crate) fn can_render_root_buses_offline(&self) -> bool {
         self.can_render_root_buses_with_scripts(true)
     }
@@ -1741,10 +1754,15 @@ fn render_plan_supports_root_buses(
     if cfg!(test) && max_voices > 1 {
         return false;
     }
-    render_plan.global_steps.iter().all(|step| {
-        let runtime = module_runtime(step.module_kind);
-        (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
-    })
+    render_plan
+        .global_steps
+        .iter()
+        .all(|step| supports_root_step(step, allow_offline_only))
+}
+
+fn supports_root_step(step: &RenderStep, allow_offline_only: bool) -> bool {
+    let runtime = module_runtime(step.module_kind);
+    (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
 }
 
 #[cfg(test)]
