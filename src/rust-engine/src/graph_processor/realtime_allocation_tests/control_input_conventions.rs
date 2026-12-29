@@ -664,6 +664,76 @@ fn a_released_voice_lasts_while_any_of_its_outputs_sounds() {
     );
 }
 
+/// Seed 0 holds the left noise generator still, and the high-pass removes the
+/// constant that leaves, so only the right channel sounds.
+#[test]
+fn a_released_voice_lasts_while_any_channel_of_an_output_sounds() {
+    const RELEASE_FRAME: usize = 200;
+    let patch = load_kernel_patch_str(
+        r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: voices.audio }
+module_definitions:
+  - type: right_only
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: vca.audio_out }
+    modules:
+      - { id: source, type: noise, static: { channels: 2, seed: 0 } }
+      - { id: block_dc, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.5 } }
+      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 100 } }
+      - { id: vca, type: gain, static: { channels: 2 } }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: source.audio, to: block_dc.audio_in }
+      - { from: block_dc.audio_out, to: vca.audio_in }
+      - { from: envelope.value, to: vca.gain }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: voices, type: poly, static: { definition: right_only, max_voices: 1, allocation: reject-new } }
+connections:
+  - { from: midi.events, to: voices.notes }
+"#,
+    )
+    .expect("patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: VOICE_RATE_HZ,
+        block_size_frames: 128,
+        duration_frames: 384,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("patch prepares");
+    let events = vec![
+        TimedInputEvent::new(
+            0,
+            ScriptEvent::NoteOn {
+                note: 60,
+                velocity: 100,
+            },
+        ),
+        TimedInputEvent::new(RELEASE_FRAME as u64, ScriptEvent::NoteOff { note: 60 }),
+    ];
+    let master = render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
+        .expect("patch renders")
+        .remove(0)
+        .1;
+    let peak = |channel: usize, frames: std::ops::Range<usize>| {
+        master[channel][frames]
+            .iter()
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()))
+    };
+
+    assert!(
+        peak(0, RELEASE_FRAME..RELEASE_FRAME + 100) < 1e-4,
+        "because the left channel counts as silent"
+    );
+    assert!(
+        peak(
+            1,
+            RELEASE_FRAME + SILENCE_HOLD_FRAMES + 8..RELEASE_FRAME + 100
+        ) > 0.1,
+        "because the right channel is still releasing"
+    );
+}
+
 #[test]
 fn silence_does_not_retire_a_voice_that_reports_when_it_is_done() {
     let voice = render_one_voice(

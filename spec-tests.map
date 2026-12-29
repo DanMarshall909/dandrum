@@ -2350,6 +2350,7 @@ AC poly-combinator :: Voice completion detection :: Silence tracking retires voi
   fp ace9dc3b52fe
   test rust:poly_without_done_retires_after_ten_milliseconds_of_released_silence
   test rust:a_released_voice_lasts_while_any_of_its_outputs_sounds
+  test rust:a_released_voice_lasts_while_any_channel_of_an_output_sounds
 
 AC poly-combinator :: Voice instances are preallocated :: Full polyphony renders without allocation
   fp 98265c00545f

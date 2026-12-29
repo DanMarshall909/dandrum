@@ -7,8 +7,8 @@ the new settings after a jump. Full-scale noise with a square wave on the cutoff
 
 - The biquad is computed as a state-variable filter with trapezoidal integration. Static settings sound the same.
 - A patch that modulates the cutoff of a biquad no longer overflows. One that modulates the resonance
-  of a high-pass or peaking filter hears less boost, less resonance or a shallower cut than before, by up to 14 dB in
-  the cases measured (design decision 4). A low-pass keeps its level.
+  of a high-pass or peaking filter hears less boost, less resonance or a shallower cut than before, from a few
+  decibels for a slow sweep to about 20 dB at audio rate (design decision 4). A low-pass keeps its level.
 - No checked-in patch renders differently: the render baseline matches to the bit.
 
 ## Capabilities

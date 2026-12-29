@@ -2195,7 +2195,9 @@ fn note_to_control_tracks_the_held_note_without_realtime_allocation() {
         assert_eq!(outputs[3][0], [0.0; 4], "a release does not slide");
         assert_eq!(outputs[4][0], [1.0, 0.0, 0.0, 0.0], "gate closes");
         processor.note_on(69, 127);
+        processor.note_on(81, 127);
         render_block(&mut processor, &mut outputs);
+        assert_eq!(outputs[3][0], [1.0; 4], "slides until the reset");
         processor.reset();
         render_block(&mut processor, &mut outputs);
         for control in &outputs[..4] {
