@@ -11,7 +11,6 @@ namespace
 {
 constexpr int parameterVersion = 1;
 constexpr int stateVersion = 1;
-constexpr int midiOutBytes = 4096;
 
 const juce::Identifier stateTag { "DandrumPatchPlayer" };
 const juce::Identifier versionKey { "version" };
@@ -55,16 +54,23 @@ juce::String KnobParameter::idFor (int index)
     return "knob" + juce::String (index + 1).paddedLeft ('0', 2);
 }
 
-void KnobParameter::describeAs (const juce::String& portName, ControlRange portRange)
+void KnobParameter::describeAs (const juce::String& portName, ControlRange portRange, float defaultValue)
 {
     const juce::ScopedLock scopedLock (labelLock);
     label = portName;
     portValues = portRange;
+    portDefault = portRange.toNormalised (defaultValue);
 }
 
 void KnobParameter::describeAsUnused()
 {
-    describeAs ("Knob " + juce::String (number) + " (unused)", {});
+    describeAs ("Knob " + juce::String (number) + " (unused)", {}, 0.0f);
+}
+
+float KnobParameter::getDefaultValue() const
+{
+    const juce::ScopedLock scopedLock (labelLock);
+    return portDefault;
 }
 
 juce::String KnobParameter::getName (int maximumLength) const
@@ -106,45 +112,93 @@ PatchPlayerProcessor::PatchPlayerProcessor (Kind kindToUse)
         knobs.push_back (parameter.get());
         addParameter (parameter.release());
     }
-    midiOut.ensureSize (midiOutBytes);
+    midiOut.ensureSize (LivePatch::midiOutBytes);
     watcher.onReload ([this] (const juce::File& file) { openFile (file); });
+    failedWatcher.onReload ([this] (const juce::File& file) { openFile (file); });
     replacePatch (starterYaml (pluginKind), {}, {});
 }
 
 PatchPlayerProcessor::~PatchPlayerProcessor()
 {
     watcher.stopWatching();
+    failedWatcher.stopWatching();
 }
 
 bool PatchPlayerProcessor::openFile (const juce::File& file)
 {
-    // Follow the file even if it fails, so that correcting it loads it.
-    watcher.watchFile (file);
     juce::MemoryBlock contents;
-    Bindings bindings;
+    LoadedSettings settings;
     {
         const std::scoped_lock lock (mutex);
-        if (! file.existsAsFile() || ! file.loadFileAsData (contents))
-        {
-            setError ("Cannot read " + file.getFullPathName());
-            return false;
-        }
-        // A different patch starts afresh; a new version of this one keeps its bindings.
-        if (file == patchFile)
-            bindings = currentBindings();
+        // A different patch starts afresh; a new version of this one keeps its
+        // bindings, and the file of an unloaded project gets the saved ones.
+        if (unloaded.has_value() && unloaded->file == file)
+            settings = unloaded->settings;
+        else if (file == patchFile)
+            settings.bindings = currentBindings();
     }
-    return replacePatch (contents.toString(), file, bindings);
+    // Follow the file before reading it, so that no change is missed.
+    auto& follower = file == watcher.watchedFile() ? watcher : failedWatcher;
+    follower.watchFile (file);
+    if (! file.existsAsFile() || ! file.loadFileAsData (contents))
+    {
+        const std::scoped_lock lock (mutex);
+        setError ("Cannot read " + file.getFullPathName());
+        return false;
+    }
+    if (! replacePatch (contents.toString(), file, settings))
+    {
+        const std::scoped_lock lock (mutex);
+        if (file != patchFile)
+            setError (file.getFileName() + ": " + lastError);
+        return false;
+    }
+    follow (file);
+    return true;
+}
+
+void PatchPlayerProcessor::follow (const juce::File& file)
+{
+    failedWatcher.stopWatching();
+    if (watcher.watchedFile() != file)
+        watcher.watchFile (file);
 }
 
 bool PatchPlayerProcessor::reload()
 {
-    const auto file = watcher.watchedFile();
-    return file != juce::File() && openFile (file);
+    juce::MemoryBlock projectState;
+    juce::File current;
+    {
+        const std::scoped_lock lock (mutex);
+        if (unloaded.has_value())
+            projectState = unloaded->data;
+        current = patchFile;
+    }
+    if (! projectState.isEmpty())
+    {
+        setStateInformation (projectState.getData(), static_cast<int> (projectState.getSize()));
+        const std::scoped_lock lock (mutex);
+        return ! unloaded.has_value();
+    }
+    const auto failed = failedWatcher.watchedFile();
+    if (failed == juce::File())
+        return current != juce::File() && openFile (current);
+    if (openFile (failed))
+        return true;
+    const auto error = errorText();
+    if (current != juce::File() && openFile (current))
+    {
+        failedWatcher.watchFile (failed);
+        const std::scoped_lock lock (mutex);
+        setError (error);
+    }
+    return false;
 }
 
 void PatchPlayerProcessor::setAutoReload (bool shouldReload)
 {
     watcher.setEnabled (shouldReload);
+    failedWatcher.setEnabled (shouldReload);
 }
 
 bool PatchPlayerProcessor::isAutoReload() const
@@ -155,7 +209,7 @@ bool PatchPlayerProcessor::isAutoReload() const
 bool PatchPlayerProcessor::saveCopyAndOpen (const juce::File& file)
 {
     juce::String yaml;
-    Bindings bindings;
+    LoadedSettings settings;
     {
         const std::scoped_lock lock (mutex);
         if (! file.replaceWithText (patchYaml, false, false, "\n"))
@@ -164,10 +218,15 @@ bool PatchPlayerProcessor::saveCopyAndOpen (const juce::File& file)
             return false;
         }
         yaml = patchYaml;
-        bindings = currentBindings();
+        settings.bindings = currentBindings();
     }
-    watcher.watchFile (file);
-    return replacePatch (yaml, file, bindings);
+    if (! replacePatch (yaml, file, settings))
+    {
+        failedWatcher.watchFile (file);
+        return false;
+    }
+    follow (file);
+    return true;
 }
 
 PatchPlayerProcessor::Bindings PatchPlayerProcessor::currentBindings() const
@@ -186,7 +245,7 @@ PatchPlayerProcessor::Bindings PatchPlayerProcessor::currentBindings() const
     return bindings;
 }
 
-std::vector<PatchPlayerProcessor::KnobDefault> PatchPlayerProcessor::applyBindings (LivePatch& next,
+std::vector<PatchPlayerProcessor::KnobValue> PatchPlayerProcessor::applyBindings (LivePatch& next,
                                                                                     const Bindings& saved) const
 {
     std::set<int> usedKnobs;
@@ -195,7 +254,7 @@ std::vector<PatchPlayerProcessor::KnobDefault> PatchPlayerProcessor::applyBindin
             if (const auto source = ControlSource::fromCode (found->second); source.kind == ControlSource::Kind::knob)
                 usedKnobs.insert (source.number);
 
-    std::vector<KnobDefault> newKnobs;
+    std::vector<KnobValue> newKnobs;
     auto nextKnob = 0;
     for (auto& port : next.controlInputs)
     {
@@ -224,8 +283,8 @@ std::vector<PatchPlayerProcessor::KnobDefault> PatchPlayerProcessor::applyBindin
     return newKnobs;
 }
 
-std::optional<std::vector<PatchPlayerProcessor::KnobDefault>> PatchPlayerProcessor::exchangePatch (
-    const juce::String& yaml, const juce::File& file, const Bindings& bindings)
+std::optional<std::vector<PatchPlayerProcessor::KnobValue>> PatchPlayerProcessor::exchangePatch (
+    const juce::String& yaml, const juce::File& file, const LoadedSettings& settings)
 {
     const std::scoped_lock lock (mutex);
     const auto directory = file == juce::File() ? juce::File::getSpecialLocation (juce::File::tempDirectory)
@@ -237,9 +296,13 @@ std::optional<std::vector<PatchPlayerProcessor::KnobDefault>> PatchPlayerProcess
         setError (error);
         return std::nullopt;
     }
-    auto newKnobs = applyBindings (*next, bindings);
+    auto knobValues = applyBindings (*next, settings.bindings);
+    knobValues.insert (knobValues.begin(), settings.knobs.begin(), settings.knobs.end());
     {
         const juce::SpinLock::ScopedLockType swapLock (patchLock);
+        // With the patch, so that neither patch is heard at the other's settings.
+        for (const auto& value : knobValues)
+            static_cast<juce::AudioProcessorParameter&> (knob (value.knob)).setValue (value.value);
         patch.swap (next);
     }
     // `next` now holds the old patch and is freed here, off the audio callback.
@@ -248,16 +311,20 @@ std::optional<std::vector<PatchPlayerProcessor::KnobDefault>> PatchPlayerProcess
     lastError.clear();
     describeKnobs();
     ++version;
-    return newKnobs;
+    return knobValues;
 }
 
-bool PatchPlayerProcessor::replacePatch (const juce::String& yaml, const juce::File& file, const Bindings& bindings)
+bool PatchPlayerProcessor::replacePatch (const juce::String& yaml, const juce::File& file, const LoadedSettings& settings)
 {
-    const auto newKnobs = exchangePatch (yaml, file, bindings);
-    if (! newKnobs.has_value())
+    const auto knobValues = exchangePatch (yaml, file, settings);
+    if (! knobValues.has_value())
         return false;
-    for (const auto& newKnob : *newKnobs)
-        knob (newKnob.knob).setValueNotifyingHost (newKnob.value);
+    {
+        const std::scoped_lock lock (mutex);
+        unloaded.reset();
+    }
+    for (const auto& value : *knobValues)
+        knob (value.knob).setValueNotifyingHost (value.value);
     announceChange();
     return true;
 }
@@ -277,7 +344,7 @@ void PatchPlayerProcessor::describeKnobs()
     {
         const auto source = ControlSource::fromCode (port->source.load());
         if (source.kind == ControlSource::Kind::knob)
-            knob (source.number).describeAs (port->name, port->range);
+            knob (source.number).describeAs (port->name, port->range, port->defaultValue);
     }
 }
 
@@ -375,18 +442,20 @@ PatchPlayerProcessor::ControllerEvent PatchPlayerProcessor::lastController() con
 
 void PatchPlayerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    const std::scoped_lock lock (mutex);
-    preparedRate = sampleRate;
-    preparedBlock = juce::jmax (1, samplesPerBlock);
-    // From the text that plays now: the file on disk may be half edited. The host
-    // is not told of a change, as it could answer by preparing again.
-    const auto yaml = patchYaml;
-    const auto error = lastError;
-    if (exchangePatch (yaml, patchFile, currentBindings()))
+    int latency = 0;
     {
-        lastError = error; // the file is still as it was
-        setLatencySamples (patch->latencySamples());
+        const std::scoped_lock lock (mutex);
+        preparedRate = sampleRate;
+        preparedBlock = juce::jmax (1, samplesPerBlock);
+        // From the text that plays now: the file on disk may be half edited. The
+        // host is not told of a change, as it could answer by preparing again.
+        const auto yaml = patchYaml;
+        const auto error = lastError;
+        if (exchangePatch (yaml, patchFile, { currentBindings(), {} }))
+            lastError = error; // the file is still as it was
+        latency = patch->latencySamples();
     }
+    setLatencySamples (latency);
 }
 
 bool PatchPlayerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -419,6 +488,9 @@ void PatchPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         midi.clear();
         return;
     }
+
+    if (resetRequested.exchange (false))
+        patch->reset();
 
     LivePatch::HostAudio host;
     for (int bus = 0; bus < getBusCount (true); ++bus)
@@ -455,6 +527,11 @@ double PatchPlayerProcessor::getTailLengthSeconds() const
 void PatchPlayerProcessor::getStateInformation (juce::MemoryBlock& destination)
 {
     const std::scoped_lock lock (mutex);
+    if (unloaded.has_value())
+    {
+        destination = unloaded->data;
+        return;
+    }
     juce::ValueTree state (stateTag);
     state.setProperty (versionKey, stateVersion, nullptr);
     state.setProperty (fileKey, patchFile.getFullPathName(), nullptr);
@@ -485,7 +562,8 @@ void PatchPlayerProcessor::setStateInformation (const void* data, int size)
     if (! state.hasType (stateTag))
         return;
 
-    Bindings bindings;
+    LoadedSettings settings;
+    auto& bindings = settings.bindings;
     std::map<juce::String, float> knobValues;
     for (const auto& child : state)
     {
@@ -501,16 +579,15 @@ void PatchPlayerProcessor::setStateInformation (const void* data, int size)
         else if (child.hasType (audioOutputTag))
             bindings.audioOutputs[name] = child[valueKey];
     }
-    // Before the patch, so that it starts at these values and only controls the
-    // saved patch did not have go to their defaults.
-    for (auto* parameter : knobs)
-        if (const auto found = knobValues.find (parameter->paramID); found != knobValues.end())
-            parameter->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, found->second));
+    for (int index = 0; index < knobCount; ++index)
+        if (const auto found = knobValues.find (KnobParameter::idFor (index)); found != knobValues.end())
+            settings.knobs.push_back ({ index, juce::jlimit (0.0f, 1.0f, found->second) });
 
     const auto path = state[fileKey].toString();
     const auto file = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
     const auto savedYaml = state[yamlKey].toString();
     setAutoReload (state.getProperty (autoReloadKey, true));
+    failedWatcher.stopWatching();
     if (file == juce::File())
         watcher.stopWatching();
     else
@@ -518,14 +595,17 @@ void PatchPlayerProcessor::setStateInformation (const void* data, int size)
 
     // The file is what the user edits, so it wins; the saved text covers a file
     // that is gone or broken.
-    if (file.existsAsFile() && replacePatch (file.loadFileAsString(), file, bindings))
+    const auto hasFile = file.existsAsFile();
+    if (hasFile && replacePatch (file.loadFileAsString(), file, settings))
         return;
-    const auto fileError = file.existsAsFile() ? errorText() : juce::String();
-    if (! replacePatch (savedYaml, file, bindings) || file == juce::File())
-        return;
+    const auto fileError = hasFile ? errorText()
+                                   : "Playing the copy saved with the project: " + file.getFullPathName()
+                                         + " is missing.";
+    const auto loaded = replacePatch (savedYaml, file, settings);
     const std::scoped_lock lock (mutex);
-    setError (file.existsAsFile()
-                  ? fileError
-                  : "Playing the copy saved with the project: " + file.getFullPathName() + " is missing.");
+    if (loaded && file != juce::File())
+        setError (fileError);
+    if (! loaded)
+        unloaded = UnloadedState { juce::MemoryBlock (data, static_cast<std::size_t> (size)), file, settings };
 }
 } // namespace patch_player

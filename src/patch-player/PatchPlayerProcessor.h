@@ -22,7 +22,7 @@ public:
     explicit KnobParameter (int index);
 
     static juce::String idFor (int index);
-    void describeAs (const juce::String& portName, ControlRange portRange);
+    void describeAs (const juce::String& portName, ControlRange portRange, float defaultValue);
     void describeAsUnused();
 
     juce::String getName (int maximumLength) const override;
@@ -30,10 +30,14 @@ public:
     float getValueForText (const juce::String& text) const override;
 
 private:
+    // Hosts read this to reset the knob: the default of the port it drives.
+    float getDefaultValue() const override;
+
     const int number;
     mutable juce::CriticalSection labelLock; // hosts ask from several threads, never the audio callback
     juce::String label;
     ControlRange portValues;
+    float portDefault = 0.0f;
 };
 
 /// Plays any Dandrum patch in a host. All sound comes from the patch: this class
@@ -47,13 +51,19 @@ public:
     ~PatchPlayerProcessor() override;
 
     /// Opens a patch file and follows its changes. On failure the current patch
-    /// plays on and errorText() says why; saving a corrected file then loads it.
+    /// plays on and errorText() says why. Both files are then followed, and the
+    /// next one to be saved in working order plays.
     bool openFile (const juce::File& file);
+    /// Loads the current file again, and first any file that failed to load.
     bool reload();
     void setAutoReload (bool shouldReload);
     bool isAutoReload() const;
     /// Checks the file once; the watcher's timer does this while the host runs.
-    void pollFile() { watcher.poll(); }
+    void pollFile()
+    {
+        watcher.poll();
+        failedWatcher.poll();
+    }
     /// Writes the current patch to a new file, then opens it for editing.
     bool saveCopyAndOpen (const juce::File& file);
 
@@ -112,6 +122,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override { resetRequested = true; }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using juce::AudioProcessor::processBlock;
@@ -137,21 +148,35 @@ private:
     {
         std::map<juce::String, int> controlInputs, controlOutputs, audioInputs, audioOutputs;
     };
-    struct KnobDefault
+    struct KnobValue
     {
         int knob;
         float value;
     };
+    struct LoadedSettings
+    {
+        Bindings bindings;
+        std::vector<KnobValue> knobs;
+    };
+    /// Saved state whose patch could not be loaded. It is saved again unchanged
+    /// until a patch loads, so that opening a project never loses its patch.
+    struct UnloadedState
+    {
+        juce::MemoryBlock data;
+        juce::File file;
+        LoadedSettings settings;
+    };
 
     static BusesProperties hostBuses();
     Bindings currentBindings() const;
-    std::vector<KnobDefault> applyBindings (LivePatch& next, const Bindings& saved) const;
+    std::vector<KnobValue> applyBindings (LivePatch& next, const Bindings& saved) const;
     /// Prepares and exchanges the patch without telling the host. Empty on failure.
-    std::optional<std::vector<KnobDefault>> exchangePatch (const juce::String& yaml, const juce::File& file,
-                                                           const Bindings& bindings);
+    std::optional<std::vector<KnobValue>> exchangePatch (const juce::String& yaml, const juce::File& file,
+                                                         const LoadedSettings& settings);
     /// Exchanges the patch, then tells the host. Call it with nothing locked:
     /// hosts may call back.
-    bool replacePatch (const juce::String& yaml, const juce::File& file, const Bindings& bindings);
+    bool replacePatch (const juce::String& yaml, const juce::File& file, const LoadedSettings& settings);
+    void follow (const juce::File& file);
     void setError (const juce::String& message);
     void describeKnobs();
     void announceChange();
@@ -168,14 +193,18 @@ private:
     std::unique_ptr<LivePatch> patch;
     juce::String patchYaml, lastError;
     juce::File patchFile;
+    std::optional<UnloadedState> unloaded;
     double preparedRate = 48000.0;
     int preparedBlock = 512;
 
     std::atomic<std::uint32_t> version { 0 };
     std::atomic<std::uint32_t> controllerEvent { 0 }; // arrivals above the low byte, number in it
+    std::atomic<bool> resetRequested { false };
     MidiState midiState;                              // audio callback only
     juce::MidiBuffer midiOut;
-    InstrumentFileWatcher watcher; // last, so its timer stops first
+    // Last, so their timers stop first. The second follows a file that was asked
+    // for but failed to load, while the first still follows the one that plays.
+    InstrumentFileWatcher watcher, failedWatcher;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PatchPlayerProcessor)
 };

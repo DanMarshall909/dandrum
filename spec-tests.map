@@ -2174,7 +2174,7 @@ AC parameter-control-interaction :: Validation and formatting preserve authorita
   test js:tests/js/TriggerReactShellTest.mjs
 
 AC patch-player :: Control inputs bind to host sources :: A knob drives a control input
-  fp ce3eb1999196
+  fp 7faa5b434737
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: Control inputs bind to host sources :: MIDI drives a control input
@@ -2182,7 +2182,7 @@ AC patch-player :: Control inputs bind to host sources :: MIDI drives a control 
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: Outputs and audio inputs bind to the host :: A control output sends MIDI
-  fp 34ab4b69ff1e
+  fp c7db18a1ed78
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: Outputs and audio inputs bind to the host :: Audio ports are routed
@@ -2193,12 +2193,20 @@ AC patch-player :: Projects restore the patch :: A project is opened again
   fp 15c3839a7044
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
+AC patch-player :: Projects restore the patch :: Neither the file nor the saved text loads
+  fp b7e3f3624ffa
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
 AC patch-player :: Saving the patch file reloads it :: A saved edit is broken
   fp e3572d6d43e9
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: Saving the patch file reloads it :: A saved edit is heard
   fp bdc299f1f07b
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: Saving the patch file reloads it :: Another file fails to open
+  fp b924b3cf4222
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: The Patch Player plays any live patch in a host :: A host loads the built plugins

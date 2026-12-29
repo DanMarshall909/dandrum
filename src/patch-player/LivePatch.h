@@ -88,6 +88,9 @@ public:
     void render (HostAudio& host, int frames, const juce::MidiBuffer& midiIn, juce::MidiBuffer& midiOut,
                  const KnobValues& knobs, MidiState& midiState) noexcept;
 
+    /// Silences the patch at once and forgets its notes.
+    void reset() noexcept;
+
     int latencySamples() const noexcept { return latency; }
     const juce::String& name() const noexcept { return patchName; }
 
@@ -98,6 +101,11 @@ public:
     std::deque<AudioOutput> audioOutputs;
 
     static constexpr double smoothingSeconds = 0.01;
+    /// How often within a block a control output is checked for a new value.
+    static constexpr int controllerInterval = 64;
+    /// Outgoing MIDI stops here for one block, so that no buffer grows. JUCE's
+    /// VST3 wrapper reserves the same size. What was left out is sent next.
+    static constexpr int midiOutBytes = 2048;
 
 private:
     using Kernel = std::unique_ptr<DandrumKernelInstrument, decltype (&dandrum_kernel_destroy)>;
@@ -113,7 +121,7 @@ private:
                       const KnobValues& knobs, const MidiState& midiState) noexcept;
     static void readInput (AudioInput& input, const HostAudio& host, int start, int frames) noexcept;
     static void addOutput (const AudioOutput& output, HostAudio& host, int start, int frames) noexcept;
-    static void sendController (ControlOutput& output, int frame, juce::MidiBuffer& midiOut) noexcept;
+    static void sendController (ControlOutput& output, float value, int frame, juce::MidiBuffer& midiOut) noexcept;
 
     Kernel kernel;
     juce::String patchName;

@@ -1,4 +1,5 @@
 // Plays patches through the Patch Player's processor as a host would.
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -15,16 +16,43 @@ std::atomic<bool> countAllocations { false };
 std::atomic<int> allocations { 0 };
 } // namespace
 
-void* operator new (std::size_t size)
+#if defined(__GLIBC__)
+// JUCE's buffers and the engine allocate through these, not only operator new.
+extern "C"
+{
+void* __libc_malloc (std::size_t);
+void* __libc_calloc (std::size_t, std::size_t);
+void* __libc_realloc (void*, std::size_t);
+void __libc_free (void*);
+
+static void countCall()
 {
     if (countAllocations.load())
         ++allocations;
-    if (auto* memory = std::malloc (size == 0 ? 1 : size))
-        return memory;
-    throw std::bad_alloc();
 }
-void operator delete (void* memory) noexcept { std::free (memory); }
-void operator delete (void* memory, std::size_t) noexcept { std::free (memory); }
+void* malloc (std::size_t size) noexcept
+{
+    countCall();
+    return __libc_malloc (size);
+}
+void* calloc (std::size_t count, std::size_t size) noexcept
+{
+    countCall();
+    return __libc_calloc (count, size);
+}
+void* realloc (void* memory, std::size_t size) noexcept
+{
+    countCall();
+    return __libc_realloc (memory, size);
+}
+void free (void* memory) noexcept
+{
+    if (memory != nullptr)
+        countCall();
+    __libc_free (memory);
+}
+}
+#endif
 
 namespace
 {
@@ -171,6 +199,9 @@ void knobsKeepDefaultsAndSpreadWideRanges()
 
     const Folder folder;
     host.processor.openFile (folder.write ("wide.yaml", levelPatch.replace ("min: 0, max: 2", "min: 0.01, max: 100")));
+    const juce::AudioProcessorParameter& hostView = host.processor.knob (0);
+    requireNear (hostView.getDefaultValue(), host.processor.knob (0).get(),
+                 "the host resets a knob to its port's default");
     host.processor.knob (0).setValueNotifyingHost (0.5f);
     host.settled();
     requireNear (host.processor.controlInputValue (0), 1.0f, "half way through 0.01 to 100 is 1");
@@ -224,6 +255,18 @@ void controlOutputSendsMidi()
              "0.5 is controller value 64, got " + message.getDescription());
     host.play();
     require (host.midiOut.isEmpty(), "an unchanged value is not sent again");
+
+    host.processor.knob (0).setValueNotifyingHost (1.0f);
+    host.play (0.0f, 0.0f, 480 * 2);
+    auto last = 64, events = 0;
+    for (const auto metadata : host.midiOut)
+    {
+        const auto value = metadata.getMessage().getControllerValue();
+        require (value > last, "a rise is sent in steps within the block, got " + juce::String (value));
+        last = value;
+        ++events;
+    }
+    require (events > 2 && last == 127, "up to controller value 127, the limit for 2.0");
 }
 
 void audioPortsReachHostBuses()
@@ -252,6 +295,11 @@ void notesPlayTheStarter()
     const auto& block = host.play();
     require (block.getMagnitude (0, 0, 30) <= 0.0f, "the note does not start early");
     require (host.peak (20) > 0.02f, "the note sounds");
+    host.send (juce::MidiMessage::noteOff (1, 60));
+    host.peak (400);
+    require (host.peak (10) < 1.0e-4f, "its note off releases it");
+    host.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+    require (host.peak (20) > 0.02f, "it sounds again");
     host.send (juce::MidiMessage::allNotesOff (1));
     host.peak (400);
     require (host.peak (10) < 1.0e-4f, "all notes off releases it");
@@ -259,6 +307,10 @@ void notesPlayTheStarter()
     host.peak (10);
     host.send (juce::MidiMessage::allSoundOff (1));
     require (host.peak (10) <= 0.0f, "all sound off cuts it at once");
+    host.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+    host.peak (10);
+    host.processor.reset();
+    require (host.peak (10) <= 0.0f, "a host reset cuts it too");
 }
 
 void effectStarterFiltersItsInput()
@@ -321,6 +373,69 @@ void aFileThatFailsToOpenLoadsOnceCorrected()
     require (host.processor.surface().patchName == "Level", "correcting the file loads it");
     require (! host.processor.openFile (folder.directory.getChildFile ("missing.yaml")), "a missing file does not open");
     require (host.processor.errorText().contains ("missing.yaml"), "and the error names it");
+}
+
+void aFailedOpenLeavesTheCurrentFileFollowed()
+{
+    const Folder folder;
+    Host host;
+    const auto poll = [&]
+    {
+        for (int count = 0; count < InstrumentFileWatcher::kStableChecksRequired; ++count)
+            host.processor.pollFile();
+    };
+    const auto current = folder.write ("current.yaml", levelPatch);
+    const auto broken = folder.write ("broken.yaml", "ports: [");
+    host.processor.openFile (current);
+    host.processor.openFile (broken);
+    require (host.processor.errorText().startsWith ("broken.yaml"), "the error names the file that failed");
+    folder.write ("current.yaml", levelPatch.replace ("name: Level", "name: Edited"));
+    require (! host.processor.reload(), "Reload tries the broken file again");
+    require (host.processor.surface().patchName == "Edited", "and still reloads the one that plays");
+    require (host.processor.errorText().startsWith ("broken.yaml"), "without hiding the error");
+    folder.write ("current.yaml", levelPatch.replace ("name: Level", "name: Again"));
+    poll();
+    require (host.processor.surface().patchName == "Again", "saving the playing file reloads it");
+    require (host.processor.errorText().isEmpty(), "which ends the failed attempt");
+}
+
+void aProjectThatCannotLoadIsNotOverwritten()
+{
+    const Folder folder;
+    const auto file = folder.write ("level.yaml", levelPatch);
+    juce::MemoryBlock state;
+    {
+        Host host;
+        host.processor.openFile (file);
+        host.processor.bindControlInput ("level", ControlSource::knob (7));
+        host.processor.knob (7).setValueNotifyingHost (0.75f);
+        host.processor.getStateInformation (state);
+    }
+    // The same length, so that the state stays well formed: a module that this build lacks.
+    juce::MemoryBlock unusable (state);
+    auto* bytes = static_cast<char*> (unusable.getData());
+    const std::string known = "type: gain";
+    auto* found = std::search (bytes, bytes + unusable.getSize(), known.begin(), known.end());
+    require (found != bytes + unusable.getSize(), "the state holds the patch text");
+    std::copy_n ("type: gian", known.size(), found);
+    file.deleteFile();
+
+    Host host;
+    host.processor.setStateInformation (unusable.getData(), static_cast<int> (unusable.getSize()));
+    require (host.processor.errorText().contains ("gian"), "the reason is shown");
+    host.processor.prepareToPlay (sampleRate, blockSize);
+    juce::MemoryBlock saved;
+    host.processor.getStateInformation (saved);
+    require (saved == unusable, "saving the project keeps what could not be loaded");
+
+    folder.write ("level.yaml", levelPatch);
+    for (int poll = 0; poll < InstrumentFileWatcher::kStableChecksRequired; ++poll)
+        host.processor.pollFile();
+    require (sourceOf (host.processor, "level") == ControlSource::knob (7), "the returned file gets its bindings");
+    requireNear (host.settled (0.5f), 0.75f, "and its knob values");
+    saved.reset();
+    host.processor.getStateInformation (saved);
+    require (saved == state, "and is saved as usual again");
 }
 
 void savedProjectsRestore()
@@ -464,6 +579,8 @@ int main (int argc, char** argv)
         { "the starter effect filters its input", effectStarterFiltersItsInput },
         { "edits reload and keep bindings", editsReloadAndKeepBindings },
         { "a file that fails to open loads once corrected", aFileThatFailsToOpenLoadsOnceCorrected },
+        { "a failed open leaves the current file followed", aFailedOpenLeavesTheCurrentFileFollowed },
+        { "a project that cannot load is not overwritten", aProjectThatCannotLoadIsNotOverwritten },
         { "saved projects restore", savedProjectsRestore },
         { "any size of block plays", anySizeOfBlockPlays },
         { "the callback does not allocate", theCallbackDoesNotAllocate },

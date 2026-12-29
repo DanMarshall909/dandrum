@@ -33,8 +33,8 @@ the range is positive and spans a factor of 100 or more.
 #### Scenario: A knob drives a control input
 
 - **WHEN** a patch with control inputs is opened
-- **THEN** each input SHALL take the next free knob, which starts at the port's default, takes the port's name, and
-  shows and sets values in the port's range
+- **THEN** each input SHALL take the next free knob, which starts at the port's default, resets to it in the host, takes
+  the port's name, and shows and sets values in the port's range
 
 #### Scenario: MIDI drives a control input
 
@@ -55,7 +55,7 @@ controller.
 #### Scenario: A control output sends MIDI
 
 - **WHEN** a control output is bound to a controller
-- **THEN** the plugin SHALL send its value, limited to 0 to 1, each time the 7-bit value changes
+- **THEN** the plugin SHALL send its value, limited to 0 to 1, when the 7-bit value has changed, checked every 64 frames
 
 ### Requirement: Saving the patch file reloads it
 
@@ -72,6 +72,11 @@ The plugin SHALL reload its file when it is saved, unless automatic reload is of
 - **WHEN** the open file is saved with a mistake
 - **THEN** the last good version SHALL play on with the error shown, until a corrected file is saved
 
+#### Scenario: Another file fails to open
+
+- **WHEN** a file fails to open while another one plays
+- **THEN** both SHALL be followed, and the next to be saved in working order SHALL play
+
 ### Requirement: Projects restore the patch
 
 The plugin's saved state SHALL hold the file's path, the text of the patch, the knob values and all bindings.
@@ -80,6 +85,11 @@ The plugin's saved state SHALL hold the file's path, the text of the patch, the 
 
 - **WHEN** a host restores saved state
 - **THEN** the plugin SHALL load the file, or the saved text with a message when the file is missing or broken
+
+#### Scenario: Neither the file nor the saved text loads
+
+- **WHEN** a restored patch cannot be loaded at all, for example because a sample is missing
+- **THEN** saving the project SHALL keep its saved state unchanged until a patch loads
 
 ### Requirement: The audio callback is realtime safe
 

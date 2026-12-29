@@ -15,6 +15,7 @@ constexpr int pressureStatus = 0xd0;
 constexpr int pitchBendStatus = 0xe0;
 constexpr int allSoundOffController = 120;
 constexpr int allNotesOffController = 123;
+constexpr int midiEventBytes = 16; // at most, for a three-byte message in a MidiBuffer
 constexpr float controllerMaximum = 127.0f;
 constexpr float pitchBendCentre = 8192.0f;
 constexpr float pitchBendMaximum = 16383.0f;
@@ -217,6 +218,12 @@ void LivePatch::chooseDefaultAudioRoutes()
     }
 }
 
+void LivePatch::reset() noexcept
+{
+    dandrum_kernel_reset (kernel.get());
+    heldNotes.fill (false);
+}
+
 void LivePatch::render (HostAudio& host, int frames, const juce::MidiBuffer& midiIn, juce::MidiBuffer& midiOut,
                         const KnobValues& knobs, MidiState& midiState) noexcept
 {
@@ -255,9 +262,13 @@ void LivePatch::renderChunk (HostAudio& host, int start, int frames, const juce:
         addOutput (output, host, start, frames);
     for (auto& output : controlOutputs)
     {
-        const auto value = output.buffer.getSample (0, frames - 1);
-        output.current.store (value, std::memory_order_relaxed);
-        sendController (output, start + frames - 1, midiOut);
+        for (int end = juce::jmin (controllerInterval, frames);; end = juce::jmin (end + controllerInterval, frames))
+        {
+            sendController (output, output.buffer.getSample (0, end - 1), start + end - 1, midiOut);
+            if (end == frames)
+                break;
+        }
+        output.current.store (output.buffer.getSample (0, frames - 1), std::memory_order_relaxed);
     }
 }
 
@@ -279,8 +290,7 @@ void LivePatch::sendNotes (const juce::uint8* data, int size, std::size_t offset
     }
     else if (status == controllerStatus && number == allSoundOffController)
     {
-        dandrum_kernel_reset (kernel.get());
-        heldNotes.fill (false);
+        reset();
     }
     else if (status == controllerStatus && number == allNotesOffController)
     {
@@ -386,7 +396,7 @@ void LivePatch::addOutput (const AudioOutput& output, HostAudio& host, int start
     }
 }
 
-void LivePatch::sendController (ControlOutput& output, int frame, juce::MidiBuffer& midiOut) noexcept
+void LivePatch::sendController (ControlOutput& output, float value, int frame, juce::MidiBuffer& midiOut) noexcept
 {
     const auto controller = output.controller.load (std::memory_order_relaxed);
     if (controller == noController)
@@ -394,13 +404,12 @@ void LivePatch::sendController (ControlOutput& output, int frame, juce::MidiBuff
         output.lastSent = -1;
         return;
     }
-    const auto value = juce::roundToInt (juce::jlimit (0.0f, 1.0f, output.current.load (std::memory_order_relaxed))
-                                         * controllerMaximum);
-    if (value == output.lastSent)
+    const auto scaled = juce::roundToInt (juce::jlimit (0.0f, 1.0f, value) * controllerMaximum);
+    if (scaled == output.lastSent || midiOut.data.size() + midiEventBytes > midiOutBytes)
         return;
-    output.lastSent = value;
+    output.lastSent = scaled;
     const juce::uint8 message[] { controllerStatus, static_cast<juce::uint8> (controller),
-                                  static_cast<juce::uint8> (value) };
+                                  static_cast<juce::uint8> (scaled) };
     midiOut.addEvent (message, 3, frame);
 }
 } // namespace patch_player

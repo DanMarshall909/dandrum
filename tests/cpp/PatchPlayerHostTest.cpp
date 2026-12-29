@@ -1,4 +1,5 @@
 // Loads a built VST3 bundle through JUCE's plugin host, as a DAW does.
+#include <cmath>
 #include <iostream>
 #include <memory>
 
@@ -10,6 +11,8 @@ constexpr double sampleRate = 48000.0;
 constexpr int blockSize = 128;
 constexpr int renderedBlocks = 60;
 constexpr int hostedKnobs = 32;
+constexpr float savedKnob = 0.7f;
+constexpr float otherKnob = 0.2f;
 
 int fail (const juce::String& reason)
 {
@@ -39,15 +42,18 @@ int main (int argc, char** argv)
         knobs += parameter->getName (100).startsWith ("MIDI CC") ? 0 : 1;
     if (knobs < hostedKnobs)
         return fail ("expected 32 knobs, found " + juce::String (knobs));
-    if (plugin->getParameters()[0]->getName (100) != "cutoff")
-        return fail ("the first knob should be named after the starter's first control, got "
-                     + plugin->getParameters()[0]->getName (100));
+    const auto isInstrument = found[0]->isInstrument;
+    const auto controls = isInstrument
+                              ? juce::StringArray { "cutoff", "resonance", "sweep", "attack_ms", "decay_ms", "release_ms", "level" }
+                              : juce::StringArray { "cutoff", "resonance", "wobble", "wobble_hz", "level" };
+    for (int index = 0; index < controls.size(); ++index)
+        if (const auto name = plugin->getParameters()[index]->getName (100); name != controls[index])
+            return fail ("knob " + juce::String (index + 1) + " should be named " + controls[index] + ", got " + name);
 
     plugin->enableAllBuses();
     plugin->prepareToPlay (sampleRate, blockSize);
     juce::AudioBuffer<float> buffer (
         juce::jmax (plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()), blockSize);
-    const auto isInstrument = found[0]->isInstrument;
     auto peak = 0.0f;
     for (int block = 0; block < renderedBlocks; ++block)
     {
@@ -63,9 +69,22 @@ int main (int argc, char** argv)
     if (peak < 0.02f)
         return fail ("the plugin made no sound");
 
+    auto* knob = plugin->getParameters()[0];
+    const auto playBlock = [&]
+    {
+        juce::MidiBuffer midi;
+        plugin->processBlock (buffer, midi);
+    };
     juce::MemoryBlock state;
+    knob->setValue (savedKnob);
+    playBlock();
     plugin->getStateInformation (state);
+    knob->setValue (otherKnob);
+    playBlock();
     plugin->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    playBlock();
+    if (std::abs (knob->getValue() - savedKnob) > 1.0e-4f)
+        return fail ("restoring the state should bring the knob back to 0.7, got " + juce::String (knob->getValue()));
     plugin->releaseResources();
     std::cout << found[0]->name << ": " << (isInstrument ? "instrument" : "effect") << ", " << knobs
               << " parameters, " << plugin->getTotalNumInputChannels() << " in, "
