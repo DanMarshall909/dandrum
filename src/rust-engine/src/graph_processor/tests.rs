@@ -601,14 +601,14 @@ fn dynamics_steady_amplitude(
         &mut state,
         audio_in,
         &vec![0.0; frames],
-        false, // the sidechain is not connected
-        &level(0.5),        // threshold -> -40 dB
-        &level(0.05),       // below ratio -> ~1:1
-        &level(0.1),        // above ratio -> ~5:1
-        &level(0.5),        // attack
-        &level(0.3),        // release
-        &level(0.0),        // knee
-        &level(0.0),        // makeup
+        false,        // the sidechain is not connected
+        &level(0.5),  // threshold -> -40 dB
+        &level(0.05), // below ratio -> ~1:1
+        &level(0.1),  // above ratio -> ~5:1
+        &level(0.5),  // attack
+        &level(0.3),  // release
+        &level(0.0),  // knee
+        &level(0.0),  // makeup
         &level(attack_gain),
         &level(sustain_gain),
         frames,
@@ -5125,9 +5125,10 @@ fn note_to_control_ignores_note_off_from_slid_away_note() {
             .any(|e| matches!(e.event, ScriptEvent::NoteOff { .. })),
         "a stale note-off from a slid-away note must not emit a gate release"
     );
+    let outputs = process_note_to_control(&mut state, &[ntc_note_on(64)], 64);
     assert!(
-        outputs.control["velocity"].iter().all(|&v| v > 0.0),
-        "the gate should stay held after a stale note-off, keeping velocity non-zero"
+        outputs.control["slide"].iter().all(|&slide| slide > 0.5),
+        "the gate stays held after a stale note-off, so the next note slides"
     );
 }
 

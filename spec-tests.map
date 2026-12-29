@@ -499,6 +499,14 @@ AC built-in-modules :: Noise generator module :: Noise module render is reproduc
   fp f7a03debdd58
   todo not yet mapped to a test
 
+AC built-in-modules :: Note-to-control module :: A release keeps its note
+  fp d484289f5aba
+  test rust:note_to_control_tracks_the_held_note_without_realtime_allocation
+
+AC built-in-modules :: Note-to-control module :: No note has played
+  fp bb00d4e5fac8
+  test rust:note_to_control_tracks_the_held_note_without_realtime_allocation
+
 AC built-in-modules :: Note-to-control module :: Note-to-control module in registry
   fp 4df6a5a55526
   todo not yet mapped to a test

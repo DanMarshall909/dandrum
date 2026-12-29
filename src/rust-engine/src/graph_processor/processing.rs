@@ -1041,7 +1041,6 @@ pub(super) fn process_note_to_control(
                     if current_note.map(|n| n == *note).unwrap_or(false) {
                         *gate_active = false;
                         *current_note = None;
-                        *current_velocity = 0.0;
                         *current_slide = false;
                         gate_events.push(BlockEvent {
                             frame_offset: event.frame_offset,
@@ -1052,12 +1051,10 @@ pub(super) fn process_note_to_control(
             }
         }
 
-        if *gate_active {
-            frequency_out[i] = *current_frequency;
-            pitch_ratio_out[i] = *current_pitch_ratio;
-            velocity_out[i] = *current_velocity;
-            slide_out[i] = if *current_slide { 1.0 } else { 0.0 };
-        }
+        frequency_out[i] = *current_frequency;
+        pitch_ratio_out[i] = *current_pitch_ratio;
+        velocity_out[i] = *current_velocity;
+        slide_out[i] = if *current_slide { 1.0 } else { 0.0 };
     }
 
     let mut outputs = ModuleOutputs::empty();

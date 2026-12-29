@@ -25,18 +25,18 @@ examples/patches/drum-kit.yaml	controls-max	master[0] hash=09c2631eed0de8c7 min=
 examples/patches/drums/drum-808-clap.yaml	defaults	left[0] hash=718408d46385a31e min=-1.320840 max=1.543156 sum=-0.023239; right[0] hash=718408d46385a31e min=-1.320840 max=1.543156 sum=-0.023239
 examples/patches/drums/drum-808-clap.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
 examples/patches/drums/drum-808-clap.yaml	controls-max	left[0] hash=3787c08ab308cdb8 min=-4.690890 max=4.221116 sum=0.248585; right[0] hash=3787c08ab308cdb8 min=-4.690890 max=4.221116 sum=0.248585
-examples/patches/drums/drum-808-conga.yaml	defaults	master[0] hash=25a8e153e8e0f75e min=-0.757156 max=0.853971 sum=795.342210; master[1] hash=25a8e153e8e0f75e min=-0.757156 max=0.853971 sum=795.342210
+examples/patches/drums/drum-808-conga.yaml	defaults	master[0] hash=36404d0c88845eb9 min=-0.757156 max=0.853971 sum=62.827511; master[1] hash=36404d0c88845eb9 min=-0.757156 max=0.853971 sum=62.827511
 examples/patches/drums/drum-808-conga.yaml	controls-min	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
-examples/patches/drums/drum-808-conga.yaml	controls-max	master[0] hash=9d89c2508a944052 min=-1.973990 max=1.991019 sum=136.018941; master[1] hash=9d89c2508a944052 min=-1.973990 max=1.991019 sum=136.018941
+examples/patches/drums/drum-808-conga.yaml	controls-max	master[0] hash=25d4178f9081fb0c min=-1.973990 max=1.991019 sum=13.577457; master[1] hash=25d4178f9081fb0c min=-1.973990 max=1.991019 sum=13.577457
 examples/patches/drums/drum-808-cowbell.yaml	defaults	master[0] hash=f68bbad0719c3e3e min=-1.086649 max=1.083345 sum=0.000525; master[1] hash=f68bbad0719c3e3e min=-1.086649 max=1.083345 sum=0.000525
 examples/patches/drums/drum-808-cowbell.yaml	controls-min	master[0] hash=17f8043baa2bf4d7 min=-0.502660 max=0.622368 sum=0.077310; master[1] hash=17f8043baa2bf4d7 min=-0.502660 max=0.622368 sum=0.077310
 examples/patches/drums/drum-808-cowbell.yaml	controls-max	master[0] hash=137ec1116db890fd min=-3.229357 max=3.924385 sum=-0.659363; master[1] hash=137ec1116db890fd min=-3.229357 max=3.924385 sum=-0.659363
 examples/patches/drums/drum-808-snare.yaml	defaults	left[0] hash=6c79434d9c732860 min=-1.320194 max=1.279879 sum=-0.731161; right[0] hash=6c79434d9c732860 min=-1.320194 max=1.279879 sum=-0.731161
 examples/patches/drums/drum-808-snare.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
 examples/patches/drums/drum-808-snare.yaml	controls-max	left[0] hash=111db1967d2692bd min=-3.700290 max=3.555958 sum=0.300439; right[0] hash=111db1967d2692bd min=-3.700290 max=3.555958 sum=0.300439
-examples/patches/drums/drum-808-tom.yaml	defaults	master[0] hash=ed491f9ce47bc2bb min=-0.837170 max=0.879943 sum=-736.702185; master[1] hash=ed491f9ce47bc2bb min=-0.837170 max=0.879943 sum=-736.702185
+examples/patches/drums/drum-808-tom.yaml	defaults	master[0] hash=d248bb84506510a4 min=-0.837170 max=0.879943 sum=44.868596; master[1] hash=d248bb84506510a4 min=-0.837170 max=0.879943 sum=44.868596
 examples/patches/drums/drum-808-tom.yaml	controls-min	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
-examples/patches/drums/drum-808-tom.yaml	controls-max	master[0] hash=d235be852cffc55d min=-1.989919 max=1.996511 sum=108.535340; master[1] hash=d235be852cffc55d min=-1.989919 max=1.996511 sum=108.535340
+examples/patches/drums/drum-808-tom.yaml	controls-max	master[0] hash=58d1baf04f3e6153 min=-1.989919 max=1.996511 sum=73.604995; master[1] hash=58d1baf04f3e6153 min=-1.989919 max=1.996511 sum=73.604995
 examples/patches/drums/drum-909-clap.yaml	defaults	left[0] hash=fc831901ad571a5a min=-1.355060 max=1.273596 sum=0.002146; right[0] hash=fc831901ad571a5a min=-1.355060 max=1.273596 sum=0.002146
 examples/patches/drums/drum-909-clap.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
 examples/patches/drums/drum-909-clap.yaml	controls-max	left[0] hash=38ec2afab446c20d min=-4.377743 max=4.355796 sum=-0.016737; right[0] hash=38ec2afab446c20d min=-4.377743 max=4.355796 sum=-0.016737
@@ -49,18 +49,18 @@ examples/patches/drums/drum-909-hat-closed.yaml	controls-max	left[0] hash=385e62
 examples/patches/drums/drum-909-hat-open.yaml	defaults	left[0] hash=89d796532aaee57d min=-0.799976 max=0.799976 sum=0.964282; right[0] hash=89d796532aaee57d min=-0.799976 max=0.799976 sum=0.964282
 examples/patches/drums/drum-909-hat-open.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
 examples/patches/drums/drum-909-hat-open.yaml	controls-max	left[0] hash=41190c1349047433 min=-1.999939 max=1.999939 sum=2.410706; right[0] hash=41190c1349047433 min=-1.999939 max=1.999939 sum=2.410706
-examples/patches/drums/drum-909-kick.yaml	defaults	master[0] hash=48b55a53de25058d min=-0.952750 max=0.985066 sum=95.741180; master[1] hash=48b55a53de25058d min=-0.952750 max=0.985066 sum=95.741180
+examples/patches/drums/drum-909-kick.yaml	defaults	master[0] hash=0bd240272897fa5c min=-0.952750 max=0.985066 sum=26.719971; master[1] hash=0bd240272897fa5c min=-0.952750 max=0.985066 sum=26.719971
 examples/patches/drums/drum-909-kick.yaml	controls-min	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
-examples/patches/drums/drum-909-kick.yaml	controls-max	master[0] hash=c893bb8572de4cbf min=-1.992988 max=1.995999 sum=149.582760; master[1] hash=c893bb8572de4cbf min=-1.992988 max=1.995999 sum=149.582760
+examples/patches/drums/drum-909-kick.yaml	controls-max	master[0] hash=1c47d0c783f1aedf min=-1.992988 max=1.995999 sum=75.637833; master[1] hash=1c47d0c783f1aedf min=-1.992988 max=1.995999 sum=75.637833
 examples/patches/drums/drum-909-ride.yaml	defaults	left[0] hash=d21702d2bac67187 min=-0.648453 max=0.635187 sum=6.632289; right[0] hash=d21702d2bac67187 min=-0.648453 max=0.635187 sum=6.632289
 examples/patches/drums/drum-909-ride.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
 examples/patches/drums/drum-909-ride.yaml	controls-max	left[0] hash=c7574998072e30c4 min=-1.852722 max=1.814819 sum=18.949402; right[0] hash=c7574998072e30c4 min=-1.852722 max=1.814819 sum=18.949402
-examples/patches/drums/drum-909-snare.yaml	defaults	left[0] hash=ca18c609bbac8b2e min=-1.287247 max=1.245102 sum=-9.409221; right[0] hash=ca18c609bbac8b2e min=-1.287247 max=1.245102 sum=-9.409221
+examples/patches/drums/drum-909-snare.yaml	defaults	left[0] hash=e3356f57e4b9837d min=-1.287247 max=1.245102 sum=-4.311031; right[0] hash=e3356f57e4b9837d min=-1.287247 max=1.245102 sum=-4.311031
 examples/patches/drums/drum-909-snare.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
-examples/patches/drums/drum-909-snare.yaml	controls-max	left[0] hash=31c002ce2005b798 min=-2.779236 max=3.000702 sum=-393.777808; right[0] hash=31c002ce2005b798 min=-2.779236 max=3.000702 sum=-393.777808
-examples/patches/drums/drum-909-tom.yaml	defaults	master[0] hash=b43413fcb357e291 min=-0.834194 max=0.878751 sum=147.732131; master[1] hash=b43413fcb357e291 min=-0.834194 max=0.878751 sum=147.732131
+examples/patches/drums/drum-909-snare.yaml	controls-max	left[0] hash=971d045b190b76fa min=-2.779236 max=3.000702 sum=3.821508; right[0] hash=971d045b190b76fa min=-2.779236 max=3.000702 sum=3.821508
+examples/patches/drums/drum-909-tom.yaml	defaults	master[0] hash=da9e8741e9c0645b min=-0.834194 max=0.878751 sum=43.806118; master[1] hash=da9e8741e9c0645b min=-0.834194 max=0.878751 sum=43.806118
 examples/patches/drums/drum-909-tom.yaml	controls-min	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
-examples/patches/drums/drum-909-tom.yaml	controls-max	master[0] hash=25c106066461d233 min=-1.987930 max=1.995846 sum=99.890075; master[1] hash=25c106066461d233 min=-1.987930 max=1.995846 sum=99.890075
+examples/patches/drums/drum-909-tom.yaml	controls-max	master[0] hash=2298410b1b7a67f4 min=-1.987930 max=1.995846 sum=66.874988; master[1] hash=2298410b1b7a67f4 min=-1.987930 max=1.995846 sum=66.874988
 examples/patches/echo-demo.yaml	defaults	master[0] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000; master[1] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000
 examples/patches/echo-demo.yaml	controls-min	master[0] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000; master[1] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000
 examples/patches/echo-demo.yaml	controls-max	master[0] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000; master[1] hash=bab6ca84f29a3325 min=-0.250000 max=0.242188 sum=-48.000000
@@ -103,21 +103,21 @@ examples/patches/module-echo.yaml	controls-max	master[0] hash=bab6ca84f29a3325 m
 examples/patches/module-hidden-internals.yaml	defaults	master[0] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909; master[1] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909
 examples/patches/module-hidden-internals.yaml	controls-min	master[0] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909; master[1] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909
 examples/patches/module-hidden-internals.yaml	controls-max	master[0] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909; master[1] hash=c2e28a29aabaa0f3 min=-1.674336 max=1.470442 sum=-23.629909
-examples/patches/module-impulse-layer.yaml	defaults	left[0] hash=272434fbd38a83ef min=-1.405346 max=1.614323 sum=-58.494755; right[0] hash=272434fbd38a83ef min=-1.405346 max=1.614323 sum=-58.494755
-examples/patches/module-impulse-layer.yaml	controls-min	left[0] hash=272434fbd38a83ef min=-1.405346 max=1.614323 sum=-58.494755; right[0] hash=272434fbd38a83ef min=-1.405346 max=1.614323 sum=-58.494755
-examples/patches/module-impulse-layer.yaml	controls-max	left[0] hash=272434fbd38a83ef min=-1.405346 max=1.614323 sum=-58.494755; right[0] hash=272434fbd38a83ef min=-1.405346 max=1.614323 sum=-58.494755
-examples/patches/module-impulse-noise.yaml	defaults	left[0] hash=995e65041a61db88 min=-0.074416 max=0.042755 sum=-135.385856; right[0] hash=995e65041a61db88 min=-0.074416 max=0.042755 sum=-135.385856
-examples/patches/module-impulse-noise.yaml	controls-min	left[0] hash=995e65041a61db88 min=-0.074416 max=0.042755 sum=-135.385856; right[0] hash=995e65041a61db88 min=-0.074416 max=0.042755 sum=-135.385856
-examples/patches/module-impulse-noise.yaml	controls-max	left[0] hash=995e65041a61db88 min=-0.074416 max=0.042755 sum=-135.385856; right[0] hash=995e65041a61db88 min=-0.074416 max=0.042755 sum=-135.385856
-examples/patches/module-impulse-tone.yaml	defaults	master[0] hash=ecf627357ef26fb5 min=-1.410995 max=1.571415 sum=5.735011; master[1] hash=ecf627357ef26fb5 min=-1.410995 max=1.571415 sum=5.735011
-examples/patches/module-impulse-tone.yaml	controls-min	master[0] hash=ecf627357ef26fb5 min=-1.410995 max=1.571415 sum=5.735011; master[1] hash=ecf627357ef26fb5 min=-1.410995 max=1.571415 sum=5.735011
-examples/patches/module-impulse-tone.yaml	controls-max	master[0] hash=ecf627357ef26fb5 min=-1.410995 max=1.571415 sum=5.735011; master[1] hash=ecf627357ef26fb5 min=-1.410995 max=1.571415 sum=5.735011
+examples/patches/module-impulse-layer.yaml	defaults	left[0] hash=b4b746db670aceb6 min=-1.850733 max=1.629073 sum=54.864359; right[0] hash=b4b746db670aceb6 min=-1.850733 max=1.629073 sum=54.864359
+examples/patches/module-impulse-layer.yaml	controls-min	left[0] hash=b4b746db670aceb6 min=-1.850733 max=1.629073 sum=54.864359; right[0] hash=b4b746db670aceb6 min=-1.850733 max=1.629073 sum=54.864359
+examples/patches/module-impulse-layer.yaml	controls-max	left[0] hash=b4b746db670aceb6 min=-1.850733 max=1.629073 sum=54.864359; right[0] hash=b4b746db670aceb6 min=-1.850733 max=1.629073 sum=54.864359
+examples/patches/module-impulse-noise.yaml	defaults	left[0] hash=63e022503e239615 min=-0.115875 max=0.044728 sum=-197.271728; right[0] hash=63e022503e239615 min=-0.115875 max=0.044728 sum=-197.271728
+examples/patches/module-impulse-noise.yaml	controls-min	left[0] hash=63e022503e239615 min=-0.115875 max=0.044728 sum=-197.271728; right[0] hash=63e022503e239615 min=-0.115875 max=0.044728 sum=-197.271728
+examples/patches/module-impulse-noise.yaml	controls-max	left[0] hash=63e022503e239615 min=-0.115875 max=0.044728 sum=-197.271728; right[0] hash=63e022503e239615 min=-0.115875 max=0.044728 sum=-197.271728
+examples/patches/module-impulse-tone.yaml	defaults	master[0] hash=a4aebd08b044933d min=-1.873982 max=1.648480 sum=-46.486402; master[1] hash=a4aebd08b044933d min=-1.873982 max=1.648480 sum=-46.486402
+examples/patches/module-impulse-tone.yaml	controls-min	master[0] hash=a4aebd08b044933d min=-1.873982 max=1.648480 sum=-46.486402; master[1] hash=a4aebd08b044933d min=-1.873982 max=1.648480 sum=-46.486402
+examples/patches/module-impulse-tone.yaml	controls-max	master[0] hash=a4aebd08b044933d min=-1.873982 max=1.648480 sum=-46.486402; master[1] hash=a4aebd08b044933d min=-1.873982 max=1.648480 sum=-46.486402
 examples/patches/module-reverb.yaml	defaults	master[0] hash=d256c2313696bb6d min=-0.490054 max=0.353893 sum=-724.734666; master[1] hash=c9f58a4d1241f2fe min=-0.320204 max=0.360488 sum=-686.534931
 examples/patches/module-reverb.yaml	controls-min	master[0] hash=d256c2313696bb6d min=-0.490054 max=0.353893 sum=-724.734666; master[1] hash=c9f58a4d1241f2fe min=-0.320204 max=0.360488 sum=-686.534931
 examples/patches/module-reverb.yaml	controls-max	master[0] hash=d256c2313696bb6d min=-0.490054 max=0.353893 sum=-724.734666; master[1] hash=c9f58a4d1241f2fe min=-0.320204 max=0.360488 sum=-686.534931
-examples/patches/module-velocity-vca.yaml	defaults	master[0] hash=e2e0a31b50c7357d min=-1.191312 max=1.399362 sum=-31.992048; master[1] hash=e2e0a31b50c7357d min=-1.191312 max=1.399362 sum=-31.992048
-examples/patches/module-velocity-vca.yaml	controls-min	master[0] hash=e2e0a31b50c7357d min=-1.191312 max=1.399362 sum=-31.992048; master[1] hash=e2e0a31b50c7357d min=-1.191312 max=1.399362 sum=-31.992048
-examples/patches/module-velocity-vca.yaml	controls-max	master[0] hash=e2e0a31b50c7357d min=-1.191312 max=1.399362 sum=-31.992048; master[1] hash=e2e0a31b50c7357d min=-1.191312 max=1.399362 sum=-31.992048
+examples/patches/module-velocity-vca.yaml	defaults	master[0] hash=7c7fa3438c419f12 min=-1.318375 max=1.157828 sum=-18.606232; master[1] hash=7c7fa3438c419f12 min=-1.318375 max=1.157828 sum=-18.606232
+examples/patches/module-velocity-vca.yaml	controls-min	master[0] hash=7c7fa3438c419f12 min=-1.318375 max=1.157828 sum=-18.606232; master[1] hash=7c7fa3438c419f12 min=-1.318375 max=1.157828 sum=-18.606232
+examples/patches/module-velocity-vca.yaml	controls-max	master[0] hash=7c7fa3438c419f12 min=-1.318375 max=1.157828 sum=-18.606232; master[1] hash=7c7fa3438c419f12 min=-1.318375 max=1.157828 sum=-18.606232
 examples/patches/polyphonic-chords.yaml	defaults	left[0] hash=da33fd41e7c8267d min=-2.564719 max=2.597511 sum=-108.122137
 examples/patches/polyphonic-chords.yaml	controls-min	left[0] hash=da33fd41e7c8267d min=-2.564719 max=2.597511 sum=-108.122137
 examples/patches/polyphonic-chords.yaml	controls-max	left[0] hash=da33fd41e7c8267d min=-2.564719 max=2.597511 sum=-108.122137
@@ -145,18 +145,18 @@ examples/patches/script-velocity-map.yaml	controls-max	velocity[0] hash=66ada9fc
 examples/patches/short-tune-with-delay.yaml	defaults	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
 examples/patches/short-tune-with-delay.yaml	controls-min	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
 examples/patches/short-tune-with-delay.yaml	controls-max	master[0] hash=940e69aa2554c653 min=-1.863242 max=1.838140 sum=-81.616627
-examples/patches/synthetic-808-kick.yaml	defaults	master[0] hash=fba72ba2c7ba3290 min=-0.333109 max=1.204430 sum=-780.446899; master[1] hash=fba72ba2c7ba3290 min=-0.333109 max=1.204430 sum=-780.446899
-examples/patches/synthetic-808-kick.yaml	controls-min	master[0] hash=5858a5a1e9539b2a min=-0.072336 max=0.054528 sum=-59.697539; master[1] hash=5858a5a1e9539b2a min=-0.072336 max=0.054528 sum=-59.697539
-examples/patches/synthetic-808-kick.yaml	controls-max	master[0] hash=af80096d2c942416 min=-0.411996 max=1.218374 sum=-1023.878053; master[1] hash=af80096d2c942416 min=-0.411996 max=1.218374 sum=-1023.878053
+examples/patches/synthetic-808-kick.yaml	defaults	master[0] hash=16f5b09b0590fabc min=-0.166775 max=1.204430 sum=-62.788134; master[1] hash=16f5b09b0590fabc min=-0.166775 max=1.204430 sum=-62.788134
+examples/patches/synthetic-808-kick.yaml	controls-min	master[0] hash=21c0792fb55f03e8 min=-0.072336 max=0.054528 sum=-23.256030; master[1] hash=21c0792fb55f03e8 min=-0.072336 max=0.054528 sum=-23.256030
+examples/patches/synthetic-808-kick.yaml	controls-max	master[0] hash=9aeecc2dd99606ea min=-0.179055 max=1.218374 sum=-64.534579; master[1] hash=9aeecc2dd99606ea min=-0.179055 max=1.218374 sum=-64.534579
 examples/patches/synthetic-hats.yaml	defaults	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-hats.yaml	controls-min	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-hats.yaml	controls-max	left[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558; right[0] hash=7255ef903e732399 min=-1.988921 max=1.980010 sum=-122.477558
 examples/patches/synthetic-snare.yaml	defaults	left[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754; right[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754
 examples/patches/synthetic-snare.yaml	controls-min	left[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754; right[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754
 examples/patches/synthetic-snare.yaml	controls-max	left[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754; right[0] hash=0def5674b3142679 min=-1.934802 max=1.917397 sum=74.154754
-examples/patches/tb303-acid.yaml	defaults	master[0] hash=b01e79136364318a min=-0.277001 max=0.254032 sum=-2.564272; master[1] hash=b01e79136364318a min=-0.277001 max=0.254032 sum=-2.564272
-examples/patches/tb303-acid.yaml	controls-min	master[0] hash=90eeca4ec4cf970c min=-0.020481 max=0.000000 sum=-60.565484; master[1] hash=90eeca4ec4cf970c min=-0.020481 max=0.000000 sum=-60.565484
-examples/patches/tb303-acid.yaml	controls-max	master[0] hash=a43d047f42d63387 min=-0.426349 max=0.336854 sum=-11.561840; master[1] hash=a43d047f42d63387 min=-0.426349 max=0.336854 sum=-11.561840
+examples/patches/tb303-acid.yaml	defaults	master[0] hash=58077d1347ace376 min=-0.277001 max=0.254032 sum=3.724223; master[1] hash=58077d1347ace376 min=-0.277001 max=0.254032 sum=3.724223
+examples/patches/tb303-acid.yaml	controls-min	master[0] hash=ec2e8b1fc831a2d0 min=-0.020481 max=0.000000 sum=-60.591911; master[1] hash=ec2e8b1fc831a2d0 min=-0.020481 max=0.000000 sum=-60.591911
+examples/patches/tb303-acid.yaml	controls-max	master[0] hash=5dd3eeebc25347f2 min=-0.426349 max=0.336854 sum=-3.405369; master[1] hash=5dd3eeebc25347f2 min=-0.426349 max=0.336854 sum=-3.405369
 spikes/filter-ui/filter.yaml	defaults	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-min	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-max	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622

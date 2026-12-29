@@ -1012,7 +1012,6 @@ pub(super) fn process_note_to_control_state(
                 ScriptEvent::NoteOff { note } if *current_note == Some(*note) => {
                     *gate_active = false;
                     *current_note = None;
-                    *current_velocity = 0.0;
                     *current_slide = false;
                     let _ = gate_output.push_at(event.event.clone(), event.frame_offset);
                 }
@@ -1029,7 +1028,7 @@ pub(super) fn process_note_to_control_state(
         .enumerate()
         {
             context
-                .set_output_sample(channel, frame, if *gate_active { value } else { 0.0 })
+                .set_output_sample(channel, frame, value)
                 .expect("note_to_control output buffer is present in a supported arena step");
         }
     }

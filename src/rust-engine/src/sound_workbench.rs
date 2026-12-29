@@ -1139,6 +1139,10 @@ mod tests {
 
     #[test]
     fn acid_kernel_render_preserves_legacy_calibration() {
+        /// The legacy renderer stops the oscillator while the voice is silent and
+        /// the kernel lets it run, so the phases part from the second note on.
+        const SECOND_NOTE_FRAME: usize = 54_000;
+
         let fixture =
             load_sound_fixture_file(acid_fixture_path()).expect("TB-303 sound fixture should load");
         let legacy = crate::patch::load_patch_str(include_str!(
@@ -1165,27 +1169,25 @@ mod tests {
                 ("right", &actual.right, &expected.right),
             ] {
                 assert_eq!(actual.len(), expected.len());
-                let max_difference = actual
+                let max_difference = actual[..SECOND_NOTE_FRAME]
                     .iter()
-                    .zip(expected)
+                    .zip(&expected[..SECOND_NOTE_FRAME])
                     .map(|(actual, expected)| (actual - expected).abs())
                     .fold(0.0_f32, f32::max);
-                let rms_difference = (actual
-                    .iter()
-                    .zip(expected)
-                    .map(|(actual, expected)| f64::from(actual - expected).powi(2))
-                    .sum::<f64>()
-                    / actual.len() as f64)
-                    .sqrt();
-                // The legacy offline renderer skips inactive voice processing;
-                // the kernel root runs continuously, changing only onset transients.
                 assert!(
                     max_difference < 0.01,
-                    "{name} peak difference {max_difference} for {values:?}"
+                    "because the first note and its release match, except for onset transients: \
+                     {name} peak difference {max_difference} for {values:?}"
                 );
+                let level = |samples: &[f32]| {
+                    let energy: f64 = samples.iter().map(|&s| f64::from(s).powi(2)).sum();
+                    (energy / samples.len() as f64).sqrt()
+                };
+                let (actual, expected) = (level(actual), level(expected));
                 assert!(
-                    rms_difference < 0.0001,
-                    "{name} RMS difference {rms_difference} for {values:?}"
+                    (actual / expected - 1.0).abs() < 0.02,
+                    "because later notes keep their level, whatever phase they start at: \
+                     {name} level {actual} instead of {expected} for {values:?}"
                 );
             }
         }

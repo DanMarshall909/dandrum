@@ -610,7 +610,8 @@ fn poly_note_to_control_renders_and_releases_without_allocation() {
     assert!(
         outputs[0]
             .iter()
-            .all(|channel| channel.iter().all(|sample| *sample == 0.0))
+            .all(|channel| channel.iter().any(|sample| sample.abs() > 0.001)),
+        "the envelope's release is heard after the note ends"
     );
 }
 
@@ -2163,6 +2164,10 @@ fn note_to_control_tracks_the_held_note_without_realtime_allocation() {
     let ratio = |frequency: f32| frequency / crate::oscillator::OSCILLATOR_BASE_HZ;
 
     let allocations = count_current_thread_allocations(|| {
+        render_block(&mut processor, &mut outputs);
+        for control in &outputs[..4] {
+            assert_eq!(control[0], [0.0; 4], "no note has played yet");
+        }
         processor.note_on(69, 127);
         render_block(&mut processor, &mut outputs);
         assert_eq!(outputs[0][0], [440.0; 4]);
@@ -2180,12 +2185,22 @@ fn note_to_control_tracks_the_held_note_without_realtime_allocation() {
         assert_eq!(outputs[0][0], [880.0; 4], "a released old note is ignored");
         processor.note_off(81);
         render_block(&mut processor, &mut outputs);
-        assert_eq!(outputs[0][0], [0.0; 4]);
-        assert_eq!(outputs[2][0], [0.0; 4]);
+        assert_eq!(outputs[0][0], [880.0; 4], "the release keeps its pitch");
+        assert_eq!(
+            outputs[1][0],
+            [ratio(880.0); 4],
+            "the release keeps its pitch"
+        );
+        assert_eq!(outputs[2][0], [1.0; 4], "the release keeps its velocity");
+        assert_eq!(outputs[3][0], [0.0; 4], "a release does not slide");
         assert_eq!(outputs[4][0], [1.0, 0.0, 0.0, 0.0], "gate closes");
         processor.note_on(69, 127);
         render_block(&mut processor, &mut outputs);
         processor.reset();
+        render_block(&mut processor, &mut outputs);
+        for control in &outputs[..4] {
+            assert_eq!(control[0], [0.0; 4], "no note has played since the reset");
+        }
         processor.note_on(81, 127);
         render_block(&mut processor, &mut outputs);
         assert_eq!(outputs[3][0], [0.0; 4], "reset closes the gate");
@@ -3052,12 +3067,12 @@ module_definitions:
       - {{ name: held_pitch, direction: output, signal: control, channels: 1, maps_from: pitch.value }}
       - {{ name: velocity, direction: output, signal: control, channels: 1, maps_from: velocity.sum }}
     modules:
-      - {{ id: note, type: note_to_control }}
+      - {{ id: held, type: adsr, defaults: {{ attack: 0, decay: 0, sustain: 1, release: 0 }} }}
       - {{ id: pitch, type: control_multiply }}
       - {{ id: velocity, type: control_mixer }}
     connections:
-      - {{ from: voice.gate, to: note.events }}
-      - {{ from: note.velocity, to: pitch.base }}
+      - {{ from: voice.gate, to: held.gate }}
+      - {{ from: held.value, to: pitch.base }}
       - {{ from: voice.note, to: pitch.factor }}
       - {{ from: voice.velocity, to: velocity.inputs }}
   - type: router
@@ -3229,7 +3244,7 @@ fn a_scripted_note_takes_over_a_voice_at_its_own_frame() {
             EMIT_A_GAP,
             &[],
             vec![(0, 1.0), (10, 0.0), (30, 2.0)],
-            "a released note keeps its pitch until the next one",
+            "a released note is silent until the next one",
         ),
         (
             HELD_PITCH,
