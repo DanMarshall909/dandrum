@@ -221,7 +221,7 @@ with defaults of `0.0`, `0.5` and `0.0`: no drive, no offset and the `tanh` curv
 
 ### Requirement: A connected sidechain drives the dynamics processor
 
-In the feed-forward topology, a `dynamics-processor` whose `sidechain_in` is fed by a module or the host, directly or through the ports of enclosing definitions and voices, SHALL measure that level on every frame, silence included. An unfed `sidechain_in` SHALL measure its default, or the audio input when that default is 0.0. The feedback topology measures the module's own output and SHALL ignore the sidechain.
+In the feed-forward topology, a `dynamics-processor` whose `sidechain_in` is fed by a module or the host, directly or through the ports of enclosing definitions and voices, SHALL measure that level on every frame, silence included. An unfed `sidechain_in` SHALL measure its default (the default of the voice's port, if it is mapped to one), or the audio input when that default is 0.0. The feedback topology measures the module's own output and SHALL ignore the sidechain.
 
 #### Scenario: A silent sidechain does not compress
 

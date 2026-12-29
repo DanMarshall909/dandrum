@@ -16,5 +16,8 @@
 ## 3. Verification
 
 - [x] 3.1 Sync the delta specs and map their scenarios in `spec-tests.map`.
-- [ ] 3.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
-- [ ] 3.3 Independent completion review PASS, push, update #62.
+- [x] 3.2 Run cargo test, clippy, coverage gate, realtime-safety, spec-coverage, CMake build and CTest.
+- [x] 3.3 Independent completion review PASS, push, update #62.
+      Review FAIL on 7d4d4bfd: an uncabled sidechain port of a `poly` voice counted as connected. PASS on c2b9445b; its
+      one wording finding is applied here, with no code change. CTest fails only `slint-library-inventory` and
+      `trigger-native-ui`, as before.
