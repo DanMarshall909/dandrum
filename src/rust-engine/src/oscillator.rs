@@ -1,6 +1,9 @@
 use std::f32::consts::TAU;
 
-use crate::builtins::{WAVEFORM_SAW, WAVEFORM_SINE, WAVEFORM_SQUARE, WAVEFORM_TRIANGLE};
+use crate::builtins::{
+    PHASE_MODE_FREE, PHASE_MODE_RETRIGGER, WAVEFORM_SAW, WAVEFORM_SINE, WAVEFORM_SQUARE,
+    WAVEFORM_TRIANGLE,
+};
 
 /// Reference frequency (Hz) produced by the oscillator when its `pitch` input
 /// carries a ratio of `1.0`. A drum body oscillator tunes itself by driving this
@@ -50,6 +53,27 @@ impl Waveform {
     }
 }
 
+/// What a new note does to an oscillator's phase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhaseMode {
+    /// Start it at the `phase` input.
+    Retrigger,
+    /// Leave it running from the voice's previous note.
+    Free,
+}
+
+impl PhaseMode {
+    pub const DEFAULT: Self = Self::Retrigger;
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            PHASE_MODE_RETRIGGER => Some(Self::Retrigger),
+            PHASE_MODE_FREE => Some(Self::Free),
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +83,15 @@ mod tests {
         assert!(
             Waveform::from_str("noise").is_none(),
             "only declared oscillator waveforms should parse"
+        );
+    }
+
+    #[test]
+    fn phase_mode_names_parse_and_others_are_rejected() {
+        assert_eq!(
+            [PHASE_MODE_RETRIGGER, PHASE_MODE_FREE, "sync"].map(PhaseMode::from_str),
+            [Some(PhaseMode::Retrigger), Some(PhaseMode::Free), None],
+            "only declared phase modes should parse"
         );
     }
 

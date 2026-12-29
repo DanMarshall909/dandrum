@@ -396,7 +396,7 @@ impl PerModuleState {
                 }
             }
             ModuleKind::Oscillator => {
-                let CompiledConstruction::Oscillator { waveform } = construction else {
+                let CompiledConstruction::Oscillator { waveform, .. } = construction else {
                     panic!("oscillator module {module_id} has mismatched construction data")
                 };
                 PerModuleState::Oscillator {

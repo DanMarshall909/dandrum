@@ -1,4 +1,5 @@
-//! Oscillator: a free-running waveform whose phase survives voice reuse.
+//! Oscillator: a waveform that starts each note at its `phase` input, or runs
+//! free across notes.
 
 use crate::compiled_patch::CompiledConstruction;
 use crate::graph_processor::arena_processing;
@@ -6,6 +7,12 @@ use crate::graph_processor::module_runtime::{ModuleBindContext, ModuleRuntime};
 use crate::graph_processor::process_context::ProcessContext;
 use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, PreparedStepExecutor};
 use crate::graph_processor::render_plan::RenderStep;
+use crate::kernel::builtins::OSCILLATOR_PHASE_DEFAULT;
+use crate::oscillator::PhaseMode;
+
+/// `pitch` and `phase`.
+const INPUTS: usize = 2;
+const PHASE_INPUT: usize = 1;
 
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
@@ -15,24 +22,31 @@ pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
 };
 
 fn supports_step(step: &RenderStep) -> bool {
-    step.input_buffers.len() <= 1 && !step.output_buffers.is_empty()
+    step.input_buffers.len() <= INPUTS && !step.output_buffers.is_empty()
 }
 
 fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
-    let CompiledConstruction::Oscillator { waveform } = &context.node.construction else {
+    let CompiledConstruction::Oscillator {
+        waveform,
+        phase_mode,
+    } = &context.node.construction
+    else {
         context.construction_mismatch()
     };
     Box::new(OscillatorStepExecutor {
-        phase: 0.0,
+        phase: None,
         sample_rate: context.sample_rate,
         waveform: *waveform,
+        phase_mode: *phase_mode,
     })
 }
 
 struct OscillatorStepExecutor {
-    phase: f32,
+    /// `None` until the next frame reads the `phase` input.
+    phase: Option<f32>,
     sample_rate: f32,
     waveform: crate::oscillator::Waveform,
+    phase_mode: PhaseMode,
 }
 
 impl PreparedStepExecutor for OscillatorStepExecutor {
@@ -43,15 +57,26 @@ impl PreparedStepExecutor for OscillatorStepExecutor {
             &step.output_buffers,
             context.frames,
         );
+        let phase = self.phase.get_or_insert_with(|| {
+            process_context
+                .input_sample(PHASE_INPUT, 0, OSCILLATOR_PHASE_DEFAULT as f32)
+                .rem_euclid(1.0)
+        });
         arena_processing::process_oscillator_state(
-            &mut self.phase,
+            phase,
             self.sample_rate,
             self.waveform,
             &mut process_context,
         );
     }
 
+    fn reset_voice(&mut self) {
+        if self.phase_mode == PhaseMode::Retrigger {
+            self.phase = None;
+        }
+    }
+
     fn reset_all(&mut self) {
-        self.phase = 0.0;
+        self.phase = None;
     }
 }

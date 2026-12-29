@@ -3028,14 +3028,22 @@ AC state-reset :: The engine SHALL provide an explicit reset that clears all sta
   test rust:engine_reset_stops_voices_and_clears_global_reverb_tail
   test rust:engine_reset_retires_kernel_poly_voices_and_allows_a_new_note
 
+AC state-reset :: Voice-scoped module state SHALL be reset on note retrigger :: A free-running oscillator keeps its phase until engine reset
+  fp 51b9654f4e38
+  test rust:stolen_free_running_oscillator_continues_phase_until_engine_reset
+
+AC state-reset :: Voice-scoped module state SHALL be reset on note retrigger :: A note starts an oscillator at its phase
+  fp 4d3a16167aee
+  test rust:every_note_starts_an_oscillator_at_its_phase
+
+AC state-reset :: Voice-scoped module state SHALL be reset on note retrigger :: An oscillator reads its phase only when a note starts
+  fp fd6d2a530a24
+  test rust:an_oscillator_reads_its_phase_only_when_a_note_starts
+
 AC state-reset :: Voice-scoped module state SHALL be reset on note retrigger :: Global effect tails are not reset by note activity
   fp 6d18c024fe4a
   test rust:accepted_note_on_adds_to_global_reverb_without_erasing_earlier_tail
   test rust:rejected_note_on_and_note_off_leave_global_reverb_tail_unchanged
-
-AC state-reset :: Voice-scoped module state SHALL be reset on note retrigger :: Oscillator phase remains free-running until engine reset
-  fp 05ee35547b1a
-  test rust:stolen_kernel_poly_oscillator_continues_phase_until_engine_reset
 
 AC state-reset :: Voice-scoped module state SHALL be reset on note retrigger :: Retriggered resonant filter starts clean
   fp d46230fdf90b

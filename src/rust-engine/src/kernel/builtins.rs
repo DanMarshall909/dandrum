@@ -34,11 +34,11 @@ use crate::builtins::{
     FILTER_ALGORITHM_PARAMETER, FILTER_COMB_TYPE_PARAMETER, FILTER_MODE_HIGHPASS,
     FILTER_MODE_LOWPASS, FILTER_MODE_PARAMETER, FILTER_MODE_PEAKING, INTERPOLATION_CUBIC,
     INTERPOLATION_LINEAR, INTERPOLATION_PARAMETER, NOISE_DEFAULT_SEED, NOISE_SEED_PARAMETER,
-    SCRIPT_LANGUAGE_PARAMETER, SCRIPT_LANGUAGE_RHAI, SCRIPT_SOURCE_PARAMETER,
-    SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_GATE,
-    SPECTRAL_MODE_PARAMETER, SPECTRAL_MODE_PASSTHROUGH, SPECTRAL_WINDOW_HANN,
-    SPECTRAL_WINDOW_PARAMETER, STEPS_PARAMETER, WAVEFORM_PARAMETER, WAVEFORM_SAW, WAVEFORM_SINE,
-    WAVEFORM_SQUARE, WAVEFORM_TRIANGLE,
+    PHASE_MODE_FREE, PHASE_MODE_PARAMETER, PHASE_MODE_RETRIGGER, SCRIPT_LANGUAGE_PARAMETER,
+    SCRIPT_LANGUAGE_RHAI, SCRIPT_SOURCE_PARAMETER, SPECTRAL_DEFAULT_FFT_SIZE,
+    SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_GATE, SPECTRAL_MODE_PARAMETER,
+    SPECTRAL_MODE_PASSTHROUGH, SPECTRAL_WINDOW_HANN, SPECTRAL_WINDOW_PARAMETER, STEPS_PARAMETER,
+    WAVEFORM_PARAMETER, WAVEFORM_SAW, WAVEFORM_SINE, WAVEFORM_SQUARE, WAVEFORM_TRIANGLE,
 };
 use crate::convolution::Convolution;
 use crate::graph::SignalType;
@@ -60,6 +60,8 @@ pub const ADSR_ATTACK_DEFAULT_MS: f64 = 5.0;
 pub const ADSR_DECAY_DEFAULT_MS: f64 = 30.0;
 pub const ADSR_SUSTAIN_DEFAULT: f64 = 0.7;
 pub const ADSR_RELEASE_DEFAULT_MS: f64 = 200.0;
+/// Default of `oscillator.phase`: the start of the waveform.
+pub const OSCILLATOR_PHASE_DEFAULT: f64 = 0.0;
 /// Default of `filter.cutoff`: 400 Hz on the shared cutoff curve, which is
 /// `ln(400 / 20) / ln(20_000 / 20)`.
 pub const FILTER_CUTOFF_DEFAULT: f64 = 0.433_676_665;
@@ -214,6 +216,11 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     WAVEFORM_SQUARE,
                 ],
             ))
+            .with_static_param(enum_param(
+                PHASE_MODE_PARAMETER,
+                PHASE_MODE_RETRIGGER,
+                &[PHASE_MODE_RETRIGGER, PHASE_MODE_FREE],
+            ))
             .with_port(tunable(
                 ports::PITCH,
                 1.0,
@@ -221,6 +228,7 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 64.0,
                 ControlDefault::UNIT_RATIO,
             ))
+            .with_port(latched(normalized(ports::PHASE, OSCILLATOR_PHASE_DEFAULT)))
             .with_port(poly_audio_out(ports::AUDIO)),
         channel_primitive(names::GAIN)
             .with_port(poly_audio_in(ports::AUDIO_IN))

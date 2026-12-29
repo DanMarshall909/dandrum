@@ -805,3 +805,105 @@ fn silence_does_not_retire_a_voice_that_reports_when_it_is_done() {
         "because the only voice is not done, so the second note finds none free"
     );
 }
+
+/// Two notes on the one voice of a saw `oscillator` whose arguments are
+/// `oscillator`, with `modules` and `cables` beside it. The second note steals
+/// the voice at `STEALING_NOTE_FRAME`.
+fn two_notes(oscillator: &str, modules: &str, cables: &str) -> Vec<f32> {
+    let patch = load_kernel_patch_str(&format!(
+        r#"
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }}
+module_definitions:
+  - type: tone
+    ports:
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: osc.audio }}
+    modules:
+      - {{ id: osc, type: oscillator, {oscillator} }}
+{modules}
+    connections: {cables}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: tone, max_voices: 1, allocation: oldest-steal }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#
+    ))
+    .expect("patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: OSCILLATOR_RATE_HZ,
+        block_size_frames: 64,
+        duration_frames: 256,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("patch prepares");
+    let note_on = |frame: usize, note: u8| {
+        TimedInputEvent::new(
+            frame as u64,
+            ScriptEvent::NoteOn {
+                note,
+                velocity: 100,
+            },
+        )
+    };
+    render_kernel_offline_named(
+        &prepared,
+        vec![note_on(0, 60), note_on(STEALING_NOTE_FRAME, 61)],
+        &PreparedSamplerAssets::empty(),
+    )
+    .expect("patch renders")
+    .remove(0)
+    .1
+    .remove(0)
+}
+
+/// A saw at this rate and the oscillator's 220 Hz advances by 1/64 of a cycle a
+/// frame, and by 1/32 of full scale.
+const OSCILLATOR_RATE_HZ: u32 = 14_080;
+/// 100 frames is one and nine sixteenths of a cycle after the first note.
+const STEALING_NOTE_FRAME: usize = 100;
+
+#[test]
+fn every_note_starts_an_oscillator_at_its_phase() {
+    for (oscillator, onset) in [
+        ("static: { waveform: saw }", -1.0),
+        ("static: { waveform: saw }, defaults: { phase: 0.25 }", -0.5),
+        ("static: { waveform: saw }, defaults: { phase: 0.75 }", 0.5),
+        // A whole cycle on from the start of one is the start of the next.
+        ("static: { waveform: saw }, defaults: { phase: 1.0 }", -1.0),
+    ] {
+        let rendered = two_notes(oscillator, "", "[]");
+        for frame in [0, STEALING_NOTE_FRAME] {
+            assert_signal(
+                &rendered[frame..frame + 3],
+                &[onset, onset + 1.0 / 32.0, onset + 2.0 / 32.0],
+            );
+        }
+    }
+}
+
+#[test]
+fn a_free_running_oscillator_keeps_its_phase_across_notes() {
+    let rendered = two_notes(
+        "static: { waveform: saw, phase_mode: free }, defaults: { phase: 0.25 }",
+        "",
+        "[]",
+    );
+    assert_signal(&rendered[..2], &[-0.5, -0.5 + 1.0 / 32.0]);
+    // A quarter and 100 / 64 of a cycle leave 13/16 of one.
+    assert_signal(&rendered[STEALING_NOTE_FRAME..][..2], &[0.625, 0.65625]);
+}
+
+#[test]
+fn an_oscillator_reads_its_phase_only_when_a_note_starts() {
+    let moving = two_notes(
+        "static: { waveform: saw }",
+        "      - { id: lfo, type: lfo, defaults: { rate: 100.0 } }",
+        "[{ from: lfo.value, to: osc.phase }]",
+    );
+    let fixed = two_notes(
+        "static: { waveform: saw }, defaults: { phase: 0.5 }",
+        "",
+        "[]",
+    );
+    assert_signal(&moving, &fixed);
+}

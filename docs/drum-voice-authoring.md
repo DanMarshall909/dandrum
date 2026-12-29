@@ -48,7 +48,11 @@ improving a general-purpose primitive, not by adding a drum-specific module.
 1. **Oscillator waveform selection.** The oscillator was saw-only. It now takes
    a `waveform` parameter (`saw` — the unchanged default — plus `sine`,
    `triangle`, `square`). `saw` preserves the historical rising-ramp behaviour so
-   existing patches are byte-identical.
+   existing patches are byte-identical. In a `poly` voice each note starts the
+   waveform at the `phase` input, 0 to 1 of a cycle and 0 by default, so every
+   hit has the same attack. `phase_mode: free` lets it run on across a voice's
+   notes instead. Outside a `poly` no note restarts it, and `phase` is read only
+   at the start and after an engine reset.
 2. **Frequency-oriented oscillator tuning.** The oscillator now also takes a
    fixed `pitch` parameter: a ratio of the documented 220 Hz base
    (`OSCILLATOR_BASE_HZ`), e.g. `pitch: 2.45 ≈ 539 Hz`. This gives fixed-pitch

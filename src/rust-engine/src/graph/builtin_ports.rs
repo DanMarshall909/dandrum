@@ -17,6 +17,7 @@ pub const SLICE_INDEX: &str = "slice_index";
 pub const VARIATION: &str = "variation";
 pub const GAIN: &str = "gain";
 pub const PITCH: &str = "pitch";
+pub const PHASE: &str = "phase";
 pub const CUTOFF: &str = "cutoff";
 pub const PAN: &str = "pan";
 pub const ATTACK: &str = "attack";

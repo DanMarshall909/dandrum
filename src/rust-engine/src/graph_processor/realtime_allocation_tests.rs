@@ -1511,13 +1511,24 @@ connections: []
 }
 
 #[test]
-fn stolen_poly_oscillator_voice_keeps_its_phase_without_realtime_allocation() {
+fn stolen_poly_oscillator_voice_restarts_its_cycle_without_realtime_allocation() {
+    assert_stolen_voice_restarts(
+        14_080,
+        "probe.audio",
+        r#"    modules:
+      - { id: probe, type: oscillator }
+    connections: []"#,
+    );
+}
+
+#[test]
+fn stolen_free_running_oscillator_voice_keeps_its_phase_without_realtime_allocation() {
     // A sixteen-frame block at 1/64 of a cycle per frame covers a quarter cycle.
     let blocks = held_then_stolen_voice(
         14_080,
         "probe.audio",
         r#"    modules:
-      - { id: probe, type: oscillator }
+      - { id: probe, type: oscillator, static: { phase_mode: free } }
     connections: []"#,
     );
 

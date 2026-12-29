@@ -12,9 +12,9 @@ use crate::builtins::{
     EVENT_FILTER_NOTE_SELECTOR, EVENT_FILTER_SELECTOR_PARAMETER, FILTER_ALGORITHM_BIQUAD,
     FILTER_ALGORITHM_COMB, FILTER_ALGORITHM_PARAMETER, FILTER_COMB_TYPE_PARAMETER,
     FILTER_MODE_HIGHPASS, FILTER_MODE_PARAMETER, FILTER_MODE_PEAKING, INTERPOLATION_CUBIC,
-    INTERPOLATION_PARAMETER, NOISE_DEFAULT_SEED, NOISE_SEED_PARAMETER, SCRIPT_SOURCE_PARAMETER,
-    SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_PARAMETER,
-    SPECTRAL_MODE_PASSTHROUGH, STEPS_PARAMETER, WAVEFORM_PARAMETER,
+    INTERPOLATION_PARAMETER, NOISE_DEFAULT_SEED, NOISE_SEED_PARAMETER, PHASE_MODE_PARAMETER,
+    SCRIPT_SOURCE_PARAMETER, SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER,
+    SPECTRAL_MODE_PARAMETER, SPECTRAL_MODE_PASSTHROUGH, STEPS_PARAMETER, WAVEFORM_PARAMETER,
 };
 use crate::curve_mapper::{CurveKind, CurveMapper};
 use crate::decay::DecayCurve;
@@ -32,7 +32,7 @@ use crate::kernel::PolyAllocationPolicy;
 use crate::kernel::StaticValue;
 use crate::kernel::document::{SampleRegion, SampleSlice};
 use crate::kernel::flatten::{FlattenedGraph, FlattenedPolyRegion};
-use crate::oscillator::Waveform;
+use crate::oscillator::{PhaseMode, Waveform};
 #[cfg(test)]
 use crate::patch::RenderSettings;
 use crate::render_settings::RealtimeRenderSettings;
@@ -296,6 +296,7 @@ pub enum CompiledConstruction {
     },
     Oscillator {
         waveform: Waveform,
+        phase_mode: PhaseMode,
     },
     SamplePlayer {
         region: SampleRegion,
@@ -726,6 +727,9 @@ fn construction_from_static_values(
             waveform: enum_value(WAVEFORM_PARAMETER)
                 .and_then(Waveform::from_str)
                 .unwrap_or(Waveform::DEFAULT),
+            phase_mode: enum_value(PHASE_MODE_PARAMETER)
+                .and_then(PhaseMode::from_str)
+                .unwrap_or(PhaseMode::DEFAULT),
         },
         ModuleKind::CompensationDelay => CompiledConstruction::CompensationDelay {
             samples: usize::try_from(
@@ -867,7 +871,7 @@ fn is_static_construction_parameter(kind: ModuleKind, name: &str) -> bool {
             name,
             crate::builtins::SCRIPT_LANGUAGE_PARAMETER | SCRIPT_SOURCE_PARAMETER
         ),
-        ModuleKind::Oscillator => name == WAVEFORM_PARAMETER,
+        ModuleKind::Oscillator => matches!(name, WAVEFORM_PARAMETER | PHASE_MODE_PARAMETER),
         ModuleKind::CompensationDelay | ModuleKind::FeedbackDelay => {
             name == DELAY_SAMPLES_PARAMETER
         }
@@ -926,6 +930,9 @@ fn construction_from_legacy_values(
             waveform: value(WAVEFORM_PARAMETER)
                 .and_then(Waveform::from_str)
                 .unwrap_or(Waveform::DEFAULT),
+            phase_mode: value(PHASE_MODE_PARAMETER)
+                .and_then(PhaseMode::from_str)
+                .unwrap_or(PhaseMode::DEFAULT),
         },
         ModuleKind::CompensationDelay => CompiledConstruction::CompensationDelay {
             samples: value(DELAY_SAMPLES_PARAMETER)

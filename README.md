@@ -527,8 +527,8 @@ events use `dandrum_kernel_note_on_at` and `dandrum_kernel_note_off_at`.
 ### Reset / panic (C FFI)
 
 When a voice slot is assigned to a new note, its filter, envelope follower, and other carried DSP state start clean;
-global reverb and echo tails continue through ordinary note activity. Oscillator phase remains free-running across note
-retrigger.
+global reverb and echo tails continue through ordinary note activity. An oscillator in a voice starts each note at its
+`phase` input, or runs on across notes with `phase_mode: free`. Notes do not restart an oscillator outside a `poly`.
 
 A host can call `dandrum_kernel_reset(instrument)` for panic, all-notes-off, or patch reload. The call
 returns `true` for a live handle and clears pending notes, active voices, and effect tails. The handle

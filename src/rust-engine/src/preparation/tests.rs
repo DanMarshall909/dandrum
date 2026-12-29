@@ -438,16 +438,22 @@ fn stolen_kernel_poly_filter_voice_matches_a_fresh_onset() {
 }
 
 #[test]
-fn stolen_kernel_poly_oscillator_continues_phase_until_engine_reset() {
+fn stolen_free_running_oscillator_continues_phase_until_engine_reset() {
     let voice = GraphDefinition::new("free_running_voice")
         .with_port(
             KernelPort::output("audio", SignalType::Audio, 1)
                 .maps_from(kernel_ref("oscillator", builtin_ports::AUDIO)),
         )
-        .with_node(Node::new(
-            NodeId::new("oscillator"),
-            module_types::OSCILLATOR,
-        ));
+        .with_node(
+            Node::new(NodeId::new("oscillator"), module_types::OSCILLATOR)
+                .with_static_arg(
+                    crate::builtins::PHASE_MODE_PARAMETER,
+                    StaticArg::Literal(StaticValue::Enum(
+                        crate::builtins::PHASE_MODE_FREE.to_string(),
+                    )),
+                )
+                .with_default_override(builtin_ports::PHASE, 0.25),
+        );
     let root = GraphDefinition::new("root")
         .with_port(
             KernelPort::output("left", SignalType::Audio, 1)
@@ -477,10 +483,10 @@ fn stolen_kernel_poly_oscillator_continues_phase_until_engine_reset() {
     runtime.note_on(60, 100);
     let first = render(&mut runtime);
     assert_eq!(
-        first[0], -1.0,
-        "the default saw starts at negative full scale"
+        first[0], -0.5,
+        "a saw starts a quarter of the way up at phase 0.25"
     );
-    let expected_continued_onset = -1.0 + 2.0 * 8.0 * 220.0 / 48_000.0;
+    let expected_continued_onset = -0.5 + 2.0 * 8.0 * 220.0 / 48_000.0;
 
     runtime.note_on(61, 100);
     let continued = render(&mut runtime);
@@ -3380,6 +3386,7 @@ connections: []
         osc.construction,
         crate::compiled_patch::CompiledConstruction::Oscillator {
             waveform: crate::oscillator::Waveform::Sine,
+            phase_mode: crate::oscillator::PhaseMode::Retrigger,
         }
     );
     assert_eq!(
