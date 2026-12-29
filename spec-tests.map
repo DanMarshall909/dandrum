@@ -1248,6 +1248,10 @@ AC graph-kernel :: Runtime is statically typed :: Compiled graph dispatches stat
   test rust:prepared_stateful_root_executes_without_rechecking_module_kind
   test rust:prepared_stateful_poly_child_executes_without_rechecking_module_kind
 
+AC graph-kernel :: Unconnected inputs read defaults :: A default fills every channel
+  fp 8cf611407a6c
+  test rust:an_unconnected_stereo_control_input_reads_its_default_on_every_channel
+
 AC graph-kernel :: Unconnected inputs read defaults :: Instance override replaces default
   fp 9410aaeb7745
   test rust:kernel_render_uses_declared_control_default_override_and_connected_value

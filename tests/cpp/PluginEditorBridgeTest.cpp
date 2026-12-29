@@ -1435,14 +1435,13 @@ int main (int argc, char** argv)
                  "Web signed knob gesture did not begin");
         juce::AudioBuffer<float> signedOutput (2, 64);
         juce::MidiBuffer signedMidi;
-        const auto renderSigned = [&] (float expectedLeft)
+        const auto renderSigned = [&] (float expected)
         {
             signedOutput.clear();
             signedProcessor.processBlock (signedOutput, signedMidi);
             for (int channel = 0; channel < 2; ++channel)
                 for (int frame = 0; frame < signedOutput.getNumSamples(); ++frame)
-                    if (std::abs (signedOutput.getSample (channel, frame)
-                                   - (channel == 0 ? expectedLeft : 0.0f)) > 0.00001f)
+                    if (std::abs (signedOutput.getSample (channel, frame) - expected) > 0.00001f)
                         return false;
             return true;
         };
@@ -1452,14 +1451,14 @@ int main (int argc, char** argv)
                        juce::var (static_cast<int> (signedGeneration)) })
                      .getProperty ("status", {}).toString() == "accepted"
                      && renderSigned (-0.5f),
-                 "Web knob did not render signed left -0.5/right 0 output");
+                 "Web knob did not render signed -0.5 output on both channels");
         require (PluginEditorBridgeTestProbe::invoke (
                      signedEditor, "setParameter",
                      { juce::var ("fixture.level"), juce::var (0.75),
                        juce::var (static_cast<int> (signedGeneration)) })
                      .getProperty ("status", {}).toString() == "accepted"
                      && renderSigned (0.5f),
-                 "Web knob did not render signed left +0.5/right 0 output");
+                 "Web knob did not render signed +0.5 output on both channels");
         require (PluginEditorBridgeTestProbe::invoke (
                      signedEditor, "endGesture",
                      { juce::var ("fixture.level"),

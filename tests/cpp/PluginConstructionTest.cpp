@@ -571,8 +571,7 @@ int main()
     for (int channel = 0; channel < 2; ++channel)
     {
         for (int sample = 0; sample < blockSize; ++sample)
-            if (! nearlyEqual (kernelBuffer.getSample (channel, sample),
-                                channel == 0 ? -0.5f : 0.0f, 0.00001f))
+            if (! nearlyEqual (kernelBuffer.getSample (channel, sample), -0.5f, 0.00001f))
             {
                 std::cerr << "meter capture changed known signed PCM at channel " << channel
                           << " frame " << sample << ": "
@@ -592,9 +591,9 @@ int main()
         || meterFrame.generation != kernelProcessor.getParameterSurfaceGeneration()
         || meterFrame.sampleCount != blockSize || meterFrame.samplePosition != blockSize
         || ! nearlyEqual (meterFrame.peak[0], 0.5f, 0.000001f)
-        || ! nearlyEqual (meterFrame.peak[1], 0.0f, 0.000001f)
+        || ! nearlyEqual (meterFrame.peak[1], 0.5f, 0.000001f)
         || std::abs (meterFrame.energy[0] - 16.0) > 0.000001
-        || std::abs (meterFrame.energy[1]) > 0.000001)
+        || std::abs (meterFrame.energy[1] - 16.0) > 0.000001)
     {
         std::cerr << "processor did not publish its signed master meter frame\n";
         return 1;

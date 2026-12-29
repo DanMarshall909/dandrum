@@ -123,8 +123,7 @@ void prepare (DandrumAudioProcessor& processor)
     processor.setRateAndBufferSizeDetails (48000, 64);
     processor.prepareToPlay (48000, 64);
 }
-void render (DandrumAudioProcessor& processor, float expected, int frames = 64, bool measure = true,
-             float expectedRight = 0.0f)
+void render (DandrumAudioProcessor& processor, float expected, int frames = 64, bool measure = true)
 {
     juce::AudioBuffer<float> buffer (4, frames);
     juce::MidiBuffer midi;
@@ -137,12 +136,12 @@ void render (DandrumAudioProcessor& processor, float expected, int frames = 64, 
         for (int n = 0; n < frames; ++n)
         {
             if (std::bit_cast<std::uint32_t> (buffer.getSample (c, n))
-                != std::bit_cast<std::uint32_t> (c == 0 ? expected : c == 1 ? expectedRight : 0.0f))
+                != std::bit_cast<std::uint32_t> (c < 2 ? expected : 0.0f))
                 std::cerr << "Signed render channel=" << c << " frame=" << n
                           << " actual=" << buffer.getSample (c, n)
-                          << " expected=" << (c == 0 ? expected : c == 1 ? expectedRight : 0.0f) << '\n';
+                          << " expected=" << (c < 2 ? expected : 0.0f) << '\n';
             require (std::bit_cast<std::uint32_t> (buffer.getSample (c, n))
-                == std::bit_cast<std::uint32_t> (c == 0 ? expected : c == 1 ? expectedRight : 0.0f),
+                == std::bit_cast<std::uint32_t> (c < 2 ? expected : 0.0f),
                 "Handoff changed known signed output or failed to clear every lane");
         }
 }
@@ -161,8 +160,8 @@ void assertLiveSignal (const InstrumentUiLiveService::Packet& value, float expec
             "Handoff live window mixed old and replacement signed samples");
     const auto expectedDb = 20.0 * std::log10 (std::abs (expected));
     require (std::abs (value.analysis.channel[0].magnitudeDbFS[0] - expectedDb) < 0.0002
-        && std::abs (value.analysis.channel[1].magnitudeDbFS[0] + 120) < 0.0002,
-        "Handoff live spectrum lost literal DC amplitude or silent right channel");
+        && std::abs (value.analysis.channel[1].magnitudeDbFS[0] - expectedDb) < 0.0002,
+        "Handoff live spectrum lost literal DC amplitude on a channel");
 }
 enum class Operation { reload, prepare, restore };
 void exercise (Operation operation, bool hold, bool live = false)
@@ -461,9 +460,7 @@ void automaticJob()
         && processor.getParameterSurfaceGeneration() == workingGeneration
         && processor.getParameterForPublicId ("fixture.level") == parameter,
         "Failed reload changed working generation or lost queryable error");
-    // A negative live gain gives a literal negative IEEE zero on the silent
-    // right channel. Muted callbacks above still require positive clear-zero.
-    render (processor, 1.0f, 64, true, -0.0f);
+    render (processor, 1.0f);
     render (other, 0.25f);
     preparationBarrier = nullptr;
     failThreadStartup = true;
@@ -473,7 +470,7 @@ void automaticJob()
         && startupStatus->state == DandrumAudioProcessor::UiJobState::failed && startupStatus->error.isNotEmpty()
         && processor.getParameterSurfaceGeneration() == workingGeneration,
         "Worker startup failure stranded mute or lost working state");
-    render (processor, 1.0f, 64, true, -0.0f);
+    render (processor, 1.0f);
     std::cout << "AUTOMATIC_RELOAD admission_mute=PASS silent_blocks=1/64/512/2048"
               << " signed_activation=-1 signed_recovery=1 no_editor_poll=PASS\n";
 }
@@ -661,7 +658,7 @@ void hostParameterContract()
         require (sameFloat (parameter->getValue(), juce::jlimit (0.0f, 1.0f, normalised))
             && sameFloat (PluginConstructionTestProbe::rawValue (processor), parameter->getValue()),
             "Fixed host value and real APVTS storage diverged");
-        render (processor, actual, 64, true, actual < 0.0f ? -0.0f : 0.0f);
+        render (processor, actual);
     }
     std::cout << "HOST_PARAMETER normalized_range/text/default/resolution signed_PCM=PASS\n";
 }

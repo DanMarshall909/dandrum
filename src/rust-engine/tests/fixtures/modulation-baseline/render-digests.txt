@@ -213,5 +213,5 @@ src/rust-engine/tests/fixtures/unify-graph-kernel/legacy/synthetic-hats.yaml	unl
 src/rust-engine/tests/fixtures/unify-graph-kernel/legacy/synthetic-snare.yaml	unloaded	kernel.document.legacy_render
 src/rust-engine/tests/fixtures/unify-graph-kernel/legacy/tb303-acid.yaml	unloaded	kernel.document.legacy_render
 tests/fixtures/plugin-ui-knob.yaml	defaults	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
-tests/fixtures/plugin-ui-knob.yaml	controls-min	master[0] hash=e24f4153db19a325 min=-1.000000 max=0.000000 sum=-12288.000000; master[1] hash=188704829d512325 min=-0.000000 max=-0.000000 sum=-0.000000
-tests/fixtures/plugin-ui-knob.yaml	controls-max	master[0] hash=21af29bcc519a325 min=0.000000 max=1.000000 sum=12288.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
+tests/fixtures/plugin-ui-knob.yaml	controls-min	master[0] hash=e24f4153db19a325 min=-1.000000 max=0.000000 sum=-12288.000000; master[1] hash=e24f4153db19a325 min=-1.000000 max=0.000000 sum=-12288.000000
+tests/fixtures/plugin-ui-knob.yaml	controls-max	master[0] hash=21af29bcc519a325 min=0.000000 max=1.000000 sum=12288.000000; master[1] hash=21af29bcc519a325 min=0.000000 max=1.000000 sum=12288.000000

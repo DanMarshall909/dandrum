@@ -40,20 +40,20 @@ inline int runNativeMeterCharacterization()
     processor.processBlock (audio, midi);
     for (int frame = 0; frame < 64; ++frame)
         if (std::abs (audio.getSample (0, frame) - 1.0f) > 0.00001f
-            || std::abs (audio.getSample (1, frame)) > 0.00001f)
-        { std::cerr << "native meter fixture must render signed +1/0 PCM\n"; return 1; }
+            || std::abs (audio.getSample (1, frame) - 1.0f) > 0.00001f)
+        { std::cerr << "native meter fixture must render signed +1 PCM on both channels\n"; return 1; }
     InstrumentUiMeterDelivery::Packet packet;
     packet.display.valid = packet.display.complete = true;
     packet.display.generation = processor.getParameterSurfaceGeneration();
-    packet.display.peak = packet.display.rms = { 1.0, 0.0 };
+    packet.display.peak = packet.display.rms = { 1.0, 1.0 };
     packet.clip = processor.getMeterClipSnapshot();
     meter->setPacket (packet);
     editor->createComponentSnapshot (editor->getLocalBounds());
-    if (! left->isEnabled() || right->isEnabled())
-    { std::cerr << "native measured clip must latch only left\n"; return 1; }
+    if (! left->isEnabled() || ! right->isEnabled())
+    { std::cerr << "native measured clip must latch both channels\n"; return 1; }
     left->onClick();
-    if (left->isEnabled() || processor.getMeterClipSnapshot().latched[0])
-    { std::cerr << "native clip acknowledgement must clear the measured left ticket\n"; return 1; }
+    if (left->isEnabled() || ! right->isEnabled() || processor.getMeterClipSnapshot().latched[0])
+    { std::cerr << "native clip acknowledgement must clear only the measured left ticket\n"; return 1; }
     meter->setPacket (packet); // The acknowledged ticket is now obsolete.
     left->onClick();
     if (! left->isEnabled())

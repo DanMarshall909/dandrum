@@ -480,29 +480,28 @@ int main (int argc, char** argv)
         return 1;
     juce::AudioBuffer<float> output (2, 64);
     juce::MidiBuffer midi;
-    const auto renders = [&] (float expectedLeft, float expectedRight)
+    const auto renders = [&] (float expected)
     {
         output.clear();
         fixtureProcessor.processBlock (output, midi);
         for (int channel = 0; channel < 2; ++channel)
             for (int frame = 0; frame < output.getNumSamples(); ++frame)
-                if (std::abs (output.getSample (channel, frame)
-                               - (channel == 0 ? expectedLeft : expectedRight)) > 0.00001f)
+                if (std::abs (output.getSample (channel, frame) - expected) > 0.00001f)
                     return false;
         return true;
     };
     fixtureKnob->onDragStart();
     fixtureKnob->setValue (0.25, juce::sendNotificationSync);
-    if (! renders (-0.5f, 0.0f))
+    if (! renders (-0.5f))
     {
-        std::cerr << "native knob did not render signed left -0.5/right 0 output: "
+        std::cerr << "native knob did not render signed -0.5 output on both channels: "
                   << output.getSample (0, 0) << ", " << output.getSample (1, 0) << '\n';
         return 1;
     }
     fixtureKnob->setValue (0.75, juce::sendNotificationSync);
-    if (! renders (0.5f, 0.0f))
+    if (! renders (0.5f))
     {
-        std::cerr << "native knob did not render signed left +0.5/right 0 output: "
+        std::cerr << "native knob did not render signed +0.5 output on both channels: "
                   << output.getSample (0, 0) << ", " << output.getSample (1, 0) << '\n';
         return 1;
     }
@@ -524,7 +523,7 @@ int main (int argc, char** argv)
         || std::abs (fixtureParameter->getValue() - 0.5f) > 0.00001f
         || std::abs (fixtureParameter->getDefaultValue()) > 0.00001f
         || fixtureListener.begins != 2 || fixtureListener.ends != 2
-        || fixtureListener.lastSlot != fixtureSlot || ! renders (0.0f, 0.0f))
+        || fixtureListener.lastSlot != fixtureSlot || ! renders (0.0f))
     {
         std::cerr << "native double-click did not reset the loaded control through its stable host slot\n";
         return 1;
@@ -555,7 +554,7 @@ int main (int argc, char** argv)
         || std::abs (fixtureParameter->getValue() - 0.2f) > 0.00001f
         || std::abs (retained->parameters.front().normalisedDefaultValue - 0.5f) > 0.00001f
         || fixtureListener.begins != 3 || fixtureListener.ends != 3
-        || fixtureListener.lastSlot != fixtureSlot || ! renders (-0.6f, 0.0f))
+        || fixtureListener.lastSlot != fixtureSlot || ! renders (-0.6f))
     {
         std::cerr << "native reset retained the previous instrument's default after reload\n";
         return 1;
@@ -594,7 +593,7 @@ int main (int argc, char** argv)
     if (! typeActual ("0.5", juce::KeyPress::returnKey)
         || std::abs (fixtureParameter->getValue() - 0.75f) > 0.00001f
         || fixtureListener.begins != 4 || fixtureListener.ends != 4
-        || fixtureListener.lastSlot != fixtureSlot || ! renders (0.5f, 0.0f)
+        || fixtureListener.lastSlot != fixtureSlot || ! renders (0.5f)
         || readout->getButtonText() != "0.5")
     {
         std::cerr << "native typed actual value did not reach the stable host slot and signed output\n";
@@ -636,7 +635,7 @@ int main (int argc, char** argv)
     if (blurInput->isVisible() || ! fixtureEditor->hasKeyboardFocus (false)
         || std::abs (fixtureParameter->getValue() - 0.25f) > 0.00001f
         || fixtureListener.begins != 6 || fixtureListener.ends != 6
-        || ! renders (-0.5f, 0.0f))
+        || ! renders (-0.5f))
     {
         std::cerr << "native actual-value blur did not commit and release keyboard focus: value="
                   << fixtureParameter->getValue() << " begins=" << fixtureListener.begins
@@ -677,7 +676,7 @@ int main (int argc, char** argv)
     juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
     if (std::abs (fixtureKnob->getValue() - 0.84) > 0.00001
         || fixtureListener.begins != 6 || fixtureListener.ends != 6
-        || ! renders (0.68f, 0.0f))
+        || ! renders (0.68f))
     {
         std::cerr << "native cancelled draft did not recover the latest authoritative value\n";
         return 1;
@@ -743,7 +742,7 @@ int main (int argc, char** argv)
             || std::abs (fixtureKnob->getValue() - step.normalised) > 0.00001
             || fixtureListener.begins != expectedGestures
             || fixtureListener.ends != expectedGestures
-            || fixtureListener.lastSlot != fixtureSlot || ! renders (step.signedLeft, 0.0f))
+            || fixtureListener.lastSlot != fixtureSlot || ! renders (step.signedLeft))
         {
             std::cerr << "native key did not use the reference step and one stable host gesture: "
                       << step.key << '\n';
@@ -762,7 +761,7 @@ int main (int argc, char** argv)
     ++expectedGestures;
     if (std::abs (fixtureParameter->getValue() - 0.22f) > 0.00001f
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (-0.56f, 0.0f))
+        || ! renders (-0.56f))
     {
         std::cerr << "native wheel did not use the reference two-percent step\n";
         return 1;
@@ -772,7 +771,7 @@ int main (int argc, char** argv)
     wheelOn (*fixtureKnob, 0.0f, false);
     if (std::abs (fixtureParameter->getValue() - 0.21f) > 0.00001f
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (-0.58f, 0.0f))
+        || ! renders (-0.58f))
     {
         std::cerr << "native wheel did not use the fine step or ignore zero movement\n";
         return 1;
@@ -789,14 +788,14 @@ int main (int argc, char** argv)
             != juce::Colour (dandrum::ui::tokens::dd_ink_6)
         || std::abs (fixtureParameter->getValue() - 0.46f) > 0.00001f
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures - 1
-        || ! renders (-0.08f, 0.0f))
+        || ! renders (-0.08f))
     {
         std::cerr << "native actual drag did not use its active cap and 200px sensitivity\n";
         return 1;
     }
     fixtureKnob->mouseDrag (pointerAt (*fixtureKnob, -51.0f, juce::ModifierKeys::leftButtonModifier));
     if (std::abs (fixtureParameter->getValue() - 0.75f) > 0.00001f
-        || ! renders (0.5f, 0.0f))
+        || ! renders (0.5f))
         return 1;
     fixtureParameter->setValueNotifyingHost (0.84f);
     // Drive the 30 Hz authoritative-value poll without dispatching unrelated
@@ -820,7 +819,7 @@ int main (int argc, char** argv)
     fixtureKnob->mouseUp (pointerAt (*fixtureKnob, -51.0f, 0));
     if (std::abs (fixtureKnob->getValue() - 0.84) > 0.00001
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (0.68f, 0.0f))
+        || ! renders (0.68f))
     {
         std::cerr << "native release did not close once and restore the latest authoritative value\n";
         return 1;
@@ -832,7 +831,7 @@ int main (int argc, char** argv)
     fixtureKnob->mouseUp (pointerAt (*fixtureKnob, 257.0f, 0));
     if (std::abs (fixtureParameter->getValue() - 0.59f) > 0.00001f
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (0.18f, 0.0f))
+        || ! renders (0.18f))
     {
         std::cerr << "native fine drag did not use 800px sensitivity in one gesture\n";
         return 1;
@@ -908,7 +907,7 @@ int main (int argc, char** argv)
         || nudgeImage.getPixelAt (fixtureKnob->getWidth() / 2, 32)
             != juce::Colour (dandrum::ui::tokens::color_value)
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (0.22f, 0.0f))
+        || ! renders (0.22f))
     {
         std::cerr << "native nudge did not hold its popup and active value arc\n";
         return 1;
@@ -928,7 +927,7 @@ int main (int argc, char** argv)
     ++expectedGestures;
     if (blurInput->isVisible() || std::abs (fixtureParameter->getValue() - 0.25f) > 0.00001f
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (-0.5f, 0.0f))
+        || ! renders (-0.5f))
     {
         std::cerr << "native blur left its old entry active before immediate reopening\n";
         return 1;
@@ -947,7 +946,7 @@ int main (int argc, char** argv)
     ++expectedGestures;
     if (blurInput->isVisible() || std::abs (fixtureParameter->getValue() - 0.75f) > 0.00001f
         || fixtureListener.begins != expectedGestures || fixtureListener.ends != expectedGestures
-        || ! renders (0.5f, 0.0f))
+        || ! renders (0.5f))
     {
         std::cerr << "native Enter did not finish its own entry before reopening\n";
         return 1;
@@ -1034,7 +1033,7 @@ int main (int argc, char** argv)
             || fixtureProcessor.getParameterForPublicId ("fixture.level") != fixtureParameter
             || fixtureProcessor.getParameters().indexOf (fixtureParameter) != fixtureSlot
             || std::abs (fixtureParameter->getValue() - expected) > 0.00001f
-            || ! renders (name == "begin" ? 0.0f : 0.5f, 0.0f))
+            || ! renders (name == "begin" ? 0.0f : 0.5f))
         {
             std::cerr << "native host notification closure did not balance the original gesture: " << name
                       << " begins=" << listener.begins << " changes=" << listener.changes
@@ -1046,7 +1045,7 @@ int main (int argc, char** argv)
             findNamedComponent (*closing, "primary-knob-slider"));
         if (reopened == nullptr || ! reopened->keyPressed (juce::KeyPress (juce::KeyPress::homeKey))
             || listener.begins != 2 || listener.ends != 2 || ! listener.allSlotsMatch
-            || ! renders (-1.0f, 0.0f))
+            || ! renders (-1.0f))
         {
             std::cerr << "native replacement editor could not gesture after host notification closure: " << name << '\n';
             return 1;

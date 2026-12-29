@@ -62,11 +62,9 @@ void render (DandrumAudioProcessor& processor, int frames, float expected)
     for (int channel = 0; channel < 4; ++channel)
         for (int n = 0; n < frames; ++n)
         {
-            // The fixture multiplies its silent right lane by gain: negative
-            // gain produces IEEE -0. Extra cleared output lanes remain +0.
-            const float silent = channel == 1 && expected < 0 ? -0.0f : 0.0f;
+            // The fixture has two channels. Extra output lanes are cleared.
             require (std::bit_cast<std::uint32_t> (buffer.getSample (channel, n))
-                == std::bit_cast<std::uint32_t> (channel == 0 ? expected : silent),
+                == std::bit_cast<std::uint32_t> (channel < 2 ? expected : 0.0f),
                 "Live capture changed literal signed processor output or uncleared channels");
         }
 }
@@ -99,8 +97,8 @@ void normalCapture()
         near (first.analysis.channel[0].scope[0].minimum, 0.5, "Live processor scope did not measure actual positive audio");
         near (first.analysis.channel[0].magnitudeDbFS[0], -6.020599913,
             "Live processor DC spectrum did not measure actual positive audio");
-        near (first.analysis.channel[1].magnitudeDbFS[0], -120,
-            "Live processor invented right-channel audio");
+        near (first.analysis.channel[1].magnitudeDbFS[0], -6.020599913,
+            "Live processor lost the right channel");
         near (first.analysis.frequencyHz[64], rate / 16, "Live processor used an invented analysis rate");
         require (processor.acknowledgeLiveAnalysisPacket (11, generation, first.sequence),
             "Processor rejected current live acknowledgement");

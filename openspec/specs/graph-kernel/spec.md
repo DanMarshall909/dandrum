@@ -58,12 +58,17 @@ Every port SHALL declare a name, direction, signal type (`audio`, `control`, or 
 
 ### Requirement: Unconnected inputs read defaults
 
-An unconnected control input port SHALL produce its effective default value: the node's declared default, unless overridden by the instantiating definition or by a preset targeting a root port alias.
+An unconnected control input port SHALL produce its effective default value on every channel: the node's declared default, unless overridden by the instantiating definition or by a preset targeting a root port alias.
 
 #### Scenario: Unconnected input uses declared default
 
 - **WHEN** a node's control input port has no incoming connection and no override
 - **THEN** rendering SHALL use the port's declared default value
+
+#### Scenario: A default fills every channel
+
+- **WHEN** an unconnected control input port has two channels and a default of -0.25
+- **THEN** both channels SHALL read -0.25
 
 #### Scenario: Instance override replaces default
 

@@ -368,7 +368,7 @@ mod named_bus_tests {
                 .expect("named outputs render");
         assert_eq!(rendered.len(), 2);
         assert_eq!(rendered[0].0, "master");
-        assert_eq!(rendered[0].1, vec![vec![0.25; 12], vec![0.0; 12]]);
+        assert_eq!(rendered[0].1, vec![vec![0.25; 12], vec![0.25; 12]]);
         assert_eq!(rendered[1].0, "cue");
         assert_eq!(rendered[1].1, vec![vec![-0.5; 12]]);
     }

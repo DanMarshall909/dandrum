@@ -30,7 +30,7 @@ int main()
     {
         if (std::abs (buffer.getSample (0, frame) - 0.25f) > 0.00001f)
             return 2;
-        if (std::abs (buffer.getSample (1, frame)) > 0.00001f)
+        if (std::abs (buffer.getSample (1, frame) - 0.25f) > 0.00001f)
             return 3;
     }
     source.prepareToPlay (8, 44100.0);

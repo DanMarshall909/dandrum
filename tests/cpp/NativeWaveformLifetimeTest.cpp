@@ -212,7 +212,7 @@ void renderWhileStalled (DandrumAudioProcessor& processor, ReductionBarrier& bar
              "audio waited for stalled waveform analysis or worker shutdown");
     for (int channel = 0; channel < 2; ++channel)
         for (int frame = 0; frame < 64; ++frame)
-            if (! sameBits (buffer.getSample (channel, frame), channel == 0 ? expected : 0.0f))
+            if (! sameBits (buffer.getSample (channel, frame), expected))
                 throw std::runtime_error ("stalled native waveform analysis changed known signed PCM at channel "
                     + std::to_string (channel) + " frame " + std::to_string (frame));
     require (barrier.audioResourceOperations == 0,

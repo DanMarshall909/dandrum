@@ -234,7 +234,7 @@ private:
                 audio.clear(); processor->processBlock (audio, midi);
                 for (int frame = 0; frame < 64; ++frame)
                     require (std::bit_cast<std::uint32_t> (audio.getSample (0, frame)) == std::bit_cast<std::uint32_t> (expectedAudio)
-                        && std::abs (audio.getSample (1, frame)) < 0.000001f,
+                        && std::bit_cast<std::uint32_t> (audio.getSample (1, frame)) == std::bit_cast<std::uint32_t> (expectedAudio),
                         "Real engine did not render literal signed fixture output");
             }
             processedFrames += 1024;

@@ -92,7 +92,7 @@ void render (DandrumAudioProcessor& processor, float left)
     processor.processBlock (buffer, midi);
     inAudio = false;
     for (int i = 0; i < 64; ++i)
-        require (sameBits (buffer.getSample (0, i), left) && sameBits (buffer.getSample (1, i), 0.0f),
+        require (sameBits (buffer.getSample (0, i), left) && sameBits (buffer.getSample (1, i), left),
                  "Analysis changed known signed audio output");
 }
 Service::Snapshot ready (DandrumAudioProcessor& processor, std::uint64_t job)

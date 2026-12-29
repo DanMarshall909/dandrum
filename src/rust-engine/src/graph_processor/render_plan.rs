@@ -333,12 +333,15 @@ impl RenderPlanBuilder<'_> {
         let node = &self.compiled.nodes()[module_index];
         node.control_defaults
             .iter()
-            .filter_map(|default| {
-                if !node.input_routes[default.input_port_index].is_empty() {
-                    return None;
-                }
-                Some(ControlDefault {
-                    buffer: self.input_buffer(module_index, default.input_port_index),
+            .filter(|default| node.input_routes[default.input_port_index].is_empty())
+            .flat_map(|default| {
+                let channels = node.input_port_spans[default.input_port_index].channel_count;
+                (0..channels).map(move |channel| ControlDefault {
+                    buffer: self.input_buffer_channel(
+                        module_index,
+                        default.input_port_index,
+                        channel,
+                    ),
                     slot: default.slot,
                 })
             })
@@ -361,10 +364,6 @@ impl RenderPlanBuilder<'_> {
                 })
             })
             .collect()
-    }
-
-    fn input_buffer(&self, module_index: usize, port_index: usize) -> BufferId {
-        self.input_buffer_channel(module_index, port_index, 0)
     }
 
     fn input_buffer_channel(
@@ -403,8 +402,8 @@ impl RenderPlanBuilder<'_> {
             .position(|name| name == builtin_ports::RIGHT)?;
 
         Some(AudioOutputBinding {
-            left: self.input_buffer(module_index, left_index),
-            right: self.input_buffer(module_index, right_index),
+            left: self.input_buffer_channel(module_index, left_index, 0),
+            right: self.input_buffer_channel(module_index, right_index, 0),
         })
     }
 

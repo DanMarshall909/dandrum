@@ -78,7 +78,7 @@ int run()
         processor.processBlock (audio, midi);
         for (int frame = 0; frame < 64; ++frame)
             check (std::bit_cast<std::uint32_t> (audio.getSample (0, frame)) == 0x3f000000U
-                && std::bit_cast<std::uint32_t> (audio.getSample (1, frame)) == 0U,
+                && std::bit_cast<std::uint32_t> (audio.getSample (1, frame)) == 0x3f000000U,
                    "Stalled host-state publication changed signed live audio");
         check (ack (second, generation), "Could not release publication before hiding");
         for (int tick = 0; tick < 128; ++tick) publish();

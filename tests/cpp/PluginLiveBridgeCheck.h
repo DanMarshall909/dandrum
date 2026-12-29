@@ -46,7 +46,7 @@ inline void render (DandrumAudioProcessor& processor, int frames, float expected
     processor.processBlock (audio, midi);
     for (int n = 0; n < frames; ++n)
         require (std::abs (audio.getSample (0, n) - expected) < 0.000001f
-                    && std::abs (audio.getSample (1, n)) < 0.000001f,
+                    && std::abs (audio.getSample (1, n) - expected) < 0.000001f,
                  "Live bridge changed the real signed audio fixture");
 }
 inline void assertPacket (const juce::var& packet, std::uint32_t generation,
@@ -87,18 +87,17 @@ inline void assertPacket (const juce::var& packet, std::uint32_t generation,
         require (static_cast<int> (data.getProperty ("channel", {})) == channel
                     && scope && scope->size() == 128 && magnitudes && magnitudes->size() == 513,
                  "Live bridge swapped channels or lost numeric bounds");
-        const auto signedValue = channel == 0 ? expected : 0.0f;
         for (int n = 0; n < 128; ++n)
         {
             const auto& bucket = (*scope)[n];
             const auto begin = start + static_cast<std::uint64_t> (n) * 8;
             require (bucket.getProperty ("startFrame", {}).toString() == juce::String (std::to_string (begin))
                         && bucket.getProperty ("endFrame", {}).toString() == juce::String (std::to_string (begin + 8))
-                        && std::abs (static_cast<double> (bucket.getProperty ("minimum", {})) - signedValue) < 0.000001
-                        && std::abs (static_cast<double> (bucket.getProperty ("maximum", {})) - signedValue) < 0.000001,
+                        && std::abs (static_cast<double> (bucket.getProperty ("minimum", {})) - expected) < 0.000001
+                        && std::abs (static_cast<double> (bucket.getProperty ("maximum", {})) - expected) < 0.000001,
                      "Live bridge changed literal signed scope or bucket coordinates");
         }
-        const auto dc = channel == 0 ? 20.0 * std::log10 (std::abs (expected)) : -120.0;
+        const auto dc = 20.0 * std::log10 (std::abs (expected));
         require (std::abs (static_cast<double> ((*magnitudes)[0]) - dc) < 0.0002,
                  "Live bridge changed independently known DC magnitude");
     }

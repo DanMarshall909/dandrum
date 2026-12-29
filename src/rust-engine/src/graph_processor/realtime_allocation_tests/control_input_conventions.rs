@@ -458,3 +458,25 @@ fn a_non_finite_filter_control_reads_as_its_default() {
         }
     }
 }
+
+#[test]
+fn an_unconnected_stereo_control_input_reads_its_default_on_every_channel() {
+    let outputs = render_characterization_buses(
+        r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: promote.out }
+modules:
+  - { id: promote, type: control_to_audio, static: { channels: 2 }, defaults: { in: -0.25 } }
+connections: []
+"#,
+        &[],
+        2,
+    );
+
+    for (channel, samples) in outputs.iter().enumerate() {
+        assert_eq!(
+            samples, &[-0.25; CHARACTERIZATION_BLOCK_FRAMES],
+            "because the default belongs to the port, so channel {channel} reads it too"
+        );
+    }
+}

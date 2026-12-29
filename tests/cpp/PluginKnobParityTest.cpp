@@ -281,8 +281,7 @@ private:
         for (int channel = 0; channel < 2; ++channel)
             for (int frame = 0; frame < blockSize; ++frame)
                 require (std::bit_cast<std::uint32_t> (output.getSample (channel, frame))
-                             == std::bit_cast<std::uint32_t> (
-                                 channel == 0 ? step.left : step.left < 0.0f ? -0.0f : 0.0f),
+                             == std::bit_cast<std::uint32_t> (step.left),
                          context + "signed PCM differs at channel " + juce::String (channel)
                              + " frame " + juce::String (index * blockSize + static_cast<std::size_t> (frame)));
         auto report = std::make_unique<juce::DynamicObject>();
