@@ -1033,7 +1033,7 @@ AC filter-module :: A biquad stays bounded while its settings change :: Resonanc
   test rust:a_biquad_does_not_burst_when_its_resonance_falls
 
 AC filter-module :: Adjustments inside the loop are solved within the sample :: A hot sound is solved in few steps
-  fp d471fc60d28a
+  fp 0c777a047827
   test rust:a_hot_sound_is_solved_in_few_steps
 
 AC filter-module :: Adjustments inside the loop are solved within the sample :: A stolen voice starts empty
@@ -1044,9 +1044,13 @@ AC filter-module :: Adjustments inside the loop are solved within the sample :: 
   fp 37f4bb868106
   test rust:adjusted_filters_stay_bounded_and_silent_from_reset
 
-AC filter-module :: Adjustments inside the loop are solved within the sample :: Bias in the loop lowers a quiet sound
-  fp 0739c29ba7e2
-  test rust:bias_inside_the_loop_lowers_a_quiet_sound
+AC filter-module :: Adjustments inside the loop are solved within the sample :: Bias in the feedback weakens resonance
+  fp 5f519ae3652c
+  test rust:bias_in_the_feedback_weakens_resonance
+
+AC filter-module :: Adjustments inside the loop are solved within the sample :: Bias in the stages lowers a quiet sound
+  fp 6e7b79666ae0
+  test rust:bias_in_the_stages_lowers_a_quiet_sound
 
 AC filter-module :: Adjustments inside the loop are solved within the sample :: The loop is solved as one
   fp 458df39be0cb

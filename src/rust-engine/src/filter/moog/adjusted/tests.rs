@@ -187,13 +187,27 @@ fn saturation_inside_the_loop_tames_only_loud_resonance() {
 /// Silence then rests on a flatter part of the shape: each stage passes
 /// `1 - tanh(drive * bias) ^ 2` of a quiet sound.
 #[test]
-fn bias_inside_the_loop_lowers_a_quiet_sound() {
+fn bias_in_the_stages_lowers_a_quiet_sound() {
     for (bias, expected_db) in [(0.0, 0.0), (0.1, -3.34), (0.3, -26.86)] {
         let adjustment = saturate(SaturatePlace::Stages, SaturationShape::Smooth, 0.5, bias);
         let level = settled(&mut filter(2_000.0, 0.0, &[adjustment]), QUIET as f32) / QUIET;
         assert!(
             (20.0 * level.log10() - expected_db).abs() < 0.05,
             "because bias {bias} lowers a quiet sound: got {:.2} dB, expected {expected_db}",
+            20.0 * level.log10()
+        );
+    }
+}
+
+/// The feedback then returns less of a quiet sound, and so takes less of it.
+#[test]
+fn bias_in_the_feedback_weakens_resonance() {
+    for (bias, expected_db) in [(0.0, -13.59), (0.3, -8.77), (1.0, -0.25)] {
+        let adjustment = saturate(SaturatePlace::Feedback, SaturationShape::Smooth, 0.5, bias);
+        let level = settled(&mut filter(2_000.0, 0.9, &[adjustment]), QUIET as f32) / QUIET;
+        assert!(
+            (20.0 * level.log10() - expected_db).abs() < 0.05,
+            "because bias {bias} weakens the feedback: got {:.2} dB, expected {expected_db}",
             20.0 * level.log10()
         );
     }

@@ -95,6 +95,67 @@ fn an_adjustment_moves_within_a_block_and_beside_others() {
 }
 
 #[test]
+fn a_stereo_filter_adjusts_both_channels() {
+    let mono = held(DIRT, "dirt", 0.8);
+    let stereo = patch(DIRT, "dirt")
+        .replace("signal: audio, channels: 1", "signal: audio, channels: 2")
+        .replace(
+            "type: oscillator",
+            "type: oscillator, static: { channels: 2 }",
+        )
+        .replace("algorithm: moog", "algorithm: moog, channels: 2");
+    let patch = load_kernel_patch_str(&stereo).expect("patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: RATE_HZ,
+        block_size_frames: FRAMES as u32,
+        duration_frames: FRAMES as u64,
+    };
+    let buses = HostBuses::new()
+        .with_input("source", 1)
+        .with_output("master", 2);
+    let prepared =
+        prepare_kernel_graph_with_buses(patch.root(), patch.registry(), &settings, &buses)
+            .expect("patch prepares");
+    let mut processor =
+        RealtimeGraphProcessor::polyphonic_with_compiled_patch_and_sampler_assets_and_max_block_size(
+        prepared.graph().clone(),
+        prepared.compiled_patch().clone(),
+        RATE_HZ as f32,
+        &PreparedSamplerAssets::empty(),
+        &VoiceAllocation::default(),
+        FRAMES,
+    );
+    let mut rendered = vec![vec![vec![0.0; FRAMES]; 2]];
+    processor.render_root_buses(&[vec![vec![0.8; FRAMES]]], &mut rendered);
+    for channel in &rendered[0] {
+        assert_signal(channel, &mono[..FRAMES]);
+    }
+}
+
+#[test]
+fn another_module_may_have_its_own_adjustments_setting() {
+    let yaml = r#"
+module_definitions:
+  - type: tone
+    static_params:
+      - { name: adjustments, type: int, default: 1 }
+    ports:
+      - { name: out, direction: output, signal: audio, channels: 1, maps_from: osc.audio }
+    modules:
+      - { id: osc, type: oscillator }
+    connections: []
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: tone.out }
+modules:
+  - { id: tone, type: tone, static: { adjustments: 3 } }
+connections: []
+"#;
+    if let Err(diagnostics) = load_kernel_patch_str(yaml) {
+        panic!("because only a filter's adjustments are a list: {diagnostics}");
+    }
+}
+
+#[test]
 fn an_empty_list_is_the_plain_filter() {
     let plain = patch("", "gain").replace(", adjustments: []", "");
     let samples = [0.5; 2 * FRAMES];

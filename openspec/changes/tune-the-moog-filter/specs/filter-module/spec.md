@@ -45,7 +45,7 @@ Each adjustment SHALL add a Control input with its own name. The input SHALL car
 
 ### Requirement: Saturation bends the sound at a chosen place
 
-A `saturate` SHALL bend the sound along its `shape`: `smooth`, `hard` or `diode`. It SHALL act at the `input`, the `output`, the `feedback`, or the input of each of the four `stages`. An `amount` of 0 SHALL leave the sound alone. At the input and the output a full-scale sound SHALL keep its level. In the feedback and the stages a quiet sound SHALL keep its level unless there is `bias`, which SHALL only lower it. `bias` SHALL move the middle of the shape, and silence SHALL stay silent.
+A `saturate` SHALL bend the sound along its `shape`: `smooth`, `hard` or `diode`. It SHALL act at the `input`, the `output`, the `feedback`, or the input of each of the four `stages`. An `amount` of 0 SHALL leave the sound alone. At the input and the output a full-scale sound SHALL keep its level. In the feedback and the stages a quiet signal SHALL pass at its level, or lower with `bias`. `bias` SHALL move the middle of the shape, and silence SHALL stay silent.
 
 #### Scenario: Saturation bends along its shape
 
@@ -96,13 +96,18 @@ A Moog filter SHALL solve its feedback within each sample through every adjustme
 
 #### Scenario: A hot sound is solved in few steps
 
-- **WHEN** a saw at four times full scale passes a filter that saturates its feedback or its stages, with each shape, with and without `bias`
+- **WHEN** a saw at four times full scale passes a filter at 2 kHz with `resonance` at 0.9 that saturates its feedback or its stages, with each shape, with and without `bias`
 - **THEN** no sample SHALL need more than 14 steps of the solver
 
-#### Scenario: Bias in the loop lowers a quiet sound
+#### Scenario: Bias in the stages lowers a quiet sound
 
-- **WHEN** a quiet constant passes a filter without resonance whose stages saturate at an `amount` of 0.5 and a `bias` of 0, 0.1 or 0.3
+- **WHEN** a quiet constant passes a filter without resonance whose stages saturate smoothly at an `amount` of 0.5 and a `bias` of 0, 0.1 or 0.3
 - **THEN** its level SHALL settle at 0, -3.3 or -27 dB
+
+#### Scenario: Bias in the feedback weakens resonance
+
+- **WHEN** a quiet constant passes a filter with `resonance` at 0.9 whose feedback saturates smoothly at an `amount` of 0.5 and a `bias` of 0, 0.3 or 1
+- **THEN** its level SHALL settle at -13.6, -8.8 or -0.2 dB
 
 #### Scenario: An adjusted filter stays bounded
 

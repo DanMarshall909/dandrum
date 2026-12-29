@@ -27,9 +27,10 @@ MIDI, an envelope or an LFO can move it while it plays. The value in the list is
 | `bass_compensation` | `amount` 0 to 1 | Gives back that share of the bass that resonance takes |
 
 Shapes: `smooth` rounds off up to a ceiling, `hard` cuts off at the ceiling, and `diode` rounds off early without one.
-`bias` makes the two halves of a wave bend differently, which adds even harmonics. It has an input too: `dirt_bias`. In the `feedback` and the `stages`
-it also turns quiet sounds down: at 0.3 in the stages by 27 dB with an `amount` of 0.5, and near 1 to silence. Start small
-there.
+`bias` makes the two halves of a wave bend differently, which adds even harmonics. It has an input too: `dirt_bias`.
+Inside the filter it also changes quiet sounds. In the `stages` it turns them down: a `smooth` shape with an `amount` of
+0.5 loses 27 dB at a bias of 0.3, and near 1 the filter goes silent. In the `feedback` it weakens the resonance, so some
+bass comes back. Start with small values there.
 
 ## Places
 
