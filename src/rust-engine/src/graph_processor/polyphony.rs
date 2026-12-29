@@ -43,6 +43,18 @@ struct PolyVoiceSlot {
     choke_fade_frames: u64,
 }
 
+impl PolyVoiceSlot {
+    /// How much of the voice a choke lets through at the absolute frame `now`.
+    fn choke_gain(&self, now: u64) -> f32 {
+        match self.choke_start_frame {
+            None => 1.0,
+            Some(start) if now < start => 1.0,
+            Some(start) if now - start >= self.choke_fade_frames => 0.0,
+            Some(start) => 1.0 - (now - start) as f32 / self.choke_fade_frames as f32,
+        }
+    }
+}
+
 struct SharedSampleMapSelection {
     step_index: usize,
     zones: Box<[CompiledSampleZone]>,
@@ -528,7 +540,6 @@ impl PreparedPolyRuntimeRegion {
                     }
                 }
             }
-            let mut audio_audible = false;
             let mut peak = 0.0_f32;
             let mut control_done = false;
             let release_start = self.slots[voice].release_offset_pending.min(frames);
@@ -568,33 +579,55 @@ impl PreparedPolyRuntimeRegion {
                 &self.child_patch,
             );
 
+            // Counted frame by frame, so the frame a voice retires at does not
+            // depend on where blocks end.
+            let slot = &mut self.slots[voice];
+            let mut sounding_frames = frames;
+            let mut released_long_enough = false;
+            if self.done_binding.is_none() && !slot.gate_held {
+                slot.release_offset_pending = slot.release_offset_pending.saturating_sub(frames);
+                for frame in release_start..frames {
+                    let choke_gain =
+                        slot.choke_gain(self.block_start_frame.saturating_add(frame as u64));
+                    let audible = self
+                        .output_bindings
+                        .iter()
+                        .filter(|binding| binding.signal_type == SignalType::Audio)
+                        .flat_map(|binding| {
+                            let first = binding.voice_span.first_buffer;
+                            first..first + binding.voice_span.channel_count
+                        })
+                        .any(|buffer| {
+                            (arena.sample(BufferId(buffer), frame) * choke_gain).abs()
+                                > RELEASE_SILENCE_THRESHOLD
+                        });
+                    slot.released_frames += 1;
+                    slot.quiet_frames_after_release = if audible {
+                        0
+                    } else {
+                        slot.quiet_frames_after_release + 1
+                    };
+                    if slot.quiet_frames_after_release >= self.silence_hold_frames
+                        || slot.released_frames >= self.release_timeout_frames
+                    {
+                        released_long_enough = true;
+                        sounding_frames = frame + 1;
+                        break;
+                    }
+                }
+            }
+
             for binding in self.output_bindings.iter().copied() {
                 for channel in 0..binding.voice_span.channel_count {
                     let source = BufferId(binding.voice_span.first_buffer + channel);
                     let destination = BufferId(binding.accumulator_start + channel);
-                    for frame in 0..frames {
+                    for frame in 0..sounding_frames {
                         let now = self.block_start_frame.saturating_add(frame as u64);
-                        let choke_gain = match self.slots[voice].choke_start_frame {
-                            None => 1.0,
-                            Some(start) if now < start => 1.0,
-                            Some(_) if self.slots[voice].choke_fade_frames == 0 => 0.0,
-                            Some(start) => {
-                                let elapsed = now - start;
-                                let fade_frames = self.slots[voice].choke_fade_frames;
-                                if elapsed >= fade_frames {
-                                    0.0
-                                } else {
-                                    1.0 - elapsed as f32 / fade_frames as f32
-                                }
-                            }
-                        };
-                        let sample = arena.sample(source, frame) * choke_gain;
+                        let sample =
+                            arena.sample(source, frame) * self.slots[voice].choke_gain(now);
                         if binding.signal_type == SignalType::Audio {
                             peak = peak.max(sample.abs());
                         }
-                        audio_audible |= frame >= release_start
-                            && binding.signal_type == SignalType::Audio
-                            && sample.abs() > RELEASE_SILENCE_THRESHOLD;
                         let sum = self.output_accumulator.sample(destination, frame) + sample;
                         self.output_accumulator.set_sample(destination, frame, sum);
                     }
@@ -616,29 +649,10 @@ impl PreparedPolyRuntimeRegion {
                 self.block_start_frame.saturating_add(frames as u64)
                     >= start.saturating_add(self.slots[voice].choke_fade_frames)
             });
-            if done || one_shot_finished || choke_finished {
+            if done || one_shot_finished || choke_finished || released_long_enough {
                 self.slots[voice].active = false;
                 for region in self.nested_regions[voice].iter_mut() {
                     region.retire_all_voices();
-                }
-            } else if self.done_binding.is_none() && !self.slots[voice].gate_held {
-                let slot = &mut self.slots[voice];
-                let released_this_block = frames - release_start;
-                slot.release_offset_pending = slot.release_offset_pending.saturating_sub(frames);
-                slot.released_frames = slot.released_frames.saturating_add(released_this_block);
-                slot.quiet_frames_after_release = if audio_audible {
-                    0
-                } else {
-                    slot.quiet_frames_after_release
-                        .saturating_add(released_this_block)
-                };
-                if slot.quiet_frames_after_release >= self.silence_hold_frames
-                    || slot.released_frames >= self.release_timeout_frames
-                {
-                    slot.active = false;
-                    for region in self.nested_regions[voice].iter_mut() {
-                        region.retire_all_voices();
-                    }
                 }
             }
         }

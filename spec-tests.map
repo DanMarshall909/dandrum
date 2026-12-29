@@ -2318,6 +2318,10 @@ AC poly-combinator :: Voice allocation and stealing policy :: Voice stealing at 
   fp 3451e1b8d6e0
   test rust:poly_oldest_steal_retires_and_reuses_the_longest_active_voice
 
+AC poly-combinator :: Voice completion detection :: Blocks do not move the end of a voice
+  fp 135caf9bf274
+  test rust:a_released_voice_is_free_at_the_same_frame_wherever_blocks_split
+
 AC poly-combinator :: Voice completion detection :: Control done pulse within a block retires voice
   fp a14fd378dd22
   test rust:poly_done_control_pulse_after_first_frame_retires_and_reuses_voice
@@ -2326,15 +2330,18 @@ AC poly-combinator :: Voice completion detection :: Explicit done retires voice
   fp 598637cb1ee8
   test rust:poly_done_event_retires_voice_and_clears_its_future_output
   test rust:poly_done_control_pulse_after_first_frame_retires_and_reuses_voice
+  test rust:silence_does_not_retire_a_voice_that_reports_when_it_is_done
 
 AC poly-combinator :: Voice completion detection :: Retired voice output is clean
   fp cf403a2a945c
   test rust:poly_done_event_retires_voice_and_clears_its_future_output
   test rust:poly_done_control_pulse_after_first_frame_retires_and_reuses_voice
+  test rust:a_retiring_voice_adds_nothing_after_its_last_frame
 
 AC poly-combinator :: Voice completion detection :: Silence tracking retires voice
   fp ace9dc3b52fe
   test rust:poly_without_done_retires_after_ten_milliseconds_of_released_silence
+  test rust:a_released_voice_lasts_while_any_of_its_outputs_sounds
 
 AC poly-combinator :: Voice instances are preallocated :: Full polyphony renders without allocation
   fp 98265c00545f

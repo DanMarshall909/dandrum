@@ -72,7 +72,7 @@ Inside a definition instantiated by `poly`, the engine SHALL provide intrinsic i
 
 ### Requirement: Voice completion detection
 
-A voice definition MAY expose a designated `done` output; when present, the poly node SHALL retire the voice when `done` signals completion. A control `done` output SHALL signal completion when any sample in the processing block is positive. When absent, the poly node SHALL retire a voice after gate release once its audio outputs remain below a documented silence threshold for a documented duration. Retired voices SHALL NOT contribute stale output to later blocks.
+A voice definition MAY expose a designated `done` output; when present, the poly node SHALL retire the voice when `done` signals completion. A control `done` output SHALL signal completion when any sample in the processing block is positive. When absent, the poly node SHALL retire a voice after gate release once its audio outputs remain below a documented silence threshold for a documented duration, counted in frames. Retired voices SHALL NOT contribute stale output to later blocks.
 
 #### Scenario: Explicit done retires voice
 
@@ -88,6 +88,11 @@ A voice definition MAY expose a designated `done` output; when present, the poly
 
 - **WHEN** a voice without a `done` output receives gate release and its output stays below the silence threshold for the documented duration
 - **THEN** the poly node SHALL retire that voice
+
+#### Scenario: Blocks do not move the end of a voice
+
+- **WHEN** a voice without a `done` output falls silent after its release, and blocks are split at any frame before the next note
+- **THEN** the voice SHALL be free for that note from the same frame, whatever the split
 
 #### Scenario: Retired voice output is clean
 

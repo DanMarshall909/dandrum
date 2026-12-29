@@ -29,7 +29,7 @@ examples/patches/drums/drum-808-conga.yaml	defaults	master[0] hash=25a8e153e8e0f
 examples/patches/drums/drum-808-conga.yaml	controls-min	master[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; master[1] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000
 examples/patches/drums/drum-808-conga.yaml	controls-max	master[0] hash=9d89c2508a944052 min=-1.973990 max=1.991019 sum=136.018941; master[1] hash=9d89c2508a944052 min=-1.973990 max=1.991019 sum=136.018941
 examples/patches/drums/drum-808-cowbell.yaml	defaults	master[0] hash=f68bbad0719c3e3e min=-1.086649 max=1.083345 sum=0.000525; master[1] hash=f68bbad0719c3e3e min=-1.086649 max=1.083345 sum=0.000525
-examples/patches/drums/drum-808-cowbell.yaml	controls-min	master[0] hash=74ec73783b55996b min=-0.673979 max=0.427573 sum=0.080662; master[1] hash=74ec73783b55996b min=-0.673979 max=0.427573 sum=0.080662
+examples/patches/drums/drum-808-cowbell.yaml	controls-min	master[0] hash=17f8043baa2bf4d7 min=-0.502660 max=0.622368 sum=0.077310; master[1] hash=17f8043baa2bf4d7 min=-0.502660 max=0.622368 sum=0.077310
 examples/patches/drums/drum-808-cowbell.yaml	controls-max	master[0] hash=137ec1116db890fd min=-3.229357 max=3.924385 sum=-0.659363; master[1] hash=137ec1116db890fd min=-3.229357 max=3.924385 sum=-0.659363
 examples/patches/drums/drum-808-snare.yaml	defaults	left[0] hash=6c79434d9c732860 min=-1.320194 max=1.279879 sum=-0.731161; right[0] hash=6c79434d9c732860 min=-1.320194 max=1.279879 sum=-0.731161
 examples/patches/drums/drum-808-snare.yaml	controls-min	left[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000; right[0] hash=68c00ea49d512325 min=0.000000 max=0.000000 sum=0.000000

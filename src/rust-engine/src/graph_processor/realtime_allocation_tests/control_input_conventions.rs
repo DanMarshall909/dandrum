@@ -5,7 +5,9 @@
 
 use super::*;
 
+use crate::core::TimedInputEvent;
 use crate::kernel::builtins::FILTER_CUTOFF_DEFAULT;
+use crate::script::ScriptEvent;
 
 /// About -42 dBFS, just below the default gate threshold of -40 dB. Every
 /// non-zero bin of a constant reads the constant's own level.
@@ -479,4 +481,208 @@ connections: []
             "because the default belongs to the port, so channel {channel} reads it too"
         );
     }
+}
+
+/// Note 62 never reaches the voices, but the engine splits its block there.
+/// The only voice is reused as soon as its release has been silent for 10 ms,
+/// whatever the split.
+#[test]
+fn a_released_voice_is_free_at_the_same_frame_wherever_blocks_split() {
+    const FRAMES: u64 = 256;
+    /// Release starts at frame 4, sounds for 32 frames, and is silent for 32 more.
+    const SECOND_NOTE_FRAME: u64 = 100;
+    let patch = load_kernel_patch_str(
+        r#"
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }
+module_definitions:
+  - type: tail
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: level.out }
+    modules:
+      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 10 } }
+      - { id: level, type: control_to_audio }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: level.in }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: only_c, type: event_filter, static: { note: 60 } }
+  - { id: voices, type: poly, static: { definition: tail, max_voices: 1, allocation: reject-new } }
+connections:
+  - { from: midi.events, to: only_c.events_in }
+  - { from: only_c.events_out, to: voices.notes }
+"#,
+    )
+    .expect("patch loads");
+    let render = |block_size_frames: u32, split: Option<u64>| {
+        let settings = RenderSettings {
+            sample_rate_hz: 3_200,
+            block_size_frames,
+            duration_frames: FRAMES,
+        };
+        let prepared = prepare_kernel_patch(&patch, &settings).expect("patch prepares");
+        let on = |frame, note| {
+            TimedInputEvent::new(
+                frame,
+                ScriptEvent::NoteOn {
+                    note,
+                    velocity: 100,
+                },
+            )
+        };
+        let mut events = vec![
+            on(0, 60),
+            TimedInputEvent::new(4, ScriptEvent::NoteOff { note: 60 }),
+        ];
+        events.extend(split.map(|frame| on(frame, 62)));
+        events.push(on(SECOND_NOTE_FRAME, 60));
+        render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
+            .expect("patch renders")
+            .remove(0)
+            .1
+            .remove(0)
+    };
+    let expected = render(128, None);
+
+    assert!(
+        expected[SECOND_NOTE_FRAME as usize + 8] > 0.5,
+        "because the voice has been silent for 10 ms by the second note"
+    );
+    for split in 5..SECOND_NOTE_FRAME {
+        assert_eq!(
+            render(128, Some(split)),
+            expected,
+            "because of a split at {split}"
+        );
+    }
+    assert_eq!(render(16, None), expected, "because of 16-frame blocks");
+}
+
+const VOICE_RATE_HZ: u32 = 3_200;
+/// A released voice is retired after 10 ms of silence.
+const SILENCE_HOLD_FRAMES: usize = 32;
+const NOTE_OFF_FRAME: usize = 4;
+const SECOND_NOTE_FRAME: usize = 100;
+
+/// One voice, held for `NOTE_OFF_FRAME` frames and asked for again at
+/// `SECOND_NOTE_FRAME`. Returns the first channel of each output in `outputs`.
+fn render_one_voice(outputs: &[&str], voice_ports: &str, voice_modules: &str) -> Vec<Vec<f32>> {
+    let root_ports: String = outputs
+        .iter()
+        .map(|name| {
+            format!("  - {{ name: {name}, direction: output, signal: audio, channels: 1, maps_from: voices.{name} }}\n")
+        })
+        .collect();
+    let patch = load_kernel_patch_str(&format!(
+        r#"
+ports:
+{root_ports}module_definitions:
+  - type: tail
+    ports:
+{voice_ports}
+    modules:
+{voice_modules}
+modules:
+  - {{ id: midi, type: midi_input }}
+  - {{ id: voices, type: poly, static: {{ definition: tail, max_voices: 1, allocation: reject-new }} }}
+connections:
+  - {{ from: midi.events, to: voices.notes }}
+"#
+    ))
+    .expect("patch loads");
+    let settings = RenderSettings {
+        sample_rate_hz: VOICE_RATE_HZ,
+        block_size_frames: 128,
+        duration_frames: 256,
+    };
+    let prepared = prepare_kernel_patch(&patch, &settings).expect("patch prepares");
+    let note_on = ScriptEvent::NoteOn {
+        note: 60,
+        velocity: 100,
+    };
+    let events = vec![
+        TimedInputEvent::new(0, note_on.clone()),
+        TimedInputEvent::new(NOTE_OFF_FRAME as u64, ScriptEvent::NoteOff { note: 60 }),
+        TimedInputEvent::new(SECOND_NOTE_FRAME as u64, note_on),
+    ];
+    render_kernel_offline_named(&prepared, events, &PreparedSamplerAssets::empty())
+        .expect("patch renders")
+        .into_iter()
+        .map(|(_, mut channels)| channels.remove(0))
+        .collect()
+}
+
+#[test]
+fn a_retiring_voice_adds_nothing_after_its_last_frame() {
+    /// Too quiet to count as sound, so the voice retires while it still plays.
+    const INAUDIBLE: f32 = 0.000_05;
+    let voice = render_one_voice(
+        &["master"],
+        "      - { name: master, direction: output, signal: audio, channels: 1, maps_from: level.out }",
+        r#"      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 0 } }
+      - { id: floor, type: curve_mapper, defaults: { offset: 0.00005 } }
+      - { id: level, type: control_to_audio }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: floor.value }
+      - { from: floor.value, to: level.in }"#,
+    )
+    .remove(0);
+
+    let end = NOTE_OFF_FRAME + SILENCE_HOLD_FRAMES;
+    assert_eq!(
+        voice[NOTE_OFF_FRAME..end],
+        [INAUDIBLE; SILENCE_HOLD_FRAMES],
+        "because the voice plays until it retires"
+    );
+    assert!(
+        voice[end..SECOND_NOTE_FRAME]
+            .iter()
+            .all(|&sample| sample == 0.0),
+        "because a retired voice adds nothing, even within its last block"
+    );
+}
+
+#[test]
+fn a_released_voice_lasts_while_any_of_its_outputs_sounds() {
+    let outputs = render_one_voice(
+        &["left", "right"],
+        r#"      - { name: left, direction: output, signal: audio, channels: 1, maps_from: silent.out }
+      - { name: right, direction: output, signal: audio, channels: 1, maps_from: level.out }"#,
+        r#"      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 25 } }
+      - { id: silent, type: control_to_audio }
+      - { id: level, type: control_to_audio }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: level.in }"#,
+    );
+
+    assert!(
+        outputs[1][NOTE_OFF_FRAME + SILENCE_HOLD_FRAMES + 8] > 0.1,
+        "because the right output is still releasing, though the left one is silent"
+    );
+}
+
+#[test]
+fn silence_does_not_retire_a_voice_that_reports_when_it_is_done() {
+    let voice = render_one_voice(
+        &["master"],
+        r#"      - { name: master, direction: output, signal: audio, channels: 1, maps_from: level.out }
+      - { name: done, direction: output, signal: control, channels: 1, maps_from: never.sum }"#,
+        r#"      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 0 } }
+      - { id: never, type: control_mixer }
+      - { id: level, type: control_to_audio }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: level.in }"#,
+    )
+    .remove(0);
+
+    assert!(
+        voice[SECOND_NOTE_FRAME..]
+            .iter()
+            .all(|&sample| sample == 0.0),
+        "because the only voice is not done, so the second note finds none free"
+    );
 }
