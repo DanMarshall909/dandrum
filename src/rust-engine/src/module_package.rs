@@ -645,6 +645,61 @@ connections: []
     }
 
     #[test]
+    fn a_module_renders_with_its_own_default_until_an_instance_or_cable_replaces_it() {
+        use crate::graph_processor::render_kernel_offline_named;
+        use crate::patch::RenderSettings;
+        use crate::preparation::{HostBuses, prepare_kernel_graph_with_buses_and_context};
+        use crate::sample::PreparedSamplerAssets;
+
+        let directory = tempfile::tempdir().unwrap();
+        let context = PreparationContext::new(directory.path(), 48_000);
+        let settings = RenderSettings {
+            sample_rate_hz: 48_000,
+            block_size_frames: 8,
+            duration_frames: 12,
+        };
+        for (defaults, cable, expected) in [
+            ("", "", -0.125_f32),
+            (", defaults: { level: 0.5 }", "", -0.25),
+            ("", "  - { from: knob.value, to: quiet.level }\n", -0.375),
+        ] {
+            let patch = load_kernel_patch_str(&format!(
+                "metadata: {{ name: module_default }}
+ports:
+  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: quiet.audio }}
+module_definitions:
+  - type: quiet
+    ports:
+      - {{ name: audio_in, direction: input, signal: audio, channels: 1, maps_to: vca.audio_in }}
+      - {{ name: level, direction: input, signal: control, channels: 1, default: 0.25, maps_to: vca.gain }}
+      - {{ name: audio, direction: output, signal: audio, channels: 1, maps_from: vca.audio_out }}
+    modules:
+      - {{ id: vca, type: gain }}
+modules:
+  - {{ id: source, type: control_to_audio, defaults: {{ in: -0.5 }} }}
+  - {{ id: knob, type: control_multiply, defaults: {{ base: 0.75 }} }}
+  - {{ id: quiet, type: quiet{defaults} }}
+connections:
+  - {{ from: source.out, to: quiet.audio_in }}
+{cable}"
+            ))
+            .unwrap();
+            let prepared = prepare_kernel_graph_with_buses_and_context(
+                patch.root(),
+                patch.registry(),
+                &settings,
+                &HostBuses::new().with_output("master", 1),
+                &context,
+            )
+            .expect("the module should prepare");
+            let outputs =
+                render_kernel_offline_named(&prepared, vec![], &PreparedSamplerAssets::empty())
+                    .expect("the module should render");
+            assert_eq!(outputs[0].1[0], vec![expected; 12], "{defaults}{cable}");
+        }
+    }
+
+    #[test]
     fn user_library_module_edits_are_used_on_next_preparation_without_seeding() {
         use crate::graph_processor::render_kernel_offline_named;
         use crate::patch::RenderSettings;

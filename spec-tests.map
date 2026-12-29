@@ -593,9 +593,15 @@ AC composite-authoring :: Composite parameter exposure :: Instance overrides a p
   fp 287dc53c58b5
   test rust:instance_override_becomes_effective_atomic_default
 
+AC composite-authoring :: Composite parameter exposure :: Outer module default replaces the inner one
+  fp 6a992023f774
+  test rust:outer_module_default_replaces_the_default_of_the_module_inside_it
+
 AC composite-authoring :: Composite parameter exposure :: Public control port carries a default
   fp 4e4c2db74c85
   test rust:root_control_default_reaches_every_mapped_atomic_input
+  test rust:defined_module_default_reaches_every_mapped_input_unless_the_instance_overrides_it
+  test rust:a_module_renders_with_its_own_default_until_an_instance_or_cable_replaces_it
 
 AC composite-authoring :: Composite parameter exposure :: Undeclared override rejected
   fp 97b09d26d994

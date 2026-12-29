@@ -273,6 +273,66 @@ fn root_control_default_reaches_every_mapped_atomic_input() {
     }
 }
 
+/// A module whose public `volume`, 0.25 by default, sets the level of two gains.
+fn quiet_pair() -> GraphDefinition {
+    GraphDefinition::new("quiet_pair")
+        .with_port(
+            Port::input("volume", SignalType::Control, 1)
+                .with_control_default(ControlDefault::new(0.25))
+                .maps_to(PortRef::new(NodeId::new("left"), "level"))
+                .maps_to(PortRef::new(NodeId::new("right"), "level")),
+        )
+        .with_node(Node::new(NodeId::new("left"), "gain"))
+        .with_node(Node::new(NodeId::new("right"), "gain"))
+}
+
+fn level_of(flat: &FlattenedGraph, path: &[&str]) -> f64 {
+    flat.node(&NodeId::new(path.join(NAMESPACE_SEPARATOR)))
+        .unwrap()
+        .port_defaults()["level"]
+}
+
+#[test]
+fn defined_module_default_reaches_every_mapped_input_unless_the_instance_overrides_it() {
+    let registry = DefinitionRegistry::new()
+        .with_definition(gain())
+        .with_definition(quiet_pair());
+    let root = GraphDefinition::new("root")
+        .with_node(Node::new(NodeId::new("plain"), "quiet_pair"))
+        .with_node(
+            Node::new(NodeId::new("tuned"), "quiet_pair").with_default_override("volume", 0.6),
+        );
+
+    let flat = root.flatten(&registry).expect("flattens");
+
+    for side in ["left", "right"] {
+        assert_eq!(level_of(&flat, &["plain", side]), 0.25);
+        assert_eq!(level_of(&flat, &["tuned", side]), 0.6);
+    }
+}
+
+#[test]
+fn outer_module_default_replaces_the_default_of_the_module_inside_it() {
+    let outer = GraphDefinition::new("outer")
+        .with_port(
+            Port::input("amount", SignalType::Control, 1)
+                .with_control_default(ControlDefault::new(0.7))
+                .maps_to(PortRef::new(NodeId::new("exposed"), "volume")),
+        )
+        .with_node(Node::new(NodeId::new("exposed"), "quiet_pair"))
+        .with_node(Node::new(NodeId::new("hidden"), "quiet_pair"));
+    let registry = DefinitionRegistry::new()
+        .with_definition(gain())
+        .with_definition(quiet_pair())
+        .with_definition(outer);
+    let root = GraphDefinition::new("root").with_node(Node::new(NodeId::new("fx"), "outer"));
+
+    let flat = root.flatten(&registry).expect("flattens");
+
+    assert_eq!(level_of(&flat, &["fx", "exposed", "left"]), 0.7);
+    assert_eq!(level_of(&flat, &["fx", "hidden", "left"]), 0.25);
+}
+
 #[test]
 fn repeated_identical_instances_reuse_one_expansion() {
     let registry = DefinitionRegistry::new().with_definition(echo());

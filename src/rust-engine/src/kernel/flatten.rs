@@ -12,7 +12,8 @@
 //! ids relative to the definition's own frame. Each instantiation re-namespaces
 //! the template under its instance path — so repeated instances share one
 //! expansion structure while, at runtime, each receives disjoint state.
-//! Per-instance control-default overrides are applied after instantiation
+//! A definition's public control defaults are part of its template;
+//! per-instance control-default overrides are applied after instantiation
 //! through the resolved boundary interface, so they never contaminate the
 //! cached structure.
 
@@ -392,24 +393,7 @@ impl GraphDefinition {
         }
 
         let template = template.expect("no errors implies a template");
-        let (mut nodes, poly_regions, connections, interface) = instantiate(&template, "");
-        for port in self.ports() {
-            let Some(default) = port.control_default() else {
-                continue;
-            };
-            let Some(targets) = interface.inputs.get(port.name()) else {
-                continue;
-            };
-            for target in targets {
-                let atomic = nodes
-                    .iter_mut()
-                    .find(|atomic| atomic.id == *target.node())
-                    .expect("a root interface reference names a flattened node");
-                atomic
-                    .port_defaults
-                    .insert(target.port().to_string(), default.default());
-            }
-        }
+        let (nodes, poly_regions, connections, interface) = instantiate(&template, "");
         let (nodes, connections, promotions) = insert_promotions(nodes, connections);
         let root_ports = GraphDefinition::resolve_ports(self, &context);
         Ok(FlattenedGraph {
@@ -624,6 +608,7 @@ impl Compiler<'_> {
         }
 
         let interface = compose_interface(definition, &child_interfaces);
+        apply_public_defaults(definition, &interface, &mut nodes);
         Template {
             nodes,
             poly_regions,
@@ -784,23 +769,44 @@ fn instantiate(
     (nodes, poly_regions, connections, interface)
 }
 
+/// Apply a definition's public control defaults onto the atomic nodes those
+/// ports map to. The definition that contains an instance applies its own
+/// defaults later, so the outermost one wins.
+fn apply_public_defaults(
+    definition: &GraphDefinition,
+    interface: &Interface,
+    nodes: &mut [AtomicNode],
+) {
+    for port in definition.ports() {
+        if let Some(default) = port.control_default() {
+            set_control_default(port.name(), default.default(), interface, nodes);
+        }
+    }
+}
+
 /// Apply a node instance's control-default overrides onto the atomic nodes its
 /// public input ports resolve to. Overrides of unknown ports are ignored here
 /// (validation reports them separately).
 fn apply_overrides(node: &Node, interface: &Interface, nodes: &mut [AtomicNode]) {
     for (port_name, value) in node.port_default_overrides() {
-        let Some(targets) = interface.inputs.get(port_name) else {
-            continue;
-        };
-        for target in targets {
-            let atomic = nodes
-                .iter_mut()
-                .find(|atomic| atomic.id == *target.node())
-                .expect("a boundary interface reference names a node of the same instance");
-            atomic
-                .port_defaults
-                .insert(target.port().to_string(), *value);
-        }
+        set_control_default(port_name, *value, interface, nodes);
+    }
+}
+
+fn set_control_default(
+    port_name: &str,
+    value: f64,
+    interface: &Interface,
+    nodes: &mut [AtomicNode],
+) {
+    for target in interface.inputs.get(port_name).into_iter().flatten() {
+        let atomic = nodes
+            .iter_mut()
+            .find(|atomic| atomic.id == *target.node())
+            .expect("a boundary interface reference names a node of the same instance");
+        atomic
+            .port_defaults
+            .insert(target.port().to_string(), value);
     }
 }
 

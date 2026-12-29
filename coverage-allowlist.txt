@@ -89,20 +89,17 @@ allow src/rust-engine/src/kernel/document.rs:1651 earlier legacy binding validat
 allow src/rust-engine/src/kernel/document.rs:1652 earlier legacy binding validation
 allow src/rust-engine/src/kernel/document.rs:1653 earlier legacy binding validation
 
-# Declared root inputs always have an interface entry, including empty targets.
-allow src/rust-engine/src/kernel/flatten.rs:401 declared root input has interface entry
-
 # A validated built-in map player always has an integer max_voices default.
-allow src/rust-engine/src/kernel/flatten.rs:145 validated map player voice count is present
-allow src/rust-engine/src/kernel/flatten.rs:162 validated map player choke mode default is present
-allow src/rust-engine/src/kernel/flatten.rs:166 validated map player choke fade default is present
+allow src/rust-engine/src/kernel/flatten.rs:146 validated map player voice count is present
+allow src/rust-engine/src/kernel/flatten.rs:163 validated map player choke mode default is present
+allow src/rust-engine/src/kernel/flatten.rs:167 validated map player choke fade default is present
 
 # Poly static arguments and synthesized ports are checked before flattening.
-allow src/rust-engine/src/kernel/flatten.rs:554 validated poly port resolution
-allow src/rust-engine/src/kernel/flatten.rs:558 validated poly definition argument
-allow src/rust-engine/src/kernel/flatten.rs:563 validated positive poly voice count
-allow src/rust-engine/src/kernel/flatten.rs:565 validated poly voice count type
-allow src/rust-engine/src/kernel/flatten.rs:571 validated poly allocation policy
+allow src/rust-engine/src/kernel/flatten.rs:538 validated poly port resolution
+allow src/rust-engine/src/kernel/flatten.rs:542 validated poly definition argument
+allow src/rust-engine/src/kernel/flatten.rs:547 validated positive poly voice count
+allow src/rust-engine/src/kernel/flatten.rs:549 validated poly voice count type
+allow src/rust-engine/src/kernel/flatten.rs:555 validated poly allocation policy
 
 # Public package references have a UTF-8 package name; the remaining lines are
 # panic branches in tests that assert the successful package/resource path.
@@ -110,7 +107,7 @@ allow src/rust-engine/src/module_package.rs:185 validated package name is UTF-8
 allow src/rust-engine/src/module_package.rs:456 assertion panic for missing nested resource
 allow src/rust-engine/src/module_package.rs:509 assertion panic for missing typed resource
 allow src/rust-engine/src/module_package.rs:549 assertion panic for missing pinned resource
-allow src/rust-engine/src/module_package.rs:1077 assertion panic for allowed path escape
+allow src/rust-engine/src/module_package.rs:1132 assertion panic for allowed path escape
 
 # Prepared graph indices, module kinds, and intrinsic bindings are validated
 # before callback rendering; the final entry is a test-only empty fallback.
