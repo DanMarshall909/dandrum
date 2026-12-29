@@ -758,3 +758,229 @@ fn comb_stays_bounded_while_its_cutoff_is_modulated_at_full_resonance() {
         "because moving the delay every frame must not add energy to the loop, peak {loudest}"
     );
 }
+
+/// White noise at full scale.
+fn full_scale_noise(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    (f64::from(*state) / f64::from(u32::MAX) * 2.0 - 1.0) as f32
+}
+
+const NOISE_SEED: u32 = 0x2545_F491;
+
+fn loudest(samples: impl Iterator<Item = f32>) -> f32 {
+    samples.fold(0.0, |peak, sample| {
+        if sample.is_finite() {
+            peak.max(sample.abs())
+        } else {
+            f32::INFINITY
+        }
+    })
+}
+
+/// A filter that stores its past outputs can release more energy than it took
+/// in when its cutoff jumps: this input drove one to infinity.
+#[test]
+fn a_biquad_stays_bounded_while_its_cutoff_jumps() {
+    const SAMPLE_RATE_HZ: f64 = 44_100.0;
+    const FRAMES: usize = 44_100;
+    /// 200 jumps between the ends of the range each second.
+    const HALF_PERIOD_FRAMES: usize = 110;
+    /// A +24 dB peak reaches 141 over 200 noise seeds. The previous filter
+    /// passed 600 in every case.
+    const LOUDEST: f32 = 500.0;
+    const SEEDS: u32 = 8;
+
+    for mode in [
+        BiquadMode::Lowpass,
+        BiquadMode::Highpass,
+        BiquadMode::Peaking,
+    ] {
+        for q in [0.1, 0.707, 10.0] {
+            let level = loudest((0..SEEDS).map(|seed| {
+                let mut filter = match mode {
+                    BiquadMode::Lowpass => BiquadFilter::new_lowpass(0.1, q),
+                    BiquadMode::Highpass => BiquadFilter::new_highpass(0.1, q),
+                    BiquadMode::Peaking => BiquadFilter::new_peaking(0.1, q, 24.0),
+                };
+                let mut noise = NOISE_SEED.wrapping_add(seed);
+                loudest((0..FRAMES).map(|frame| {
+                    let open = (frame / HALF_PERIOD_FRAMES).is_multiple_of(2);
+                    filter.set_cutoff_control(if open { 1.0 } else { 0.0 }, SAMPLE_RATE_HZ);
+                    filter.process(full_scale_noise(&mut noise))
+                }))
+            }));
+
+            assert!(
+                level < LOUDEST,
+                "because the filter stores levels, not outputs, {mode:?} at Q {q} \
+                 stays bounded, got {level:e}"
+            );
+        }
+    }
+}
+
+const RESONANCE_STEP_HZ: f64 = 100.0;
+
+/// `(name, filter, highest static gain at a control resonance of 1)`, tuned to
+/// `RESONANCE_STEP_HZ`. A Q of 10 raises the tuned frequency 10 times in the
+/// pass modes, and a peak has its own gain at any Q.
+fn resonant_biquads() -> [(&'static str, BiquadFilter, f32); 5] {
+    const NORM: f64 = RESONANCE_STEP_HZ / COMB_TEST_RATE_HZ;
+    [
+        ("low-pass", BiquadFilter::new_lowpass(NORM, 1.0), 10.0),
+        ("high-pass", BiquadFilter::new_highpass(NORM, 1.0), 10.0),
+        (
+            "-12 dB peak",
+            BiquadFilter::new_peaking(NORM, 1.0, -12.0),
+            1.0,
+        ),
+        ("+6 dB peak", BiquadFilter::new_peaking(NORM, 1.0, 6.0), 2.0),
+        (
+            "+24 dB peak",
+            BiquadFilter::new_peaking(NORM, 1.0, 24.0),
+            15.85,
+        ),
+    ]
+}
+
+/// A sine rings up at a high resonance. When that resonance falls, at once or
+/// gradually, at any phase, the ringing must not burst out.
+#[test]
+fn a_biquad_does_not_burst_when_its_resonance_falls() {
+    const SETTLE_FRAMES: usize = 24_000;
+    const TAIL_FRAMES: usize = 6_000;
+    const PERIOD_FRAMES: usize = 480;
+    /// The old ringing briefly overlaps the new response.
+    const OVERLAP: f32 = 1.5;
+
+    for phase in (0..PERIOD_FRAMES).step_by(PERIOD_FRAMES / 8) {
+        for ramp_frames in [1, 960, 4_800] {
+            for (from, to) in [(1.0_f32, 0.0_f32), (1.0, 0.1), (0.9, 0.3)] {
+                for frequency_ratio in [0.0, 0.1, 1.0, 4.0] {
+                    for (name, mut filter, highest_gain) in resonant_biquads() {
+                        let step_frame = SETTLE_FRAMES + phase;
+                        let mut render = |frames: std::ops::Range<usize>| {
+                            loudest(frames.map(|frame| {
+                                let progress =
+                                    frame.saturating_sub(step_frame) as f32 / ramp_frames as f32;
+                                filter
+                                    .set_resonance_control(from + (to - from) * progress.min(1.0));
+                                let angle = std::f64::consts::TAU
+                                    * RESONANCE_STEP_HZ
+                                    * frequency_ratio
+                                    * frame as f64
+                                    / COMB_TEST_RATE_HZ;
+                                filter.process(angle.cos() as f32)
+                            }))
+                        };
+                        render(0..step_frame);
+                        let after = render(step_frame..step_frame + TAIL_FRAMES);
+
+                        assert!(
+                            after <= highest_gain * OVERLAP,
+                            "because the ringing fades with the resonance: {name}, {from} to {to} \
+                             over {ramp_frames} frames at phase {phase}, input at \
+                             {frequency_ratio} times the cutoff, reached {after}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The reference is the textbook low-pass, which stores its past outputs and so
+/// keeps its ringing. Shedding it would cost 2 dB here.
+#[test]
+fn a_low_pass_keeps_its_resonance_while_it_is_modulated() {
+    const SWEEP_HZ: f64 = 20.0;
+    const FRAMES: usize = 192_000;
+    let norm = RESONANCE_STEP_HZ / COMB_TEST_RATE_HZ;
+    let (sin, cos) = (std::f64::consts::TAU * norm).sin_cos();
+    let mut filter = BiquadFilter::new_lowpass(norm, 1.0);
+    let ([mut x1, mut x2], [mut y1, mut y2]) = ([0.0; 2], [0.0; 2]);
+    let (mut energy, mut textbook_energy) = (0.0, 0.0);
+
+    for frame in 0..FRAMES {
+        let turn = |hz: f64| (std::f64::consts::TAU * hz * frame as f64 / COMB_TEST_RATE_HZ).sin();
+        let control = 0.5 + 0.5 * turn(SWEEP_HZ);
+        let input = turn(RESONANCE_STEP_HZ);
+        filter.set_resonance_control(control as f32);
+        energy += f64::from(filter.process(input as f32)).powi(2);
+
+        let alpha = sin / (2.0 * (0.1 + 9.9 * control));
+        let y = ((1.0 - cos) * (input / 2.0 + x1 + x2 / 2.0) + 2.0 * cos * y1 - (1.0 - alpha) * y2)
+            / (1.0 + alpha);
+        [x2, x1, y2, y1] = [x1, input, y1, y];
+        textbook_energy += y * y;
+    }
+
+    let level = (energy / textbook_energy).sqrt();
+    assert!(
+        (level - 1.0).abs() < 0.05,
+        "because a low-pass sheds no ringing, got {level} times the textbook level"
+    );
+}
+
+#[test]
+fn a_reset_biquad_forgets_its_input() {
+    let mut filter = BiquadFilter::new_highpass(RESONANCE_STEP_HZ / COMB_TEST_RATE_HZ, 1.0);
+    filter.set_resonance_control(1.0);
+    filter.process(1.0);
+    filter.reset();
+    filter.set_resonance_control(0.0);
+
+    assert_eq!(
+        filter.process(0.0),
+        0.0,
+        "because the ringing fades toward the last input, which a reset clears"
+    );
+}
+
+/// A constant input leaves no ringing to fade, so a high-pass must not click.
+#[test]
+fn a_high_pass_stays_silent_on_a_constant_input_when_its_resonance_falls() {
+    let mut filter = BiquadFilter::new_highpass(RESONANCE_STEP_HZ / COMB_TEST_RATE_HZ, 1.0);
+    filter.set_resonance_control(1.0);
+    for _ in 0..96_000 {
+        filter.process(1.0);
+    }
+
+    filter.set_resonance_control(0.0);
+    let click = loudest((0..4_800).map(|_| filter.process(1.0)));
+
+    assert!(
+        click < 1e-6,
+        "because the constant was already filtered out, got {click:e}"
+    );
+}
+
+#[test]
+fn a_biquad_stays_bounded_while_every_setting_moves_at_random() {
+    const FRAMES: usize = 480_000;
+    /// About twice the highest gain a static setting has for a worst-case input.
+    const LOUDEST: f32 = 50.0;
+
+    for hold_frames in [1, 7, 110, 2_000] {
+        for (name, mut filter, _) in resonant_biquads() {
+            let mut noise = NOISE_SEED;
+            let level = loudest((0..FRAMES).map(|frame| {
+                if frame.is_multiple_of(hold_frames) {
+                    let mut control = || full_scale_noise(&mut noise) * 0.5 + 0.5;
+                    filter.set_cutoff_control(control(), COMB_TEST_RATE_HZ);
+                    filter.set_resonance_control(control());
+                    filter.set_gain_db(f64::from(control()) * 48.0 - 24.0);
+                }
+                filter.process(full_scale_noise(&mut noise))
+            }));
+
+            assert!(
+                level < LOUDEST,
+                "because what it stores is bounded by the input, {name} changed every {hold_frames} frames \
+                 stays bounded, got {level:e}"
+            );
+        }
+    }
+}

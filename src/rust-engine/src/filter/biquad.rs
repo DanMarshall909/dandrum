@@ -7,16 +7,17 @@ pub enum BiquadMode {
     Peaking,
 }
 
+/// A two-pole filter as two trapezoidal integrators in a loop (a state-variable
+/// filter). It has the frequency response of the usual biquad formulas, and
+/// because it stores the integrators' levels instead of past outputs, what it
+/// stores stays bounded by the input however its settings change.
 pub struct BiquadFilter {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    x1: f64,
-    x2: f64,
-    y1: f64,
-    y2: f64,
+    integrators: [f64; 2],
+    last_input: f64,
+    /// How the loop's input, first and second integrator feed the integrators.
+    loop_gains: [f64; 3],
+    /// How much of the input and of each integrator is heard.
+    mix: [f64; 3],
     mode: BiquadMode,
     cutoff_norm: f64,
     q: f64,
@@ -25,65 +26,67 @@ pub struct BiquadFilter {
 
 impl BiquadFilter {
     pub fn new_lowpass(cutoff_norm: f64, q: f64) -> Self {
-        let mut filter = Self {
-            mode: BiquadMode::Lowpass,
-            cutoff_norm,
-            q,
-            ..Self::default()
-        };
-        filter.set_coefficients_lowpass(cutoff_norm, q);
-        filter
+        Self::new(BiquadMode::Lowpass, cutoff_norm, q, 0.0)
     }
 
     pub fn new_highpass(cutoff_norm: f64, q: f64) -> Self {
-        let mut filter = Self {
-            mode: BiquadMode::Highpass,
-            cutoff_norm,
-            q,
-            ..Self::default()
-        };
-        filter.set_coefficients_highpass(cutoff_norm, q);
-        filter
+        Self::new(BiquadMode::Highpass, cutoff_norm, q, 0.0)
     }
 
     pub fn new_peaking(cutoff_norm: f64, q: f64, gain_db: f64) -> Self {
+        Self::new(BiquadMode::Peaking, cutoff_norm, q, gain_db)
+    }
+
+    fn new(mode: BiquadMode, cutoff_norm: f64, q: f64, gain_db: f64) -> Self {
         let mut filter = Self {
-            mode: BiquadMode::Peaking,
+            integrators: [0.0; 2],
+            last_input: 0.0,
+            loop_gains: [0.0; 3],
+            mix: [0.0; 3],
+            mode,
             cutoff_norm,
             q,
             gain_db,
-            ..Self::default()
         };
-        filter.set_coefficients_peaking(cutoff_norm, q, gain_db);
+        filter.update_coefficients();
         filter
     }
 
     pub fn set_coefficients_lowpass(&mut self, cutoff_norm: f64, q: f64) {
-        let omega = std::f64::consts::TAU * cutoff_norm;
-        let alpha = omega.sin() / (2.0 * q);
-        let cos_w = omega.cos();
-        let a0 = 1.0 + alpha;
-
-        let one_minus_cos = (1.0 - cos_w) / 2.0;
-        self.b0 = one_minus_cos / a0;
-        self.b1 = (1.0 - cos_w) / a0;
-        self.b2 = one_minus_cos / a0;
-        self.a1 = (-2.0 * cos_w) / a0;
-        self.a2 = (1.0 - alpha) / a0;
+        self.set_loop(cutoff_norm, 1.0 / q);
+        self.mix = [0.0, 0.0, 1.0];
     }
 
     pub fn set_coefficients_highpass(&mut self, cutoff_norm: f64, q: f64) {
-        let omega = std::f64::consts::TAU * cutoff_norm;
-        let alpha = omega.sin() / (2.0 * q);
-        let cos_w = omega.cos();
-        let a0 = 1.0 + alpha;
+        let damping = 1.0 / q;
+        self.set_loop(cutoff_norm, damping);
+        self.mix = [1.0, -damping, -1.0];
+    }
 
-        let one_plus_cos = (1.0 + cos_w) / 2.0;
-        self.b0 = one_plus_cos / a0;
-        self.b1 = -(1.0 + cos_w) / a0;
-        self.b2 = one_plus_cos / a0;
-        self.a1 = (-2.0 * cos_w) / a0;
-        self.a2 = (1.0 - alpha) / a0;
+    pub fn set_coefficients_peaking(&mut self, cutoff_norm: f64, q: f64, gain_db: f64) {
+        let gain = 10.0_f64.powf(gain_db / 40.0);
+        let damping = 1.0 / (q * gain);
+        self.set_loop(cutoff_norm, damping);
+        self.mix = [1.0, damping * (gain * gain - 1.0), 0.0];
+    }
+
+    fn set_loop(&mut self, cutoff_norm: f64, damping: f64) {
+        let g = (std::f64::consts::PI * cutoff_norm).tan();
+        let a1 = 1.0 / (1.0 + g * (g + damping));
+        self.loop_gains = [a1, g * a1, g * g * a1];
+    }
+
+    /// Reduces ringing to `ratio` of its level when Q falls by that ratio. The
+    /// high-pass and peaking modes hear the first integrator in proportion to
+    /// 1 / Q, so ringing kept from a high Q would burst out. The second one also
+    /// carries the input's low frequencies, so only its distance from the input
+    /// shrinks.
+    fn shed_ringing(&mut self, ratio: f64) {
+        let [first, second] = self.integrators;
+        self.integrators = [
+            first * ratio,
+            self.last_input + (second - self.last_input) * ratio,
+        ];
     }
 
     fn update_coefficients(&mut self) {
@@ -95,60 +98,24 @@ impl BiquadFilter {
             }
         }
     }
-
-    pub fn set_coefficients_peaking(&mut self, cutoff_norm: f64, q: f64, gain_db: f64) {
-        let omega = std::f64::consts::TAU * cutoff_norm;
-        let alpha = omega.sin() / (2.0 * q);
-        let gain = 10.0_f64.powf(gain_db / 40.0);
-        let cos_w = omega.cos();
-        let a0 = 1.0 + alpha / gain;
-
-        self.b0 = (1.0 + alpha * gain) / a0;
-        self.b1 = (-2.0 * cos_w) / a0;
-        self.b2 = (1.0 - alpha * gain) / a0;
-        self.a1 = (-2.0 * cos_w) / a0;
-        self.a2 = (1.0 - alpha / gain) / a0;
-    }
-}
-
-impl Default for BiquadFilter {
-    fn default() -> Self {
-        Self {
-            b0: 1.0,
-            b1: 0.0,
-            b2: 0.0,
-            a1: 0.0,
-            a2: 0.0,
-            x1: 0.0,
-            x2: 0.0,
-            y1: 0.0,
-            y2: 0.0,
-            mode: BiquadMode::Lowpass,
-            cutoff_norm: 0.0,
-            q: 0.707,
-            gain_db: 0.0,
-        }
-    }
 }
 
 impl FilterAlgorithm for BiquadFilter {
     fn process(&mut self, input: f32) -> f32 {
         let x = input as f64;
-        let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2
-            - self.a1 * self.y1
-            - self.a2 * self.y2;
-        self.x2 = self.x1;
-        self.x1 = x;
-        self.y2 = self.y1;
-        self.y1 = y;
-        y as f32
+        let [first, second] = self.integrators;
+        let [a1, a2, a3] = self.loop_gains;
+        let error = x - second;
+        let band = a1 * first + a2 * error;
+        let low = second + a2 * first + a3 * error;
+        self.integrators = [2.0 * band - first, 2.0 * low - second];
+        self.last_input = x;
+        (self.mix[0] * x + self.mix[1] * band + self.mix[2] * low) as f32
     }
 
     fn reset(&mut self) {
-        self.x1 = 0.0;
-        self.x2 = 0.0;
-        self.y1 = 0.0;
-        self.y2 = 0.0;
+        self.integrators = [0.0; 2];
+        self.last_input = 0.0;
     }
 
     fn set_cutoff(&mut self, hz: f64, sample_rate: f64) {
@@ -161,7 +128,11 @@ impl FilterAlgorithm for BiquadFilter {
     }
 
     fn set_resonance(&mut self, q: f64) {
-        self.q = q.clamp(0.1, 20.0);
+        let q = q.clamp(0.1, 20.0);
+        if self.mode != BiquadMode::Lowpass && q < self.q {
+            self.shed_ringing(q / self.q);
+        }
+        self.q = q;
         self.update_coefficients();
     }
 

@@ -988,6 +988,26 @@ AC fft-analysis :: Spectral processor round-trip can be verified via FFT :: Spec
   fp 7dfdb0683ab1
   todo not yet mapped to a test
 
+AC filter-module :: A biquad stays bounded while its settings change :: A low-pass keeps its resonance while it is modulated
+  fp d01f3c89182e
+  test rust:a_low_pass_keeps_its_resonance_while_it_is_modulated
+
+AC filter-module :: A biquad stays bounded while its settings change :: Cutoff jumps between the ends of its range
+  fp 9c02a111732c
+  test rust:a_biquad_stays_bounded_while_its_cutoff_jumps
+
+AC filter-module :: A biquad stays bounded while its settings change :: Every setting moves at random
+  fp d039d8428ba1
+  test rust:a_biquad_stays_bounded_while_every_setting_moves_at_random
+
+AC filter-module :: A biquad stays bounded while its settings change :: Resonance falls under a constant input
+  fp 154ed474e305
+  test rust:a_high_pass_stays_silent_on_a_constant_input_when_its_resonance_falls
+
+AC filter-module :: A biquad stays bounded while its settings change :: Resonance falls under a ringing filter
+  fp 6c863aec832f
+  test rust:a_biquad_does_not_burst_when_its_resonance_falls
+
 AC filter-module :: Biquad high-pass filter attenuates low frequencies :: High-pass attenuates low frequencies
   fp 9e2e9f6e26a3
   todo not yet mapped to a test
