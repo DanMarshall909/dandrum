@@ -9,6 +9,6 @@
 
 - [x] 2.1 Sync the delta spec and map its scenario in `spec-tests.map`.
 - [x] 2.2 Run cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 2.3 Owner decision on the cost in design decision 4.
+- [x] 2.3 Owner accepted the cost in design decision 4 on 2026-12-29.
 - [x] 2.4 Independent completion review PASS on bdf56768.
-- [ ] 2.5 Push after the owner accepts, and update #62.
+- [x] 2.5 Pushed as part of 45400074; #62 updated.

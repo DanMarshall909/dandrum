@@ -7,6 +7,6 @@
 
 - [x] 2.1 Sync the delta spec, map its scenario and record the changed renders in the baseline.
 - [x] 2.2 Run cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 2.3 Owner decision after listening.
+- [x] 2.3 Owner accepted on 2026-12-29.
 - [x] 2.4 Independent completion review PASS on 7737b4df.
-- [ ] 2.5 Push after the owner accepts, and update #62.
+- [x] 2.5 Pushed as part of 45400074; #62 updated.
