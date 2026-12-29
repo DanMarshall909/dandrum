@@ -1243,6 +1243,24 @@ fn compile_poly_regions_with_path(
                 (port.name().to_string(), span)
             })
             .collect::<BTreeMap<_, _>>();
+        let poly_node_index = parent
+            .nodes()
+            .iter()
+            .position(|node| node.id.as_str() == region.node_id().as_str());
+        child_patch.set_unfed_root_inputs(
+            child_input_spans
+                .iter()
+                .filter(|(name, _)| {
+                    !poly_node_index.is_some_and(|node_index| {
+                        parent.nodes()[node_index]
+                            .input_port_indices
+                            .get(name.as_str())
+                            .is_some_and(|&port| parent.input_is_connected(node_index, port))
+                    })
+                })
+                .map(|(_, span)| *span)
+                .collect(),
+        );
         let child_buses = HostBuses {
             inputs: child_flattened
                 .root_ports()

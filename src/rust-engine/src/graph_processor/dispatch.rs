@@ -122,6 +122,7 @@ pub(super) fn process_module(
                 &mut states[module_idx],
                 &audio_in,
                 &mod_ctrl(SIDECHAIN_IN),
+                input_provider.input_is_connected(module_idx, SIDECHAIN_IN),
                 &ctrl(THRESHOLD),
                 &ctrl(BELOW_RATIO),
                 &ctrl(ABOVE_RATIO),

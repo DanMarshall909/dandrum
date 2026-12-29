@@ -4954,3 +4954,67 @@ fn preparation_refuses_a_declared_selection_mode_the_player_cannot_perform() {
         diagnostic.message()
     );
 }
+
+#[test]
+fn an_fft_size_that_cannot_resynthesise_is_refused() {
+    for fft_size in [-4_i64, 0, 1, 3, 255] {
+        let root = GraphDefinition::new("root")
+            .with_port(
+                KernelPort::output("master", SignalType::Audio, 1)
+                    .maps_from(kernel_ref("spectral", builtin_ports::AUDIO_OUT)),
+            )
+            .with_node(
+                Node::new(NodeId::new("spectral"), module_types::SPECTRAL_PROCESSOR)
+                    .with_static_arg(
+                        SPECTRAL_FFT_SIZE_PARAMETER,
+                        StaticArg::Literal(StaticValue::Int(fft_size)),
+                    ),
+            );
+
+        let Err(error) = prepare_kernel_graph(&root, &builtin_registry(), &KERNEL_RENDER_SETTINGS)
+        else {
+            panic!("because half of {fft_size} frames is not a whole hop, it must be refused");
+        };
+        let diagnostic = error.diagnostics().errors().next().expect("one error");
+
+        assert!(
+            diagnostic.message().contains(SPECTRAL_FFT_SIZE_PARAMETER),
+            "because the message must name the argument: {}",
+            diagnostic.message()
+        );
+    }
+}
+
+/// A definition without modules is taken for the built-in of that name, whose
+/// ports and static arguments it does not have.
+#[test]
+fn an_empty_definition_named_like_a_built_in_is_refused() {
+    let names: Vec<String> = builtin_registry()
+        .definitions()
+        .map(|definition| definition.name().to_string())
+        .collect();
+    assert!(
+        names.contains(&module_types::SAMPLE_MAP_PLAYER.to_string()),
+        "because it is the built-in that panicked"
+    );
+    for name in names {
+        let error = load_kernel_patch_str(&format!(
+            "ports:\n  - {{ name: master, direction: output, signal: audio, channels: 1, maps_from: probe.audio }}\nmodule_definitions:\n  - type: \"{name}\"\n    ports:\n      - {{ name: audio, direction: output, signal: audio, channels: 1 }}\n    modules: []\n    connections: []\nmodules:\n  - {{ id: probe, type: \"{name}\" }}\nconnections: []\n"
+        ))
+        .map(|patch| {
+            prepare_kernel_patch(&patch, &KERNEL_RENDER_SETTINGS)
+                .map(|_| ())
+                .map_err(|error| error.diagnostics().clone())
+        });
+        let Err(diagnostics) = error else {
+            panic!("because '{name}' has no modules, loading must refuse it");
+        };
+
+        assert!(
+            diagnostics
+                .errors()
+                .any(|diagnostic| diagnostic.message().contains(&name)),
+            "because the message must name the definition: {diagnostics}"
+        );
+    }
+}

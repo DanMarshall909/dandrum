@@ -247,57 +247,107 @@ fn catalogue_enumerates_builtin_and_defined_module_names_deterministically() {
     assert_eq!(names.len(), registry.definitions().count());
 }
 
+/// Set to record the current C ABI after an intended change to it.
+const UPDATE_FFI_EXPORTS_ENV: &str = "DANDRUM_UPDATE_FFI_EXPORTS";
+
+/// `(name, parameter count, declaration without whitespace)` of every function
+/// the engine exports to C, sorted by name.
+fn exported_functions() -> Vec<(String, usize, String)> {
+    let sources = [
+        include_str!("../ffi.rs"),
+        include_str!("../ffi/ui.rs"),
+        include_str!("../sound_workbench_ffi.rs"),
+    ];
+    let mut exports: Vec<_> = sources
+        .iter()
+        .flat_map(|source| source.split("#[unsafe(no_mangle)]").skip(1))
+        .map(|block| {
+            let declaration = block.split('{').next().expect("a declaration");
+            let compact: String = declaration[declaration.find("extern").expect("an export")..]
+                .split_whitespace()
+                .collect();
+            let (head, rest) = compact.split_once('(').expect("a parameter list");
+            let name = head.rsplit("fn").next().expect("a name").to_string();
+            let parameters = rest.split(")->").next().expect("parameters");
+            let parameters = parameters.trim_end_matches(')');
+            (
+                name,
+                parameter_count(parameters),
+                compact.replace(",)", ")"),
+            )
+        })
+        .collect();
+    exports.sort();
+    exports
+}
+
+fn parameter_count(parameters: &str) -> usize {
+    parameters
+        .split(',')
+        .filter(|parameter| !parameter.trim().is_empty())
+        .count()
+}
+
 #[test]
-fn ffi_symbols_and_signatures_were_unchanged_by_module_rename() {
-    use sha2::{Digest, Sha256};
-
-    const BEFORE: &str = include_str!("../../tests/fixtures/module-rename/ffi-before.txt");
-    const AFTER: &str = include_str!("../../tests/fixtures/module-rename/ffi-after.txt");
-    const SNAPSHOT_SHA256: &str =
-        "81705e48d941c8afe40760abc733773a8b1177e1c52e67fe6594eb47ab92b8ac";
-    assert_eq!(
-        BEFORE, AFTER,
-        "the rename must leave the C ABI declarations intact"
-    );
-    assert_eq!(BEFORE.lines().count(), 20);
-    assert_eq!(
-        format!("{:x}", Sha256::digest(BEFORE.as_bytes())),
-        SNAPSHOT_SHA256
-    );
-
-    // Full-history checkouts also verify the frozen inventories against their
-    // source commits. The frozen hash keeps shallow checkouts deterministic.
-    for (commit, expected) in [
-        ("913e6b99c1b9f32df4d9fe0c59825e76db42eb10", BEFORE),
-        ("2ab4c2c61f9b340589a238b356ecc6c1511d4cd2", AFTER),
-    ] {
-        let output = std::process::Command::new("git")
-            .arg("show")
-            .arg(format!("{commit}:src/rust-engine/src/ffi.rs"))
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-            .output();
-        if let Ok(output) = output
-            && output.status.success()
-        {
-            let source = String::from_utf8(output.stdout).unwrap();
-            let mut signatures = source
-                .split("#[unsafe(no_mangle)]")
-                .skip(1)
-                .filter_map(|block| {
-                    let declaration = block.split('{').next()?;
-                    let start = declaration.find("pub unsafe extern \"C\" fn")?;
-                    Some(
-                        declaration[start..]
-                            .chars()
-                            .filter(|character| !character.is_whitespace())
-                            .collect::<String>(),
-                    )
-                })
-                .collect::<Vec<_>>();
-            signatures.sort();
-            assert_eq!(format!("{}\n", signatures.join("\n")), expected, "{commit}");
-        }
+fn exported_c_functions_match_the_recorded_inventory() {
+    const PATH: &str = "tests/fixtures/ffi-exports.txt";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(PATH);
+    let current: String = exported_functions()
+        .into_iter()
+        .map(|(_, _, declaration)| declaration + "\n")
+        .collect();
+    if std::env::var_os(UPDATE_FFI_EXPORTS_ENV).is_some() {
+        std::fs::write(&path, &current).expect("inventory is written");
     }
+
+    let recorded = std::fs::read_to_string(&path).expect("inventory exists");
+    let missing: Vec<_> = recorded
+        .lines()
+        .filter(|line| !current.lines().any(|now| now == *line))
+        .collect();
+    let added: Vec<_> = current
+        .lines()
+        .filter(|line| !recorded.lines().any(|then| then == *line))
+        .collect();
+
+    assert!(
+        missing.is_empty() && added.is_empty(),
+        "because hosts link against these functions, a change must be intended: \
+         set {UPDATE_FFI_EXPORTS_ENV} once to record it in {PATH}\n\
+         missing: {missing:#?}\nadded: {added:#?}"
+    );
+}
+
+/// The C++ header is written by hand, and a C symbol carries no types, so the
+/// linker accepts a declaration with the wrong parameters.
+#[test]
+fn the_cpp_header_declares_exported_functions_with_their_parameter_count() {
+    let header: String = include_str!("../../../juce-wrapper/RustEngineBindings.h")
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let exports = exported_functions();
+    let mut declared = 0;
+    for statement in header.split(';') {
+        let Some((head, parameters)) = statement.split_once('(') else {
+            continue;
+        };
+        let name = head.split_whitespace().last().unwrap_or_default();
+        let name = name.trim_start_matches('*');
+        if !name.starts_with("dandrum_") {
+            continue;
+        }
+        declared += 1;
+        let parameters = parameters.trim_end().trim_end_matches(')');
+        let export = exports.iter().find(|(export, _, _)| export == name);
+        assert_eq!(
+            export.map(|(_, count, _)| *count),
+            Some(parameter_count(parameters)),
+            "because the header must declare {name} as the engine exports it"
+        );
+    }
+    assert!(declared > 0, "because the header declares engine functions");
 }
 
 #[test]

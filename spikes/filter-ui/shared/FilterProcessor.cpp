@@ -4,7 +4,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout FilterProcessor::layout() {
     juce::AudioProcessorValueTreeState::ParameterLayout result;
     for(int i=0;i<7;++i) {
         const bool frequency=i==hpFrequency || i==bellFrequency || i==lpFrequency;
-        auto range=frequency ? juce::NormalisableRange<float>(20,20000) :
+        auto range=frequency ? juce::NormalisableRange<float>(float(lowestCutoffHz),float(highestCutoffHz)) :
             i==bellGain ? juce::NormalisableRange<float>(-24,24) : juce::NormalisableRange<float>(.1f,10);
         if(frequency) range.setSkewForCentre(1000);
         const float initial=i==hpFrequency ? 100 : i==bellFrequency ? 1000 : i==lpFrequency ? 8000 :

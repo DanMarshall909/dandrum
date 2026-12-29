@@ -368,6 +368,27 @@ AC ai-graph-proposals :: Provider context excludes reference audio and secrets :
   test rust:canonical_request_contains_derived_residual_catalogue_and_sanitized_topology_only
   test rust:kernel_request_uses_root_graph_and_public_aliases_without_private_match_data
 
+AC built-in-modules :: A connected sidechain drives the dynamics processor :: A feedback compressor ignores the sidechain
+  fp 28c38f1fb0e8
+  test rust:a_feedback_compressor_ignores_its_sidechain
+
+AC built-in-modules :: A connected sidechain drives the dynamics processor :: A silent sidechain does not compress
+  fp 29bddc38ac80
+  test rust:a_silent_connected_sidechain_leaves_the_audio_uncompressed
+  test rust:a_silent_host_sidechain_leaves_the_audio_uncompressed
+
+AC built-in-modules :: A connected sidechain drives the dynamics processor :: A voice's sidechain port without a cable is no sidechain
+  fp 48ac89ebfd4d
+  test rust:a_voice_sidechain_port_counts_as_connected_only_when_a_cable_feeds_it
+
+AC built-in-modules :: A connected sidechain drives the dynamics processor :: An audible sidechain compresses
+  fp 5db45193ff7a
+  test rust:an_audible_connected_sidechain_compresses_the_audio
+
+AC built-in-modules :: A connected sidechain drives the dynamics processor :: An unfed sidechain reads its default
+  fp 20937152e72e
+  test rust:an_unfed_sidechain_reads_its_default_as_the_level
+
 AC built-in-modules :: ADSR times are milliseconds :: A time of one is one millisecond
   fp fde1cd1310d7
   test rust:an_adsr_time_of_one_is_one_millisecond
@@ -672,35 +693,43 @@ AC convolution-module :: Convolution wet and dry signals are time-aligned :: Hal
 
 AC delay-line :: DelayLine SHALL reset to zero :: Reset clears buffer
   fp ab094119c059
-  todo not yet mapped to a test
+  test rust:reset_clears_buffer
 
 AC delay-line :: DelayLine SHALL support configurable maximum delay time :: Initialize with max delay time
   fp 1de0e665ab3a
-  todo not yet mapped to a test
+  test rust:power_of_two_buffer_sizing
 
 AC delay-line :: DelayLine SHALL support configurable maximum delay time :: Query max delay samples
   fp 750c05cdc830
-  todo not yet mapped to a test
+  test rust:max_delay_samples_query
 
 AC delay-line :: DelayLine SHALL support interpolation mode switching :: Cubic interpolation at fractional delay
-  fp 0ed7fe75ed08
-  todo not yet mapped to a test
+  fp f69781f9c036
+  test rust:cubic_interpolation
+
+AC delay-line :: DelayLine SHALL support interpolation mode switching :: Cubic interpolation next to the newest sample
+  fp 75207ca13245
+  test rust:cubic_interpolation_next_to_the_newest_sample_ignores_the_oldest
 
 AC delay-line :: DelayLine SHALL support modulation input :: Modulation clamped
-  fp 42b40c804a8b
-  todo not yet mapped to a test
+  fp 1303e5617aab
+  test rust:modulation_below_zero_reads_the_newest_sample
 
 AC delay-line :: DelayLine SHALL support modulation input :: Modulation shifts read position
   fp 919bf50bcf47
-  todo not yet mapped to a test
+  test rust:modulation_shifts_read_position
 
 AC delay-line :: DelayLine SHALL support write and fractional read :: Read at fractional delay with linear interpolation
   fp 7f9a14a150a4
-  todo not yet mapped to a test
+  test rust:fractional_delay_linear_interpolation
+
+AC delay-line :: DelayLine SHALL support write and fractional read :: Read at the maximum delay
+  fp 11e78288a9b4
+  test rust:reading_the_maximum_delay_returns_the_sample_written_that_long_ago
 
 AC delay-line :: DelayLine SHALL support write and fractional read :: Write then read at integer delay
   fp 10af1fa440af
-  todo not yet mapped to a test
+  test rust:write_then_integer_delay_read
 
 AC demo-launcher :: Discoverable named demos :: List and usage errors
   fp 8f485f61fd69
@@ -924,8 +953,8 @@ AC feedback-routing :: Graph cycles are detected :: Cycle path is reported
   todo not yet mapped to a test
 
 AC fft-analysis :: Crossover frequency response can be verified via FFT :: 2-band crossover low and high passband sum is flat
-  fp d22c149a5fb6
-  todo not yet mapped to a test
+  fp 743704dcb61e
+  test rust:lr4_bands_each_pass_half_the_amplitude_at_the_crossover_and_sum_flat
 
 AC fft-analysis :: FFT analysis computes magnitude response from impulse response :: FFT handles arbitrary-length impulse responses
   fp 0364616b4025
@@ -1082,7 +1111,7 @@ AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: A fu
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog filter has 24 dB/oct rolloff
   fp 3ced5b3ee841
-  todo not yet mapped to a test
+  test rust:moog_rolloff_reaches_four_poles_two_octaves_above_the_cutoff
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog resonance emphasizes cutoff
   fp 985f9cd1a99b
@@ -1090,7 +1119,15 @@ AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog
 
 AC filter-module :: Moog ladder filter produces resonant 4-pole low-pass :: Moog self-oscillates at high resonance
   fp 51e97bbf36f5
-  todo not yet mapped to a test
+  todo the ladder's feedback stays below what self-oscillation needs; #62 holds the choice of fix
+
+AC filter-module :: Non-finite filter inputs do not enter the filter state :: A broken control value reads as the default
+  fp 6ebe181e35ca
+  test rust:a_non_finite_filter_control_reads_as_its_default
+
+AC filter-module :: Non-finite filter inputs do not enter the filter state :: One broken audio sample is heard as silence
+  fp 7e856baa6110
+  test rust:a_non_finite_audio_sample_reads_as_silence_in_every_filter
 
 AC frequency-splitter :: Frequency splitter handles edge cases :: Crossover at frequency extremes does not produce silence
   fp 6778670132fc
@@ -1112,9 +1149,9 @@ AC frequency-splitter :: Frequency splitter splits audio into configurable bands
   fp 212002afaeb7
   todo not yet mapped to a test
 
-AC frequency-splitter :: Frequency splitter splits audio into configurable bands :: Crossover transition region has constant power
-  fp 53ff954bfff9
-  todo not yet mapped to a test
+AC frequency-splitter :: Frequency splitter splits audio into configurable bands :: Crossover transition region sums flat
+  fp d8c66c7d0fc3
+  test rust:lr4_bands_each_pass_half_the_amplitude_at_the_crossover_and_sum_flat
 
 AC frequency-splitter :: Frequency splitter splits audio into configurable bands :: Split-and-reconstruct preserves waveform shape
   fp d878b4ed6100
@@ -1794,8 +1831,8 @@ AC modulation-semantics :: Built-in control inputs declare units and clamp to th
   fp 035073d27186
   test rust:a_cable_below_the_declared_minimum_is_clamped_at_the_destination
 
-AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: A non-finite value is not clamped
-  fp 3d81ff757b6a
+AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: A non-finite value reads as the default, not a bound
+  fp 34fee262323b
   test rust:a_non_finite_cable_reads_as_the_default_of_a_ranged_input
 
 AC modulation-semantics :: Built-in control inputs declare units and clamp to their range :: An unranged control input passes values through
@@ -1896,6 +1933,10 @@ AC modulation-semantics :: Velocity is an unrouted linear source :: Velocity hol
   fp ae1207aef8b2
   test rust:velocity_holds_through_the_release_until_the_voice_is_freed
 
+AC module-authoring :: An empty definition cannot replace a built-in module :: Every built-in name is refused for an empty definition
+  fp 6a65dfb2f9ef
+  test rust:an_empty_definition_named_like_a_built_in_is_refused
+
 AC module-authoring :: Defined modules use module terminology, not composite terminology :: Defined vs primitive modules are distinguished by category
   fp 256cc79541bd
   test rust:catalogue_identifies_builtin_and_defined_modules_by_category
@@ -1905,8 +1946,9 @@ AC module-authoring :: Defined modules use module terminology, not composite ter
   test rust:external_library_and_user_modules_render_identically_to_inline_definition
 
 AC module-authoring :: The composite-to-module rename preserves behaviour :: FFI symbols are unchanged
-  fp f75b85ad7f36
-  test rust:ffi_symbols_and_signatures_were_unchanged_by_module_rename
+  fp b1291237f046
+  test rust:exported_c_functions_match_the_recorded_inventory
+  test rust:the_cpp_header_declares_exported_functions_with_their_parameter_count
 
 AC module-authoring :: The composite-to-module rename preserves behaviour :: Rendered output is unchanged
   fp 999802357a0b
@@ -2795,8 +2837,12 @@ AC spectral-processing :: Spectral processor applies FFT-based effects :: Spectr
   fp 12befcf7a253
   todo not yet mapped to a test
 
+AC spectral-processing :: The spectral frame size is a positive even number :: A frame size that cannot resynthesise is refused
+  fp 2f6902dee811
+  test rust:an_fft_size_that_cannot_resynthesise_is_refused
+
 AC spectral-processing :: The spectral gate threshold is a level in decibels :: A threshold above the range reads as 0 dB
-  fp 367d8c786a41
+  fp e4564e11d5fa
   test rust:a_spectral_threshold_above_its_range_reads_as_zero_decibels
 
 AC spectral-processing :: The spectral gate threshold is a level in decibels :: A threshold below the signal lets it through
@@ -2810,6 +2856,10 @@ AC spectral-processing :: The spectral gate threshold is a level in decibels :: 
 AC spectral-processing :: The spectral gate threshold is a level in decibels :: The threshold means the same level at every even frame size
   fp 81c0ea0dccd3
   test rust:the_gate_threshold_is_the_same_level_at_every_frame_size
+
+AC spectral-processing :: The spectral mix blends signals of the same age :: A partly dry passthrough has no comb filtering
+  fp f2de40d46d9f
+  test rust:a_spectral_mix_blends_the_processed_signal_with_dry_audio_of_the_same_age
 
 AC spectral-sound-matching :: Match results are coherent reproducible artifacts :: Match artifact records provenance and audition data
   fp 20990d56ccf2

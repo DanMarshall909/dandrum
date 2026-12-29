@@ -72,5 +72,24 @@ The spectral processing SHALL use real FFT, Hann windowing, 50% overlap, and ove
 
 #### Scenario: A threshold above the range reads as 0 dB
 
-- **WHEN** `threshold` receives `40` and the signal's non-zero bins have levels above 0 dBFS
+- **WHEN** `threshold` receives `40` and the signal's non-zero bins have levels just above 0 dBFS
 - **THEN** the output after the module's latency SHALL equal the signal resynthesised unchanged
+- **AND** a signal just below 0 dBFS SHALL be silenced
+
+### Requirement: The spectral mix blends signals of the same age
+
+`spectral_processor.mix` SHALL blend the processed signal with the input delayed by the module's latency, `fft_size` − 1 samples, so that both arrive on the same frame.
+
+#### Scenario: A partly dry passthrough has no comb filtering
+
+- **WHEN** a signal passes a `spectral_processor` in `passthrough` mode with `mix` at 0.0 or 0.5
+- **THEN** the settled output SHALL equal the input `fft_size` − 1 frames earlier
+
+### Requirement: The spectral frame size is a positive even number
+
+Frames overlap by half, so preparation SHALL reject an `fft_size` that is odd, zero or negative with a diagnostic naming the parameter, and SHALL NOT replace it with the default.
+
+#### Scenario: A frame size that cannot resynthesise is refused
+
+- **WHEN** a `spectral_processor` is prepared with an `fft_size` of −4, 0, 1, 3 or 255
+- **THEN** preparation SHALL fail with a diagnostic naming `fft_size`

@@ -169,7 +169,7 @@ SHALL NOT be clamped. Unit compatibility between a source and a destination SHAL
   fixed vocabulary, with no exception
 - **AND** a failure SHALL name the definition and port that lacks one
 
-#### Scenario: A non-finite value is not clamped
+#### Scenario: A non-finite value reads as the default, not a bound
 
 - **WHEN** `sample_player.level`, which declares `0.0` to `4.0` with a default of `1.0`, receives
   a cable carrying an infinity or NaN

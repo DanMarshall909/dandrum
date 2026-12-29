@@ -354,10 +354,9 @@ mod tests {
         conv.reset();
         let output: Vec<f32> = (0..5 * LATENCY).map(|_| conv.process(0.0)).collect();
 
-        assert_sparse(
-            &output,
-            &[],
-            "because reset drops held input, spectra and overlap",
+        assert!(
+            output.iter().all(|&sample| sample == 0.0),
+            "because reset drops held input, spectra and overlap"
         );
     }
 
@@ -439,10 +438,9 @@ mod tests {
         conv.reset();
         let output: Vec<f32> = (0..8 * LATENCY).map(|_| conv.process(0.0)).collect();
 
-        assert_sparse(
-            &output,
-            &[],
-            "because reset drops a partly summed output block",
+        assert!(
+            output.iter().all(|&sample| sample == 0.0),
+            "because reset drops a partly summed output block"
         );
     }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "CutoffCurve.h"
 #include "FilterProcessor.h"
 #include <cmath>
 namespace filter_spike {
@@ -11,7 +12,7 @@ inline DandrumKernelInstrument* prepareKernel(double sampleRate, int frames) {
 }
 inline double kernelValue(int index, float value) {
     if(index==hpFrequency || index==bellFrequency || index==lpFrequency)
-        return std::log(value/20.0)/std::log(1000.0);
+        return cutoffControl(value);
     if(index==bellGain) return (value+24.0)/48.0;
     return (value-.1)/9.9;
 }

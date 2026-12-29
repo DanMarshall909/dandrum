@@ -1,11 +1,11 @@
+#include "CutoffCurve.h"
 #include "RustEngineBindings.h"
 #include <array>
 #include <cmath>
 #include <iostream>
 #include <memory>
 
-// The engine's cutoff control spans 20 Hz to 20 kHz, evenly in pitch.
-double cutoffControl(double hz) { return std::log(hz/20.0)/std::log(1000.0); }
+using filter_spike::cutoffControl;
 
 int main() {
     const DandrumKernelBusDeclaration buses[] {

@@ -66,7 +66,7 @@ analysis.
 
 - **WHEN** computing FFT magnitude responses of both bands of a 2-band splitter with crossover at 1000 Hz
 - **THEN** the summed magnitude at the crossover frequency SHALL be within 1 dB of the passband magnitude, and each band
-  SHALL be within 1 dB of −3 dB at the crossover
+  SHALL be within 1 dB of −6 dB at the crossover
 
 ### Requirement: Spectral processor round-trip can be verified via FFT
 

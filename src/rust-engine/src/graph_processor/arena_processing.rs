@@ -8,8 +8,8 @@ use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayCurve;
 use crate::kernel::builtins::{
     ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
-    FILTER_CUTOFF_DEFAULT, SATURATOR_BIAS_DEFAULT, SATURATOR_CURVE_SELECT_DEFAULT,
-    SATURATOR_DRIVE_DEFAULT, SPECTRAL_DEFAULT_THRESHOLD_DB,
+    FILTER_CUTOFF_DEFAULT, FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
+    SATURATOR_CURVE_SELECT_DEFAULT, SATURATOR_DRIVE_DEFAULT, SPECTRAL_DEFAULT_THRESHOLD_DB,
 };
 use crate::kernel::document::{SampleLoop, SampleRegion, SampleSlice};
 use crate::oscillator::OSCILLATOR_BASE_HZ;
@@ -1137,7 +1137,7 @@ pub(super) fn process_spectral_processor_state(
         processor.set_threshold(threshold_db);
         let processed = processor.process(audio);
         context
-            .set_output_sample(0, frame, processed * mix + audio * (1.0 - mix))
+            .set_output_sample(0, frame, processed * mix + processor.dry() * (1.0 - mix))
             .expect("spectral output is present in a supported arena step");
     }
 }
@@ -1230,20 +1230,26 @@ pub(super) fn process_slew_state(
 }
 
 #[cfg(test)]
-pub(super) fn process_dynamics(state: &mut PerModuleState, context: &mut ProcessContext<'_>) {
+pub(super) fn process_dynamics(
+    state: &mut PerModuleState,
+    context: &mut ProcessContext<'_>,
+    sidechain_connected: bool,
+) {
     let PerModuleState::DynamicsProcessor { processors, .. } = state else {
         unreachable!()
     };
-    process_dynamics_processors(processors, context);
+    process_dynamics_processors(processors, context, sidechain_connected);
 }
 
 pub(super) fn process_dynamics_processors(
     processors: &mut [crate::dynamics_processor::DynamicsProcessor],
     context: &mut ProcessContext<'_>,
+    sidechain_connected: bool,
 ) {
     let channels = context.output_count();
     for frame in 0..context.frames() {
         let sidechain = context.input_sample(channels, frame, 0.0);
+        let sidechain = super::processing::sidechain_level(sidechain, sidechain_connected);
         let controls = [
             context.input_sample(channels + 1, frame, 0.3),
             context.input_sample(channels + 2, frame, 0.05),
@@ -1470,14 +1476,20 @@ pub(super) fn process_filter_states(
     let channels = filters.len();
     for (channel, filter) in filters.iter_mut().enumerate() {
         for frame in 0..context.frames() {
+            let finite_input = |port: usize, default: f32| {
+                super::processing::finite_or(context.input_sample(port, frame, default), default)
+            };
             filter.set_cutoff_control(
-                context.input_sample(channels, frame, FILTER_CUTOFF_DEFAULT as f32),
+                finite_input(channels, FILTER_CUTOFF_DEFAULT as f32),
                 sample_rate,
             );
-            filter.set_resonance_control(context.input_sample(channels + 1, frame, 0.0));
-            filter.set_gain_db(context.input_sample(channels + 2, frame, 0.5) as f64 * 48.0 - 24.0);
+            filter
+                .set_resonance_control(finite_input(channels + 1, FILTER_RESONANCE_DEFAULT as f32));
+            filter.set_gain_db(
+                finite_input(channels + 2, FILTER_GAIN_DEFAULT as f32) as f64 * 48.0 - 24.0,
+            );
 
-            let output = filter.process(context.input_sample(channel, frame, 0.0));
+            let output = filter.process(finite_input(channel, 0.0));
             context
                 .set_output_sample(channel, frame, output)
                 .expect("filter output channel should be available in supported arena step");

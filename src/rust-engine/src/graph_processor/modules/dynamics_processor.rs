@@ -62,7 +62,11 @@ impl PreparedStepExecutor for DynamicsStepExecutor {
             &step.output_buffers,
             context.frames,
         );
-        arena_processing::process_dynamics_processors(&mut self.processors, &mut process_context);
+        arena_processing::process_dynamics_processors(
+            &mut self.processors,
+            &mut process_context,
+            step.connected_inputs[step.output_buffers.len()],
+        );
     }
 
     fn reset_voice(&mut self) {

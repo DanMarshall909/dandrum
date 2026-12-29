@@ -45,6 +45,8 @@ pub(super) struct RenderStep {
     pub(super) processor: super::realtime_graph_processor::PreparedStepProcessor,
     pub(super) poly_region_index: Option<usize>,
     pub(super) input_buffers: Box<[BufferId]>,
+    /// For each input buffer, whether a module or the host feeds its port.
+    pub(super) connected_inputs: Box<[bool]>,
     pub(super) output_buffers: Box<[BufferId]>,
     pub(super) incoming_edges: Box<[CompiledEdge]>,
     pub(super) incoming_event_edges: Box<[CompiledEventEdge]>,
@@ -220,6 +222,15 @@ impl RenderPlanBuilder<'_> {
             .map(|channel| BufferId(self.input_buffer_starts[module_index] + channel))
             .collect::<Vec<_>>()
             .into_boxed_slice();
+        let connected_inputs = node
+            .input_port_spans
+            .iter()
+            .enumerate()
+            .flat_map(|(port_index, span)| {
+                let connected = self.compiled.input_is_connected(module_index, port_index);
+                std::iter::repeat_n(connected, span.channel_count)
+            })
+            .collect();
         let output_buffers = node
             .output_port_map
             .iter()
@@ -251,6 +262,7 @@ impl RenderPlanBuilder<'_> {
                     .expect("compiled poly step has a prepared region")
             }),
             input_buffers,
+            connected_inputs,
             output_buffers,
             incoming_edges,
             incoming_event_edges,

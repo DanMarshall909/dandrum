@@ -600,7 +600,8 @@ fn dynamics_steady_amplitude(
     let outputs = process_dynamics_processor(
         &mut state,
         audio_in,
-        &vec![0.0; frames], // sidechain (unused)
+        &vec![0.0; frames],
+        false, // the sidechain is not connected
         &level(0.5),        // threshold -> -40 dB
         &level(0.05),       // below ratio -> ~1:1
         &level(0.1),        // above ratio -> ~5:1
@@ -6804,6 +6805,7 @@ fn kernel_dynamics_matches_legacy_processing_for_independent_audio_channels() {
                 &mut state,
                 source,
                 &control(0.0),
+                false,
                 &control(0.3),
                 &control(0.05),
                 &control(0.077),

@@ -506,6 +506,7 @@ pub(super) fn process_dynamics_processor(
     state: &mut PerModuleState,
     audio_in: &[f32],
     sidechain_in: &[f32],
+    sidechain_connected: bool,
     threshold_in: &[f32],
     below_ratio_in: &[f32],
     above_ratio_in: &[f32],
@@ -528,7 +529,10 @@ pub(super) fn process_dynamics_processor(
         audio_out.push(dynamics_sample(
             processor,
             audio_in[i],
-            sidechain_in.get(i).copied().unwrap_or(0.0),
+            sidechain_level(
+                sidechain_in.get(i).copied().unwrap_or(0.0),
+                sidechain_connected,
+            ),
             [
                 threshold_in[i],
                 below_ratio_in[i],
@@ -546,10 +550,23 @@ pub(super) fn process_dynamics_processor(
     audio_output(builtin_ports::AUDIO_OUT, audio_out)
 }
 
+/// The level the detector follows, or `None` for the audio input. A connected
+/// sidechain is always followed; an unconnected one carries its default, where
+/// 0.0 stands for no sidechain.
+pub(super) fn sidechain_level(value: f32, connected: bool) -> Option<f32> {
+    (connected || value != 0.0).then_some(value)
+}
+
+/// `value`, or `default` when it is NaN or infinite: either would stay in a
+/// filter's state until reset.
+pub(super) fn finite_or(value: f32, default: f32) -> f32 {
+    if value.is_finite() { value } else { default }
+}
+
 pub(super) fn dynamics_sample(
     processor: &mut DynamicsProcessor,
     audio: f32,
-    sidechain: f32,
+    sidechain: Option<f32>,
     controls: [f32; 9],
 ) -> f32 {
     let threshold_db = lerp(-80.0, 0.0, controls[0]);
@@ -571,12 +588,7 @@ pub(super) fn dynamics_sample(
     );
     processor.set_transient_params(attack_gain_db as f64, sustain_gain_db as f64);
     processor.set_time_constants(attack_ms as f64, release_ms as f64);
-    let sidechain = if sidechain != 0.0 {
-        Some(sidechain as f64)
-    } else {
-        None
-    };
-    processor.process(audio as f64, sidechain) as f32
+    processor.process(audio as f64, sidechain.map(f64::from)) as f32
 }
 
 #[cfg(test)]
@@ -599,10 +611,26 @@ pub(super) fn process_filter(
     let mut audio_out = Vec::with_capacity(frames);
 
     for i in 0..frames {
-        filter.set_cutoff_control(cutoff_in[i], sample_rate);
-        filter.set_resonance_control(resonance_in[i]);
-        filter.set_gain_db(gain_in[i] as f64 * 48.0 - 24.0);
-        audio_out.push(filter.process(audio_in[i]));
+        filter.set_cutoff_control(
+            finite_or(
+                cutoff_in[i],
+                crate::kernel::builtins::FILTER_CUTOFF_DEFAULT as f32,
+            ),
+            sample_rate,
+        );
+        filter.set_resonance_control(finite_or(
+            resonance_in[i],
+            crate::kernel::builtins::FILTER_RESONANCE_DEFAULT as f32,
+        ));
+        filter.set_gain_db(
+            finite_or(
+                gain_in[i],
+                crate::kernel::builtins::FILTER_GAIN_DEFAULT as f32,
+            ) as f64
+                * 48.0
+                - 24.0,
+        );
+        audio_out.push(filter.process(finite_or(audio_in[i], 0.0)));
     }
 
     audio_output(builtin_ports::AUDIO_OUT, audio_out)
@@ -825,7 +853,7 @@ pub(super) fn process_spectral_processor(
         let mix = mix_in[i];
         processor.set_threshold(threshold_db);
         let processed = processor.process(audio_in[i]);
-        audio_out.push(processed * mix + audio_in[i] * (1.0 - mix));
+        audio_out.push(processed * mix + processor.dry() * (1.0 - mix));
     }
 
     audio_output(builtin_ports::AUDIO_OUT, audio_out)

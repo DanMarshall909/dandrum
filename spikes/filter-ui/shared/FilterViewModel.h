@@ -54,7 +54,7 @@ private:
     std::array<float, 8192> impulse {}, responseLeft {}, responseRight {};
     std::array<float, 16384> responseTransform {};
 };
-inline float frequencyAt(float x) { return 20.0f * std::pow(1000.0f, x); }
-inline float frequencyX(float hz) { return std::log(hz / 20.0f) / std::log(1000.0f); }
+inline float frequencyAt(float x) { return float(cutoffHz(x)); }
+inline float frequencyX(float hz) { return float(cutoffControl(hz)); }
 inline float responseY(float db) { return juce::jlimit(0.0f, 1.0f, (maximumDb - db) / (maximumDb - minimumDb)); }
 }

@@ -29,6 +29,11 @@ pub enum SpectralMode {
 }
 
 impl SpectralProcessor {
+    /// Frames overlap by half, so half a frame must be a whole number of samples.
+    pub fn is_valid_frame_size(frame_size: usize) -> bool {
+        frame_size > 0 && frame_size.is_multiple_of(2)
+    }
+
     pub fn new(frame_size: usize, mode: SpectralMode) -> Self {
         let hop_size = frame_size / 2;
         let window = Self::hann_window(frame_size);
@@ -91,6 +96,12 @@ impl SpectralProcessor {
         } else {
             0.0
         }
+    }
+
+    /// The input as old as the sample `process` just returned, for mixing with
+    /// it. The next input overwrites this slot.
+    pub fn dry(&self) -> f32 {
+        self.input_buf[self.write_pos % self.frame_size] as f32
     }
 
     fn process_frame(&mut self) {

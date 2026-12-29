@@ -1421,7 +1421,19 @@ stateful_step_processor!(execute_lfo_step, arena_processing::process_lfo);
 #[cfg(test)]
 stateful_step_processor!(execute_slew_step, arena_processing::process_slew);
 #[cfg(test)]
-stateful_step_processor!(execute_dynamics_step, arena_processing::process_dynamics);
+fn execute_dynamics_step(context: &mut PreparedStepContext<'_>, step: &RenderStep) {
+    let mut process_context = ProcessContext::new(
+        context.arena,
+        &step.input_buffers,
+        &step.output_buffers,
+        context.frames,
+    );
+    arena_processing::process_dynamics(
+        &mut context.states[step.module_index],
+        &mut process_context,
+        step.connected_inputs[step.output_buffers.len()],
+    );
+}
 #[cfg(test)]
 stateful_step_processor!(
     execute_compensation_delay_step,

@@ -956,7 +956,8 @@ fn load_kernel_document_str(
         .or(metadata.name.as_deref())
         .unwrap_or(ROOT_DEFINITION_NAME);
 
-    let mut registry = super::builtins::builtin_registry();
+    let builtins = super::builtins::builtin_registry();
+    let mut registry = builtins.clone();
     let mut declarations = Vec::with_capacity(document.module_definitions.len());
     for defined_module in &document.module_definitions {
         let declaration = convert_declaration(
@@ -966,6 +967,12 @@ fn load_kernel_document_str(
             &defined_module.ports,
             &origin,
         )?;
+        if declaration.implementation() == DefinitionImplementation::Graph
+            && defined_module.modules.is_empty()
+            && builtins.get(declaration.name()).is_some()
+        {
+            return Err(empty_builtin_override(declaration.name()).into());
+        }
         registry = registry.with_definition(declaration.clone());
         declarations.push(declaration);
     }
@@ -1501,6 +1508,18 @@ fn convert_graph(
         return Err(diagnostics);
     }
     Ok(graph)
+}
+
+/// A definition without modules is run as the built-in of its name, which this
+/// one would replace with other ports and static parameters.
+fn empty_builtin_override(name: &str) -> Diagnostic {
+    Diagnostic::new(
+        error_codes::KERNEL_DEFINITION_EMPTY_BUILTIN_OVERRIDE,
+        Severity::Error,
+        format!("definition '{name}' replaces a built-in module but contains no modules"),
+    )
+    .with_module_id(name)
+    .with_expected("at least one module, or a name no built-in uses")
 }
 
 fn convert_declaration(

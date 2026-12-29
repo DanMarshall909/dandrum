@@ -60,6 +60,9 @@ pub struct CompiledPatch {
     render_settings: RealtimeRenderSettings,
     parameter_slots: Vec<ParameterSlot>,
     root_bus_plan: RootBusPlan,
+    /// Buffers of a voice's input ports that nothing outside the voice feeds.
+    /// They carry the port's default.
+    unfed_root_inputs: Vec<CompiledPortSpan>,
     poly_regions: Vec<CompiledPolyRegion>,
 }
 
@@ -770,9 +773,13 @@ fn construction_from_static_values(
             interpolation: interpolation_construction(enum_value(INTERPOLATION_PARAMETER)),
         },
         ModuleKind::SpectralProcessor => CompiledConstruction::SpectralProcessor {
-            fft_size: int_value(SPECTRAL_FFT_SIZE_PARAMETER)
-                .and_then(|value| usize::try_from(value).ok())
-                .unwrap_or(SPECTRAL_DEFAULT_FFT_SIZE),
+            fft_size: match int_value(SPECTRAL_FFT_SIZE_PARAMETER) {
+                None => SPECTRAL_DEFAULT_FFT_SIZE,
+                Some(value) => usize::try_from(value)
+                    .ok()
+                    .filter(|&size| SpectralProcessor::is_valid_frame_size(size))
+                    .ok_or_else(|| invalid(SPECTRAL_FFT_SIZE_PARAMETER))?,
+            },
             mode: match enum_value(SPECTRAL_MODE_PARAMETER) {
                 Some(SPECTRAL_MODE_PASSTHROUGH) => SpectralMode::Passthrough,
                 _ => SpectralMode::Gate,
@@ -1375,6 +1382,7 @@ fn compile_internal(
         render_settings: render_settings.clone(),
         parameter_slots,
         root_bus_plan: RootBusPlan::default(),
+        unfed_root_inputs: Vec::new(),
         poly_regions: Vec::new(),
     })
 }
@@ -1552,6 +1560,23 @@ impl CompiledPatch {
 
     pub(crate) fn set_root_bus_plan(&mut self, plan: RootBusPlan) {
         self.root_bus_plan = plan;
+    }
+
+    pub(crate) fn set_unfed_root_inputs(&mut self, spans: Vec<CompiledPortSpan>) {
+        self.unfed_root_inputs = spans;
+    }
+
+    /// Whether a module or the host feeds an input port, looking through the
+    /// ports of enclosing voices. A default alone does not count.
+    pub(crate) fn input_is_connected(&self, node_index: usize, port_index: usize) -> bool {
+        self.nodes[node_index].input_routes[port_index]
+            .iter()
+            .any(|source| {
+                !self.unfed_root_inputs.iter().any(|span| {
+                    (span.first_buffer..span.first_buffer + span.channel_count)
+                        .contains(&source.output_buffer_id)
+                })
+            })
     }
 
     pub(crate) fn reserve_root_input_span(

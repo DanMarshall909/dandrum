@@ -102,6 +102,48 @@ mod tests {
     }
 
     #[test]
+    fn lr4_bands_each_pass_half_the_amplitude_at_the_crossover_and_sum_flat() {
+        const SAMPLE_RATE_HZ: f64 = 48_000.0;
+        const CROSSOVER_HZ: f64 = 1_000.0;
+        const FRAMES: usize = 48_000;
+        let mut xover = LinkwitzRiley4::new(CROSSOVER_HZ / SAMPLE_RATE_HZ);
+        let response: Vec<(f32, f32)> = (0..FRAMES)
+            .map(|frame| xover.process(if frame == 0 { 1.0 } else { 0.0 }))
+            .collect();
+        let level_db = |hz: f64, band: fn(&(f32, f32)) -> f32| {
+            let (re, im) =
+                response
+                    .iter()
+                    .enumerate()
+                    .fold((0.0, 0.0), |(re, im), (frame, sample)| {
+                        let phase = std::f64::consts::TAU * hz * frame as f64 / SAMPLE_RATE_HZ;
+                        let sample = f64::from(band(sample));
+                        (re + sample * phase.cos(), im - sample * phase.sin())
+                    });
+            20.0 * re.hypot(im).log10()
+        };
+
+        // Two Butterworth sections in series, each half the power (-3.01 dB).
+        for (name, band) in [
+            ("low", (|bands| bands.0) as fn(&(f32, f32)) -> f32),
+            ("high", |bands| bands.1),
+        ] {
+            let level = level_db(CROSSOVER_HZ, band);
+            assert!(
+                (level + 6.02).abs() < 0.05,
+                "because the {name} band passes half the amplitude, got {level:.2} dB"
+            );
+        }
+        for hz in [50.0, 500.0, CROSSOVER_HZ, 2_000.0, 15_000.0] {
+            let sum = level_db(hz, |bands| bands.0 + bands.1);
+            assert!(
+                sum.abs() < 0.05,
+                "because the bands are in phase, their sum is flat at {hz} Hz, got {sum:.2} dB"
+            );
+        }
+    }
+
+    #[test]
     fn lr4_crossover_extremes() {
         let mut xover = LinkwitzRiley4::new(0.0);
         let (l, h) = xover.process(1.0);

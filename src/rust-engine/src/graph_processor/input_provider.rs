@@ -30,6 +30,8 @@ pub(super) trait ModuleInputProvider {
         frames: usize,
         default: f32,
     ) -> Vec<f32>;
+
+    fn input_is_connected(&self, module_idx: usize, port_name: &str) -> bool;
 }
 
 fn compiled_input_port_index(
@@ -209,5 +211,10 @@ impl ModuleInputProvider for CompiledInputProvider<'_> {
             frames,
             default,
         )
+    }
+
+    fn input_is_connected(&self, module_idx: usize, port_name: &str) -> bool {
+        compiled_input_port_index(self.compiled, module_idx, port_name)
+            .is_some_and(|port| self.compiled.input_is_connected(module_idx, port))
     }
 }

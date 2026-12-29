@@ -32,10 +32,11 @@ low/mid/high) configurations via a `bands` parameter.
 - **WHEN** a simple sinusoidal signal is split through a 2-band crossover and the bands are summed back together
 - **THEN** the reconstructed waveform SHALL have a correlation of at least 0.99 with the original input signal
 
-#### Scenario: Crossover transition region has constant power
+#### Scenario: Crossover transition region sums flat
 
 - **WHEN** measuring the magnitude response of each band of a 2-band splitter at `crossover_hz: 1000`
-- **THEN** at 1000 Hz both bands SHALL be at −3 dB relative to their passband, and the sum SHALL be at 0 dB
+- **THEN** at 1000 Hz each band SHALL be at −6 dB relative to its passband, half the amplitude, and because the bands are in
+  phase their sum SHALL be at 0 dB
 
 ### Requirement: Frequency splitter has audio_in and crossover frequency control inputs
 

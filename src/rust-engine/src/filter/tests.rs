@@ -1,5 +1,6 @@
 use super::{
-    BiquadFilter, BiquadMode, CombFilter, CombType, FilterAlgorithm, MoogLadder, OnePoleFilter,
+    BiquadFilter, BiquadMode, CombFilter, CombType, FilterAlgorithm, MAX_CUTOFF_HZ, MIN_CUTOFF_HZ,
+    MoogLadder, OnePoleFilter,
 };
 use crate::filter::one_pole::OnePoleMode;
 
@@ -161,44 +162,47 @@ fn moog_no_nan_at_extreme_resonance() {
     }
 }
 
+/// Four cascaded one-pole stages each pass `1 / sqrt(1 + r^2)` at `r` times the
+/// cutoff, so between four and eight times it the level falls by 23.3 dB. A
+/// three-pole filter would fall by 17.5 dB. The cutoffs are low enough that
+/// sampling does not flatten the slope.
 #[test]
-fn moog_rolloff_slope_exceeds_18_db_per_octave() {
-    let mut filter = MoogLadder::new(48000.0);
-    filter.set_cutoff(500.0);
-    filter.set_resonance(0.0);
-    let response = run_filter_response(&mut filter, 48000.0, 16384);
-    let _passband_db = magnitude_at(&response, 250.0 / 48000.0, 48000.0);
-    let one_octave_up_db = magnitude_at(&response, 500.0 / 48000.0, 48000.0);
-    let two_octaves_up_db = magnitude_at(&response, 1000.0 / 48000.0, 48000.0);
-    let three_octaves_up_db = magnitude_at(&response, 2000.0 / 48000.0, 48000.0);
-    // 4-pole = 24 dB/oct; digital Moog model typically achieves 15-20 dB/oct
-    let slope_1 = (one_octave_up_db - two_octaves_up_db).abs();
-    let slope_2 = (two_octaves_up_db - three_octaves_up_db).abs();
-    assert!(
-        slope_1 > 12.0,
-        "moog rolloff first octave: expected ≥12 dB, got {slope_1:.1} dB"
-    );
-    assert!(
-        slope_2 > 12.0,
-        "moog rolloff second octave: expected ≥12 dB, got {slope_2:.1} dB"
-    );
+fn moog_rolloff_reaches_four_poles_two_octaves_above_the_cutoff() {
+    const SAMPLE_RATE_HZ: f64 = 48_000.0;
+    for cutoff_control in [0.1_f32, 0.3] {
+        let mut filter = MoogLadder::new(SAMPLE_RATE_HZ);
+        filter.set_cutoff_control(cutoff_control, SAMPLE_RATE_HZ);
+        filter.set_resonance(0.0);
+        let cutoff_hz = MIN_CUTOFF_HZ * (MAX_CUTOFF_HZ / MIN_CUTOFF_HZ).powf(cutoff_control.into());
+
+        let response = impulse_response(&mut filter, 1 << 16);
+        let level = |ratio: f64| tone_level_db(&response, ratio * cutoff_hz, SAMPLE_RATE_HZ);
+        let slope = level(4.0) - level(8.0);
+
+        assert!(
+            (slope - 23.3).abs() < 0.5,
+            "because a four-pole ladder falls 23.3 dB over this octave, \
+             got {slope:.1} dB at a cutoff of {cutoff_hz:.0} Hz"
+        );
+    }
 }
 
+/// The ladder rings but does not sustain: its feedback stays below what
+/// self-oscillation needs (issue #62).
 #[test]
-fn moog_self_oscillates_at_high_resonance() {
+fn moog_rings_after_an_impulse_at_high_resonance() {
     let mut filter = MoogLadder::new(48000.0);
     filter.set_cutoff(1000.0);
     filter.set_resonance(0.98);
-    // seed with an impulse to kick-start self-oscillation
     let _ = filter.process(1.0);
-    let mut max_output = 0.0f32;
-    for _ in 0..48000 {
-        let out = filter.process(0.0);
-        max_output = max_output.max(out.abs());
-    }
+
+    let loudest = (0..480)
+        .map(|_| filter.process(0.0).abs())
+        .fold(0.0_f32, f32::max);
+
     assert!(
-        max_output > 0.01,
-        "moog should self-oscillate at high resonance, max output {max_output}"
+        loudest > 0.01,
+        "because resonance feeds the impulse back, got {loudest}"
     );
 }
 
@@ -283,7 +287,7 @@ fn tone_level_db(impulse_response: &[f32], hz: f64, sample_rate: f64) -> f64 {
     20.0 * re.hypot(im).log10()
 }
 
-fn comb_impulse_response(filter: &mut CombFilter, frames: usize) -> Vec<f32> {
+fn impulse_response(filter: &mut impl FilterAlgorithm, frames: usize) -> Vec<f32> {
     (0..frames)
         .map(|frame| filter.process(if frame == 0 { 1.0 } else { 0.0 }))
         .collect()
@@ -302,7 +306,7 @@ fn comb_feedforward_produces_notches() {
         TWO_MS_COMB_GAIN,
         CombType::Feedforward,
     );
-    let response = comb_impulse_response(&mut filter, 8192);
+    let response = impulse_response(&mut filter, 8192);
 
     for (hz, expected_db, reason) in [
         (
@@ -338,7 +342,7 @@ fn comb_feedback_produces_peaks() {
         TWO_MS_COMB_GAIN,
         CombType::Feedback,
     );
-    let response = comb_impulse_response(&mut filter, 8192);
+    let response = impulse_response(&mut filter, 8192);
 
     for (hz, expected_db, reason) in [
         (
@@ -478,35 +482,9 @@ fn fft_moog_resonance_peak_at_cutoff() {
     );
 }
 
-#[test]
-fn fft_moog_rolloff_slope() {
-    let mut filter = MoogLadder::new(48000.0);
-    filter.set_cutoff(500.0);
-    filter.set_resonance(0.0);
-    let impulse_len = 16384;
-    let mut out = vec![0.0f32; impulse_len];
-    for (i, output) in out.iter_mut().enumerate() {
-        let impulse = if i == 0 { 1.0 } else { 0.0 };
-        *output = filter.process(impulse);
-    }
-    filter.reset();
-    let response = crate::fft::compute_magnitude_response(&out, 48000.0).bins;
-    let at_500_hz = response
-        .iter()
-        .min_by(|(a, _), (b, _)| (a - 500.0).abs().partial_cmp(&(b - 500.0).abs()).unwrap())
-        .map(|&(_, db)| db)
-        .unwrap_or(-100.0);
-    let at_2000_hz = response
-        .iter()
-        .min_by(|(a, _), (b, _)| (a - 2000.0).abs().partial_cmp(&(b - 2000.0).abs()).unwrap())
-        .map(|&(_, db)| db)
-        .unwrap_or(-100.0);
-    let slope_per_octave = (at_500_hz - at_2000_hz).abs();
-    assert!(
-        slope_per_octave > 18.0,
-        "fft moog rolloff: expected ≥18 dB/oct, got {slope_per_octave:.1} dB"
-    );
-}
+/// The level a feedback comb at the highest gain `g` settles at for a constant
+/// input of 1, and the most it can hold per unit of input: `1 / (1 - g)`.
+const COMB_LOUDEST_LEVEL: f32 = (1.0 / (1.0 - CombFilter::MAX_GAIN)) as f32;
 
 const COMB_TEST_RATE_HZ: f64 = 48_000.0;
 
@@ -642,7 +620,7 @@ fn comb_never_allocates_across_its_cutoff_range() {
         CombFilter::max_delay_samples(COMB_TEST_RATE_HZ),
         2400.0,
         "because the longest delay is one period of {} Hz",
-        super::MIN_CUTOFF_HZ
+        MIN_CUTOFF_HZ
     );
 }
 
@@ -664,7 +642,7 @@ fn comb_keeps_a_delay_between_whole_samples() {
 fn comb_half_sample_delay_splits_an_impulse_over_two_frames() {
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 5.5, 0.0, CombType::Feedback);
 
-    let output = comb_impulse_response(&mut filter, 9);
+    let output = impulse_response(&mut filter, 9);
 
     assert_eq!(
         output,
@@ -677,7 +655,7 @@ fn comb_half_sample_delay_splits_an_impulse_over_two_frames() {
 fn comb_quarter_sample_delay_weighs_the_nearer_frame_more() {
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 1.25, 0.0, CombType::Feedback);
 
-    let output = comb_impulse_response(&mut filter, 5);
+    let output = impulse_response(&mut filter, 5);
 
     assert_eq!(
         output,
@@ -698,7 +676,7 @@ fn comb_between_whole_samples_plays_in_tune() {
         CombType::Feedback,
     );
 
-    let response = comb_impulse_response(&mut filter, 1 << 16);
+    let response = impulse_response(&mut filter, 1 << 16);
 
     let in_tune = tone_level_db(&response, comb_hz, sample_rate);
     let detuned = tone_level_db(&response, nearest_whole_sample_hz, sample_rate);
@@ -715,9 +693,6 @@ fn comb_between_whole_samples_plays_in_tune() {
 
 #[test]
 fn comb_between_whole_samples_never_exceeds_its_whole_sample_level() {
-    // A feedback comb at gain g settles a constant input of 1 at 1 / (1 - g).
-    let settled_level = (1.0 / (1.0 - CombFilter::MAX_GAIN)) as f32;
-
     for delay_samples in [1.5, 1.999, 2.0001, 2.5, 5.25, 5.5, 17.9] {
         for alternate in [false, true] {
             let mut filter = CombFilter::new(
@@ -738,7 +713,7 @@ fn comb_between_whole_samples_never_exceeds_its_whole_sample_level() {
                 .fold(0.0_f32, f32::max);
 
             assert!(
-                loudest <= settled_level,
+                loudest <= COMB_LOUDEST_LEVEL,
                 "because interpolation must not add level at any frequency: \
                  delay {delay_samples}, alternating {alternate}, peak {loudest}"
             );
@@ -751,7 +726,7 @@ fn comb_delay_that_is_not_a_number_becomes_the_shortest_delay() {
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 4.0, 0.0, CombType::Feedback);
 
     filter.set_delay(f64::NAN);
-    let output = comb_impulse_response(&mut filter, 3);
+    let output = impulse_response(&mut filter, 3);
 
     assert_eq!(
         output,
@@ -762,9 +737,7 @@ fn comb_delay_that_is_not_a_number_becomes_the_shortest_delay() {
 
 #[test]
 fn comb_stays_bounded_while_its_cutoff_is_modulated_at_full_resonance() {
-    // A feedback comb at gain g can hold at most 1 / (1 - g) per unit of input,
-    // however its delay moves, as long as each read is a weighted average.
-    let bound = (1.0 / (1.0 - CombFilter::MAX_GAIN)) as f32;
+    // Each read is a weighted average, so the limit holds however the delay moves.
     let mut filter = CombFilter::new(COMB_TEST_RATE_HZ, 100.0, 0.0, CombType::Feedback);
     filter.set_resonance_control(1.0);
 
@@ -781,7 +754,7 @@ fn comb_stays_bounded_while_its_cutoff_is_modulated_at_full_resonance() {
         .fold(0.0_f32, f32::max);
 
     assert!(
-        loudest <= bound,
+        loudest <= COMB_LOUDEST_LEVEL,
         "because moving the delay every frame must not add energy to the loop, peak {loudest}"
     );
 }

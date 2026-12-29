@@ -63,6 +63,9 @@ pub const ADSR_RELEASE_DEFAULT_MS: f64 = 200.0;
 /// Default of `filter.cutoff`: 400 Hz on the shared cutoff curve, which is
 /// `ln(400 / 20) / ln(20_000 / 20)`.
 pub const FILTER_CUTOFF_DEFAULT: f64 = 0.433_676_665;
+/// Defaults of `filter.resonance`, none, and of `filter.gain`, 0 dB.
+pub const FILTER_RESONANCE_DEFAULT: f64 = 0.0;
+pub const FILTER_GAIN_DEFAULT: f64 = 0.5;
 /// Default of `spectral_processor.threshold`, in decibels relative to full
 /// scale (dBFS).
 pub const SPECTRAL_DEFAULT_THRESHOLD_DB: f64 = -40.0;
@@ -300,8 +303,8 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
             ))
             .with_port(poly_audio_in(ports::AUDIO_IN))
             .with_port(defaulted(ports::CUTOFF, FILTER_CUTOFF_DEFAULT))
-            .with_port(defaulted(ports::RESONANCE, 0.0))
-            .with_port(defaulted(ports::GAIN, 0.5))
+            .with_port(defaulted(ports::RESONANCE, FILTER_RESONANCE_DEFAULT))
+            .with_port(defaulted(ports::GAIN, FILTER_GAIN_DEFAULT))
             .with_port(poly_audio_out(ports::AUDIO_OUT)),
         channel_primitive(names::AUDIO_DELAY_ONE_SAMPLE)
             .with_port(poly_audio_in(ports::AUDIO_IN))

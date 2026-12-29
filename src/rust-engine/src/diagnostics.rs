@@ -119,6 +119,8 @@ pub mod error_codes {
         "kernel.document.parameter_timing_too_immediate";
     pub const KERNEL_DEFINITION_IMPLEMENTATION_UNSUPPORTED: &str =
         "kernel.definition.implementation_unsupported";
+    pub const KERNEL_DEFINITION_EMPTY_BUILTIN_OVERRIDE: &str =
+        "kernel.definition.empty_builtin_override";
     pub const KERNEL_SCRIPT_DEFINITION_INVALID: &str = "kernel.definition.script_invalid";
     pub const KERNEL_POLY_INVALID_MAX_VOICES: &str = "kernel.poly.invalid_max_voices";
     pub const KERNEL_POLY_UNKNOWN_WRAPPED_DEFINITION: &str =

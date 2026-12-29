@@ -300,7 +300,7 @@ target_include_directories(dandrum-plugin-spectral-geometry-test PRIVATE src/juc
 add_test(NAME cxx-plugin-spectral-geometry COMMAND dandrum-plugin-spectral-geometry-test)
 
 add_executable(dandrum-filter-spike-engine-test tests/cpp/FilterSpikeEngineTest.cpp)
-target_include_directories(dandrum-filter-spike-engine-test PRIVATE src/juce-wrapper)
+target_include_directories(dandrum-filter-spike-engine-test PRIVATE src/juce-wrapper spikes/filter-ui/shared)
 target_compile_definitions(dandrum-filter-spike-engine-test PRIVATE DANDRUM_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(dandrum-filter-spike-engine-test PRIVATE dandrum_engine dl pthread m)
 add_test(NAME filter-spike-engine COMMAND dandrum-filter-spike-engine-test)
