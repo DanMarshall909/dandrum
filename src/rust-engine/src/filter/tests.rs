@@ -381,9 +381,10 @@ fn moog_solves_its_feedback_for_loud_sounds() {
     }
 }
 
-/// The worst peak measured over 200 seeds and several input shapes was 5.7, for
-/// an input four times full scale. The limit leaves room above that: it guards
-/// against a runaway and is not a proven bound.
+/// For an input four times full scale, the worst peak found in a wide search was
+/// 6.1. Settings that only switch between their extremes on every sample, which
+/// this test does not try, reached 9.1. The limit leaves room above the first:
+/// it guards against a runaway and is not a proven bound.
 #[test]
 fn moog_stays_bounded_while_its_settings_jump() {
     const FRAMES_PER_SEED: usize = 20_000;
