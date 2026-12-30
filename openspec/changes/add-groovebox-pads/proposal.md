@@ -5,8 +5,9 @@ mode. Today it is worked with a mouse, and every pad, button and key of a MIDI c
 
 ## What Changes
 
-- Two modes, **Drums** and **Synth**. The 16 pads play drum sounds in one and notes of a scale in the other.
+- Two modes for playing, **Drums** and **Synth**. The 16 pads play drum sounds in one and notes of a scale in the other.
 - The Pioneer DDJ-SX2 is recognised and works without set-up: pads that respond to strength, knobs, transport and lights.
+- **Steps**, a third mode for drums: the pads are the 16 steps of one drum sound and light up where it plays, as on a TR-909.
 - A MIDI keyboard always plays the synth while the pads play drums, so both hands have their own instrument.
 - Note Repeat and Erase, for as long as a button is held.
 - Capture keeps what was just played without recording.

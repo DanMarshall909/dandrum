@@ -27,6 +27,12 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 
 - **The mode is the kind of the selected track**, not a separate setting. Mode and track can then never disagree, and the
   project file needs only `kind: drums` on a track. The alternative, a free mode, allows drums pads on a bass track.
+- **Steps mode is a use of the pads, not a kind of track.** It is entered by pressing the selector knob and left the same way, so
+  one hand chooses the sound and the mode with one control. It shows the sound last hit, which the step buttons on the panel
+  also use, so that both always show the same steps.
+- **Steps read like text**, as on a TR-909: the upper row is steps 1 to 8 and the lower row 9 to 16. Each group of four pads is
+  one beat. Drum sounds count from the lower left instead, as on an MPC.
+- **The strength of a hit is the velocity of its step.** This gives accents without another control.
 - **New projects start with track 1 as drums and the rest as synths.** Files without a kind have synth tracks, so that
   existing songs open unchanged.
 - **Input has a source: pads, keyboard or panel.** The app turns each device's messages into actions before they reach the
@@ -54,12 +60,13 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 |---|---|
 | Pads, both sides | the 16 pads; lower rows are pads 1 to 8 from left to right, upper rows 9 to 16 |
 | KEY LOCK (the note symbol), either side | mode, lit in Synth mode |
+| Selector knob, top centre of the mixer | turn: drum sound; press: Steps mode on or off |
 | FX1 1, 2, 3, BEATS, then FX2 1, 2, 3, BEATS | knobs 1 to 8 |
 | PLAY/PAUSE and CUE, either side | play or stop; back to the first step |
 | FLIP REC and FLIP START, either side | record; Capture |
 | AUTO LOOP, 1/2X, 2X, either side | Repeat while held; half and double rate |
 | LOOP IN, either side | Erase while held |
-| PARAMETER left and right, either side | Go Back; Keep. With SHIFT: octave down and up |
+| PARAMETER left and right, either side | Go Back; Keep. With SHIFT: octave down and up, or the previous and next 16 steps in Steps mode |
 
 Controls that exist on both sides do the same on both, so that either hand can hold while the other plays.
 
@@ -68,6 +75,8 @@ Controls that exist on both sides do the same on both, so that either hand can h
 - [Some controls may not send what Pioneer's list says] → The first task records each one before code depends on it.
 - [Go Back while playing can click or pause, because some plugins load state slowly] → State is loaded only where it differs.
   Measured with Dandrum's plugins, and the result is written here.
+- [Three uses of the pads could be confused] → Steps mode has its own way in and out, its running light is unlike the other two, and
+  Drums and Synth stay on their own button.
 - [Reading the state of every plugin for Keep takes time on the message thread] → The audio does not wait for it, as when saving.
 - [A pad's strength could come without a note] → The pad's release also ends a note that started from strength alone; if
   neither comes within two seconds the note is ended.
@@ -80,4 +89,4 @@ a message naming the key, as it does today for any unknown name.
 
 ## Open Questions
 
-- Pad colours: whether the DDJ-SX2 takes a colour for each pad. If it does, drums and synth get different colours.
+- Pad colours: whether the DDJ-SX2 takes a colour for each pad. If it does, the three modes get different colours.

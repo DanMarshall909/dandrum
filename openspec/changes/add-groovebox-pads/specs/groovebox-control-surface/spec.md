@@ -1,11 +1,11 @@
 ## Purpose
-Defines how the groovebox is played by hand: its Drums and Synth modes, pads, held buttons, Capture, Keep and Go Back, and the Pioneer DDJ-SX2 as its control surface.
+Defines how the groovebox is played by hand: its Drums, Synth and Steps modes, pads, held buttons, Capture, Keep and Go Back, and the Pioneer DDJ-SX2 as its control surface.
 
 ## ADDED Requirements
 
 ### Requirement: Drums and Synth modes
 
-The groovebox SHALL be in Drums or Synth mode, and one button SHALL change it. The mode SHALL be the kind of the selected track: changing mode selects the last used track of that kind, and selecting a track sets its mode. If a project has no drum track, Drums mode SHALL make the first empty track one. Only the pads and the selected track SHALL change with the mode.
+For playing, the groovebox SHALL be in Drums or Synth mode, and one button SHALL change it. The mode SHALL be the kind of the selected track: changing mode selects the last used track of that kind, and selecting a track sets its mode. If a project has no drum track, Drums mode SHALL make the first empty track one. Only the pads and the selected track SHALL change with the mode.
 
 #### Scenario: Changing mode
 - **WHEN** the mode button is pressed in Synth mode while the loop plays
@@ -50,6 +50,54 @@ In Synth mode the pads SHALL play notes of the project's scale and root on the s
 #### Scenario: Moving up an octave
 - **WHEN** the octave is raised while a pad is held
 - **THEN** the held note ends when its pad is released, and the next hit is 12 semitones higher
+
+### Requirement: Steps mode
+
+In Steps mode the 16 pads SHALL be 16 steps of one drum sound on the selected drum track. A hit SHALL set an empty step, with the velocity of the hit, or clear a set one, without playing the sound at once. Other sounds on the step SHALL NOT change. Steps mode SHALL be entered and left while the loop plays, and leaving it SHALL return to the mode before it.
+
+#### Scenario: Programming a kick
+- **WHEN** the kick is chosen and the pads for steps 1, 5, 9 and 13 are hit
+- **THEN** the pattern plays the kick on those steps, each as hard as its pad was hit
+
+#### Scenario: Clearing a step
+- **WHEN** a step has a kick and a snare, the snare is chosen and the pad of that step is hit
+- **THEN** the step has only the kick, and undo brings the snare back
+
+#### Scenario: Entering from Synth mode
+- **WHEN** Steps mode is entered from Synth mode and left again
+- **THEN** the pads first show the last used drum track, and then play the synth track as before
+
+#### Scenario: Patterns longer than 16 steps
+- **WHEN** the drum track has 32 steps and the next page is chosen
+- **THEN** the pads show and change steps 17 to 32
+
+#### Scenario: Steps after the end
+- **WHEN** the drum track has 12 steps and the pad for step 13 is hit
+- **THEN** nothing changes
+
+### Requirement: Steps mode lights
+
+In Steps mode a pad SHALL be lit when its step has the chosen drum sound. The step that is playing SHALL be shown by reversing its light.
+
+#### Scenario: Seeing a pattern
+- **WHEN** the chosen sound is on steps 1 and 5 and the loop is stopped
+- **THEN** only the pads for steps 1 and 5 are lit
+
+#### Scenario: The running light
+- **WHEN** the loop plays past a set step and an empty one
+- **THEN** the pad of the set step goes dark and the pad of the empty step lights up while each plays
+
+### Requirement: Choosing a drum sound
+
+The drum sound for Steps mode SHALL be chosen with a selector that moves through the 16 sounds in the order of the pads and stops at the first and last. Hitting a pad in Drums mode SHALL choose its sound too. While the loop is stopped, choosing with the selector SHALL play the sound; while it plays, it SHALL NOT. The panel SHALL show which sound is chosen.
+
+#### Scenario: Turning the selector
+- **WHEN** the selector is turned one step up while the loop plays in Steps mode
+- **THEN** the pads show the steps of the next sound, and no extra sound is heard
+
+#### Scenario: From playing to steps
+- **WHEN** the snare pad is hit in Drums mode and Steps mode is entered
+- **THEN** the pads show the steps of the snare
 
 ### Requirement: Keyboard and pads have their own tracks
 
@@ -177,7 +225,7 @@ The eight knobs along the top of the DDJ-SX2 SHALL work the eight knobs of the s
 
 ### Requirement: DDJ-SX2 lights show what is happening
 
-The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat, Erase, and each pad while its sound plays.
+The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat, Erase, and, in Drums and Synth mode, each pad while its sound plays.
 
 #### Scenario: A pad's sound plays
 - **WHEN** a pattern in Drums mode plays a note that belongs to a pad
@@ -189,7 +237,7 @@ The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groove
 
 ### Requirement: The panel shows the same controls
 
-The panel SHALL show the mode, the 16 pads, Repeat with its rate, Erase, Capture, Keep and Go Back, each in a fixed place, so that they also work without a controller. A click with the right mouse button SHALL keep Repeat or Erase held until it is clicked again.
+The panel SHALL show the mode, the chosen drum sound, the 16 pads, Repeat with its rate, Erase, Capture, Keep and Go Back, each in a fixed place, so that they also work without a controller. A click with the right mouse button SHALL keep Repeat or Erase held until it is clicked again.
 
 #### Scenario: Without a controller
 - **WHEN** Repeat is locked on with the right mouse button and a pad on the panel is held with the left
