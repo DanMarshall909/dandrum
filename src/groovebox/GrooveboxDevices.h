@@ -34,6 +34,9 @@ private:
     void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
     void handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
 
+    /// For `sender` only.
+    void send (const juce::MidiMessage& message);
+
     GrooveboxEngine& engine;
     std::unique_ptr<juce::MidiOutput> port;
     /// The one chosen in the settings. Changes only inside `sender.sendAllNow`.

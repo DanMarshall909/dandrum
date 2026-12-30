@@ -43,7 +43,7 @@ public:
     /// The state last loaded or saved, for when the plugin cannot give one.
     juce::MemoryBlock keptState;
 
-    bool isInstrument() const;
+    bool isInstrument() const noexcept { return makesSound; }
     /// Updates `keptState`. Returns false if the plugin failed to give its state.
     bool updateState();
     void loadState (juce::MemoryBlock state);
@@ -53,6 +53,8 @@ private:
     void prepare (double sampleRate, int blockSize, juce::AudioPlayHead& playHead);
     void process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi);
 
+    /// Kept, as a plugin allocates when it is asked.
+    const bool makesSound;
     juce::AudioBuffer<float> channels;
     juce::MidiBuffer messages, missed;
 };

@@ -19,6 +19,8 @@ constexpr int maxPlugins = 8;
 constexpr int stereo = 2;
 /// The most events in one block, as in `midi.rs`.
 constexpr int maxMidiEvents = 4096;
+/// Room for the MIDI of one block.
+constexpr int midiBytes = 65536;
 /// Used until a device says what it wants.
 constexpr double startRate = 48000.0;
 constexpr int startBlock = 512;

@@ -2,32 +2,10 @@
 
 namespace groovebox
 {
-namespace
-{
-constexpr int midiBytes = 65536;
-constexpr int sustainController = 64;
-
-/// Nothing else ends the notes of an external synth once its output closes.
-void endAllNotes (juce::MidiOutput& output)
-{
-    for (int channel = 1; channel <= channelCount; ++channel)
-    {
-        output.sendMessageNow (juce::MidiMessage::controllerEvent (channel, sustainController, 0));
-        output.sendMessageNow (juce::MidiMessage::allNotesOff (channel));
-    }
-}
-} // namespace
-
 GrooveboxDevices::GrooveboxDevices (GrooveboxEngine& engineToUse, const juce::XmlElement* savedSettings,
                                     juce::String& error)
     : engine (engineToUse),
-      sender (
-          [this] (const juce::MidiMessage& message)
-          {
-              for (auto* output : { port.get(), chosen })
-                  if (output != nullptr)
-                      output->sendMessageNow (message);
-          })
+      sender ([this] (const juce::MidiMessage& message) { send (message); })
 {
     midiIn.ensureSize (midiBytes);
     midiOut.ensureSize (midiBytes);
@@ -50,12 +28,6 @@ GrooveboxDevices::~GrooveboxDevices()
     manager.removeAudioCallback (this);
     manager.removeMidiInputDeviceCallback ({}, this);
     keyboard.removeListener (this);
-    sender.sendAllNow (
-        [this]
-        {
-            if (port != nullptr)
-                endAllNotes (*port);
-        });
 }
 
 void GrooveboxDevices::audioDeviceAboutToStart (juce::AudioIODevice* device)
@@ -70,14 +42,21 @@ void GrooveboxDevices::audioDeviceAboutToStart (juce::AudioIODevice* device)
 
 void GrooveboxDevices::audioDeviceStopped()
 {
-    // The manager calls this before it closes the MIDI output, too.
+    // Nothing else ends the notes of external synths once no audio runs. The
+    // manager calls this before it closes the MIDI output, too.
     sender.sendAllNow (
         [this]
         {
-            if (chosen != nullptr)
-                endAllNotes (*chosen);
+            releaseAll ([this] (const juce::MidiMessage& message) { send (message); });
             chosen = nullptr;
         });
+}
+
+void GrooveboxDevices::send (const juce::MidiMessage& message)
+{
+    for (auto* output : { port.get(), chosen })
+        if (output != nullptr)
+            output->sendMessageNow (message);
 }
 
 void GrooveboxDevices::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs,

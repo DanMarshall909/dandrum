@@ -474,6 +474,9 @@ void keepsTheLastSettingsOfAPluginThatFails()
     expect (rig.engine.save (file, warnings).wasOk(), "the rest should still be saved");
     expect (warnings.size() == 1 && warnings[0].contains ("Stubborn"), "the plugin should be named");
     expect (state.loadFileAsString() == "good", "its last settings should stay");
+    expect (rig.engine.hasUnsavedChanges(), "settings that could not be read may have changed");
+    plugin.canSave = true;
+    expect (! rig.engine.hasUnsavedChanges(), "nothing else changed");
     folder.deleteRecursively();
 }
 
@@ -510,18 +513,51 @@ void sendsMidiAtItsTime()
     expect (sent[0].time >= start && sent[1].time >= start + 49.9, "messages should wait for their time");
 }
 
+void aBypassedEffectNeverSilencesItsTrack()
+{
+    Rig rig;
+    rig.add (0, clapFile, true);
+    const auto gain = rig.add (0, clapFile, false);
+    gain->isBypassed = true;
+    juce::MidiBuffer note;
+    note.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    expect (rig.run (blockSize * 4, note).peak() > 0.01f, "the instrument should sound");
+    gain->instance->suspendProcessing (true);
+    expect (rig.run (blockSize).peak() > 0.01f, "an effect that is off and busy should change nothing");
+    gain->isBypassed = false;
+    expect (rig.run (blockSize).peak() < 1.0e-6f, "an effect that is on and busy has no sound to give");
+}
+
+void aNewProjectReleasesExternalSynths()
+{
+    Rig rig;
+    rig.engine.newProject();
+    int pedals = 0, bends = 0, ends = 0;
+    for (const auto item : rig.run (blockSize).midi)
+    {
+        const auto message = item.getMessage();
+        pedals += message.isSustainPedalOff() ? 1 : 0;
+        bends += message.isPitchWheel() && message.getPitchWheelValue() == 0x2000 ? 1 : 0;
+        ends += message.isAllNotesOff() ? 1 : 0;
+    }
+    expect (pedals == channelCount && bends == channelCount && ends == channelCount,
+            "every channel should be released");
+}
+
 void processAllocatesNothing()
 {
     Rig rig;
     rig.add (0, clapFile, true);
     const auto gain = rig.add (0, clapFile, false);
+    rig.add (1, vst3File, true)->isBypassed = true;
+    rig.add (1, clapFile, false)->isBypassed = true;
     rig.engine.chain (0).assign (0, 1, idOfFirst (*gain));
     rig.engine.command (Op::setClick, 0, 1.0);
     rig.engine.command (Op::toggleRecord);
     rig.engine.command (Op::play);
     juce::AudioBuffer<float> audio (2, blockSize);
     juce::MidiBuffer in, out;
-    out.ensureSize (65536);
+    out.ensureSize (midiBytes);
     in.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 3);
     in.addEvent (juce::MidiMessage::controllerEvent (1, 74, 90), 7);
     in.addEvent (juce::MidiMessage::noteOff (1, 60), 100);
@@ -690,6 +726,8 @@ int main (int argc, char** argv)
     run ("keeps the last settings of a plugin that fails", keepsTheLastSettingsOfAPluginThatFails);
     run ("names project files", namesProjectFiles);
     run ("sends MIDI at its time", sendsMidiAtItsTime);
+    run ("a bypassed effect never silences its track", aBypassedEffectNeverSilencesItsTrack);
+    run ("a new project releases external synths", aNewProjectReleasesExternalSynths);
     run ("the audio callback allocates nothing", processAllocatesNothing);
     run ("programs a beat on the panel", programsABeat);
     run ("shows pages of steps", showsPages);

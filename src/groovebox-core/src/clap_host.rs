@@ -43,7 +43,6 @@ const HOST_VENDOR: &CStr = c"Dandrum";
 const HOST_URL: &CStr = c"";
 const HOST_VERSION: &CStr = c"0.1.0";
 const ENTRY_SYMBOL: &[u8] = b"clap_entry\0";
-/// Events that one block can hold. More are dropped, though never a note end.
 const MAX_TEXT: usize = 256;
 /// Timers can ask for less, but the app calls `pump` no more often than this.
 const SHORTEST_TIMER: Duration = Duration::from_millis(10);
@@ -711,7 +710,8 @@ impl Audio {
 
 /// The audio thread may call `process`, `value` and `set_value`, and the main
 /// thread everything else. The caller keeps `process` away from `activate`,
-/// `deactivate` and `pass_on_values`. All take `&self`, as both threads use the
+/// `deactivate` and `pass_on_values`, and does not call it while the plugin is
+/// inactive, as `pump` and `save_state` use `Audio` then. All take `&self`, as both threads use the
 /// plugin at once.
 pub struct ClapPlugin {
     plugin: *const clap_plugin,

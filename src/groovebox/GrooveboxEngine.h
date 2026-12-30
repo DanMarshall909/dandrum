@@ -9,6 +9,19 @@
 
 namespace groovebox
 {
+/// Gives `send` what brings an external synth to rest on every channel.
+template <typename Send>
+void releaseAll (Send&& send)
+{
+    constexpr int sustainController = 64, centre = 0x2000;
+    for (int channel = 1; channel <= channelCount; ++channel)
+    {
+        send (juce::MidiMessage::controllerEvent (channel, sustainController, 0));
+        send (juce::MidiMessage::pitchWheel (channel, centre));
+        send (juce::MidiMessage::allNotesOff (channel));
+    }
+}
+
 /// The sequencer, the plugin chains and the mix. It knows no device: whoever
 /// owns one calls `process`, and tests do too.
 class GrooveboxEngine final : private juce::AudioPlayHead

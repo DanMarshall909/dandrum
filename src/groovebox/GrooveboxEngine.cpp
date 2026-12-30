@@ -7,7 +7,6 @@ namespace groovebox
 namespace
 {
 constexpr auto maxEvents = static_cast<std::size_t> (maxMidiEvents);
-constexpr int midiBytes = 65536;
 constexpr double beatHz = 1320.0;
 constexpr double barHz = 1980.0;
 constexpr float clickVolume = 0.35f;
@@ -113,8 +112,7 @@ void GrooveboxEngine::process (juce::AudioBuffer<float>& audio, const juce::Midi
 {
     audio.clear();
     if (silenceExternal.exchange (false))
-        for (int channel = 1; channel <= channelCount; ++channel)
-            midiOut.addEvent (juce::MidiMessage::allNotesOff (channel), 0);
+        releaseAll ([&midiOut] (const juce::MidiMessage& message) { midiOut.addEvent (message, 0); });
     // A device may ask for more than it said it would.
     for (int start = 0; start < audio.getNumSamples(); start += block)
     {
@@ -261,7 +259,8 @@ bool GrooveboxEngine::hasUnsavedChanges() const
     juce::StringArray warnings;
     const auto folder = openFile == juce::File() ? juce::String()
                                                  : openFile.getFileNameWithoutExtension() + stateFolderSuffix;
-    return contents (folder, now, warnings).failed() || ! (now == saved);
+    // A plugin that cannot give its settings may have new ones.
+    return contents (folder, now, warnings).failed() || ! warnings.isEmpty() || ! (now == saved);
 }
 
 juce::Result GrooveboxEngine::save (const juce::File& file, juce::StringArray& warnings)

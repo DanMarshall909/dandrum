@@ -49,15 +49,11 @@ PluginEntry PluginEntry::from (const juce::PluginDescription& description)
 }
 
 ChainSlot::ChainSlot (PluginEntry entryToUse, std::unique_ptr<juce::AudioPluginInstance> instanceToUse)
-    : entry (std::move (entryToUse)), instance (std::move (instanceToUse))
+    : entry (std::move (entryToUse)), instance (std::move (instanceToUse)),
+      makesSound (instance != nullptr && instance->getPluginDescription().isInstrument)
 {
     messages.ensureSize (2 * messageBytes);
     missed.ensureSize (messageBytes);
-}
-
-bool ChainSlot::isInstrument() const
-{
-    return instance != nullptr && instance->getPluginDescription().isInstrument;
 }
 
 bool ChainSlot::updateState()
@@ -103,11 +99,13 @@ void ChainSlot::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer
     if (instance == nullptr || frames > channels.getNumSamples())
         return;
     const auto isOff = isBypassed.load();
+    const auto passesAudio = isOff && ! isInstrument();
     const juce::ScopedTryLock scopedLock (instance->getCallbackLock());
     if (! scopedLock.isLocked() || instance->isSuspended())
     {
         keep (missed, midi);
-        audio.clear();
+        if (! passesAudio)
+            audio.clear();
         return;
     }
     channels.clear();
@@ -129,7 +127,7 @@ void ChainSlot::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer
     instance->processBlock (view, messages);
     if (isOff)
     {
-        if (isInstrument())
+        if (! passesAudio)
             audio.clear();
         return;
     }
