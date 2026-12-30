@@ -2,7 +2,7 @@
 
 - [ ] 1.1 [frontier] Hold parts as subloops in fixed pools, with every part one cell. Done when all existing sequencer, project and app tests pass unchanged, and the owner's two saved songs open and save to the same bytes.
 - [ ] 1.2 [frontier] Rows, nesting and playback through them, tests first. Done when the scenarios of "Parts are made of subloops" pass, with exact frames for a nested part, and a test shows that playing does not allocate.
-- [ ] 1.3 [standard] Parts of up to 64 bars and the time signature. Done when the changed "Loop patterns of steps" scenarios pass, including swing and the metronome in 3 and 5 beats.
+- [ ] 1.3 [standard] Parts of up to 64 bars and time signatures in quarter and eighth notes with groups. Done when the "Loop patterns of steps" and "Time signatures" scenarios pass, including swing in 7/8 and a focus that snaps to eighth notes.
 
 ## 2. The focus
 

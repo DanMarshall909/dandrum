@@ -24,6 +24,11 @@ for drums; existing songs open and save unchanged.
   Double are the only ways to make or break sharing, and each can be undone. Rows that exist spread changes by themselves.
 - **"Lines up" is the one rule for cutting a cell**: the focus divides its surroundings evenly. A cut anywhere else would make
   slots of odd lengths that no later focus could reach by beats.
+- **A time signature is beats, a beat length and groups**, for the whole project. Steps stay sixteenth notes, so every existing
+  note keeps its place, and a bar of 7/8 is simply 14 steps. Groups are stored because 2+2+3 and 3+2+2 are different
+  rhythms; they only steer the metronome, and later the accents of a new drum part. Changing it while stopped keeps every
+  part's steps and only moves the bar lines.
+- **A beat for the focus is the beat of the time signature**: a quarter note in 5/4, an eighth note in 7/8.
 - **The focus is on the pattern, not on a track**, so a passage is tuned while hearing all its parts. Parts shorter than the
   focus repeat inside it, as they do in the whole pattern.
 - **The focus is saved with the project** but, like the selected track, a change of it alone does not ask to save.
@@ -44,7 +49,8 @@ for drums; existing songs open and save unchanged.
 ### How a project file looks
 
 ```yaml
-beats_per_bar: 4
+time: 7/8
+groups: [2, 2, 3]
 tracks:
 - track: 1
   kind: drums
@@ -108,7 +114,7 @@ mode is built on cells from the start if this change is accepted before that wor
 
 ## Migration Plan
 
-Project files keep version 1. `beats_per_bar`, `subloops`, `part` and `focus` are optional. A project that uses none of them is
+Project files keep version 1. `time`, `groups`, `subloops`, `part` and `focus` are optional. A project that uses none of them is
 written as before. An older app refuses a file that has them, naming the key.
 
 ## Open Questions
