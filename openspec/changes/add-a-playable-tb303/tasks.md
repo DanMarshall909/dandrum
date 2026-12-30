@@ -1,6 +1,6 @@
 - [x] 1.1 [standard] The patch, fitted to the recordings, with tests.
 - [x] 1.2 [standard] Play it in the real Patch Player processor.
 - [x] 1.3 [standard] Guide, README, spec sync and scenario map.
-- [ ] 1.4 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 1.5 Independent completion review PASS.
+- [x] 1.4 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
+- [x] 1.5 Independent completion review PASS.
 - [ ] 1.6 Install the plugin; owner plays and accepts; push; update #62.
