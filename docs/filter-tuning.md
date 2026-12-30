@@ -51,6 +51,8 @@ Adjustments at one place act in the order of the list.
 - A `saturate` with a bias can leave a constant offset. A `low_cut` at the `output` removes it.
 - `hard` at a high amount can add harsh tones that are out of tune, most on high notes. `oversampling: 2` beside
   `algorithm` in `static` makes them much quieter and gives high cutoffs a truer slope. It about doubles the cost.
+  It also delays the sound by about 3 samples, and the very highest frequencies by more, which colours the highs if you
+  mix the filtered sound with the dry one.
 - A list takes up to eight adjustments. The biquad and comb algorithms refuse one.
 - To make your own named filter sound, put the filter in a `module_definitions` entry and give that the knobs you want.
 

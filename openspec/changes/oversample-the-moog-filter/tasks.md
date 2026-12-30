@@ -1,6 +1,6 @@
 - [x] 1.1 [frontier] Converters and the `oversampling` setting, tests first.
 - [x] 1.2 [standard] The matching tool and guide.
 - [x] 1.3 Sync the delta spec and map its scenarios.
-- [ ] 1.4 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
+- [x] 1.4 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
 - [ ] 1.5 Independent completion review PASS.
 - [ ] 1.6 Owner listens and accepts; push; update #62.

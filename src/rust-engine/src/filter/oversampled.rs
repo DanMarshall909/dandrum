@@ -70,6 +70,12 @@ impl HalfBand {
     }
 }
 
+/// The conversions overshoot sudden steps, which could turn the largest `f32`
+/// into infinity.
+fn narrow(sample: f64) -> f32 {
+    sample.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32
+}
+
 /// `filter`, which was built for [`Oversampled::FACTOR`] times the sample rate.
 #[derive(Clone)]
 pub struct Oversampled<F> {
@@ -95,8 +101,8 @@ impl<F: FilterAlgorithm> FilterAlgorithm for Oversampled<F> {
         let filtered = self
             .up
             .double(f64::from(input))
-            .map(|sample| f64::from(self.filter.process(sample as f32)));
-        self.down.halve(filtered) as f32
+            .map(|sample| f64::from(self.filter.process(narrow(sample))));
+        narrow(self.down.halve(filtered))
     }
 
     fn reset(&mut self) {

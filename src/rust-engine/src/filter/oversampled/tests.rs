@@ -120,3 +120,16 @@ fn a_tail_fades_to_exact_silence_and_reset_ends_it_at_once() {
         "because a new voice starts without the last one's sound"
     );
 }
+
+/// Between two such samples the conversion overshoots what an `f32` can hold.
+#[test]
+fn the_loudest_input_does_not_silence_the_filter_for_good() {
+    let mut filter = Oversampled::new(MoogLadder::new(INNER_RATE_HZ));
+    filter.set_cutoff(1_000.0, RATE_HZ);
+    let loudest = (0..64).map(|frame| if frame % 8 < 4 { f32::MAX } else { f32::MIN });
+    let output = run(&mut filter, loudest.chain(std::iter::repeat_n(0.0, 48_000)));
+    assert!(
+        output.iter().all(|sample| sample.is_finite()),
+        "because one runaway moment must not leave a filter broken until it is reset"
+    );
+}

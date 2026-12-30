@@ -30,7 +30,7 @@ Recordings are usually copyrighted. Keep them and anything made from them in `.g
 8. **Score clips that chose nothing.** Keep some back from the start.
 9. **Look at when and where the error is.** A few moments, or one band, usually hold most of it. See below.
 10. **Test the feature as it will run.** Doubling the rate of whole recordings beforehand promised 2 dB. The setting in the
-    engine, whose conversions must be quick, gave about 1 dB, nearly all of it on open notes.
+    engine, whose conversions must be quick, gave 2 dB on the two open notes and nothing on the rest.
 11. **Listen.** Write each clip from the hardware, then from us.
 
 ## Reading the score
@@ -90,13 +90,39 @@ repeats_from=0.6 output_db=0.8 cut_in=5 cut_out=10`.
 | Clips | Plain | `oversampling=2` |
 | --- | --- | --- |
 | Tuning: 5, 8, 11, 24, 30 and 55 s, 1.6 s each | -17.9 dB | -18.7 dB |
-| Unseen: 3.4 (1.4 s), 26.2, 28.2, 53 and 57 s | -16.8 dB | -17.8 dB |
+| Unseen: 3.4 (1.4 s), 26.2, 28.2 and 53 s | -18.3 dB | -18.1 dB |
 
+- Oversampling helps the open notes at 5 s (1.9 dB) and 8 s (2.6 dB) only. No unseen clip confirms it, as none of them
+  is as open. Each clip also gets its own cutoff and resonance, so "unseen" tests the shared settings alone.
 - The plain filter is close already. No adjustment improved the match by more than 0.1 dB, and bass compensation made it
   worse, so the real filter loses bass as ours does.
-- The search is unreliable at 57 s, where the plain score has been -10.8 and -14.1 dB, and on the screaming notes from
+- The search is unreliable at 57 s, where the plain score has been -10.8 and -14.1 dB, so that clip is left out, and on the screaming notes from
   about 35 s, where it could not match our own filter either.
 - Not tested: an overdriven input, and self-oscillation.
+
+**TB-303** (the recordings listed below), which have no dry sound. The levels of each saw note's harmonics, from 30 to
+120 ms after its start, were compared with an ideal saw through a linear ladder. Cutoff and resonance were free for each
+note, and one low cut for each set. Mean error on 2026-12-30:
+
+| Set, and the knob that moves | Moog ladder | Diode ladder |
+| --- | --- | --- |
+| A1, cutoff, the rest at 0 | 1.07 dB | 0.42 dB |
+| A2, resonance, the rest at 0 | 1.24 dB | 0.39 dB |
+| B1, cutoff, the rest at 25 % | 0.60 dB | 0.30 dB |
+| B2, resonance, the rest at 25 % | 1.10 dB | 0.35 dB |
+| C1, cutoff, the rest at 50 % | 0.79 dB | 0.41 dB |
+| C2, resonance, the rest at 50 % | 1.00 dB | 0.50 dB |
+| D1, cutoff, the rest at 75 % | 0.51 dB | 0.65 dB |
+| E1, cutoff, the rest at 100 % | 0.21 dB | 0.21 dB |
+
+- A diode ladder is `1 / (s^4 + 7s^3 + 15s^2 + 10s + 1 + k)`, a Moog ladder `1 / ((s + 1)^4 + k)`. The diode one starts
+  to fall earlier and more gently. The difference is largest on dark notes. Halving one capacitor, as in the real
+  circuit, changed little.
+- Allow only feedback below self-oscillation (`k` of 4 and 18.4). Without that limit the Moog shape seemed to win some
+  sets, with settings that a real one could not hold.
+- Stop at the first harmonic that is lost in noise. Counting the noise hid the difference between the shapes.
+- Use a short window when the envelope moves the cutoff. 190 ms blurred the sweep.
+- Not tested: distortion, accents, square notes, and the other sets.
 
 ## Recordings to try
 
