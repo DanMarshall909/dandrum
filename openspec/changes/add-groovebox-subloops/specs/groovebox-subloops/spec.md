@@ -169,7 +169,7 @@ In Steps mode, while the focus is a row, the pads SHALL show its first 16 slots 
 
 ### Requirement: Subloops in project files
 
-A project file SHALL list each subloop of a track once, by name, and each pattern SHALL name the subloop that is a track's part. A part that is one cell used once SHALL be written as steps in its pattern, as before. The time signature and the focus SHALL be saved. A file SHALL be refused, with a message naming the subloop, if it names one that is missing, has one that contains itself, nests more than 8 levels or makes a part longer than 64 bars.
+A project file SHALL list each subloop of a track once, by name, and each pattern SHALL name the subloop that is a track's part. A part that is one cell used once SHALL be written as steps in its pattern, as before. The focus SHALL be saved. A file SHALL be refused, with a message naming the subloop, if it names one that is missing, has one that contains itself, nests more than 8 levels or makes a part longer than 64 bars.
 
 #### Scenario: Save and open
 - **WHEN** a project with nested rows, shifts, shapes with chords and a focus is saved and opened, and a shared cell is then changed
