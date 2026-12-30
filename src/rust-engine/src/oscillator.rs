@@ -24,7 +24,7 @@ pub enum Waveform {
     Sine,
     Triangle,
     Square,
-    /// A saw whose jump makes no harmonics above hearing.
+    /// A saw with its jump rounded off, so that few harmonics fold back down.
     CleanSaw,
     /// The square of a TB-303, which changes with the pitch.
     TransistorSquare,

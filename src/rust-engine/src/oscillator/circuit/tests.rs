@@ -84,28 +84,48 @@ fn circuit_square_narrows_as_the_pitch_rises() {
 #[test]
 fn circuit_waves_do_not_fold_harmonics_back_down() {
     const HIGH_HZ: f64 = 1_244.5;
+    const AUDIBLE_HZ: f64 = 10_000.0;
+    /// Far enough from a harmonic for the window to tell them apart.
+    const CLEAR_HZ: f64 = 20.0;
+    let rate = f64::from(SAMPLE_RATE_HZ);
     for wave in [CircuitWave::Saw, CircuitWave::Square] {
-        let sound = play(wave, HIGH_HZ as f32, 1.0).split_off(SAMPLE_RATE_HZ as usize / 2);
+        let sound = play(wave, HIGH_HZ as f32, 0.5).split_off(SAMPLE_RATE_HZ as usize / 4);
         let note = level(&sound, HIGH_HZ);
-        // Between the harmonics, where a plain saw leaves tones of -35 dB.
-        for step in 0..80 {
-            let hz = 100.0 + 125.0 * f64::from(step);
-            let nearest = (hz / HIGH_HZ).round() * HIGH_HZ;
-            if (hz - nearest).abs() > 20.0 {
-                let stray = level(&sound, hz) - note;
-                assert!(
-                    stray < -60.0,
-                    "{wave:?} should have nothing at {hz} Hz, but has {stray:.1} dB"
-                );
+        let mut checked = 0;
+        for harmonic in 1..1_000 {
+            let hz = f64::from(harmonic) * HIGH_HZ;
+            let folded = (hz - (hz / rate).round() * rate).abs();
+            let nearest = (folded / HIGH_HZ).round() * HIGH_HZ;
+            if folded > AUDIBLE_HZ || (folded - nearest).abs() < CLEAR_HZ {
+                continue;
             }
+            checked += 1;
+            let stray = level(&sound, folded) - note;
+            assert!(
+                stray < -60.0,
+                "{wave:?} folds harmonic {harmonic} down to {folded:.0} Hz at {stray:.1} dB"
+            );
         }
+        assert!(
+            checked > 100,
+            "only {checked} folded harmonics were checked"
+        );
     }
 }
 
 #[test]
 fn circuit_waves_stay_bounded_at_any_pitch() {
     for wave in [CircuitWave::Saw, CircuitWave::Square] {
-        for frequency in [0.0, 0.01, 20.0, 14_080.0, 48_000.0, f32::MAX] {
+        for frequency in [
+            0.0,
+            -100.0,
+            0.01,
+            20.0,
+            14_080.0,
+            48_000.0,
+            f32::MAX,
+            f32::NAN,
+        ] {
             let peak = play(wave, frequency, 0.25).iter().fold(0.0_f32, |peak, x| {
                 assert!(x.is_finite(), "{wave:?} at {frequency} Hz should be finite");
                 peak.max(x.abs())

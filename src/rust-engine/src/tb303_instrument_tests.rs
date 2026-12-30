@@ -351,7 +351,7 @@ fn tb303_accented_notes_ignore_the_decay_knob() {
     };
     let accented = (late(3800.0, ACCENTED) - late(300.0, ACCENTED)).abs();
     assert!(
-        accented < 0.5,
+        accented < 0.25,
         "an accent should always use the shortest decay, but the knob moves it {accented:.2} dB"
     );
     let plain = late(3800.0, PLAIN) - late(300.0, PLAIN);
@@ -428,7 +428,7 @@ fn tb303_accents_on_slid_notes_do_not_jolt_the_filter() {
     );
     let brighter = top(&into_accent) - top(&plain);
     assert!(
-        brighter > -3.0,
+        brighter > -1.5,
         "sliding to an accent should not shut the filter, but takes {brighter:.1} dB"
     );
     let accented = slide_between(ACCENTED, ACCENTED);

@@ -159,7 +159,7 @@ examples/patches/tb303-acid.yaml	controls-min	master[0] hash=947b58db5720612b mi
 examples/patches/tb303-acid.yaml	controls-max	master[0] hash=e0dea87f2a02bcde min=-0.197160 max=0.195564 sum=-5.585170; master[1] hash=e0dea87f2a02bcde min=-0.197160 max=0.195564 sum=-5.585170
 examples/patches/tb303.yaml	defaults	master[0] hash=acb3e24f97a17c07 min=-0.241809 max=0.062839 sum=1.266173
 examples/patches/tb303.yaml	controls-min	master[0] hash=7b40178d812321a5 min=-0.000000 max=-0.000000 sum=0.000000
-examples/patches/tb303.yaml	controls-max	master[0] hash=5abb03c1e1e0530a min=-0.273859 max=0.298586 sum=-0.851980
+examples/patches/tb303.yaml	controls-max	master[0] hash=894c268556ec205a min=-0.272384 max=0.298553 sum=-0.844705
 spikes/filter-ui/filter.yaml	defaults	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-min	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-max	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622

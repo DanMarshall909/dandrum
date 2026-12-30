@@ -1,4 +1,6 @@
-//! The accent sweep of the TB-303, after its service schematic. An accent
+//! The accent sweep of the TB-303, after its service schematic and, for the
+//! value of the knob, Robin Whittle's description of the circuit
+//! (firstpr.com.au/rwi/dfish/303-unique.html). An accent
 //! charges a capacitor through a diode, and the second half of the resonance
 //! knob sets how much of the output comes from that charge. At low resonance
 //! the output follows the accent at once. At high resonance it swells and
@@ -10,6 +12,8 @@ const DIODE_KILOHMS: f32 = 47.0;
 const KNOB_KILOHMS: f32 = 100.0;
 const OUTPUT_KILOHMS: f32 = 100.0;
 const CHARGE_MICROFARADS: f32 = 1.0;
+/// Far below hearing. Ends a fading charge before its numbers get slow.
+const EMPTY: f32 = 1e-20;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AccentSweep {
@@ -39,6 +43,9 @@ impl AccentSweep {
         let output = self.charge + (target - self.charge) * to_charge / resistance;
         let passed = 1.0 - (-step_ms / (resistance * CHARGE_MICROFARADS)).exp();
         self.charge += (target - self.charge) * passed;
+        if self.charge < EMPTY {
+            self.charge = 0.0;
+        }
         output
     }
 
@@ -120,6 +127,14 @@ mod tests {
             sweep.next(0.0, 0.5, THRESHOLD, 1.0) > 0.1,
             "the charge should outlast its accent"
         );
+        for _ in 0..10_000 {
+            sweep.next(0.0, 0.5, THRESHOLD, 1.0);
+        }
+        assert_eq!(
+            sweep.charge, 0.0,
+            "an old charge should end, not fade forever"
+        );
+        sweep.next(1.0, 0.5, THRESHOLD, 1.0);
         sweep.reset();
         assert_eq!(
             sweep.next(0.0, 0.5, THRESHOLD, 1.0),

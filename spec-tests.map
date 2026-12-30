@@ -137,7 +137,7 @@ AC acceptance-examples :: The playable TB-303 follows the original's oscillator 
   test rust:tb303_square_narrows_as_the_pitch_rises
 
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Accented notes ignore the decay knob
-  fp 77ab86098108
+  fp a0d2d2b27140
   test rust:tb303_accented_notes_ignore_the_decay_knob
 
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Back-to-back notes do not drop out
@@ -149,7 +149,7 @@ AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap
   test rust:tb303_overlapping_notes_slide_and_separate_notes_do_not
 
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Slides and accents combine
-  fp 94ed1aefc1e4
+  fp 593253ec7251
   test rust:tb303_accents_on_slid_notes_do_not_jolt_the_filter
 
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: The slide knob sets the glide

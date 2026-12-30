@@ -250,7 +250,7 @@ A note at velocity 100 or more SHALL be accented: it starts louder, brighter whe
 #### Scenario: Accented notes ignore the decay knob
 
 - **WHEN** `decay_ms` goes from 300 to 3800
-- **THEN** a plain note SHALL stay bright for longer and an accented note SHALL NOT change
+- **THEN** a plain note SHALL stay bright for longer and an accented note SHALL change by less than 0.25 dB
 
 #### Scenario: Overlapping notes slide
 
@@ -260,7 +260,7 @@ A note at velocity 100 or more SHALL be accented: it starts louder, brighter whe
 #### Scenario: Slides and accents combine
 
 - **WHEN** a slide leads into or out of an accented note
-- **THEN** an accent SHALL make the note louder without shutting the filter, and its end SHALL NOT open the filter again
+- **THEN** an accent SHALL make the note louder, start at most 1.5 dB darker, and its end SHALL NOT open the filter again
 
 #### Scenario: The slide knob sets the glide
 
