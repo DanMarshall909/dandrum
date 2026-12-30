@@ -4,4 +4,4 @@
 - [x] 1.4 [standard] The patch, its tests, specs, guide and scenario map.
 - [x] 1.5 cargo test, clippy, coverage gate, spec coverage, CMake build and CTest.
 - [x] 1.6 Independent completion review PASS.
-- [ ] 1.7 Comparison clips; owner listens and accepts; push; reinstall the Patch Player; update #62.
+- [x] 1.7 Comparison clips; owner listens and accepts; push; reinstall the Patch Player; update #62.
