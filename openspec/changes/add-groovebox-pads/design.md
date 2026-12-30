@@ -30,8 +30,14 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 - **Steps mode is a use of the pads, not a kind of track.** It is entered by pressing the selector knob and left the same way, so
   one hand chooses the sound and the mode with one control. It shows the sound last hit, which the step buttons on the panel
   also use, so that both always show the same steps.
-- **Steps read like text**, as on a TR-909: the upper row is steps 1 to 8 and the lower row 9 to 16. Each group of four pads is
-  one beat. Drum sounds count from the lower left instead, as on an MPC.
+- **Each hand has half a bar.** The first half is on the right pads and the second on the left, as the owner asked. On each side the
+  upper row is the first beat and the lower row the second. The core has this order as one constant, so that swapping the
+  sides is one change. Drum sounds count from the lower left instead, as on an MPC.
+- **The strip jumps and the wheel steps.** The strip gives an absolute place, so the same spot is always the same part of the loop.
+  The wheel is relative and has touch, so the cursor exists only while a hand is on it. This keeps knobs honest: they
+  change one step only while the wheel is touched, using the step editing that the sequencer has.
+- **The wheel plays all drums on a step**, not only the chosen one, as scrubbing does in a DAW. It also sounds while the loop plays.
+- **Sixteen steps for one turn of the wheel** to begin with, one constant, set by ear once the wheel is measured.
 - **The strength of a hit is the velocity of its step.** This gives accents without another control.
 - **New projects start with track 1 as drums and the rest as synths.** Files without a kind have synth tracks, so that
   existing songs open unchanged.
@@ -66,9 +72,11 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 | FLIP REC and FLIP START, either side | record; Capture |
 | AUTO LOOP, 1/2X, 2X, either side | Repeat while held; half and double rate |
 | LOOP IN, either side | Erase while held |
-| PARAMETER left and right, either side | Go Back; Keep. With SHIFT: octave down and up, or the previous and next 16 steps in Steps mode |
+| PARAMETER left and right, either side | Go Back; Keep. With SHIFT: octave down and up |
+| NEEDLE SEARCH strip, either side | Steps mode: the part of the loop |
+| Right jog wheel | Steps mode: the cursor; the left one has no use yet |
 
-Controls that exist on both sides do the same on both, so that either hand can hold while the other plays.
+Except for the jog wheels, controls that exist on both sides do the same on both, so that either hand can hold while the other plays.
 
 ## Risks / Trade-offs
 
@@ -89,4 +97,5 @@ a message naming the key, as it does today for any unknown name.
 
 ## Open Questions
 
+- Whether the cursor's blinking is clear enough beside the running light. The owner judges it on the controller.
 - Pad colours: whether the DDJ-SX2 takes a colour for each pad. If it does, the three modes get different colours.

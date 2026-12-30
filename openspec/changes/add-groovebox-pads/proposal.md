@@ -8,6 +8,7 @@ mode. Today it is worked with a mouse, and every pad, button and key of a MIDI c
 - Two modes for playing, **Drums** and **Synth**. The 16 pads play drum sounds in one and notes of a scale in the other.
 - The Pioneer DDJ-SX2 is recognised and works without set-up: pads that respond to strength, knobs, transport and lights.
 - **Steps**, a third mode for drums: the pads are the 16 steps of one drum sound and light up where it plays, as on a TR-909.
+  A touch strip and a jog wheel move through longer loops, and the wheel plays the steps it passes.
 - A MIDI keyboard always plays the synth while the pads play drums, so both hands have their own instrument.
 - Note Repeat and Erase, for as long as a button is held.
 - Capture keeps what was just played without recording.
@@ -31,5 +32,5 @@ mode. Today it is worked with a mouse, and every pad, button and key of a MIDI c
 - `src/groovebox-core/`: sources of input, track kinds, Note Repeat, Erase, Capture, snapshots, project format.
 - `src/groovebox/`: telling MIDI devices apart, the DDJ-SX2, its lights, the mode and new buttons on the panel.
 - A new example patch, README, `scripts/demos.json` only if the demo's description changes.
-- Not included: chopping samples, A/B morph on the crossfader, jog wheels, channel strips, 16 Levels, Mutate, a song strip,
+- Not included: chopping samples, A/B morph on the crossfader, other uses of the jog wheels, channel strips, 16 Levels, Mutate, a song strip,
   knobs for each drum sound, and other pad controllers.
