@@ -10,6 +10,10 @@ how it is built.
 
 Every choice below is judged by this first.
 
+Convention still has a place: "we want pushback to a degree so that convention is followed where it makes little
+difference." A name such as "awesomeness" for gain is pushed back on, because it is not a domain term. It "may be a fun
+label in the UI, but that can be translated at that point."
+
 ## The goal
 
 > "I want to provide the tools for an LLM to create tools for a musician to make music the way THEY want to do it."

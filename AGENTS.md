@@ -161,12 +161,22 @@
 - Before archiving a change, run `scripts/check-spec-coverage`: every AC synced into the main specs by that change must
   be mapped to a real test in `spec-tests.map` (no lingering `todo` for the change's own scenarios).
 
-## Guiding Principle
+## Guiding Principles
 
-- The engine and plugin behave as a plugin developer would expect unless there is an excellent reason not to. For any
-  choice about parameters, automation, modulation, MIDI, presets or host behaviour, find the convention shared by
-  VST3, AU, CLAP and mainstream synths first and adopt it by default. Record any deviation with its reason in the
-  owning spec or design, and raise it with the owner instead of deciding silently.
+- The theme, in the owner's words: "How does this empower the musician to create what they're after, NOT how do I make
+  this like everything else." Judge how an instrument is played, and what the platform offers, by this first. See
+  `docs/vision.md`.
+- Follow convention where it makes little difference to the musician. Towards hosts, the engine and plugin behave as a
+  plugin developer would expect unless there is an excellent reason not to. For any choice about parameters, automation,
+  modulation, MIDI, presets or host behaviour, find the convention shared by VST3, AU, CLAP and mainstream synths first
+  and adopt it by default. Record any deviation with its reason in the owning spec or design, and raise it with the
+  owner instead of deciding silently.
+- Use domain terms for names in the engine, YAML, parameters and files: `gain`, not `awesomeness`. Push back on a name
+  that is not a domain term, and follow `docs/nomenclature.md`. A screen may show any label it likes; translate at the
+  screen and keep the domain term underneath.
+- Push back to a degree. Where a request departs from convention and convention would cost the musician nothing, say so
+  and offer the conventional form. Where the departure is how they want to play, build it. How an instrument is played
+  has no convention to follow.
 
 ## Architecture Constraints From Specs
 
