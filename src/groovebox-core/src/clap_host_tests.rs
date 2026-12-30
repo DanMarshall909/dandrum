@@ -388,7 +388,7 @@ fn open() -> Box<ClapPlugin> {
     ClapPlugin::create(&FACTORY, "fake").expect("the plugin opens")
 }
 fn active() -> Box<ClapPlugin> {
-    let mut plugin = open();
+    let plugin = open();
     plugin
         .activate(RATE, FRAMES as u32)
         .expect("the plugin activates");
@@ -398,7 +398,7 @@ fn message(frame: u32, bytes: [u8; 3]) -> MidiInput {
     MidiInput { frame, bytes }
 }
 /// Plays a block of 0.5 on the left and -0.25 on the right.
-fn play(plugin: &mut ClapPlugin, midi: &[MidiInput]) -> (f32, f32) {
+fn play(plugin: &ClapPlugin, midi: &[MidiInput]) -> (f32, f32) {
     let (mut left, mut right) = ([0.5; FRAMES], [-0.25; FRAMES]);
     let at = Transport {
         tempo: 90.0,
@@ -418,9 +418,9 @@ fn events() -> Vec<(u32, String)> {
 
 #[test]
 fn a_plugin_lives_in_the_order_that_clap_requires() {
-    let mut plugin = active();
-    play(&mut plugin, &[]);
-    play(&mut plugin, &[]);
+    let plugin = active();
+    play(&plugin, &[]);
+    play(&plugin, &[]);
     plugin
         .activate(RATE, FRAMES as u32)
         .expect("the plugin activates again");
@@ -444,11 +444,11 @@ fn a_plugin_lives_in_the_order_that_clap_requires() {
 
 #[test]
 fn audio_passes_through_the_main_ports_with_the_level() {
-    let mut plugin = active();
+    let plugin = active();
     assert_eq!(plugin.main_channels(), (2, 2));
-    assert_eq!(play(&mut plugin, &[]), (0.5, -0.25));
+    assert_eq!(play(&plugin, &[]), (0.5, -0.25));
     plugin.set_value(0, 0.5);
-    assert_eq!(play(&mut plugin, &[]), (0.25, -0.125));
+    assert_eq!(play(&plugin, &[]), (0.25, -0.125));
     let beats = CLAP_BEATTIME_FACTOR * 3 / 2;
     let flags =
         CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | CLAP_TRANSPORT_IS_PLAYING;
@@ -457,11 +457,11 @@ fn audio_passes_through_the_main_ports_with_the_level() {
 
 #[test]
 fn a_plugin_that_cannot_run_is_silent() {
-    let mut inactive = open();
-    assert_eq!(play(&mut inactive, &[]), (0.0, 0.0));
+    let inactive = open();
+    assert_eq!(play(&inactive, &[]), (0.0, 0.0));
     for failure in ["start", "process"] {
         fake(|fake| fake.fail = Some(failure));
-        assert_eq!(play(&mut active(), &[]), (0.0, 0.0), "{failure}");
+        assert_eq!(play(&active(), &[]), (0.0, 0.0), "{failure}");
     }
     fake(|fake| fake.fail = None);
     let mut long = [1.0; FRAMES + 1];
@@ -506,7 +506,7 @@ fn notes_are_sent_in_the_form_that_the_plugin_takes() {
     ];
     let play_with = |dialects, preferred| {
         fake(|fake| (fake.dialects, fake.preferred) = (dialects, preferred));
-        play(&mut active(), &midi);
+        play(&active(), &midi);
         events()
     };
     let owned = |events: &[(u32, &str)]| -> Vec<(u32, String)> {
@@ -544,7 +544,7 @@ fn a_note_end_fits_when_a_block_is_full() {
     fake(|fake| fake.dialects = CLAP_NOTE_DIALECT_MIDI);
     let mut midi = vec![message(0, [0x90, 60, 1]); MAX_EVENTS];
     midi.push(message(1, [0x80, 60, 0]));
-    play(&mut active(), &midi);
+    play(&active(), &midi);
     let events = events();
     assert_eq!(events.len(), MAX_EVENTS - EVENTS_KEPT_FOR_ENDS + 1);
     assert_eq!(events.last(), Some(&(1, "midi [128, 60, 0]".into())));
@@ -572,7 +572,7 @@ fn parameters_are_listed_limited_and_named() {
 
 #[test]
 fn values_reach_a_plugin_that_is_not_active() {
-    let mut plugin = open();
+    let plugin = open();
     plugin.set_value(0, 0.5);
     plugin.pump();
     assert_eq!(calls(), ["init", "flush"]);
@@ -583,8 +583,8 @@ fn values_reach_a_plugin_that_is_not_active() {
 
 #[test]
 fn a_value_changed_by_the_plugin_is_reported_once() {
-    let mut plugin = active();
-    play(&mut plugin, &[]);
+    let plugin = active();
+    play(&plugin, &[]);
     assert_eq!(plugin.value(0), 0.125);
     assert!(plugin.pump().values_changed);
     assert_eq!(plugin.pump(), Requests::default());
@@ -592,7 +592,7 @@ fn a_value_changed_by_the_plugin_is_reported_once() {
 
 #[test]
 fn state_is_saved_with_the_latest_values_and_loaded() {
-    let mut plugin = open();
+    let plugin = open();
     plugin.set_value(0, 1.7);
     let state = plugin.save_state().expect("the plugin saves");
     assert_eq!(state, 1.7_f64.to_le_bytes());
@@ -611,7 +611,7 @@ fn state_is_saved_with_the_latest_values_and_loaded() {
 
 #[test]
 fn requests_from_the_plugin_reach_the_app() {
-    let mut plugin = open();
+    let plugin = open();
     let host = fake(|fake| fake.host).expect("the plugin was created");
     let params: &clap_host_params = host_extension(CLAP_EXT_PARAMS);
     let gui: &clap_host_gui = host_extension(CLAP_EXT_GUI);
@@ -662,7 +662,7 @@ fn requests_from_the_plugin_reach_the_app() {
 
 #[test]
 fn timers_run_when_due_until_they_are_removed() {
-    let mut plugin = open();
+    let plugin = open();
     let host = fake(|fake| fake.host).expect("the plugin was created");
     let timers: &clap_host_timer_support = host_extension(CLAP_EXT_TIMER_SUPPORT);
     let (add, remove) = (
@@ -691,7 +691,7 @@ fn timers_run_when_due_until_they_are_removed() {
 #[cfg(unix)]
 #[test]
 fn a_watched_file_wakes_the_plugin_when_it_has_data() {
-    let mut plugin = open();
+    let plugin = open();
     let host = fake(|fake| fake.host).expect("the plugin was created");
     let fds: &clap_host_posix_fd_support = host_extension(CLAP_EXT_POSIX_FD_SUPPORT);
     calls();
@@ -726,7 +726,7 @@ fn a_watched_file_wakes_the_plugin_when_it_has_data() {
 
 #[test]
 fn an_editor_opens_in_a_window_of_the_app_and_closes_with_the_plugin() {
-    let mut plugin = open();
+    let plugin = open();
     calls();
     assert!(plugin.has_editor());
     assert_eq!(plugin.resize_editor(1, 1), None, "it is not open");
@@ -758,7 +758,7 @@ fn an_editor_that_fails_is_not_left_open() {
             vec!["gui create", "gui parent", "gui destroy"],
         ),
     ] {
-        let mut plugin = open();
+        let plugin = open();
         calls();
         fake(|fake| fake.fail = Some(failure));
         assert_eq!(plugin.open_editor(77), None);
@@ -770,10 +770,25 @@ fn an_editor_that_fails_is_not_left_open() {
 #[test]
 fn a_plugin_without_extensions_still_opens() {
     fake(|fake| fake.fail = Some("extensions"));
-    let mut plugin = active();
+    let plugin = active();
     assert_eq!(plugin.main_channels(), (0, 0));
     assert!(plugin.parameters().is_empty() && !plugin.has_editor());
-    assert_eq!((plugin.latency(), plugin.save_state()), (0, None));
+    assert_eq!(
+        (plugin.latency(), plugin.save_state()),
+        (0, Some(Vec::new()))
+    );
     assert!(!plugin.load_state(&[]));
     assert_eq!(plugin.pump(), Requests::default());
+}
+
+#[test]
+fn values_reach_an_active_plugin_that_does_not_run() {
+    let plugin = active();
+    plugin.set_value(0, 1.7);
+    plugin.pump();
+    plugin.pass_on_values();
+    assert_eq!(plugin.save_state(), Some(1.7_f64.to_le_bytes().to_vec()));
+    assert_eq!(events().len(), 1);
+    plugin.pass_on_values();
+    assert_eq!(events().len(), 0, "a value is passed on once");
 }

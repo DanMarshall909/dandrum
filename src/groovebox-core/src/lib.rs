@@ -4,6 +4,7 @@
 
 pub mod clap_host;
 pub mod ffi;
+mod midi;
 pub mod pattern;
 pub mod project;
 pub mod sequencer;

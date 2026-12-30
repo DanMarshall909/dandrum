@@ -1,10 +1,11 @@
 #include "PluginChain.h"
 
+#include <utility>
+
 namespace groovebox
 {
 namespace
 {
-constexpr int stereo = 2;
 constexpr int messageBytes = 16384;
 
 juce::AudioProcessorParameter* findParameter (const ChainSlot& slot, const juce::String& id)
@@ -16,6 +17,8 @@ juce::AudioProcessorParameter* findParameter (const ChainSlot& slot, const juce:
                     return parameter;
     return nullptr;
 }
+
+float parameterValue (int midiValue) { return static_cast<float> (midiValue) / static_cast<float> (midiMaximum); }
 
 /// Keeps the messages of a block that could not play, so that no note stays on.
 void keep (juce::MidiBuffer& missed, const juce::MidiBuffer& midi)
@@ -57,13 +60,29 @@ bool ChainSlot::isInstrument() const
     return instance != nullptr && instance->getPluginDescription().isInstrument;
 }
 
-juce::MemoryBlock ChainSlot::state() const
+bool ChainSlot::updateState()
 {
     if (instance == nullptr)
-        return keptState;
-    juce::MemoryBlock block;
-    instance->getStateInformation (block);
-    return block;
+        return true;
+    juce::MemoryBlock state;
+    if (auto* source = dynamic_cast<StateSource*> (instance.get()))
+    {
+        if (! source->saveState (state))
+            return false;
+    }
+    else
+    {
+        instance->getStateInformation (state);
+    }
+    keptState = std::move (state);
+    return true;
+}
+
+void ChainSlot::loadState (juce::MemoryBlock state)
+{
+    keptState = std::move (state);
+    if (instance != nullptr)
+        instance->setStateInformation (keptState.getData(), static_cast<int> (keptState.getSize()));
 }
 
 void ChainSlot::prepare (double sampleRate, int blockSize, juce::AudioPlayHead& playHead)
@@ -84,8 +103,6 @@ void ChainSlot::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer
     if (instance == nullptr || frames > channels.getNumSamples())
         return;
     const auto isOff = isBypassed.load();
-    if (isOff && ! isInstrument())
-        return;
     const juce::ScopedTryLock scopedLock (instance->getCallbackLock());
     if (! scopedLock.isLocked() || instance->isSuspended())
     {
@@ -98,7 +115,7 @@ void ChainSlot::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer
         channels.copyFrom (channel, 0, audio, channel, 0, frames);
     // A plugin may write to these.
     collect (messages, missed, midi, frames);
-    // An instrument that is off still runs, so that the notes it has can end.
+    // A plugin that is off still runs, so that its notes end and its settings change.
     if (isOff)
     {
         missed.swapWith (messages);
@@ -112,7 +129,8 @@ void ChainSlot::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer
     instance->processBlock (view, messages);
     if (isOff)
     {
-        audio.clear();
+        if (isInstrument())
+            audio.clear();
         return;
     }
     const auto outputs = instance->getMainBusNumOutputChannels();
@@ -124,6 +142,7 @@ PluginChain::PluginChain()
 {
     messages.ensureSize (2 * messageBytes);
     missed.ensureSize (messageBytes);
+    missedKnobs.fill (none);
 }
 
 bool PluginChain::add (std::shared_ptr<ChainSlot> slot)
@@ -233,9 +252,15 @@ juce::String PluginChain::assignmentText (int knob) const
 bool PluginChain::setKnob (int knob, int value)
 {
     const juce::SpinLock::ScopedTryLockType scopedLock (lock);
-    auto* parameter = scopedLock.isLocked() ? targets[static_cast<std::size_t> (knob)] : nullptr;
+    if (! scopedLock.isLocked())
+    {
+        missedKnobs[static_cast<std::size_t> (knob)] = value;
+        return true;
+    }
+    missedKnobs[static_cast<std::size_t> (knob)] = none;
+    auto* parameter = targets[static_cast<std::size_t> (knob)];
     if (parameter != nullptr)
-        parameter->setValue (static_cast<float> (value) / static_cast<float> (midiMaximum));
+        parameter->setValue (parameterValue (value));
     return parameter != nullptr;
 }
 
@@ -247,6 +272,9 @@ void PluginChain::process (juce::AudioBuffer<float>& audio, const juce::MidiBuff
         keep (missed, midi);
         return;
     }
+    for (std::size_t knob = 0; knob < targets.size(); ++knob)
+        if (const auto value = std::exchange (missedKnobs[knob], none); value != none && targets[knob] != nullptr)
+            targets[knob]->setValue (parameterValue (value));
     collect (messages, missed, midi, audio.getNumSamples());
     for (const auto& slot : playing)
         slot->process (audio, messages);

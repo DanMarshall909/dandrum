@@ -4,13 +4,6 @@
 
 namespace groovebox
 {
-namespace
-{
-// A chain prepares its plugins for the real device when they join it.
-constexpr double creationRate = 48000.0;
-constexpr int creationBlock = 512;
-} // namespace
-
 PluginLibrary::PluginLibrary()
 {
     formats.addFormat (new ClapPluginFormat());
@@ -20,7 +13,7 @@ PluginLibrary::PluginLibrary()
 std::shared_ptr<ChainSlot> PluginLibrary::load (const juce::PluginDescription& description)
 {
     juce::String error;
-    auto instance = formats.createPluginInstance (description, creationRate, creationBlock, error);
+    auto instance = formats.createPluginInstance (description, startRate, startBlock, error);
     auto slot = std::make_shared<ChainSlot> (PluginEntry::from (description), std::move (instance));
     slot->error = error;
     return slot;
@@ -31,7 +24,7 @@ std::shared_ptr<ChainSlot> PluginLibrary::load (const PluginEntry& entry)
     auto error = juce::String ("it is not installed");
     if (const auto description = find (entry))
     {
-        auto instance = formats.createPluginInstance (*description, creationRate, creationBlock, error);
+        auto instance = formats.createPluginInstance (*description, startRate, startBlock, error);
         // The entry stays as the project has it, so that saving does not change it.
         if (instance != nullptr)
             return std::make_shared<ChainSlot> (entry, std::move (instance));

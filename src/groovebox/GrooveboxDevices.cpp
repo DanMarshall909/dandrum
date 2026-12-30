@@ -4,13 +4,30 @@ namespace groovebox
 {
 namespace
 {
-constexpr int stereo = 2;
 constexpr int midiBytes = 65536;
+constexpr int sustainController = 64;
+
+/// Nothing else ends the notes of an external synth once its output closes.
+void endAllNotes (juce::MidiOutput& output)
+{
+    for (int channel = 1; channel <= channelCount; ++channel)
+    {
+        output.sendMessageNow (juce::MidiMessage::controllerEvent (channel, sustainController, 0));
+        output.sendMessageNow (juce::MidiMessage::allNotesOff (channel));
+    }
+}
 } // namespace
 
 GrooveboxDevices::GrooveboxDevices (GrooveboxEngine& engineToUse, const juce::XmlElement* savedSettings,
                                     juce::String& error)
-    : engine (engineToUse)
+    : engine (engineToUse),
+      sender (
+          [this] (const juce::MidiMessage& message)
+          {
+              for (auto* output : { port.get(), chosen })
+                  if (output != nullptr)
+                      output->sendMessageNow (message);
+          })
 {
     midiIn.ensureSize (midiBytes);
     midiOut.ensureSize (midiBytes);
@@ -23,8 +40,6 @@ GrooveboxDevices::GrooveboxDevices (GrooveboxEngine& engineToUse, const juce::Xm
     // Windows has no way for a program to offer a port.
     port = juce::MidiOutput::createNewDevice (portName);
    #endif
-    if (port != nullptr)
-        port->startBackgroundThread();
     keyboard.addListener (this);
     manager.addMidiInputDeviceCallback ({}, this);
     manager.addAudioCallback (this);
@@ -35,14 +50,12 @@ GrooveboxDevices::~GrooveboxDevices()
     manager.removeAudioCallback (this);
     manager.removeMidiInputDeviceCallback ({}, this);
     keyboard.removeListener (this);
-    // Nothing else will end the notes of external synths now.
-    for (auto* output : { port.get(), manager.getDefaultMidiOutput() })
-        if (output != nullptr)
+    sender.sendAllNow (
+        [this]
         {
-            output->clearAllPendingMessages();
-            for (int channel = 1; channel <= channelCount; ++channel)
-                output->sendMessageNow (juce::MidiMessage::allNotesOff (channel));
-        }
+            if (port != nullptr)
+                endAllNotes (*port);
+        });
 }
 
 void GrooveboxDevices::audioDeviceAboutToStart (juce::AudioIODevice* device)
@@ -52,8 +65,19 @@ void GrooveboxDevices::audioDeviceAboutToStart (juce::AudioIODevice* device)
     collector.reset (rate);
     mix.setSize (stereo, block);
     engine.prepare (rate, block);
-    if (auto* output = manager.getDefaultMidiOutput())
-        output->startBackgroundThread();
+    sender.sendAllNow ([this] { chosen = manager.getDefaultMidiOutput(); });
+}
+
+void GrooveboxDevices::audioDeviceStopped()
+{
+    // The manager calls this before it closes the MIDI output, too.
+    sender.sendAllNow (
+        [this]
+        {
+            if (chosen != nullptr)
+                endAllNotes (*chosen);
+            chosen = nullptr;
+        });
 }
 
 void GrooveboxDevices::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs,
@@ -74,21 +98,7 @@ void GrooveboxDevices::audioDeviceIOCallbackWithContext (const float* const*, in
         if (channel >= stereo)
             juce::FloatVectorOperations::clear (outputs[channel], frames);
     }
-    if (! midiOut.isEmpty())
-    {
-        sendTo (port.get());
-        sendTo (manager.getDefaultMidiOutput());
-    }
-}
-
-void GrooveboxDevices::sendTo (juce::MidiOutput* output)
-{
-    if (output == nullptr)
-        return;
-    // The device's background thread sends each message at its time.
-    if (! output->isBackgroundThreadRunning())
-        output->startBackgroundThread();
-    output->sendBlockOfMessages (midiOut, juce::Time::getMillisecondCounterHiRes(), rate);
+    sender.add (midiOut, juce::Time::getMillisecondCounterHiRes(), rate);
 }
 
 void GrooveboxDevices::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)

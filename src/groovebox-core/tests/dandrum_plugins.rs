@@ -17,7 +17,7 @@ fn file() -> PathBuf {
 }
 
 fn open(id: &str) -> Box<ClapPlugin> {
-    let mut plugin = ClapPlugin::open(&file(), id).expect("the plugin opens");
+    let plugin = ClapPlugin::open(&file(), id).expect("the plugin opens");
     plugin.activate(RATE, FRAMES as u32).expect("it activates");
     plugin
 }
@@ -32,7 +32,7 @@ fn dandrums_synth_plays_through_dandrums_gain() {
         .collect();
     assert_eq!(ids, [(SYNTH, true), (GAIN, false)]);
 
-    let (mut synth, mut gain) = (open(SYNTH), open(GAIN));
+    let (synth, gain) = (open(SYNTH), open(GAIN));
     assert_eq!(
         (synth.main_channels(), gain.main_channels()),
         ((0, 2), (2, 2))
@@ -58,7 +58,7 @@ fn dandrums_synth_plays_through_dandrums_gain() {
 
     let state = gain.save_state().expect("it saves");
     gain.set_value(0, 1.0);
-    let mut other = open(GAIN);
+    let other = open(GAIN);
     assert!(other.load_state(&state));
     assert_eq!(other.value(0), 0.25);
 }

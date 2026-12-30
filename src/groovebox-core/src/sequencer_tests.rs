@@ -714,3 +714,72 @@ fn a_key_ends_the_same_note_of_the_pattern_before_it_sounds() {
         ]
     );
 }
+
+#[test]
+fn a_learned_controller_leaves_the_knob_that_had_it() {
+    let mut sequencer = Sequencer::new(Song::default());
+    let [first, .., last] = DEFAULT_CONTROLLERS;
+    sequencer.command(Command::LearnController(Some(7)));
+    run(&mut sequencer, 1, &[cc(0, first, 99)]);
+    let knobs = sequencer.song().tracks[0].knobs;
+    assert_eq!((knobs[7].controller, knobs[7].value), (first, Some(99)));
+    assert_eq!((knobs[0].controller, knobs[0].value), (last, None));
+}
+
+#[test]
+fn a_controller_that_a_file_gives_to_two_knobs_works_both() {
+    let mut song = Song::default();
+    song.tracks[0].knobs[1].controller = song.tracks[0].knobs[0].controller;
+    let number = song.tracks[0].knobs[0].controller;
+    let mut sequencer = Sequencer::new(song);
+    run(&mut sequencer, 1, &[cc(0, number, 50)]);
+    let knobs = sequencer.song().tracks[0].knobs;
+    assert_eq!((knobs[0].value, knobs[1].value), (Some(50), Some(50)));
+}
+
+#[test]
+fn a_held_key_ends_on_the_channel_it_started_on() {
+    let mut sequencer = Sequencer::new(Song::default());
+    run(&mut sequencer, 1, &[on(0, KEY)]);
+    sequencer.command(Command::SetChannel(0, 5));
+    let events = run(&mut sequencer, 1, &[off(0, KEY)]);
+    assert_eq!(events, [(0, 0, [0x80, KEY, 0])]);
+}
+
+#[test]
+fn a_pedal_and_a_bend_are_released_where_they_were_pressed() {
+    let bend = |low, high| MidiInput {
+        frame: 0,
+        bytes: [PITCH_BEND, low, high],
+    };
+    let mut sequencer = Sequencer::new(Song::default());
+    run(&mut sequencer, 1, &[cc(0, SUSTAIN, 127), bend(0, 100)]);
+    sequencer.command(Command::SelectTrack(2));
+    assert_eq!(
+        run(&mut sequencer, 1, &[cc(0, SUSTAIN, 0), bend(5, 90)]),
+        [
+            (0, 0, [0xB0, SUSTAIN, 0]),
+            (0, 0, [0xE0, 0, 64]),
+            (0, 2, [0xE2, 5, 90]),
+        ]
+    );
+    assert_eq!(
+        run(&mut sequencer, 1, &[cc(0, SUSTAIN, 0), bend(0, 64)]),
+        [(0, 2, [0xB2, SUSTAIN, 0]), (0, 2, [0xE2, 0, 64])]
+    );
+}
+
+#[test]
+fn a_pattern_that_ends_does_not_start_its_early_first_step_again() {
+    let early = Note {
+        nudge: -20,
+        ..note(KEY)
+    };
+    let mut song = song(&[(0, 0, early)]);
+    song.patterns[1].tracks[0].steps[0].put(note(60));
+    let mut sequencer = playing(song);
+    run(&mut sequencer, STEP * 2, &[]);
+    sequencer.command(Command::SelectPattern(1));
+    let events = run(&mut sequencer, LOOP, &[]);
+    assert_eq!(starts(&events, 0), [(LOOP - STEP * 2, 60)]);
+}

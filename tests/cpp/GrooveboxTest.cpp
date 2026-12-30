@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "GrooveboxView.h"
+#include "MidiSender.h"
 
 namespace
 {
@@ -299,8 +300,9 @@ void savesAndOpensProjects()
         rig.engine.command (Op::setTempo, 0, 97.0);
         rig.run (blockSize);
         expect (rig.engine.hasUnsavedChanges(), "the changes should be noticed");
-        const auto result = rig.engine.save (file);
-        expect (result.wasOk(), "it should save: " + result.getErrorMessage());
+        juce::StringArray warnings;
+        const auto result = rig.engine.save (file, warnings);
+        expect (result.wasOk() && warnings.isEmpty(), "it should save: " + result.getErrorMessage());
         expect (! rig.engine.hasUnsavedChanges(), "nothing should be left to save");
         text = file.loadFileAsString();
         evidence.getChildFile ("project.yaml").replaceWithText (text);
@@ -322,7 +324,7 @@ void savesAndOpensProjects()
         expect (rig.engine.chain (0).assignment (3) == std::pair { std::size_t { 1 }, idOfFirst (*slots[1]) },
                 "the knob's parameter should be back");
         const auto again = folder.getChildFile ("beat.yaml");
-        expect (rig.engine.save (again).wasOk() && again.loadFileAsString() == text, "saving again should change nothing");
+        expect (rig.engine.save (again, warnings).wasOk() && again.loadFileAsString() == text, "saving again should change nothing");
 
         // A refused file leaves the open project as it was.
         const auto broken = folder.getChildFile ("broken.yaml");
@@ -346,7 +348,8 @@ void keepsMissingPlugins()
     {
         Rig rig;
         rig.add (1, clapFile, false);
-        expect (rig.engine.save (file).wasOk(), "it should save");
+        juce::StringArray warnings;
+        expect (rig.engine.save (file, warnings).wasOk(), "it should save");
     }
     const auto plugins = folder.getChildFile ("missing.plugins");
     const auto state = plugins.findChildFiles (juce::File::findFiles, false)[0];
@@ -362,7 +365,7 @@ void keepsMissingPlugins()
     expect (warnings.size() == 1 && warnings[0].contains (slot->entry.name), "it should name the missing plugin");
     rig.engine.command (Op::play);
     rig.run (blockSize);
-    expect (rig.engine.save (file).wasOk(), "it should save");
+    expect (rig.engine.save (file, warnings).wasOk(), "it should save");
     state.loadFileAsData (after);
     expect (file.loadFileAsString() == text, "the plugin's entry should be unchanged");
     expect (! before.isEmpty() && before == after, "the plugin's settings should be unchanged");
@@ -391,6 +394,122 @@ void opensProjectsWrittenByHand()
     expect (rig.engine.chain (0).slots().front()->isInstrument(), "the named plugin should be loaded");
 }
 
+void savesChangesToPluginsThatDoNotPlay()
+{
+    const auto folder = juce::File::createTempFile ("groovebox");
+    folder.createDirectory();
+    const auto file = folder.getChildFile ("quiet.yaml");
+    juce::StringArray warnings;
+    for (const auto isRunning : { true, false })
+    {
+        Rig rig;
+        const auto gain = rig.add (0, clapFile, false);
+        gain->isBypassed = isRunning;
+        firstParameter (*gain).setValue (1.0f);
+        if (isRunning)
+            rig.run (blockSize);
+        expect (rig.engine.save (file, warnings).wasOk(), "it should save");
+        Rig other;
+        expect (other.engine.open (file, warnings).wasOk(), "it should open");
+        expectNear (firstParameter (*other.engine.chain (0).slots().front()).getValue(), 1.0, 1.0e-3,
+                    isRunning ? "a bypassed plugin" : "a plugin without a device");
+    }
+    folder.deleteRecursively();
+}
+
+void namesProjectFiles()
+{
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    const auto name = [&folder] (const juce::String& typed)
+    { return GrooveboxEngine::withExtension (folder.getChildFile (typed)).getFileName(); };
+    expect (name ("beat") == "beat.yaml", "a name should get the extension");
+    expect (name ("beat.yaml") == "beat.yaml", "a full name should stay");
+    expect (name ("song.v2") == "song.v2.yaml", "a dot in a name should not cut it short");
+}
+
+/// A plugin that can refuse to save.
+class StubbornPlugin final : public juce::AudioPluginInstance, public StateSource
+{
+public:
+    bool canSave = true;
+    bool saveState (juce::MemoryBlock& block) override
+    {
+        block.replaceAll ("good", 4);
+        return canSave;
+    }
+    void getStateInformation (juce::MemoryBlock& block) override { saveState (block); }
+    void setStateInformation (const void*, int) override {}
+    void fillInPluginDescription (juce::PluginDescription& description) const override { description.name = getName(); }
+    const juce::String getName() const override { return "Stubborn"; }
+    void prepareToPlay (double, int) override {}
+    void releaseResources() override {}
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+    using AudioProcessor::processBlock;
+    double getTailLengthSeconds() const override { return 0.0; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+};
+
+void keepsTheLastSettingsOfAPluginThatFails()
+{
+    const auto folder = juce::File::createTempFile ("groovebox");
+    folder.createDirectory();
+    const auto file = folder.getChildFile ("beat.yaml");
+    Rig rig;
+    auto owned = std::make_unique<StubbornPlugin>();
+    auto& plugin = *owned;
+    rig.engine.chain (0).add (
+        std::make_shared<ChainSlot> (PluginEntry { "Stubborn", "Test", "none", "1" }, std::move (owned)));
+    juce::StringArray warnings;
+    expect (rig.engine.save (file, warnings).wasOk() && warnings.isEmpty(), "it should save");
+    const auto state = folder.getChildFile ("beat.plugins").findChildFiles (juce::File::findFiles, false)[0];
+    plugin.canSave = false;
+    expect (rig.engine.save (file, warnings).wasOk(), "the rest should still be saved");
+    expect (warnings.size() == 1 && warnings[0].contains ("Stubborn"), "the plugin should be named");
+    expect (state.loadFileAsString() == "good", "its last settings should stay");
+    folder.deleteRecursively();
+}
+
+void sendsMidiAtItsTime()
+{
+    struct Sent
+    {
+        double time;
+        int note;
+    };
+    std::vector<Sent> sent;
+    sent.reserve (16);
+    const auto start = juce::Time::getMillisecondCounterHiRes() + 20.0;
+    {
+        MidiSender sender ([&sent] (const juce::MidiMessage& message)
+                           { sent.push_back ({ juce::Time::getMillisecondCounterHiRes(), message.getNoteNumber() }); });
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.5f), 0);
+        midi.addEvent (juce::MidiMessage::noteOn (1, 61, 0.5f), static_cast<int> (sampleRate * 0.05));
+        midi.addEvent (juce::MidiMessage::noteOn (1, 62, 0.5f), static_cast<int> (sampleRate * 60.0));
+        isAudioThread = true;
+        allocations = 0;
+        countAllocations = true;
+        sender.add (midi, start, sampleRate);
+        countAllocations = false;
+        isAudioThread = false;
+        expect (allocations.load() == 0, "adding messages should allocate nothing");
+        juce::Thread::sleep (150);
+        sender.sendAllNow ([&sent] { sent.push_back ({ 0.0, none }); });
+    }
+    expect (sent.size() == 4 && sent[0].note == 60 && sent[1].note == 61 && sent[2].note == 62 && sent[3].note == none,
+            "messages should be sent in order, and the late one when all are sent at once");
+    // Never early. How late depends on how busy the computer is.
+    expect (sent[0].time >= start && sent[1].time >= start + 49.9, "messages should wait for their time");
+}
+
 void processAllocatesNothing()
 {
     Rig rig;
@@ -408,6 +527,7 @@ void processAllocatesNothing()
     in.addEvent (juce::MidiMessage::noteOff (1, 60), 100);
     rig.run (blockSize);
     isAudioThread = true;
+    allocations = 0;
     countAllocations = true;
     for (int block = 0; block < loopFrames * 2 / blockSize; ++block)
     {
@@ -566,6 +686,10 @@ int main (int argc, char** argv)
     run ("saves and opens projects", savesAndOpensProjects);
     run ("keeps missing plugins", keepsMissingPlugins);
     run ("opens projects written by hand", opensProjectsWrittenByHand);
+    run ("saves changes to plugins that do not play", savesChangesToPluginsThatDoNotPlay);
+    run ("keeps the last settings of a plugin that fails", keepsTheLastSettingsOfAPluginThatFails);
+    run ("names project files", namesProjectFiles);
+    run ("sends MIDI at its time", sendsMidiAtItsTime);
     run ("the audio callback allocates nothing", processAllocatesNothing);
     run ("programs a beat on the panel", programsABeat);
     run ("shows pages of steps", showsPages);

@@ -34,7 +34,11 @@ public:
     /// On failure the open project stays. Plugins that did not load are listed in
     /// `warnings`.
     juce::Result open (const juce::File& file, juce::StringArray& warnings);
-    juce::Result save (const juce::File& file);
+    /// Plugins that failed to give their settings are listed in `warnings`, and
+    /// keep the ones they last had.
+    juce::Result save (const juce::File& file, juce::StringArray& warnings);
+    /// The file that a name typed by the user stands for.
+    static juce::File withExtension (const juce::File& typed);
     const juce::File& projectFile() const noexcept { return openFile; }
     bool hasUnsavedChanges() const;
 
@@ -55,7 +59,7 @@ private:
         bool operator== (const Contents& other) const { return yaml == other.yaml && states == other.states; }
     };
     /// `stateFolder` is the folder's name beside the project.
-    juce::Result contents (const juce::String& stateFolder, Contents& result) const;
+    juce::Result contents (const juce::String& stateFolder, Contents& result, juce::StringArray& warnings) const;
     void replaceProject (SequencerHandle next, std::array<PluginChain::Slots, trackCount> slots,
                          const juce::var& chainsJson, const juce::File& file);
 
@@ -71,8 +75,8 @@ private:
     juce::File openFile;
     Contents saved;
 
-    double rate = 48000.0;
-    int block = 512;
+    double rate = startRate;
+    int block = startBlock;
     std::atomic<bool> silenceExternal { false };
 
     // Audio thread only.

@@ -351,18 +351,18 @@ pub unsafe extern "C" fn groovebox_clap_channels(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_clap_activate(
-    plugin: *mut ClapPlugin,
+    plugin: *const ClapPlugin,
     sample_rate: f64,
     max_frames: u32,
 ) -> bool {
-    unsafe { &mut *plugin }
+    unsafe { &*plugin }
         .activate(sample_rate, max_frames)
         .is_ok()
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn groovebox_clap_deactivate(plugin: *mut ClapPlugin) {
-    unsafe { &mut *plugin }.deactivate();
+pub unsafe extern "C" fn groovebox_clap_deactivate(plugin: *const ClapPlugin) {
+    unsafe { &*plugin }.deactivate();
 }
 
 #[unsafe(no_mangle)]
@@ -373,7 +373,7 @@ pub unsafe extern "C" fn groovebox_clap_latency(plugin: *const ClapPlugin) -> u3
 /// Processes two channels in place.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_clap_process(
-    plugin: *mut ClapPlugin,
+    plugin: *const ClapPlugin,
     left: *mut f32,
     right: *mut f32,
     frames: u32,
@@ -389,7 +389,7 @@ pub unsafe extern "C" fn groovebox_clap_process(
         )
     };
     let midi = unsafe { items(midi, midi_count) };
-    unsafe { &mut *plugin }.process(&mut [left, right], midi, transport);
+    unsafe { &*plugin }.process(&mut [left, right], midi, transport);
 }
 
 /// The parameters as JSON, in the order of their indexes.
@@ -423,18 +423,24 @@ pub unsafe extern "C" fn groovebox_clap_value_text(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn groovebox_clap_pump(plugin: *mut ClapPlugin) -> Requests {
-    unsafe { &mut *plugin }.pump()
+pub unsafe extern "C" fn groovebox_clap_pump(plugin: *const ClapPlugin) -> Requests {
+    unsafe { &*plugin }.pump()
 }
 
-/// Gives the state to `write`, and returns false if there is none.
+/// Passes on values that wait for the next block. Keep `groovebox_clap_process` away.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn groovebox_clap_pass_on_values(plugin: *const ClapPlugin) {
+    unsafe { &*plugin }.pass_on_values();
+}
+
+/// Gives the state to `write`, and returns false if the plugin fails.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_clap_save_state(
-    plugin: *mut ClapPlugin,
+    plugin: *const ClapPlugin,
     context: *mut std::ffi::c_void,
     write: extern "C" fn(*mut std::ffi::c_void, *const u8, usize),
 ) -> bool {
-    let state = unsafe { &mut *plugin }.save_state();
+    let state = unsafe { &*plugin }.save_state();
     if let Some(state) = &state {
         write(context, state.as_ptr(), state.len());
     }
@@ -443,11 +449,11 @@ pub unsafe extern "C" fn groovebox_clap_save_state(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_clap_load_state(
-    plugin: *mut ClapPlugin,
+    plugin: *const ClapPlugin,
     data: *const u8,
     size: usize,
 ) -> bool {
-    unsafe { &mut *plugin }.load_state(unsafe { items(data, size) })
+    unsafe { &*plugin }.load_state(unsafe { items(data, size) })
 }
 
 #[unsafe(no_mangle)]
@@ -458,12 +464,12 @@ pub unsafe extern "C" fn groovebox_clap_has_editor(plugin: *const ClapPlugin) ->
 /// Opens the editor in a native window and writes its size.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_clap_open_editor(
-    plugin: *mut ClapPlugin,
+    plugin: *const ClapPlugin,
     parent: usize,
     width: *mut u32,
     height: *mut u32,
 ) -> bool {
-    let size = unsafe { &mut *plugin }.open_editor(parent);
+    let size = unsafe { &*plugin }.open_editor(parent);
     if let Some(size) = size {
         unsafe { (*width, *height) = size };
     }
@@ -478,11 +484,11 @@ pub unsafe extern "C" fn groovebox_clap_can_resize_editor(plugin: *const ClapPlu
 /// Resizes the editor, and writes the size it took.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_clap_resize_editor(
-    plugin: *mut ClapPlugin,
+    plugin: *const ClapPlugin,
     width: *mut u32,
     height: *mut u32,
 ) -> bool {
-    let size = unsafe { &mut *plugin }.resize_editor(unsafe { *width }, unsafe { *height });
+    let size = unsafe { &*plugin }.resize_editor(unsafe { *width }, unsafe { *height });
     if let Some(size) = size {
         unsafe { (*width, *height) = size };
     }
@@ -490,8 +496,8 @@ pub unsafe extern "C" fn groovebox_clap_resize_editor(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn groovebox_clap_close_editor(plugin: *mut ClapPlugin) {
-    unsafe { &mut *plugin }.close_editor();
+pub unsafe extern "C" fn groovebox_clap_close_editor(plugin: *const ClapPlugin) {
+    unsafe { &*plugin }.close_editor();
 }
 
 #[cfg(test)]

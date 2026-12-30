@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "GrooveboxEngine.h"
+#include "MidiSender.h"
 
 namespace groovebox
 {
@@ -28,17 +29,19 @@ private:
                                            int outputCount, int frames,
                                            const juce::AudioIODeviceCallbackContext& context) override;
     void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override;
     void handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message) override;
     void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
     void handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity) override;
-    void sendTo (juce::MidiOutput* output);
 
     GrooveboxEngine& engine;
     std::unique_ptr<juce::MidiOutput> port;
+    /// The one chosen in the settings. Changes only inside `sender.sendAllNow`.
+    juce::MidiOutput* chosen = nullptr;
+    MidiSender sender;
     juce::MidiMessageCollector collector;
     juce::MidiBuffer midiIn, midiOut;
     juce::AudioBuffer<float> mix;
-    double rate = 48000.0;
+    double rate = startRate;
 };
 } // namespace groovebox

@@ -5,6 +5,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "PluginChain.h"
 #include "RustText.h"
 
 namespace groovebox
@@ -12,8 +13,6 @@ namespace groovebox
 namespace
 {
 constexpr int pumpHz = 60;
-constexpr std::size_t maxMessages = 4096;
-constexpr int stereo = 2;
 
 // The keys that `Description` and `Parameter` in clap_host.rs give their JSON.
 const juce::Identifier idKey { "id" };
@@ -179,13 +178,13 @@ private:
 };
 #endif
 
-class ClapInstance final : public juce::AudioPluginInstance, private juce::Timer
+class ClapInstance final : public juce::AudioPluginInstance, public StateSource, private juce::Timer
 {
 public:
     ClapInstance (PluginHandle opened, juce::PluginDescription descriptionToUse)
         : AudioPluginInstance (buses (*opened)), plugin (std::move (opened)), description (std::move (descriptionToUse))
     {
-        messages.reserve (maxMessages);
+        messages.reserve (static_cast<std::size_t> (maxMidiEvents));
         const auto parameters =
             juce::JSON::parse (RustText (groovebox_clap_parameters (plugin.get())).toString());
         for (int index = 0; index < parameters.size(); ++index)
@@ -209,22 +208,22 @@ public:
 
     void prepareToPlay (double sampleRate, int maximumBlock) override
     {
-        const juce::ScopedLock lock (processLock);
+        const juce::ScopedLock lock (getCallbackLock());
         isPrepared = groovebox_clap_activate (plugin.get(), sampleRate, static_cast<std::uint32_t> (maximumBlock));
         setLatencySamples (static_cast<int> (groovebox_clap_latency (plugin.get())));
     }
 
     void releaseResources() override
     {
-        const juce::ScopedLock lock (processLock);
+        const juce::ScopedLock lock (getCallbackLock());
         isPrepared = false;
         groovebox_clap_deactivate (plugin.get());
     }
 
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
     {
-        // The main thread holds this only while it restarts the plugin.
-        const juce::ScopedTryLock lock (processLock);
+        // A chain that plays this holds the lock already, and keeps what it misses.
+        const juce::ScopedTryLock lock (getCallbackLock());
         if (! lock.isLocked() || ! isPrepared || buffer.getNumChannels() < stereo)
         {
             buffer.clear();
@@ -233,7 +232,7 @@ public:
         messages.clear();
         for (const auto metadata : midi)
         {
-            if (metadata.numBytes > 3 || messages.size() == maxMessages)
+            if (metadata.numBytes > 3 || messages.size() == static_cast<std::size_t> (maxMidiEvents))
                 continue;
             MidiInput message { static_cast<std::uint32_t> (metadata.samplePosition), {} };
             std::copy_n (metadata.data, metadata.numBytes, message.bytes);
@@ -252,10 +251,20 @@ public:
 
     void getStateInformation (juce::MemoryBlock& destination) override
     {
+        saveState (destination);
+    }
+
+    bool saveState (juce::MemoryBlock& destination) override
+    {
         destination.reset();
-        groovebox_clap_save_state (plugin.get(), &destination,
-                                   [] (void* context, const std::uint8_t* data, std::size_t size)
-                                   { static_cast<juce::MemoryBlock*> (context)->append (data, size); });
+        {
+            // A plugin that is not being played has not had its new values yet.
+            const juce::ScopedLock lock (getCallbackLock());
+            groovebox_clap_pass_on_values (plugin.get());
+        }
+        return groovebox_clap_save_state (plugin.get(), &destination,
+                                          [] (void* context, const std::uint8_t* data, std::size_t size)
+                                          { static_cast<juce::MemoryBlock*> (context)->append (data, size); });
     }
 
     void setStateInformation (const void* data, int size) override
@@ -316,7 +325,6 @@ private:
 
     PluginHandle plugin;
     const juce::PluginDescription description;
-    juce::CriticalSection processLock;
     bool isPrepared = false;
     std::vector<MidiInput> messages;
 };

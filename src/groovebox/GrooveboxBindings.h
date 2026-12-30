@@ -16,6 +16,12 @@ constexpr int knobCount = 8;
 constexpr int channelCount = 16;
 constexpr int ticksPerStep = 96;
 constexpr int maxPlugins = 8;
+constexpr int stereo = 2;
+/// The most events in one block, as in `midi.rs`.
+constexpr int maxMidiEvents = 4096;
+/// Used until a device says what it wants.
+constexpr double startRate = 48000.0;
+constexpr int startBlock = 512;
 constexpr int midiMaximum = 127;
 constexpr double minimumTempo = 20.0;
 constexpr double maximumTempo = 300.0;
@@ -131,6 +137,7 @@ double groovebox_clap_value (const groovebox::ClapPlugin*, std::uint32_t index);
 void groovebox_clap_set_value (const groovebox::ClapPlugin*, std::uint32_t index, double value);
 char* groovebox_clap_value_text (const groovebox::ClapPlugin*, std::uint32_t index, double value);
 groovebox::ClapRequests groovebox_clap_pump (groovebox::ClapPlugin*);
+void groovebox_clap_pass_on_values (const groovebox::ClapPlugin*);
 bool groovebox_clap_save_state (groovebox::ClapPlugin*, void* context,
                                 void (*write) (void* context, const std::uint8_t* data, std::size_t size));
 bool groovebox_clap_load_state (groovebox::ClapPlugin*, const std::uint8_t* data, std::size_t size);

@@ -4,6 +4,7 @@
 //! thread may call, and the atomic parameter values, which any thread may use. The
 //! caller must keep `process` from running during `activate`, `deactivate` or drop.
 
+use std::cell::{Cell, UnsafeCell};
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::{Path, PathBuf};
@@ -34,6 +35,7 @@ use clap_sys::stream::{clap_istream, clap_ostream};
 use clap_sys::version::{CLAP_VERSION, clap_version_is_compatible};
 use serde::Serialize;
 
+use crate::midi::*;
 use crate::sequencer::MidiInput;
 
 const HOST_NAME: &CStr = c"Dandrum Groovebox";
@@ -42,16 +44,9 @@ const HOST_URL: &CStr = c"";
 const HOST_VERSION: &CStr = c"0.1.0";
 const ENTRY_SYMBOL: &[u8] = b"clap_entry\0";
 /// Events that one block can hold. More are dropped, though never a note end.
-const MAX_EVENTS: usize = 4096;
-const EVENTS_KEPT_FOR_ENDS: usize = 1024;
 const MAX_TEXT: usize = 256;
 /// Timers can ask for less, but the app calls `pump` no more often than this.
 const SHORTEST_TIMER: Duration = Duration::from_millis(10);
-
-const NOTE_OFF: u8 = 0x80;
-const NOTE_ON: u8 = 0x90;
-const STATUS_MASK: u8 = 0xF0;
-const CHANNEL_MASK: u8 = 0x0F;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Description {
@@ -349,6 +344,7 @@ static PARAMS: clap_host_params = clap_host_params {
     clear: Some(params_clear),
     request_flush: Some(params_request_flush),
 };
+/// Reads the values again. The list stays as it was when the plugin was opened.
 unsafe extern "C" fn params_rescan(host: *const clap_host, _: clap_param_rescan_flags) {
     unsafe { Host::from(host) }
         .values_changed
@@ -564,7 +560,6 @@ unsafe extern "C" fn stream_read(
 
 struct Value {
     id: u32,
-    cookie: usize,
     minimum: f64,
     maximum: f64,
     bits: AtomicU64,
@@ -600,7 +595,8 @@ impl Values {
                     parameter: clap_event_param_value {
                         header: header::<clap_event_param_value>(0, CLAP_EVENT_PARAM_VALUE),
                         param_id: value.id,
-                        cookie: value.cookie as *mut c_void,
+                        // Always allowed, and it cannot become stale as a kept one can.
+                        cookie: std::ptr::null_mut(),
                         note_id: -1,
                         port_index: -1,
                         channel: -1,
@@ -655,6 +651,68 @@ impl Ports {
 
 // ---- The plugin ----
 
+/// What `process` changes. Nothing else touches it while `process` can run.
+struct Audio {
+    dialects: clap_note_dialect,
+    preferred_dialect: clap_note_dialect,
+    inputs: Ports,
+    outputs: Ports,
+    events: Vec<InputEvent>,
+    max_frames: usize,
+    is_processing: bool,
+    steady_time: i64,
+}
+
+impl Audio {
+    fn add_message(&mut self, message: &MidiInput, frames: u32) {
+        let [status, first, second] = message.bytes;
+        let kind = status & STATUS_MASK;
+        let is_start = kind == NOTE_ON && second > 0;
+        let is_note = kind == NOTE_ON || kind == NOTE_OFF;
+        let limit = if is_note && !is_start {
+            MAX_EVENTS
+        } else {
+            MAX_EVENTS - EVENTS_KEPT_FOR_ENDS
+        };
+        if self.events.len() >= limit {
+            return;
+        }
+        let time = message.frame.min(frames - 1);
+        let takes_midi = self.dialects & CLAP_NOTE_DIALECT_MIDI != 0;
+        let takes_notes = self.dialects & CLAP_NOTE_DIALECT_CLAP != 0;
+        let prefers_midi = self.preferred_dialect == CLAP_NOTE_DIALECT_MIDI;
+        if is_note && takes_notes && !(takes_midi && prefers_midi) {
+            let kind = if is_start {
+                CLAP_EVENT_NOTE_ON
+            } else {
+                CLAP_EVENT_NOTE_OFF
+            };
+            self.events.push(InputEvent {
+                note: clap_event_note {
+                    header: header::<clap_event_note>(time, kind),
+                    note_id: -1,
+                    port_index: 0,
+                    channel: (status & CHANNEL_MASK).into(),
+                    key: first.into(),
+                    velocity: f64::from(second) / 127.0,
+                },
+            });
+        } else if takes_midi {
+            self.events.push(InputEvent {
+                midi: clap_event_midi {
+                    header: header::<clap_event_midi>(time, CLAP_EVENT_MIDI),
+                    port_index: 0,
+                    data: message.bytes,
+                },
+            });
+        }
+    }
+}
+
+/// The audio thread may call `process`, `value` and `set_value`, and the main
+/// thread everything else. The caller keeps `process` away from `activate`,
+/// `deactivate` and `pass_on_values`. All take `&self`, as both threads use the
+/// plugin at once.
 pub struct ClapPlugin {
     plugin: *const clap_plugin,
     // After `plugin`, as it must outlive it. `Drop` destroys the plugin first.
@@ -667,16 +725,9 @@ pub struct ClapPlugin {
     fds: Option<&'static clap_plugin_posix_fd_support>,
     parameters: Vec<Parameter>,
     values: Values,
-    dialects: clap_note_dialect,
-    preferred_dialect: clap_note_dialect,
-    inputs: Ports,
-    outputs: Ports,
-    events: Vec<InputEvent>,
-    max_frames: usize,
-    is_active: bool,
-    is_processing: bool,
-    is_editor_open: bool,
-    steady_time: i64,
+    audio: UnsafeCell<Audio>,
+    is_active: Cell<bool>,
+    is_editor_open: Cell<bool>,
 }
 
 impl ClapPlugin {
@@ -720,16 +771,18 @@ impl ClapPlugin {
                 any_pending: AtomicBool::new(false),
                 changed_by_plugin: AtomicBool::new(false),
             },
-            dialects: 0,
-            preferred_dialect: 0,
-            inputs: Ports::default(),
-            outputs: Ports::default(),
-            events: Vec::with_capacity(MAX_EVENTS),
-            max_frames: 0,
-            is_active: false,
-            is_processing: false,
-            is_editor_open: false,
-            steady_time: 0,
+            audio: UnsafeCell::new(Audio {
+                dialects: 0,
+                preferred_dialect: 0,
+                inputs: Ports::default(),
+                outputs: Ports::default(),
+                events: Vec::with_capacity(MAX_EVENTS),
+                max_frames: 0,
+                is_processing: false,
+                steady_time: 0,
+            }),
+            is_active: Cell::new(false),
+            is_editor_open: Cell::new(false),
         });
         opened.read_parameters();
         Ok(opened)
@@ -758,7 +811,6 @@ impl ClapPlugin {
                 });
                 self.values.values.push(Value {
                     id: info.id,
-                    cookie: info.cookie as usize,
                     minimum: info.min_value,
                     maximum: info.max_value,
                     bits: AtomicU64::new(info.default_value.to_bits()),
@@ -848,42 +900,53 @@ impl ClapPlugin {
         }
     }
 
-    fn read_note_port(&mut self) {
-        (self.dialects, self.preferred_dialect) = (0, 0);
+    fn note_dialects(&self) -> (clap_note_dialect, clap_note_dialect) {
         let ports = extension::<clap_plugin_note_ports>(self.plugin, CLAP_EXT_NOTE_PORTS);
         if let Some(get) = ports.and_then(|ports| ports.get) {
             // SAFETY: as in `audio_ports`.
             unsafe {
                 let mut info: clap_note_port_info = std::mem::zeroed();
                 if get(self.plugin, 0, true, &mut info) {
-                    self.dialects = info.supported_dialects;
-                    self.preferred_dialect = info.preferred_dialect;
+                    return (info.supported_dialects, info.preferred_dialect);
                 }
             }
         }
+        (0, 0)
     }
 
-    pub fn activate(&mut self, sample_rate: f64, max_frames: u32) -> Result<(), String> {
+    /// The caller has the right to `Audio`: it runs `process`, or keeps it away.
+    #[allow(
+        clippy::mut_from_ref,
+        reason = "each caller says why it is the only one"
+    )]
+    unsafe fn audio(&self) -> &mut Audio {
+        unsafe { &mut *self.audio.get() }
+    }
+
+    pub fn activate(&self, sample_rate: f64, max_frames: u32) -> Result<(), String> {
         self.deactivate();
-        self.read_note_port();
-        self.max_frames = max_frames as usize;
-        self.inputs = Ports::new(&self.audio_ports(true), self.max_frames);
-        self.outputs = Ports::new(&self.audio_ports(false), self.max_frames);
+        // SAFETY: `process` is kept away.
+        let audio = unsafe { self.audio() };
+        (audio.dialects, audio.preferred_dialect) = self.note_dialects();
+        audio.max_frames = max_frames as usize;
+        audio.inputs = Ports::new(&self.audio_ports(true), audio.max_frames);
+        audio.outputs = Ports::new(&self.audio_ports(false), audio.max_frames);
         // SAFETY: the plugin exists, is not active, and this is the main thread.
-        self.is_active = unsafe {
+        self.is_active.set(unsafe {
             let activate = (*self.plugin).activate;
             activate.is_some_and(|activate| activate(self.plugin, sample_rate, 1, max_frames))
-        };
+        });
         self.is_active
+            .get()
             .then_some(())
             .ok_or_else(|| "the plugin failed to activate".into())
     }
 
-    pub fn deactivate(&mut self) {
+    pub fn deactivate(&self) {
         // SAFETY: the plugin exists. With the audio thread kept away, this
         // thread stands in for it, as CLAP allows.
         unsafe {
-            if std::mem::take(&mut self.is_processing) {
+            if std::mem::take(&mut self.audio().is_processing) {
                 self.host
                     .audio_thread
                     .store(this_thread(), Ordering::Release);
@@ -892,7 +955,7 @@ impl ClapPlugin {
                 }
             }
             self.host.audio_thread.store(0, Ordering::Release);
-            if std::mem::take(&mut self.is_active)
+            if self.is_active.take()
                 && let Some(deactivate) = (*self.plugin).deactivate
             {
                 deactivate(self.plugin);
@@ -908,20 +971,28 @@ impl ClapPlugin {
 
     /// Replaces the audio in `channels` with the plugin's output, or with silence
     /// if it cannot run. `midi` is in order of time.
-    pub fn process(&mut self, channels: &mut [&mut [f32]], midi: &[MidiInput], at: Transport) {
+    pub fn process(&self, channels: &mut [&mut [f32]], midi: &[MidiInput], at: Transport) {
+        // SAFETY: this is `process`, and it runs on one thread at a time.
+        let audio = unsafe { self.audio() };
         let frames = channels.first().map_or(0, |channel| channel.len());
         self.host
             .audio_thread
             .store(this_thread(), Ordering::Release);
-        let is_ready = frames > 0 && frames <= self.max_frames && self.start();
-        for (index, input) in self.inputs.main().iter_mut().enumerate() {
-            match channels.get(index) {
-                Some(channel) if is_ready => input[..frames].copy_from_slice(channel),
-                _ => input.fill(0.0),
+        let is_ready = frames > 0 && frames <= audio.max_frames && self.start(audio);
+        if let ([mono], [left, right], true) = (audio.inputs.main(), &*channels, is_ready) {
+            for (mono, (left, right)) in mono.iter_mut().zip(left.iter().zip(right.iter())) {
+                *mono = (left + right) / 2.0;
+            }
+        } else {
+            for (index, input) in audio.inputs.main().iter_mut().enumerate() {
+                match channels.get(index) {
+                    Some(channel) if is_ready => input[..frames].copy_from_slice(channel),
+                    _ => input.fill(0.0),
+                }
             }
         }
-        let has_output = is_ready && self.run(frames as u32, midi, at);
-        let outputs: &[Vec<f32>] = self.outputs.main();
+        let has_output = is_ready && self.run(audio, frames as u32, midi, at);
+        let outputs: &[Vec<f32>] = audio.outputs.main();
         for (index, channel) in channels.iter_mut().enumerate() {
             // A mono plugin plays on every channel.
             let output = outputs.get(index).or(match outputs {
@@ -935,22 +1006,22 @@ impl ClapPlugin {
         }
     }
 
-    fn start(&mut self) -> bool {
-        if self.is_active && !self.is_processing {
+    fn start(&self, audio: &mut Audio) -> bool {
+        if self.is_active.get() && !audio.is_processing {
             // SAFETY: the plugin is active and this is the audio thread.
-            self.is_processing = unsafe {
+            audio.is_processing = unsafe {
                 let start = (*self.plugin).start_processing;
                 start.is_none_or(|start| start(self.plugin))
             };
         }
-        self.is_processing
+        audio.is_processing
     }
 
-    fn run(&mut self, frames: u32, midi: &[MidiInput], at: Transport) -> bool {
-        self.events.clear();
-        self.values.take_pending(&mut self.events);
+    fn run(&self, audio: &mut Audio, frames: u32, midi: &[MidiInput], at: Transport) -> bool {
+        audio.events.clear();
+        self.values.take_pending(&mut audio.events);
         for message in midi {
-            self.add_message(message, frames);
+            audio.add_message(message, frames);
         }
         let playing = if at.is_playing {
             CLAP_TRANSPORT_IS_PLAYING
@@ -963,23 +1034,23 @@ impl ClapPlugin {
         transport.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | playing;
         transport.tempo = at.tempo;
         transport.song_pos_beats = (at.beats * CLAP_BEATTIME_FACTOR as f64) as i64;
-        for output in &mut self.outputs.channels {
+        for output in &mut audio.outputs.channels {
             output.fill(0.0);
         }
-        let in_events = input_list(&self.events);
+        let in_events = input_list(&audio.events);
         let out_events = output_list(&self.values);
         let process = clap_process {
-            steady_time: self.steady_time,
+            steady_time: audio.steady_time,
             frames_count: frames,
             transport: &transport,
-            audio_inputs: self.inputs.buffers.as_ptr(),
-            audio_outputs: self.outputs.buffers.as_mut_ptr(),
-            audio_inputs_count: self.inputs.buffers.len() as u32,
-            audio_outputs_count: self.outputs.buffers.len() as u32,
+            audio_inputs: audio.inputs.buffers.as_ptr(),
+            audio_outputs: audio.outputs.buffers.as_mut_ptr(),
+            audio_inputs_count: audio.inputs.buffers.len() as u32,
+            audio_outputs_count: audio.outputs.buffers.len() as u32,
             in_events: &in_events,
             out_events: &out_events,
         };
-        self.steady_time += i64::from(frames);
+        audio.steady_time += i64::from(frames);
         // SAFETY: the plugin is processing, and everything `process` points to
         // outlives the call. The buffers hold at least `frames` frames.
         unsafe {
@@ -988,52 +1059,8 @@ impl ClapPlugin {
         }
     }
 
-    fn add_message(&mut self, message: &MidiInput, frames: u32) {
-        let [status, first, second] = message.bytes;
-        let kind = status & STATUS_MASK;
-        let is_start = kind == NOTE_ON && second > 0;
-        let is_note = kind == NOTE_ON || kind == NOTE_OFF;
-        let limit = if is_note && !is_start {
-            MAX_EVENTS
-        } else {
-            MAX_EVENTS - EVENTS_KEPT_FOR_ENDS
-        };
-        if self.events.len() >= limit {
-            return;
-        }
-        let time = message.frame.min(frames - 1);
-        let takes_midi = self.dialects & CLAP_NOTE_DIALECT_MIDI != 0;
-        let takes_notes = self.dialects & CLAP_NOTE_DIALECT_CLAP != 0;
-        let prefers_midi = self.preferred_dialect == CLAP_NOTE_DIALECT_MIDI;
-        if is_note && takes_notes && !(takes_midi && prefers_midi) {
-            let kind = if is_start {
-                CLAP_EVENT_NOTE_ON
-            } else {
-                CLAP_EVENT_NOTE_OFF
-            };
-            self.events.push(InputEvent {
-                note: clap_event_note {
-                    header: header::<clap_event_note>(time, kind),
-                    note_id: -1,
-                    port_index: 0,
-                    channel: (status & CHANNEL_MASK).into(),
-                    key: first.into(),
-                    velocity: f64::from(second) / 127.0,
-                },
-            });
-        } else if takes_midi {
-            self.events.push(InputEvent {
-                midi: clap_event_midi {
-                    header: header::<clap_event_midi>(time, CLAP_EVENT_MIDI),
-                    port_index: 0,
-                    data: message.bytes,
-                },
-            });
-        }
-    }
-
     /// Does what the plugin asked for on the main thread. Call it often.
-    pub fn pump(&mut self) -> Requests {
+    pub fn pump(&self) -> Requests {
         // SAFETY, for every call below: the plugin exists and this is the main
         // thread. No lock is held, as the plugin may call the host back.
         if self.host.callback.swap(false, Ordering::AcqRel)
@@ -1047,7 +1074,7 @@ impl ClapPlugin {
         let wants_flush = self.host.flush.swap(false, Ordering::AcqRel)
             || self.values.any_pending.load(Ordering::Acquire);
         // While the plugin is active, its next block passes the values on.
-        if wants_flush && !self.is_active {
+        if wants_flush && !self.is_active.get() {
             self.flush();
         }
         let rescan = self.host.values_changed.swap(false, Ordering::AcqRel);
@@ -1120,21 +1147,45 @@ impl ClapPlugin {
         }
     }
 
-    fn flush(&mut self) {
-        if let Some(flush) = self.params.and_then(|params| params.flush) {
-            self.events.clear();
-            self.values.take_pending(&mut self.events);
-            let (input, output) = (input_list(&self.events), output_list(&self.values));
-            // SAFETY: the plugin is not active, so this is the thread to flush on.
-            unsafe { flush(self.plugin, &input, &output) };
+    /// Passes on the values that wait for the next block, which may not come.
+    pub fn pass_on_values(&self) {
+        if self.values.any_pending.load(Ordering::Acquire) {
+            self.flush();
         }
     }
 
-    pub fn save_state(&mut self) -> Option<Vec<u8>> {
-        if !self.is_active {
+    fn flush(&self) {
+        if let Some(flush) = self.params.and_then(|params| params.flush) {
+            // SAFETY: `process` is kept away, or cannot run as the plugin is not active.
+            let audio = unsafe { self.audio() };
+            audio.events.clear();
+            self.values.take_pending(&mut audio.events);
+            let (input, output) = (input_list(&audio.events), output_list(&self.values));
+            let is_active = self.is_active.get();
+            if is_active {
+                // An active plugin wants this on the audio thread, which this
+                // thread stands in for.
+                self.host
+                    .audio_thread
+                    .store(this_thread(), Ordering::Release);
+            }
+            // SAFETY: this is the thread to flush on, and the lists outlive the call.
+            unsafe { flush(self.plugin, &input, &output) };
+            if is_active {
+                self.host.audio_thread.store(0, Ordering::Release);
+            }
+        }
+    }
+
+    /// Returns nothing if the plugin fails, and no bytes if it has no state.
+    /// Call `pass_on_values` first while the plugin is active.
+    pub fn save_state(&self) -> Option<Vec<u8>> {
+        if !self.is_active.get() {
             self.flush();
         }
-        let save = self.state?.save?;
+        let Some(save) = self.state.and_then(|state| state.save) else {
+            return Some(Vec::new());
+        };
         let mut bytes = Vec::new();
         let stream = clap_ostream {
             ctx: std::ptr::from_mut(&mut bytes).cast(),
@@ -1144,7 +1195,7 @@ impl ClapPlugin {
         unsafe { save(self.plugin, &stream) }.then_some(bytes)
     }
 
-    pub fn load_state(&mut self, bytes: &[u8]) -> bool {
+    pub fn load_state(&self, bytes: &[u8]) -> bool {
         let Some(load) = self.state.and_then(|state| state.load) else {
             return false;
         };
@@ -1183,10 +1234,10 @@ impl ClapPlugin {
     }
 
     /// Opens the editor inside a window of the app and returns its size.
-    pub fn open_editor(&mut self, parent: usize) -> Option<(u32, u32)> {
+    pub fn open_editor(&self, parent: usize) -> Option<(u32, u32)> {
         let gui = self
             .gui
-            .filter(|_| self.has_editor() && !self.is_editor_open)?;
+            .filter(|_| self.has_editor() && !self.is_editor_open.get())?;
         let api = Self::window_api().as_ptr();
         let window = clap_window {
             api,
@@ -1201,7 +1252,7 @@ impl ClapPlugin {
             if !gui.create?(self.plugin, api, false) {
                 return None;
             }
-            self.is_editor_open = true;
+            self.is_editor_open.set(true);
             let is_ready = gui.set_parent.is_some_and(|set| set(self.plugin, &window))
                 && gui
                     .get_size
@@ -1221,12 +1272,12 @@ impl ClapPlugin {
     pub fn can_resize_editor(&self) -> bool {
         let can = self.gui.and_then(|gui| gui.can_resize);
         // SAFETY: the plugin exists and this is the main thread.
-        self.is_editor_open && can.is_some_and(|can| unsafe { can(self.plugin) })
+        self.is_editor_open.get() && can.is_some_and(|can| unsafe { can(self.plugin) })
     }
 
     /// Resizes the editor and returns the size it took.
-    pub fn resize_editor(&mut self, width: u32, height: u32) -> Option<(u32, u32)> {
-        let gui = self.gui.filter(|_| self.is_editor_open)?;
+    pub fn resize_editor(&self, width: u32, height: u32) -> Option<(u32, u32)> {
+        let gui = self.gui.filter(|_| self.is_editor_open.get())?;
         let (mut width, mut height) = (width, height);
         // SAFETY: the editor is open and this is the main thread.
         unsafe {
@@ -1237,8 +1288,8 @@ impl ClapPlugin {
         }
     }
 
-    pub fn close_editor(&mut self) {
-        if std::mem::take(&mut self.is_editor_open)
+    pub fn close_editor(&self) {
+        if self.is_editor_open.take()
             && let Some(destroy) = self.gui.and_then(|gui| gui.destroy)
         {
             // SAFETY: the editor is open and this is the main thread.

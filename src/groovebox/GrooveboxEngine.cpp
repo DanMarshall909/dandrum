@@ -6,8 +6,7 @@ namespace groovebox
 {
 namespace
 {
-constexpr int stereo = 2;
-constexpr std::size_t maxEvents = 4096;
+constexpr auto maxEvents = static_cast<std::size_t> (maxMidiEvents);
 constexpr int midiBytes = 65536;
 constexpr double beatHz = 1320.0;
 constexpr double barHz = 1980.0;
@@ -35,6 +34,11 @@ juce::String stateFileName (int track, std::size_t plugin)
     return "track-" + juce::String (track + 1) + "-plugin-" + juce::String (plugin + 1) + ".state";
 }
 
+juce::String placeOf (int track, const ChainSlot& slot)
+{
+    return "Track " + juce::String (track + 1) + ", " + slot.entry.name + ": ";
+}
+
 int messageLength (std::uint8_t status)
 {
     const auto kind = status & 0xf0;
@@ -58,7 +62,8 @@ GrooveboxEngine::GrooveboxEngine (PluginLibrary& libraryToUse)
     for (auto& midi : trackMidi)
         midi.ensureSize (midiBytes);
     prepare (rate, block);
-    contents ({}, saved);
+    juce::StringArray warnings;
+    contents ({}, saved, warnings);
 }
 
 GrooveboxEngine::~GrooveboxEngine() = default;
@@ -203,7 +208,8 @@ void GrooveboxEngine::addClick (juce::AudioBuffer<float>& audio)
 
 // ---- Projects ----
 
-juce::Result GrooveboxEngine::contents (const juce::String& stateFolder, Contents& result) const
+juce::Result GrooveboxEngine::contents (const juce::String& stateFolder, Contents& result,
+                                       juce::StringArray& warnings) const
 {
     result = {};
     juce::Array<juce::var> chainList;
@@ -213,13 +219,15 @@ juce::Result GrooveboxEngine::contents (const juce::String& stateFolder, Content
         const auto& slots = chain (track).slots();
         for (std::size_t index = 0; index < slots.size(); ++index)
         {
-            const auto& slot = *slots[index];
-            auto state = slot.state();
+            auto& slot = *slots[index];
+            if (! slot.updateState())
+                warnings.add (placeOf (track, slot) + "it did not give its settings, so the last ones are kept");
+            const auto& state = slot.keptState;
             juce::var path;
             if (! state.isEmpty())
             {
                 path = stateFolder + "/" + stateFileName (track, index);
-                result.states.emplace_back (stateFileName (track, index), std::move (state));
+                result.states.emplace_back (stateFileName (track, index), state);
             }
             plugins.add (object ({ { nameKey, slot.entry.name },
                                    { formatKey, slot.entry.format },
@@ -250,24 +258,30 @@ juce::Result GrooveboxEngine::contents (const juce::String& stateFolder, Content
 bool GrooveboxEngine::hasUnsavedChanges() const
 {
     Contents now;
+    juce::StringArray warnings;
     const auto folder = openFile == juce::File() ? juce::String()
                                                  : openFile.getFileNameWithoutExtension() + stateFolderSuffix;
-    return contents (folder, now).failed() || ! (now == saved);
+    return contents (folder, now, warnings).failed() || ! (now == saved);
 }
 
-juce::Result GrooveboxEngine::save (const juce::File& file)
+juce::Result GrooveboxEngine::save (const juce::File& file, juce::StringArray& warnings)
 {
     const auto folder = file.getSiblingFile (file.getFileNameWithoutExtension() + stateFolderSuffix);
     Contents now;
-    if (const auto result = contents (folder.getFileName(), now); result.failed())
+    if (const auto result = contents (folder.getFileName(), now, warnings); result.failed())
         return result;
+    const auto failure = juce::Result::fail ("Cannot write " + file.getFullPathName());
+    // Beside the project, to find a full or protected disk before anything changes.
+    const juce::TemporaryFile written (file);
+    if (! written.getFile().replaceWithText (now.yaml, false, false, "\n"))
+        return failure;
     // The states first, so that the project never names a file that is not there.
     for (const auto& [name, state] : now.states)
         if (folder.createDirectory().failed()
             || ! folder.getChildFile (name).replaceWithData (state.getData(), state.getSize()))
             return juce::Result::fail ("Cannot write " + folder.getChildFile (name).getFullPathName());
-    if (! file.replaceWithText (now.yaml, false, false, "\n"))
-        return juce::Result::fail ("Cannot write " + file.getFullPathName());
+    if (! written.overwriteTargetFileWithTemporary())
+        return failure;
     // Files that only this app makes, for plugins that are gone.
     for (int track = 0; track < trackCount; ++track)
         for (std::size_t plugin = 0; plugin < static_cast<std::size_t> (maxPlugins); ++plugin)
@@ -279,6 +293,12 @@ juce::Result GrooveboxEngine::save (const juce::File& file)
     openFile = file;
     saved = std::move (now);
     return juce::Result::ok();
+}
+
+juce::File GrooveboxEngine::withExtension (const juce::File& typed)
+{
+    // Added, not replaced: "song.v2" is not "song".
+    return typed.hasFileExtension (fileExtension) ? typed : typed.getSiblingFile (typed.getFileName() + fileExtension);
 }
 
 juce::Result GrooveboxEngine::open (const juce::File& file, juce::StringArray& warnings)
@@ -302,7 +322,7 @@ juce::Result GrooveboxEngine::open (const juce::File& file, juce::StringArray& w
             const auto slot = library.load (PluginEntry { plugin[nameKey].toString(), plugin[formatKey].toString(),
                                                           plugin[fileKey].toString(), plugin[idKey].toString() });
             slot->isBypassed = static_cast<bool> (plugin[bypassedKey]);
-            const auto place = "Track " + juce::String (track + 1) + ", " + slot->entry.name + ": ";
+            const auto place = placeOf (track, *slot);
             if (slot->instance == nullptr)
                 warnings.add (place + slot->error);
             if (const auto path = plugin[stateKey].toString(); path.isNotEmpty())
@@ -310,10 +330,8 @@ juce::Result GrooveboxEngine::open (const juce::File& file, juce::StringArray& w
                 juce::MemoryBlock state;
                 if (! file.getSiblingFile (path).loadFileAsData (state))
                     warnings.add (place + "its settings are missing: " + path);
-                else if (slot->instance != nullptr)
-                    slot->instance->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
                 else
-                    slot->keptState = std::move (state);
+                    slot->loadState (std::move (state));
             }
             slots[static_cast<std::size_t> (track)].push_back (slot);
         }
@@ -346,6 +364,8 @@ void GrooveboxEngine::replaceProject (SequencerHandle next, std::array<PluginCha
                                   assignments[index][parameterKey].toString());
     }
     openFile = file;
-    contents (file == juce::File() ? juce::String() : file.getFileNameWithoutExtension() + stateFolderSuffix, saved);
+    juce::StringArray warnings;
+    contents (file == juce::File() ? juce::String() : file.getFileNameWithoutExtension() + stateFolderSuffix, saved,
+              warnings);
 }
 } // namespace groovebox

@@ -73,7 +73,13 @@ public:
         const auto given = juce::ArgumentList (getApplicationName(), commandLine);
         const auto path = given.size() > 0 ? given[0].resolveAsFile() : juce::File (settings().getValue (projectKey));
         if (path.existsAsFile() || given.size() > 0)
+        {
+            // If a plugin of the project crashes the app, the next start is without it.
+            settings().setValue (projectKey, juce::String());
+            properties.saveIfNeeded();
             open (path);
+            settings().setValue (projectKey, engine->projectFile().getFullPathName());
+        }
     }
 
     void shutdown() override
@@ -158,8 +164,10 @@ private:
 
     void saveTo (const juce::File& file, const std::function<void()>& next)
     {
-        const auto result = engine->save (file);
-        view->showMessage (result.wasOk() ? "Saved " + file.getFullPathName() : result.getErrorMessage());
+        juce::StringArray warnings;
+        const auto result = engine->save (file, warnings);
+        warnings.insert (0, "Saved " + file.getFullPathName());
+        view->showMessage (result.wasOk() ? warnings.joinIntoString (".  ") : result.getErrorMessage());
         if (result.wasOk() && next != nullptr)
             next();
     }
@@ -177,9 +185,29 @@ private:
                                   | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this, next = std::move (next)] (const juce::FileChooser& closed)
                               {
-                                  if (const auto file = closed.getResult(); file != juce::File())
-                                      saveTo (file.withFileExtension (GrooveboxEngine::fileExtension), next);
+                                  const auto typed = closed.getResult();
+                                  if (typed == juce::File())
+                                      return;
+                                  // The dialog has asked only about the name as it was typed.
+                                  const auto file = GrooveboxEngine::withExtension (typed);
+                                  if (file != typed && file.exists())
+                                      askToReplace (file, next);
+                                  else
+                                      saveTo (file, next);
                               });
+    }
+
+    void askToReplace (const juce::File& file, std::function<void()> next)
+    {
+        const auto options = juce::MessageBoxOptions::makeOptionsOkCancel (
+            juce::MessageBoxIconType::WarningIcon, "Replace " + file.getFileName() + "?",
+            "There is a project with this name.", "Replace", "Cancel", window.get());
+        question = juce::AlertWindow::showScopedAsync (options,
+                                                       [this, file, next = std::move (next)] (int answer)
+                                                       {
+                                                           if (answer == 1)
+                                                               saveTo (file, next);
+                                                       });
     }
 
     void chooseProject()

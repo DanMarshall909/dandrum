@@ -1,21 +1,17 @@
 //! Plays, records and edits a `Song`. It takes MIDI and commands, and returns
 //! timed events for each track. Nothing here allocates once it is created.
 
+use crate::midi::*;
 use crate::pattern::*;
 
-const NOTE_OFF: u8 = 0x80;
-const NOTE_ON: u8 = 0x90;
-const CONTROL_CHANGE: u8 = 0xB0;
-const STATUS_MASK: u8 = 0xF0;
 const KEYS: usize = MIDI_MAX as usize + 1;
 const TICKS_PER_BEAT: i64 = TICKS_PER_STEP * STEPS_PER_BEAT as i64;
 const TICKS_PER_BAR: i64 = TICKS_PER_BEAT * 4;
 /// Of the ticks in two steps, swing is the percentage given to the first.
 const TICKS_PER_SWING_PERCENT: f64 = (2 * TICKS_PER_STEP) as f64 / 100.0;
 const MAX_VOICES: usize = 128;
-const MAX_EVENTS: usize = 4096;
-/// Room kept so that a note end is never the event that does not fit.
-const EVENTS_KEPT_FOR_ENDS: usize = 1024;
+const BEND_CENTRE: [u8; 2] = [0, 64];
+const PEDAL_DOWN: u8 = 64;
 const MAX_EARLY: usize = 32;
 /// How long a knob keeps recording its value after it last moved.
 const STEPS_RECORDED_AFTER_TURN: u8 = STEPS_PER_BEAT as u8;
@@ -51,6 +47,13 @@ struct Voice {
     channel: u8,
     key: u8,
     ticks_left: u16,
+}
+
+/// Where a message went, so that its end can go there too.
+#[derive(Clone, Copy, PartialEq)]
+struct Place {
+    track: u8,
+    channel: u8,
 }
 
 /// A key being recorded, whose length is not known yet.
@@ -133,8 +136,11 @@ pub struct Sequencer {
     wait: f64,
     current_step: [usize; TRACKS],
     voices: [Option<Voice>; MAX_VOICES],
-    /// The track that each key was pressed on.
-    held: [Option<u8>; KEYS],
+    /// Where each key was pressed.
+    held: [Option<Place>; KEYS],
+    /// Where the pedal is down and the pitch is bent.
+    pedal: Option<Place>,
+    bend: Option<Place>,
     recorded: [Option<Recording>; KEYS],
     early: [Option<Early>; MAX_EARLY],
     turns: [Option<Turn>; KNOBS],
@@ -164,6 +170,8 @@ impl Sequencer {
             current_step: [0; TRACKS],
             voices: [None; MAX_VOICES],
             held: [None; KEYS],
+            pedal: None,
+            bend: None,
             recorded: [None; KEYS],
             early: [None; MAX_EARLY],
             turns: [None; KNOBS],
@@ -293,8 +301,14 @@ impl Sequencer {
                 self.song.tracks[track].volume = volume.clamp(0.0, 1.0);
             }
             Command::SetController(knob, number) if knob < KNOBS && number <= MIDI_MAX => {
-                self.song.tracks[self.track].knobs[knob].controller = number;
-                self.sent[self.track][knob] = None;
+                // A knob that has the number takes the old one of this knob.
+                let knobs = &mut self.song.tracks[self.track].knobs;
+                let old = knobs[knob].controller;
+                for other in knobs.iter_mut().filter(|k| k.controller == number) {
+                    other.controller = old;
+                }
+                knobs[knob].controller = number;
+                self.sent[self.track] = [None; KNOBS];
                 self.learning = None;
             }
             Command::LearnController(knob) if knob.is_none_or(|knob| knob < KNOBS) => {
@@ -465,14 +479,39 @@ impl Sequencer {
         }
     }
 
-    fn send(&mut self, frame: u32, track: usize, status: u8, data: [u8; 2]) {
-        let channel = self.song.tracks[track].channel;
+    fn place(&self, track: usize) -> Place {
+        Place {
+            track: track as u8,
+            channel: self.song.tracks[track].channel,
+        }
+    }
+
+    fn send(&mut self, frame: u32, place: Place, status: u8, data: [u8; 2]) {
         self.push(Event {
             frame,
-            track: track as u8,
+            track: place.track,
             knob: NO_KNOB,
-            bytes: [status | channel, data[0], data[1]],
+            bytes: [status | place.channel, data[0], data[1]],
         });
+    }
+
+    /// Sends a message to the selected track. The pedal and the pitch bend are
+    /// released where they were pressed, if that is somewhere else.
+    fn pass_on(&mut self, frame: u32, status: u8, data: [u8; 2]) {
+        let here = self.place(self.track);
+        let (pressed, at_rest, is_rest) = match (status, data[0]) {
+            (CONTROL_CHANGE, SUSTAIN) => (&mut self.pedal, [SUSTAIN, 0], data[1] < PEDAL_DOWN),
+            (PITCH_BEND, _) => (&mut self.bend, BEND_CENTRE, data == BEND_CENTRE),
+            _ => return self.send(frame, here, status, data),
+        };
+        let before = std::mem::replace(pressed, (!is_rest).then_some(here));
+        let elsewhere = before.filter(|place| *place != here);
+        if let Some(place) = elsewhere {
+            self.send(frame, place, status, at_rest);
+        }
+        if !is_rest || elsewhere.is_none() {
+            self.send(frame, here, status, data);
+        }
     }
 
     fn send_knob(&mut self, frame: u32, track: usize, knob: usize, value: u8) {
@@ -516,7 +555,7 @@ impl Sequencer {
                 key: note.key,
                 ticks_left: note.ticks,
             });
-            self.send(frame, track, NOTE_ON, [note.key, note.velocity]);
+            self.send(frame, self.place(track), NOTE_ON, [note.key, note.velocity]);
         }
     }
 
@@ -532,7 +571,7 @@ impl Sequencer {
             NOTE_ON | NOTE_OFF => self.key_up(input.frame, first),
             CONTROL_CHANGE => self.controller(input.frame, first, second),
             0xF0 => {}
-            other => self.send(input.frame, self.track, other, [first, second]),
+            other => self.pass_on(input.frame, other, [first, second]),
         }
     }
 
@@ -543,9 +582,10 @@ impl Sequencer {
             usize::from(voice.track) == track && voice.key == key
         });
         let is_first = self.held.iter().all(Option::is_none);
-        self.held[usize::from(key)] = Some(track as u8);
+        let place = self.place(track);
+        self.held[usize::from(key)] = Some(place);
         self.last_key[track] = key;
-        self.send(frame, track, NOTE_ON, [key, velocity]);
+        self.send(frame, place, NOTE_ON, [key, velocity]);
         if self.is_live_recording() {
             self.record_key(key, velocity);
         } else if let Some(index) = self.editing {
@@ -563,11 +603,11 @@ impl Sequencer {
     }
 
     fn key_up(&mut self, frame: u32, key: u8) {
-        let Some(track) = self.held[usize::from(key)].take() else {
+        let Some(place) = self.held[usize::from(key)].take() else {
             return;
         };
         self.finish_recorded_key(key);
-        self.send(frame, usize::from(track), NOTE_OFF, [key, 0]);
+        self.send(frame, place, NOTE_OFF, [key, 0]);
         let was_last = self.held.iter().all(Option::is_none);
         if was_last && self.recording && !self.playing && self.editing.is_some() {
             self.advance();
@@ -578,10 +618,19 @@ impl Sequencer {
         if let Some(knob) = self.learning.take() {
             self.command(Command::SetController(knob, number));
         }
+        // A file can give one controller to several knobs.
         let knobs = self.song.tracks[self.track].knobs;
-        match knobs.iter().position(|knob| knob.controller == number) {
-            Some(knob) => self.turn(knob, value, frame),
-            None => self.send(frame, self.track, CONTROL_CHANGE, [number, value]),
+        let mut is_knob = false;
+        for (index, _) in knobs
+            .iter()
+            .enumerate()
+            .filter(|(_, knob)| knob.controller == number)
+        {
+            is_knob = true;
+            self.turn(index, value, frame);
+        }
+        if !is_knob {
+            self.pass_on(frame, CONTROL_CHANGE, [number, value]);
         }
     }
 
@@ -733,8 +782,15 @@ impl Sequencer {
         }
         // A step can start this much before or after its place on the grid.
         let near = self.tick / TICKS_PER_STEP;
+        // The first step of the next loop, which can start early, belongs to
+        // another pattern if one is waiting.
+        let end = if self.queued.is_some() {
+            (self.tick / length + 1) * length / TICKS_PER_STEP
+        } else {
+            i64::MAX
+        };
         for track in 0..TRACKS {
-            for step in (near - 1).max(0)..=near + 1 {
+            for step in ((near - 1).max(0)..=near + 1).filter(|step| *step < end) {
                 self.play_step(frame, track, step);
             }
         }
@@ -765,7 +821,8 @@ impl Sequencer {
                 *early = None;
                 continue;
             }
-            let is_held = self.held[usize::from(note.key)] == Some(track as u8);
+            let is_held = self.held[usize::from(note.key)]
+                .is_some_and(|place| usize::from(place.track) == track);
             if !is_held && !self.song.tracks[track].muted {
                 self.start_voice(frame, track, *note);
             }

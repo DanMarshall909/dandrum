@@ -403,7 +403,7 @@ public:
         addTracks();
         addKnobs();
         addSteps();
-            keyboard.setKeyPressBaseOctave (4);
+        keyboard.setKeyPressBaseOctave (4);
         keyboard.setOctaveForMiddleC (4);
         keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, accent);
         view.addAndMakeVisible (keyboard);

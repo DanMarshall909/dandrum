@@ -16,6 +16,7 @@ set(GROOVEBOX_SOURCES
     src/groovebox/ClapPluginFormat.cpp
     src/groovebox/GrooveboxEngine.cpp
     src/groovebox/GrooveboxView.cpp
+    src/groovebox/MidiSender.cpp
     src/groovebox/PluginChain.cpp
     src/groovebox/PluginLibrary.cpp)
 
