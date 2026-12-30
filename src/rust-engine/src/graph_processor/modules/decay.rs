@@ -1,6 +1,7 @@
 //! Decay: a triggered one-shot falling envelope.
 
 use crate::compiled_patch::CompiledConstruction;
+use crate::decay::DecayEnvelope;
 use crate::graph_processor::arena_processing;
 use crate::graph_processor::module_runtime::{ModuleBindContext, ModuleRuntime};
 use crate::graph_processor::process_context::ProcessContext;
@@ -23,20 +24,14 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
         context.construction_mismatch()
     };
     Box::new(DecayStepExecutor {
-        level: 0.0,
-        triggered: false,
-        elapsed_frames: 0,
+        envelope: DecayEnvelope::new(*curve),
         sample_rate: context.sample_rate,
-        curve: *curve,
     })
 }
 
 struct DecayStepExecutor {
-    level: f32,
-    triggered: bool,
-    elapsed_frames: u64,
+    envelope: DecayEnvelope,
     sample_rate: f32,
-    curve: crate::decay::DecayCurve,
 }
 
 impl PreparedStepExecutor for DecayStepExecutor {
@@ -52,19 +47,14 @@ impl PreparedStepExecutor for DecayStepExecutor {
             context.frames,
         );
         arena_processing::process_decay_state(
-            &mut self.level,
-            &mut self.triggered,
-            &mut self.elapsed_frames,
+            &mut self.envelope,
             self.sample_rate,
-            self.curve,
             &mut process_context,
             events,
         );
     }
 
     fn reset_voice(&mut self) {
-        self.level = 0.0;
-        self.triggered = false;
-        self.elapsed_frames = 0;
+        self.envelope.reset();
     }
 }

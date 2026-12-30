@@ -12,8 +12,6 @@ use super::helpers::{lerp, log_lerp};
 use super::outputs::{BlockEvent, ModuleOutputs};
 #[cfg(test)]
 use super::state::PerModuleState;
-#[cfg(test)]
-use crate::decay::DecayCurve;
 use crate::dynamics_processor::DynamicsProcessor;
 #[cfg(test)]
 use crate::oscillator::OSCILLATOR_BASE_HZ;
@@ -889,48 +887,25 @@ pub(super) fn process_decay(
     time_ms_in: &[f32],
     frames: usize,
 ) -> ModuleOutputs {
-    let (level, triggered, elapsed_frames, sample_rate, curve) = match state {
-        PerModuleState::Decay {
-            level,
-            triggered,
-            elapsed_frames,
-            sample_rate,
-            curve,
-        } => (level, triggered, elapsed_frames, *sample_rate, *curve),
-        _ => unreachable!(),
+    let PerModuleState::Decay {
+        envelope,
+        sample_rate,
+    } = state
+    else {
+        unreachable!()
     };
-
-    let mut values = Vec::with_capacity(frames);
-    for frame in 0..frames {
-        for event in events {
-            if event.frame_offset as usize == frame
-                && matches!(event.event, ScriptEvent::NoteOn { .. })
-            {
-                *level = 1.0;
-                *triggered = true;
-                *elapsed_frames = 0;
+    let values = (0..frames)
+        .map(|frame| {
+            if events.iter().any(|event| {
+                event.frame_offset as usize == frame
+                    && matches!(event.event, ScriptEvent::NoteOn { .. })
+            }) {
+                envelope.trigger();
             }
-        }
-
-        if *triggered {
-            // Recompute the decay length from the live time control every frame so
-            // decay knobs exposed through preset_surface.parameters update at
-            // runtime without rebuilding the graph.
             let time_ms = time_ms_in.get(frame).copied().unwrap_or(100.0);
-            let decay_frames = (sample_rate * time_ms / 1000.0).max(1.0);
-            let t = *elapsed_frames as f32 / decay_frames;
-            *level = match curve {
-                DecayCurve::Linear => (1.0 - t).max(0.0),
-                DecayCurve::Exponential => (-4.0 * t).exp(),
-            };
-            *elapsed_frames += 1;
-            if *level <= 0.0 {
-                *level = 0.0;
-                *triggered = false;
-            }
-        }
-        values.push(*level);
-    }
+            envelope.next(*sample_rate * time_ms / 1000.0)
+        })
+        .collect();
 
     let mut outputs = ModuleOutputs::empty();
     outputs

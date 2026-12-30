@@ -232,7 +232,8 @@ fn decay_public_parameter_updates_mapped_target_at_runtime_without_reloading_yam
             .expect("808 tom binds its public decay control to a host input");
     let short = render_tom_with_runtime_decay(&prepared, vec![60.0; frames]);
     let long = render_tom_with_runtime_decay(&prepared, vec![900.0; frames]);
-    let switch_frame = frames / 4;
+    // 20 ms in, while the short decay is still sounding.
+    let switch_frame = frames / 25;
     let mut changing = vec![60.0; frames];
     changing[switch_frame..].fill(900.0);
     let changing = render_tom_with_runtime_decay(&prepared, changing);
@@ -250,9 +251,22 @@ fn decay_public_parameter_updates_mapped_target_at_runtime_without_reloading_yam
         tail(&long)
     );
     assert_eq!(
-        &changing[switch_frame..],
-        &long[switch_frame..],
-        "the running voice should use the new decay value from the first changed frame"
+        &changing[..switch_frame],
+        &short[..switch_frame],
+        "the voice should keep the old decay until the frame of the change"
+    );
+    assert!(
+        tail(&changing) > tail(&short) * 2.0,
+        "the running voice should use the longer decay (changed={}, short={})",
+        tail(&changing),
+        tail(&short)
+    );
+    assert!(
+        tail(&changing) < tail(&long),
+        "the voice should carry on from its level, not jump back up to the longer decay \
+         (changed={}, long={})",
+        tail(&changing),
+        tail(&long)
     );
 }
 

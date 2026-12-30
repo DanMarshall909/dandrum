@@ -6,14 +6,18 @@ to a real one.
 
 ## What Changes
 
-- A new patch, `examples/patches/tb303.yaml`. No engine code and no existing patch changes.
+- A new patch, `examples/patches/tb303.yaml`.
+- `decay` carries on from its level when its time changes. It used to jump to where the new time would have put it, so
+  sliding into an accent shut the filter and turning the knob up revived a faded note. No existing patch changes its
+  recorded sound.
 
 ## Capabilities
 
 ### Modified Capabilities
 
 - `acceptance-examples`: adds the playable TB-303.
+- `built-in-modules`: `decay` carries on when its time changes.
 
 ## Impact
 
-- The patch, its tests, `docs/tb303.md`, and the README.
+- `src/rust-engine/src/decay.rs`, the patch, its tests, `docs/tb303.md`, and the README.

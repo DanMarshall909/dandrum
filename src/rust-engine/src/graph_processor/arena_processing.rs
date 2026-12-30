@@ -5,7 +5,7 @@ use super::process_context::ProcessContext;
 #[cfg(test)]
 use super::state::PerModuleState;
 use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
-use crate::decay::DecayCurve;
+use crate::decay::DecayEnvelope;
 use crate::kernel::builtins::{
     ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
     FILTER_CUTOFF_DEFAULT, FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
@@ -1054,61 +1054,31 @@ pub(super) fn process_decay(
     events: &[BlockEvent],
 ) {
     let PerModuleState::Decay {
-        level,
-        triggered,
-        elapsed_frames,
+        envelope,
         sample_rate,
-        curve,
     } = state
     else {
         unreachable!()
     };
-    process_decay_state(
-        level,
-        triggered,
-        elapsed_frames,
-        *sample_rate,
-        *curve,
-        context,
-        events,
-    );
+    process_decay_state(envelope, *sample_rate, context, events);
 }
 
 pub(super) fn process_decay_state(
-    level: &mut f32,
-    triggered: &mut bool,
-    elapsed_frames: &mut u64,
+    envelope: &mut DecayEnvelope,
     sample_rate: f32,
-    curve: DecayCurve,
     context: &mut ProcessContext<'_>,
     events: &[BlockEvent],
 ) {
     for frame in 0..context.frames() {
-        for event in events {
-            if event.frame_offset as usize == frame
+        if events.iter().any(|event| {
+            event.frame_offset as usize == frame
                 && matches!(event.event, ScriptEvent::NoteOn { .. })
-            {
-                *level = 1.0;
-                *triggered = true;
-                *elapsed_frames = 0;
-            }
+        }) {
+            envelope.trigger();
         }
-        if *triggered {
-            let time_ms = context.input_sample(0, frame, 100.0);
-            let decay_frames = (sample_rate * time_ms / 1000.0).max(1.0);
-            let t = *elapsed_frames as f32 / decay_frames;
-            *level = match &curve {
-                DecayCurve::Linear => (1.0 - t).max(0.0),
-                DecayCurve::Exponential => (-4.0 * t).exp(),
-            };
-            *elapsed_frames += 1;
-            if *level <= 0.0 {
-                *level = 0.0;
-                *triggered = false;
-            }
-        }
+        let time_ms = context.input_sample(0, frame, 100.0);
         context
-            .set_output_sample(0, frame, *level)
+            .set_output_sample(0, frame, envelope.next(sample_rate * time_ms / 1000.0))
             .expect("decay output is present in a supported arena step");
     }
 }

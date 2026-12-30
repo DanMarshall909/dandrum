@@ -23,6 +23,8 @@ const DECAY_MS: &str = "decay_ms";
 const ACCENT: &str = "accent";
 const WAVEFORM: &str = "waveform";
 const TUNE: &str = "tune";
+const SLIDE_MS: &str = "slide_ms";
+const LEVEL: &str = "level";
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
 const BLOCK_FRAMES: u32 = 64;
@@ -30,6 +32,11 @@ const SECOND: u64 = SAMPLE_RATE_HZ as u64;
 /// The note of the recordings, 65.4 Hz.
 const LOW_C: u8 = 36;
 const LOW_C_HZ: f64 = 65.406;
+const OCTAVE_UP: u8 = LOW_C + 12;
+/// A harmonic only an open filter lets through.
+const TOP_HZ: f64 = 40.0 * LOW_C_HZ;
+/// How far notes overlap or stand apart: 10 ms.
+const GAP: u64 = SECOND / 100;
 const PLAIN: u8 = 99;
 const ACCENTED: u8 = 100;
 const HARMONICS: usize = 12;
@@ -250,6 +257,15 @@ fn tb303_velocity_switches_the_accent() {
         (2.0..8.0).contains(&louder),
         "an accent should start a note some 2 to 8 dB louder, but is {louder:.1} dB"
     );
+    let bright = |velocity| {
+        let sound = held(&[(ACCENT, 1.0)], velocity);
+        level_at(&sound, 0, TOP_HZ) - level_at(&sound, 0, LOW_C_HZ)
+    };
+    let brighter = bright(ACCENTED) - bright(PLAIN);
+    assert!(
+        brighter > 6.0,
+        "a full accent should open the filter further, but adds {brighter:.1} dB"
+    );
 }
 
 #[test]
@@ -273,7 +289,6 @@ fn tb303_accented_notes_ignore_the_decay_knob() {
 #[test]
 fn tb303_overlapping_notes_slide_and_separate_notes_do_not() {
     const NEXT: u64 = SECOND / 2;
-    const OCTAVE_UP: u8 = LOW_C + 12;
     let bright = [(CUTOFF, 1.0), (ENV_MOD, 0.8)];
     let play_two = |first_ends| {
         let mut notes = [
@@ -284,8 +299,8 @@ fn tb303_overlapping_notes_slide_and_separate_notes_do_not() {
         notes.sort_by_key(|note| note.0);
         play(&bright, &notes, SECOND)
     };
-    let slid = play_two(NEXT + 480);
-    let separate = play_two(NEXT - 480);
+    let slid = play_two(NEXT + GAP);
+    let separate = play_two(NEXT - GAP);
 
     // How far the new pitch stands out from one between the two notes.
     let pitch_share = |sound: &[f32], ms| {
@@ -303,11 +318,100 @@ fn tb303_overlapping_notes_slide_and_separate_notes_do_not() {
     );
 
     // Envelope: a separate note opens the filter again, a slide does not.
-    let top = |sound: &[f32]| level_at(sound, 510, 40.0 * LOW_C_HZ);
+    let top = |sound: &[f32]| level_at(sound, 510, TOP_HZ);
     let reopened = top(&separate) - top(&slid);
     assert!(
         reopened > 6.0,
         "only a separate note should restart the envelope, but it adds {reopened:.1} dB"
+    );
+}
+
+/// Two notes an octave apart, the second slid to after an eighth of a second.
+fn slide_between(first: u8, second: u8) -> Vec<f32> {
+    const NEXT: u64 = SECOND / 8;
+    play(
+        &[(RESONANCE, 0.95), (DECAY_MS, 1500.0), (ACCENT, 1.0)],
+        &[
+            (0, LOW_C, first),
+            (NEXT, OCTAVE_UP, second),
+            (NEXT + GAP, LOW_C, 0),
+        ],
+        SECOND / 2,
+    )
+}
+
+#[test]
+fn tb303_accents_on_slid_notes_do_not_jolt_the_filter() {
+    let top = |sound: &[f32]| level_at(sound, 130, TOP_HZ);
+    let start = |sound: &[f32]| rms(&sound[6240..7680]);
+    let plain = slide_between(PLAIN, PLAIN);
+    let into_accent = slide_between(PLAIN, ACCENTED);
+    let louder = decibels(start(&into_accent) / start(&plain));
+    assert!(
+        louder > 1.0,
+        "sliding to an accent should make it louder, but adds {louder:.1} dB"
+    );
+    let brighter = top(&into_accent) - top(&plain);
+    assert!(
+        brighter > 0.0,
+        "sliding to an accent should not shut the filter, but takes {brighter:.1} dB"
+    );
+    let accented = slide_between(ACCENTED, ACCENTED);
+    let out_of_accent = slide_between(ACCENTED, PLAIN);
+    let reopened = top(&out_of_accent) - top(&accented);
+    assert!(
+        reopened < 6.0,
+        "sliding out of an accent should not open the filter again, but adds {reopened:.1} dB"
+    );
+}
+
+#[test]
+fn tb303_slide_knob_sets_the_glide() {
+    const NEXT_MS: u64 = 250;
+    const DEFAULT_SLIDE_MS: f32 = 22.0;
+    let slid = |knobs| {
+        play(
+            knobs,
+            &[
+                (0, LOW_C, PLAIN),
+                (SECOND / 4, OCTAVE_UP, PLAIN),
+                (SECOND / 4 + GAP, LOW_C, 0),
+            ],
+            SECOND / 2,
+        )
+    };
+    // How far the new pitch stands out from one between the two notes.
+    let arrived = |sound: &[f32]| {
+        level_at(sound, NEXT_MS, 2.0 * LOW_C_HZ) - level_at(sound, NEXT_MS, 1.6 * LOW_C_HZ)
+    };
+    let default = slid(&[]);
+    assert_eq!(
+        default,
+        slid(&[(SLIDE_MS, DEFAULT_SLIDE_MS)]),
+        "the default should be 22 ms, which is 93 % of the way after 60 ms"
+    );
+    let steps = [
+        arrived(&slid(&[(SLIDE_MS, 1.0)])),
+        arrived(&default),
+        arrived(&slid(&[(SLIDE_MS, 100.0)])),
+    ];
+    assert!(
+        steps[0] > steps[1] + 3.0 && steps[1] > steps[2] + 3.0,
+        "1, 22 and 100 ms should each glide more slowly, but the new pitch stands out by {steps:.1?} dB"
+    );
+}
+
+#[test]
+fn tb303_level_knob_goes_from_silence_to_4_db_more() {
+    let loudness = |level| rms(&held(&[(LEVEL, level)], PLAIN));
+    assert!(
+        loudness(0.0) < 1.0e-9,
+        "the bottom of the level knob should be silent"
+    );
+    let more = decibels(loudness(1.0) / rms(&held(&[], PLAIN)));
+    assert!(
+        (more - 4.44).abs() < 0.05,
+        "the top of the level knob should add 4.4 dB, but adds {more:.2} dB"
     );
 }
 

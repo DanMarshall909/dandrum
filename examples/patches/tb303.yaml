@@ -3,6 +3,7 @@
 #
 #   Accent: play a note at velocity 100 or more. Below that, velocity does nothing.
 #   Slide:  let a note overlap the next one. Notes that do not touch start afresh.
+#   Release the newest key and the sound stops, even if you hold an older one.
 #
 # docs/tb303.md tells how the numbers below were measured.
 metadata:
@@ -72,12 +73,12 @@ modules:
   - { id: burst_depth, type: curve_mapper, defaults: { amount: 0, scale: 1.9 } }
   - { id: burst, type: control_multiply }
   - { id: loudness, type: control_mixer }
-  # `smooth` keeps a note that starts right as another ends from clicking.
+  # `smooth` rounds off the steps when a note or an accent starts.
   - { id: gate, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 15 } }
   - { id: gated, type: control_multiply }
   - { id: smooth, type: slew, defaults: { glide: 1, time_ms: 1.5 } }
   - { id: vca, type: gain }
-  - { id: level_knob, type: curve_mapper, defaults: { amount: 0, scale: 1.2 } }
+  - { id: level_knob, type: curve_mapper, defaults: { amount: 0, scale: 1.15 } }
   - { id: output, type: gain }
 connections:
   - { from: midi.events, to: note.events }

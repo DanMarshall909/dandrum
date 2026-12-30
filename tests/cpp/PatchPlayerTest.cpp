@@ -591,9 +591,11 @@ void theEditorShowsEveryPort (const juce::File& pictures)
     }
 }
 
-/// Every checked-in example either plays or gives a reason.
 void theTb303Plays (const juce::File& patch)
 {
+    constexpr auto lowC = 36;
+    constexpr auto octaveUp = 48;
+    constexpr juce::uint8 plainVelocity = 99; // from 100 up it is an accent
     const auto open = [&patch] (Host& host)
     { require (host.processor.openFile (patch), "the TB-303 opens: " + host.processor.errorText()); };
     Host host (Kind::instrument);
@@ -608,7 +610,7 @@ void theTb303Plays (const juce::File& patch)
     {
         Host fresh (Kind::instrument);
         open (fresh);
-        fresh.send (juce::MidiMessage::noteOn (1, 36, velocity));
+        fresh.send (juce::MidiMessage::noteOn (1, lowC, velocity));
         const auto left = fresh.peak (10);
         require (fresh.buffer.getMagnitude (0, 0, blockSize) > 0.0f
                      && std::equal (fresh.buffer.getReadPointer (0), fresh.buffer.getReadPointer (0) + blockSize,
@@ -616,20 +618,21 @@ void theTb303Plays (const juce::File& patch)
                  "both sides play the same");
         return left;
     };
-    const auto plain = strike (99);
+    const auto plain = strike (plainVelocity);
     require (plain > 0.05f && plain < 0.5f, "a note sounds at a sane level, got " + juce::String (plain));
-    require (strike (100) > plain * 1.2f, "velocity 100 accents it");
+    require (strike (plainVelocity + 1) > plain * 1.2f, "velocity 100 accents it");
 
-    host.send (juce::MidiMessage::noteOn (1, 36, juce::uint8 { 80 }));
+    host.send (juce::MidiMessage::noteOn (1, lowC, plainVelocity));
     host.peak (10);
-    host.send (juce::MidiMessage::noteOn (1, 48, juce::uint8 { 80 }));
-    host.send (juce::MidiMessage::noteOff (1, 36), 10);
+    host.send (juce::MidiMessage::noteOn (1, octaveUp, plainVelocity));
+    host.send (juce::MidiMessage::noteOff (1, lowC), 10);
     require (host.peak (40) > 0.02f, "the note a slide leads to plays on after the first ends");
-    host.send (juce::MidiMessage::noteOff (1, 48));
+    host.send (juce::MidiMessage::noteOff (1, octaveUp));
     host.peak (20);
     require (host.peak (10) < 1.0e-4f, "its note off ends it");
 }
 
+/// Every checked-in example either plays or gives a reason.
 void theExamplesOpen (const juce::File& examples)
 {
     auto playable = 0;

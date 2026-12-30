@@ -25,8 +25,12 @@ AC acceptance-examples :: A playable TB-303 follows the recordings of a real one
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The default level does not clip
-  fp 2607210a9997
+  fp 73972df0d63e
   test rust:tb303_stays_below_full_scale_at_its_default_level
+
+AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The level knob
+  fp f20b04d8bf55
+  test rust:tb303_level_knob_goes_from_silence_to_4_db_more
 
 AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The tuning knob moves in semitones
   fp 178fe1676770
@@ -132,8 +136,16 @@ AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap
   fp 5bc922d34ba9
   test rust:tb303_overlapping_notes_slide_and_separate_notes_do_not
 
+AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Slides and accents combine
+  fp 94ed1aefc1e4
+  test rust:tb303_accents_on_slid_notes_do_not_jolt_the_filter
+
+AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: The slide knob sets the glide
+  fp f73be3a27b5a
+  test rust:tb303_slide_knob_sets_the_glide
+
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Velocity switches the accent
-  fp e65fdada1deb
+  fp a1d7ff9255b1
   test rust:tb303_velocity_switches_the_accent
 
 AC advanced-sampling-options :: Choke groups control overlapping drum articulations :: Closed hat cuts its open articulation
@@ -502,6 +514,10 @@ AC built-in-modules :: Built-in parameter declarations are authoritative :: Unkn
   test rust:kernel_cli_overrides_reject_unknown_targets_types_and_ranges
   test rust:kernel_cli_override_validates_integer_choices_and_control_port_kind
   test rust:kernel_cli_override_validates_builtin_control_range_boundaries
+
+AC built-in-modules :: Decay carries on when its time changes :: A changed time keeps the level
+  fp 639e7cab5b57
+  test rust:a_decay_carries_on_when_its_time_changes
 
 AC built-in-modules :: Impulse generator module :: Impulse module in registry
   fp 4ad2685c4d0d

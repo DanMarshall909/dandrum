@@ -9,7 +9,7 @@ use crate::compiled_patch::{
 use crate::convolution::Convolution;
 use crate::crossover::LinkwitzRiley4;
 use crate::curve_mapper::CurveMapper;
-use crate::decay::DecayCurve;
+use crate::decay::DecayEnvelope;
 use crate::dynamics_processor::DynamicsProcessor;
 use crate::echo::Echo;
 use crate::envelope_follower::{DetectionMode, EnvelopeFollower};
@@ -157,11 +157,8 @@ pub(super) enum PerModuleState {
         mapper: CurveMapper,
     },
     Decay {
-        level: f32,
-        triggered: bool,
-        elapsed_frames: u64,
+        envelope: DecayEnvelope,
         sample_rate: f32,
-        curve: DecayCurve,
     },
     Script {
         runtime: Box<RhaiScriptRuntime>,
@@ -289,16 +286,7 @@ impl PerModuleState {
                 *current_slide = false;
             }
             Self::EnvelopeFollower { detector, .. } => detector.reset(),
-            Self::Decay {
-                level,
-                triggered,
-                elapsed_frames,
-                ..
-            } => {
-                *level = 0.0;
-                *triggered = false;
-                *elapsed_frames = 0;
-            }
+            Self::Decay { envelope, .. } => envelope.reset(),
             Self::Script { state, .. } => *state = ScriptModuleState::default(),
             Self::Oscillator { .. }
             | Self::Vca
@@ -717,11 +705,8 @@ impl PerModuleState {
                     panic!("decay module {module_id} has mismatched construction data")
                 };
                 PerModuleState::Decay {
-                    level: 0.0,
-                    triggered: false,
-                    elapsed_frames: 0,
+                    envelope: DecayEnvelope::new(*curve),
                     sample_rate,
-                    curve: *curve,
                 }
             }
             ModuleKind::AudioDelayOneSample | ModuleKind::BlockDelay | ModuleKind::ControlDelay => {

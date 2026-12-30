@@ -6178,11 +6178,8 @@ fn decay_module_stays_silent_until_its_trigger_frame_offset() {
     // sample_rate 1000 Hz makes decay_frames equal to time_ms, so a 100 ms
     // control value reproduces the previous fixed 100-frame decay length.
     let mut state = PerModuleState::Decay {
-        level: 0.0,
-        triggered: false,
-        elapsed_frames: 0,
+        envelope: crate::decay::DecayEnvelope::new(crate::decay::DecayCurve::Exponential),
         sample_rate: 1000.0,
-        curve: crate::decay::DecayCurve::Exponential,
     };
 
     let events = [super::outputs::BlockEvent {
@@ -6215,11 +6212,8 @@ fn decay_module_linear_curve_ramps_down_and_resets_when_fully_decayed() {
     // sample_rate 1000 Hz makes decay_frames equal to time_ms, so a 10 ms
     // control value reproduces the previous fixed 10-frame decay length.
     let mut state = PerModuleState::Decay {
-        level: 0.0,
-        triggered: false,
-        elapsed_frames: 0,
+        envelope: crate::decay::DecayEnvelope::new(crate::decay::DecayCurve::Linear),
         sample_rate: 1000.0,
-        curve: crate::decay::DecayCurve::Linear,
     };
 
     let events = [super::outputs::BlockEvent {
@@ -6252,22 +6246,6 @@ fn decay_module_linear_curve_ramps_down_and_resets_when_fully_decayed() {
             "decay should reach and hold exact zero once fully elapsed (frame {})",
             10 + i
         );
-    }
-
-    match state {
-        PerModuleState::Decay {
-            level, triggered, ..
-        } => {
-            assert_eq!(
-                level, 0.0,
-                "state should retain zero level after full decay"
-            );
-            assert!(
-                !triggered,
-                "triggered flag should reset once the decay fully completes"
-            );
-        }
-        _ => unreachable!(),
     }
 
     // A fully-decayed module should be retriggerable, not stuck.

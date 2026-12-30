@@ -220,8 +220,13 @@ The TB-303 acid acceptance example SHALL use note velocity to make accented note
 
 #### Scenario: The default level does not clip
 
-- **WHEN** an accented note plays at the default level, with each other knob at either end
+- **WHEN** an accented note plays at the default level, with waveform, cutoff, resonance, envelope modulation and accent each at either end
 - **THEN** it SHALL be audible and peak below full scale
+
+#### Scenario: The level knob
+
+- **WHEN** `level` is at its bottom or its top
+- **THEN** the patch SHALL be silent, or 4.4 dB louder than at its default
 
 #### Scenario: The tuning knob moves in semitones
 
@@ -235,12 +240,12 @@ The TB-303 acid acceptance example SHALL use note velocity to make accented note
 
 ### Requirement: The playable TB-303 is phrased by velocity and overlap
 
-A note at velocity 100 or more SHALL be accented: louder, brighter, and always with the shortest filter decay. Below that, velocity SHALL change nothing. A note that starts before the last one ends SHALL slide to its pitch without restarting the envelopes. Any other note SHALL start afresh, without a gap in the sound.
+A note at velocity 100 or more SHALL be accented: it starts louder, brighter when `accent` is up, and always has the shortest filter decay. Below that, velocity SHALL change nothing. A note that starts before the last one ends SHALL slide to its pitch without restarting the envelopes. Any other note SHALL start afresh, without a gap in the sound.
 
 #### Scenario: Velocity switches the accent
 
 - **WHEN** notes play at velocities 1, 99, 100 and 127
-- **THEN** the first two SHALL be equal, the last two SHALL be equal, and an accent SHALL start 2 to 8 dB louder
+- **THEN** the first two SHALL be equal, the last two SHALL be equal, an accent SHALL start 2 to 8 dB louder, and a full accent SHALL be brighter
 
 #### Scenario: Accented notes ignore the decay knob
 
@@ -251,6 +256,16 @@ A note at velocity 100 or more SHALL be accented: louder, brighter, and always w
 
 - **WHEN** a second note starts 10 ms before the first ends, or 10 ms after
 - **THEN** only the first SHALL glide, and only the second SHALL open the filter again
+
+#### Scenario: Slides and accents combine
+
+- **WHEN** a slide leads into or out of an accented note
+- **THEN** an accent SHALL make the note louder without shutting the filter, and its end SHALL NOT open the filter again
+
+#### Scenario: The slide knob sets the glide
+
+- **WHEN** `slide_ms` is 1, 22 or 100
+- **THEN** each SHALL glide more slowly than the one before, and 22 SHALL be the default
 
 #### Scenario: Back-to-back notes do not drop out
 
