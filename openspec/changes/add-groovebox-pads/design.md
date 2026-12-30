@@ -1,0 +1,83 @@
+## Context
+
+See proposal.md for why. The sequencer (`src/groovebox-core/src/sequencer.rs`) has one selected track. Every MIDI input goes
+to it, `held` and `recorded` have one entry per key number, and undo holds one pattern. `GrooveboxDevices` drops the name of
+the device that sent a message, and only turns on new devices when the app has no saved settings.
+
+### What the DDJ-SX2 sends
+
+Measured on the owner's controller on 2026-12-30, 35 hits on the left pads in Velocity Sampler mode (SHIFT + SAMPLER), and
+compared with Pioneer's "List of MIDI Messages":
+
+- A hit sends its strength as one controller message (112 to 119, by pad), then a note with a fixed velocity of 127.
+- The note came 0.4 to 2 ms after the strength in 32 hits, and about 31 ms after it in 3.
+- Soft hits had a strength of 1 to 2, medium 16 to 48, hard mostly 83 to 127.
+- The left and right pads change mode separately. The right side was in Hot Cue mode and sent no strength.
+- Knobs send 14 bits as two controller messages. BEATS knobs send relative steps (from the list, not measured).
+- The pads of decks 3 and 4 use other channels than those of decks 1 and 2 (from the list).
+
+## Goals / Non-Goals
+
+**Goals:** the same movement always does the same thing; everything works while the loop plays; no delay added to a hit.
+
+**Non-Goals:** a system for mapping any controller. The DDJ-SX2 is one table of constants; a second controller would show what
+such a system needs. Knobs for each drum sound need values for each note, which the pattern does not have.
+
+## Decisions
+
+- **The mode is the kind of the selected track**, not a separate setting. Mode and track can then never disagree, and the
+  project file needs only `kind: drums` on a track. The alternative, a free mode, allows drums pads on a bass track.
+- **New projects start with track 1 as drums and the rest as synths.** Files without a kind have synth tracks, so that
+  existing songs open unchanged.
+- **Input has a source: pads, keyboard or panel.** The app turns each device's messages into actions before they reach the
+  sequencer, and the sequencer keeps held and recorded keys for each source. Two sources can then hold the same note on
+  different tracks. Without this, a pad would cut off a key of the same number.
+- **The controller table lives in the Rust crate**, as a function from message to action. It can be tested without a device,
+  and the JUCE side only names the device and passes bytes.
+- **A pad starts on its strength message** and the note message that follows is ignored, unless no strength came before it.
+  This removes the 31 ms that some notes are late. Release still comes from the note message.
+- **Pads mean the same in every pad mode and on every deck.** The mode buttons then cannot break muscle memory; they can only
+  lose the strength. If a message can put both sides in Velocity Sampler mode, the app sends it when it connects; if not,
+  the panel says which buttons to press.
+- **Sensitivity is a curve with a floor of 20**, one app setting. The owner's soft hits, 1 to 2 of 127, are inaudible as they are.
+- **Holds are holds.** Repeat and Erase end on release. A double tap to lock is left out: it would delay or confuse fast use.
+- **Capture reuses recording.** Notes played go to a fixed ring with their loop time, and Capture passes the last pass through
+  the same function as live recording. Undo grows from one pattern to one pattern change, which covers both tracks already.
+- **Keep takes what a save would write**, held in memory: the song and each plugin's state. Go Back loads state into plugins
+  that are still there and creates only those that are gone, off the audio thread. The song and the plugins change in one
+  audio block where the plugin allows it.
+- **Lights follow the view** that the panel already polls, and send only changes, on the message thread.
+
+### Places on the DDJ-SX2
+
+| Control | Use |
+|---|---|
+| Pads, both sides | the 16 pads; lower rows are pads 1 to 8 from left to right, upper rows 9 to 16 |
+| KEY LOCK (the note symbol), either side | mode, lit in Synth mode |
+| FX1 1, 2, 3, BEATS, then FX2 1, 2, 3, BEATS | knobs 1 to 8 |
+| PLAY/PAUSE and CUE, either side | play or stop; back to the first step |
+| FLIP REC and FLIP START, either side | record; Capture |
+| AUTO LOOP, 1/2X, 2X, either side | Repeat while held; half and double rate |
+| LOOP IN, either side | Erase while held |
+| PARAMETER left and right, either side | Go Back; Keep. With SHIFT: octave down and up |
+
+Controls that exist on both sides do the same on both, so that either hand can hold while the other plays.
+
+## Risks / Trade-offs
+
+- [Some controls may not send what Pioneer's list says] → The first task records each one before code depends on it.
+- [Go Back while playing can click or pause, because some plugins load state slowly] → State is loaded only where it differs.
+  Measured with Dandrum's plugins, and the result is written here.
+- [Reading the state of every plugin for Keep takes time on the message thread] → The audio does not wait for it, as when saving.
+- [A pad's strength could come without a note] → The pad's release also ends a note that started from strength alone; if
+  neither comes within two seconds the note is ended.
+- [Pad 16 levels and per-drum knobs are expected by MPC users] → Named as not included, and the pattern format can add them later.
+
+## Migration Plan
+
+Project files keep version 1; `kind`, `scale`, `root` and `octave` are optional. An older app refuses a file that has them, with
+a message naming the key, as it does today for any unknown name.
+
+## Open Questions
+
+- Pad colours: whether the DDJ-SX2 takes a colour for each pad. If it does, drums and synth get different colours.

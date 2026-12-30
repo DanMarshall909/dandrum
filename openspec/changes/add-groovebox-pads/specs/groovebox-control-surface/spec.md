@@ -1,0 +1,196 @@
+## Purpose
+Defines how the groovebox is played by hand: its Drums and Synth modes, pads, held buttons, Capture, Keep and Go Back, and the Pioneer DDJ-SX2 as its control surface.
+
+## ADDED Requirements
+
+### Requirement: Drums and Synth modes
+
+The groovebox SHALL be in Drums or Synth mode, and one button SHALL change it. The mode SHALL be the kind of the selected track: changing mode selects the last used track of that kind, and selecting a track sets its mode. If a project has no drum track, Drums mode SHALL make the first empty track one. Only the pads and the selected track SHALL change with the mode.
+
+#### Scenario: Changing mode
+- **WHEN** the mode button is pressed in Synth mode while the loop plays
+- **THEN** the last used drum track is selected, the pads play drums, and the loop goes on without a change in sound
+
+#### Scenario: Selecting a track
+- **WHEN** a synth track is selected in Drums mode
+- **THEN** the groovebox is in Synth mode
+
+#### Scenario: Keys and pads held during a change
+- **WHEN** the mode changes while a pad is held and the pad is then released
+- **THEN** its note ends on the track where it started
+
+#### Scenario: No drum track
+- **WHEN** Drums mode is chosen in a project with only synth tracks and one of them has no notes and no plugins
+- **THEN** that track becomes a drum track and is selected
+
+#### Scenario: No room for a drum track
+- **WHEN** Drums mode is chosen and no track is a drum track or empty
+- **THEN** nothing changes and the panel says why
+
+### Requirement: Pads play drums
+
+In Drums mode the 16 pads SHALL play 16 fixed notes, MIDI notes 36 to 51, on the selected drum track. The pad for a sound SHALL never change.
+
+#### Scenario: The same pad is the same sound
+- **WHEN** a pad is hit, another drum track is selected, and the pad is hit again
+- **THEN** both tracks receive the same note number
+
+### Requirement: Pads play a scale
+
+In Synth mode the pads SHALL play notes of the project's scale and root on the selected synth track. The lower row SHALL rise by one scale note per pad from left to right across both hands, and each upper pad SHALL be one octave above the pad below it. The octave SHALL be adjustable.
+
+#### Scenario: A minor scale
+- **WHEN** the scale is natural minor on C and the lower row is played from left to right
+- **THEN** the notes are C, D, E flat, F, G, A flat, B flat and C
+
+#### Scenario: The pad above
+- **WHEN** a lower pad and the pad above it are hit
+- **THEN** the second note is 12 semitones above the first
+
+#### Scenario: Moving up an octave
+- **WHEN** the octave is raised while a pad is held
+- **THEN** the held note ends when its pad is released, and the next hit is 12 semitones higher
+
+### Requirement: Keyboard and pads have their own tracks
+
+While a pad controller is connected, other MIDI keyboards SHALL play the last used synth track in both modes. Without one they SHALL play the selected track. With record on, what each plays SHALL be recorded on its own track.
+
+#### Scenario: Both hands at once
+- **WHEN** Drums mode is on, record is on, and the loop plays while a pad and a key with the same note number are played together
+- **THEN** the drum track and the synth track each sound and record their own note, and each ends when its own pad or key is released
+
+#### Scenario: A keyboard alone
+- **WHEN** no pad controller is connected and a drum track is selected
+- **THEN** the keyboard plays the drum track
+
+### Requirement: Pads respond to strength
+
+A pad SHALL play as hard as it is hit, scaled by an adjustable sensitivity that is saved with the app and not with the project. The lightest hit SHALL be audible.
+
+#### Scenario: Soft and hard
+- **WHEN** a pad reports a strength of 1 and later 127 at the default sensitivity
+- **THEN** the first note has a velocity of at least 20, the second has 127, and strengths between them never give a lower velocity for a harder hit
+
+### Requirement: Note Repeat
+
+While Repeat is held, a held pad or key SHALL repeat at the chosen rate, in time with the loop and its swing, at the strength of its hit. The rates SHALL be a quarter, an eighth, a sixteenth and a thirty-second note. Recording SHALL store each repeat.
+
+#### Scenario: Rolling a hi-hat
+- **WHEN** Repeat is held at a sixteenth note and a pad is held for one beat of the playing loop
+- **THEN** the note plays on each of the four steps with the velocity of the hit
+
+#### Scenario: Changing the rate
+- **WHEN** the rate is doubled while a pad repeats
+- **THEN** the pad repeats twice as fast from the next repeat
+
+#### Scenario: Letting go
+- **WHEN** either Repeat or the pad is released
+- **THEN** the repeats stop and no note is left sounding
+
+#### Scenario: While stopped
+- **WHEN** Repeat and a pad are held while the loop is stopped
+- **THEN** the note repeats at the project's tempo and nothing is recorded
+
+### Requirement: Erase
+
+While Erase is held, holding a pad or key SHALL remove its note from the steps that pass, without playing it. While the loop is stopped, it SHALL remove the note from the whole pattern. Undo SHALL restore the pattern.
+
+#### Scenario: Erasing part of a loop
+- **WHEN** Erase and a pad are held while two steps of the loop pass
+- **THEN** that pad's notes are gone from those two steps, and other notes and steps are unchanged
+
+#### Scenario: Erasing while stopped
+- **WHEN** Erase is held and a pad is hit while the loop is stopped
+- **THEN** that pad's notes are gone from the pattern, and undo brings them back
+
+### Requirement: Capture
+
+While the loop plays, the groovebox SHALL remember the notes that are played without being recorded. Capture SHALL add those of the last pass, as long as each track's own length, to the pattern as if they had been recorded, following the quantise setting. Undo SHALL remove them.
+
+#### Scenario: Keeping what was played
+- **WHEN** a beat is played for two passes with record off and Capture is pressed
+- **THEN** the pattern has the notes of the last pass, on the steps where they were played, and plays them from the next pass
+
+#### Scenario: Drums and synth together
+- **WHEN** pads and keys were both played before Capture is pressed
+- **THEN** each track has its own notes, and one undo removes both
+
+#### Scenario: Nothing to keep
+- **WHEN** nothing was played and Capture is pressed
+- **THEN** the pattern and undo are unchanged
+
+### Requirement: Keep and Go Back
+
+Keep SHALL mark the project as it is: patterns, tempo, tracks, knob values, chains and plugin settings. Go Back SHALL return to the last mark without stopping the loop, and a second Go Back SHALL return to what was left. Opening or starting a project SHALL mark it. Marks SHALL NOT change the saved file.
+
+#### Scenario: Undoing an experiment
+- **WHEN** Keep is pressed, then notes, tempo, a knob and a plugin's own setting are changed, then Go Back is pressed while the loop plays
+- **THEN** all of them are as they were at Keep, and the loop plays on from the same place
+
+#### Scenario: Changing your mind
+- **WHEN** Go Back is pressed twice
+- **THEN** the project is as it was before the first press
+
+#### Scenario: A plugin that was removed
+- **WHEN** a plugin is removed after Keep and Go Back is pressed
+- **THEN** the plugin is back in its place with its settings
+
+### Requirement: The DDJ-SX2 works without set-up
+
+A connected Pioneer DDJ-SX2 SHALL be recognised by its name, also when it is plugged in while the app runs. Its controls SHALL have fixed places that a project cannot change. A control with no use SHALL do nothing: it SHALL NOT play a note or turn a knob.
+
+#### Scenario: Plugging it in
+- **WHEN** a DDJ-SX2 is connected while the app runs, and a pad is hit
+- **THEN** the pad plays without any setting being changed
+
+#### Scenario: A button without a use
+- **WHEN** a button that has no use is pressed, or a fader or jog wheel is moved
+- **THEN** no note is played, no knob changes and nothing is recorded
+
+#### Scenario: Unplugging it
+- **WHEN** it is unplugged while a pad and Repeat are held
+- **THEN** the note ends, Repeat is off and the app plays on
+
+### Requirement: DDJ-SX2 pads sound at once
+
+A pad of the DDJ-SX2 SHALL start its note when the first message of a hit arrives, and one hit SHALL play one note. In a pad mode of the DDJ-SX2 that reports no strength, a pad SHALL play at a fixed velocity.
+
+#### Scenario: The note message comes late
+- **WHEN** a pad reports its strength and its note message follows 31 ms later
+- **THEN** one note starts at the time of the first message, and it ends when the pad is released
+
+#### Scenario: Fast rolls
+- **WHEN** two pads are hit 4 ms apart
+- **THEN** both notes play, each with its own velocity
+
+#### Scenario: Another pad mode
+- **WHEN** a pad is hit while the controller is in Hot Cue mode
+- **THEN** the same sound plays at a velocity of 100
+
+### Requirement: DDJ-SX2 knobs do not jump
+
+The eight knobs along the top of the DDJ-SX2 SHALL work the eight knobs of the selected track, in the same order. After a track or mode change, a knob with end stops SHALL have no effect until it passes the current value.
+
+#### Scenario: Picking up a value
+- **WHEN** a track is selected whose first knob is at 100 while the controller's first knob is at 20, and it is then turned up
+- **THEN** the value stays at 100 until the controller's knob reaches it, and follows from there
+
+### Requirement: DDJ-SX2 lights show what is happening
+
+The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat, Erase, and each pad while its sound plays.
+
+#### Scenario: A pad's sound plays
+- **WHEN** a pattern in Drums mode plays a note that belongs to a pad
+- **THEN** that pad lights up as it plays
+
+#### Scenario: Closing the app
+- **WHEN** the app closes
+- **THEN** the lights that it turned on are off
+
+### Requirement: The panel shows the same controls
+
+The panel SHALL show the mode, the 16 pads, Repeat with its rate, Erase, Capture, Keep and Go Back, each in a fixed place, so that they also work without a controller. A click with the right mouse button SHALL keep Repeat or Erase held until it is clicked again.
+
+#### Scenario: Without a controller
+- **WHEN** Repeat is locked on with the right mouse button and a pad on the panel is held with the left
+- **THEN** the pad repeats
