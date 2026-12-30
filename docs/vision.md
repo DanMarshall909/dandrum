@@ -28,6 +28,18 @@ Three take part:
 
 Hardware such as the TB-303, the TR-909 and the MPC is a source of ideas. No instrument has to work like them.
 
+## Two edges
+
+> "Building a GUI and wiring up some YAML based on provided agentic skills is all I'd really want an agent to have to do."
+
+> "I don't really want to tie it to React. But I do want to isolate it from the nastiness of VST/CLAP etc."
+
+- **Towards the screen, Dandrum is open.** An instrument's screen can be made with any technology, or left out. Dandrum gives
+  it one way to see what the instrument is doing and to tell it what to do.
+- **Towards the host, Dandrum is closed.** Plugin formats, windows inside a DAW, saving with a project and audio devices are
+  Dandrum's work. An agent never meets them.
+- **Skills come with it.** They tell an agent how to do each job and how to check it.
+
 ## Two tests
 
 1. **For an instrument:** can the musician do it in the middle of a phrase, without stopping the music or reading a screen?
