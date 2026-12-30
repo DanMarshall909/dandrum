@@ -96,13 +96,14 @@ repeats_from=0.6 output_db=0.8 cut_in=5 cut_out=10`.
   is as open. Each clip also gets its own cutoff and resonance, so "unseen" tests the shared settings alone.
 - The plain filter is close already. No adjustment improved the match by more than 0.1 dB, and bass compensation made it
   worse, so the real filter loses bass as ours does.
-- The search is unreliable at 57 s, where the plain score has been -10.8 and -14.1 dB, so that clip is left out, and on the screaming notes from
-  about 35 s, where it could not match our own filter either.
+- The clip at 57 s is left out. Its plain score has been -10.8 and -14.1 dB, so the search is unreliable there. The
+  screaming notes from about 35 s are left out too, as the search could not match our own filter on them.
 - Not tested: an overdriven input, and self-oscillation.
 
-**TB-303** (the recordings listed below), which have no dry sound. The levels of each saw note's harmonics, from 30 to
-120 ms after its start, were compared with an ideal saw through a linear ladder. Cutoff and resonance were free for each
-note, and one low cut for each set. Mean error on 2026-12-30:
+**TB-303** (the recordings listed below), which have no dry sound. The first saw note at each of a set's four knob
+positions was compared with an ideal saw through a linear ladder, by the levels of its harmonics from 30 to 120 ms after
+its start. Level, cutoff and resonance were free for each note, and each shape had one of four low cuts for each set.
+Root-mean-square error over all harmonics, on 2026-12-30:
 
 | Set, and the knob that moves | Moog ladder | Diode ladder |
 | --- | --- | --- |
@@ -118,10 +119,11 @@ note, and one low cut for each set. Mean error on 2026-12-30:
 - A diode ladder is `1 / (s^4 + 7s^3 + 15s^2 + 10s + 1 + k)`, a Moog ladder `1 / ((s + 1)^4 + k)`. The diode one starts
   to fall earlier and more gently. The difference is largest on dark notes. Halving one capacitor, as in the real
   circuit, changed little.
-- Allow only feedback below self-oscillation (`k` of 4 and 18.4). Without that limit the Moog shape seemed to win some
-  sets, with settings that a real one could not hold.
+- The Moog shape fits D1 better, and E1 does not tell the two apart. Both have high settings.
+- Allow only feedback below self-oscillation (`k` of 4 and 18.4), as a real filter could not hold more on a steady note.
 - Stop at the first harmonic that is lost in noise. Counting the noise hid the difference between the shapes.
-- Use a short window when the envelope moves the cutoff. 190 ms blurred the sweep.
+- Use a short window when the envelope moves the cutoff. Over 190 ms, which blurs the sweep, the Moog shape won B1, C1,
+  D1 and E1. With 90 ms it won D1 only.
 - Not tested: distortion, accents, square notes, and the other sets.
 
 ## Recordings to try
