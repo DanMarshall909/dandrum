@@ -6,8 +6,8 @@ key. The owner chose that on 2026-12-30.
 ## What Changes
 
 - `note_to_control` remembers every held note and returns to the newest one. It slides back with the gate open.
-- **BREAKING** for patches that relied on silence there. This includes `tb303-acid.yaml` and the drums that use the
-  module: their gate stays open until the last key is released.
+- **BREAKING** for patches that relied on silence there. Of the checked-in patches only `tb303.yaml` and `tb303-acid.yaml`
+  change. The drums use the module inside a `poly`, where each copy hears one note, and they render as before.
 
 ## Capabilities
 

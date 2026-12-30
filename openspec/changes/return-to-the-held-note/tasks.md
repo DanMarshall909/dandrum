@@ -1,3 +1,3 @@
 - [x] 1.1 [standard] Held notes, tests first; specs, guide and scenario map.
-- [ ] 1.2 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 1.3 Independent completion review PASS; push; reinstall the Patch Player.
+- [x] 1.2 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
+- [x] 1.3 Independent completion review PASS; push; reinstall the Patch Player.
