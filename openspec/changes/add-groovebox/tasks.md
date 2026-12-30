@@ -16,5 +16,6 @@
 - [x] 3.1 Sync the spec and map the scenarios.
 - [x] 3.2 Rust tests, clippy and coverage, spec-coverage, CMake build and CTest.
   CTest leaves two failures that were there before: `slint-library-inventory` and `trigger-native-ui`. The C++ test covers the CLAP part of `ffi.rs`.
-- [ ] 3.3 Independent completion review PASS, push.
+- [x] 3.3 Independent completion review PASS, push.
+  Two reviews asked for changes first. `3327807c` passed and is on `main`.
 - [ ] 3.4 Owner plays it with a MIDI controller and opens plugin editors.
