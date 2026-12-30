@@ -1,5 +1,12 @@
 # Agent Notes
 
+## Which reader are you?
+
+- **Building an instrument, a sound or a track for a musician with Dandrum?** Start with the `dandrum-instrument`
+  skill in `.agents/skills/` (linked from `.claude/skills/`). Work in the musician's own folder and leave this
+  repository unchanged. The sections below are not for you, apart from "Guiding Principles".
+- **Changing Dandrum itself?** Everything below applies.
+
 ## Project Shape
 
 - This is a C++20 CMake/JUCE host and plugin plus a Rust engine crate. The headless graph model lives in

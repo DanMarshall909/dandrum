@@ -2,6 +2,13 @@
 
 Headless-first OSS virtual instrument experiment.
 
+## Build your own instrument
+
+Dandrum is a platform for building the instrument you want to play: see [what Dandrum is for](docs/vision.md).
+Clone this repository, open it with your AI agent and say what you want to make. The agent starts from the
+`dandrum-instrument` skill in `.agents/skills/`, which leads to skills for setting up, making a sound, making a
+groove, and three styles: deep house, glitch-hop and jazz. Your work stays in your own folder.
+
 ## Launch demos
 
 From this repository, run `./demo` or `./demo --list` to see demo names, descriptions and source checkouts. Launch one with:
