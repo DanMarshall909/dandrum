@@ -128,6 +128,14 @@ pub struct Track {
     pub knobs: [Knob; KNOBS],
 }
 
+/// What was selected and whether the metronome was on when a project was saved.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    pub track: usize,
+    pub pattern: usize,
+    pub click: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Song {
     pub tempo: f64,

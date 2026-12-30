@@ -102,7 +102,7 @@ A project SHALL be saved as a YAML file that lists only the tracks, patterns and
 
 #### Scenario: Save and open
 - **WHEN** a project with notes, stored knob values and plugins is saved and opened
-- **THEN** it has the same patterns, settings, chains and plugin state
+- **THEN** it has the same patterns, settings, chains and plugin state, and the same track, pattern and metronome setting are selected
 
 #### Scenario: Written by hand
 - **WHEN** a file gives only a version and one step with one note number

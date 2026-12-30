@@ -68,8 +68,10 @@ private:
     struct Contents
     {
         juce::String yaml;
+        /// The same without what is selected, as a look around is no change to save.
+        juce::String work;
         std::vector<std::pair<juce::String, juce::MemoryBlock>> states;
-        bool operator== (const Contents& other) const { return yaml == other.yaml && states == other.states; }
+        bool operator== (const Contents& other) const { return work == other.work && states == other.states; }
     };
     /// `stateFolder` is the folder's name beside the project.
     juce::Result contents (const juce::String& stateFolder, Contents& result, juce::StringArray& warnings) const;

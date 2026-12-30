@@ -247,10 +247,16 @@ juce::Result GrooveboxEngine::contents (const juce::String& stateFolder, Content
         copy.reset (groovebox_sequencer_copy (sequencer.get()));
     }
     RustText error;
-    const RustText yaml (
-        groovebox_project_save (copy.get(), juce::JSON::toString (chainList).toRawUTF8(), error.out()));
-    result.yaml = yaml.toString();
-    return yaml.isEmpty() ? juce::Result::fail (error.toString()) : juce::Result::ok();
+    const auto chainsText = juce::JSON::toString (chainList);
+    const auto write = [&]
+    { return RustText (groovebox_project_save (copy.get(), chainsText.toRawUTF8(), error.out())).toString(); };
+    result.yaml = write();
+    if (result.yaml.isEmpty())
+        return juce::Result::fail (error.toString());
+    for (const auto op : { Op::selectTrack, Op::selectPattern, Op::setClick })
+        groovebox_sequencer_command (copy.get(), op, 0, 0.0);
+    result.work = write();
+    return juce::Result::ok();
 }
 
 bool GrooveboxEngine::hasUnsavedChanges() const

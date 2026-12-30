@@ -51,7 +51,7 @@ struct Voice {
 
 /// Where a message went, so that its end can go there too.
 #[derive(Clone, Copy, PartialEq)]
-struct Place {
+struct Target {
     track: u8,
     channel: u8,
 }
@@ -137,10 +137,10 @@ pub struct Sequencer {
     current_step: [usize; TRACKS],
     voices: [Option<Voice>; MAX_VOICES],
     /// Where each key was pressed.
-    held: [Option<Place>; KEYS],
+    held: [Option<Target>; KEYS],
     /// Where the pedal is down and the pitch is bent.
-    pedal: Option<Place>,
-    bend: Option<Place>,
+    pedal: Option<Target>,
+    bend: Option<Target>,
     recorded: [Option<Recording>; KEYS],
     early: [Option<Early>; MAX_EARLY],
     turns: [Option<Turn>; KNOBS],
@@ -184,6 +184,24 @@ impl Sequencer {
             },
             events: Vec::with_capacity(MAX_EVENTS),
             events_read: true,
+        }
+    }
+
+    /// Opens a song where it was saved.
+    pub fn open(song: Song, place: Place) -> Self {
+        Self {
+            track: place.track.min(TRACKS - 1),
+            pattern: place.pattern.min(PATTERNS - 1),
+            click: place.click,
+            ..Self::new(song)
+        }
+    }
+
+    pub fn place(&self) -> Place {
+        Place {
+            track: self.track,
+            pattern: self.pattern,
+            click: self.click,
         }
     }
 
@@ -479,14 +497,14 @@ impl Sequencer {
         }
     }
 
-    fn place(&self, track: usize) -> Place {
-        Place {
+    fn target(&self, track: usize) -> Target {
+        Target {
             track: track as u8,
             channel: self.song.tracks[track].channel,
         }
     }
 
-    fn send(&mut self, frame: u32, place: Place, status: u8, data: [u8; 2]) {
+    fn send(&mut self, frame: u32, place: Target, status: u8, data: [u8; 2]) {
         self.push(Event {
             frame,
             track: place.track,
@@ -498,7 +516,7 @@ impl Sequencer {
     /// Sends a message to the selected track. The pedal and the pitch bend are
     /// released where they were pressed, if that is somewhere else.
     fn pass_on(&mut self, frame: u32, status: u8, data: [u8; 2]) {
-        let here = self.place(self.track);
+        let here = self.target(self.track);
         let (pressed, at_rest, is_rest) = match (status, data[0]) {
             (CONTROL_CHANGE, SUSTAIN) => (&mut self.pedal, [SUSTAIN, 0], data[1] < PEDAL_DOWN),
             (PITCH_BEND, _) => (&mut self.bend, BEND_CENTRE, data == BEND_CENTRE),
@@ -555,7 +573,12 @@ impl Sequencer {
                 key: note.key,
                 ticks_left: note.ticks,
             });
-            self.send(frame, self.place(track), NOTE_ON, [note.key, note.velocity]);
+            self.send(
+                frame,
+                self.target(track),
+                NOTE_ON,
+                [note.key, note.velocity],
+            );
         }
     }
 
@@ -582,7 +605,7 @@ impl Sequencer {
             usize::from(voice.track) == track && voice.key == key
         });
         let is_first = self.held.iter().all(Option::is_none);
-        let place = self.place(track);
+        let place = self.target(track);
         self.held[usize::from(key)] = Some(place);
         self.last_key[track] = key;
         self.send(frame, place, NOTE_ON, [key, velocity]);

@@ -417,6 +417,32 @@ void savesChangesToPluginsThatDoNotPlay()
     folder.deleteRecursively();
 }
 
+void opensWhereItWasSaved()
+{
+    const auto folder = juce::File::createTempFile ("groovebox");
+    folder.createDirectory();
+    const auto file = folder.getChildFile ("beat.yaml");
+    juce::StringArray warnings;
+    {
+        Rig rig;
+        rig.engine.command (Op::toggleStep, 2);
+        expect (rig.engine.save (file, warnings).wasOk(), "it should save");
+        rig.engine.command (Op::selectTrack, 3);
+        rig.engine.command (Op::selectPattern, 6);
+        rig.engine.command (Op::setClick, 0, 1.0);
+        expect (! rig.engine.hasUnsavedChanges(), "looking at another track is no reason to ask on quitting");
+        expect (rig.engine.save (file, warnings).wasOk(), "it should save again");
+    }
+    Rig rig;
+    expect (rig.engine.open (file, warnings).wasOk(), "it should open");
+    const auto view = rig.engine.view();
+    expect (view.track == 3, "the selected track should be back");
+    expect (view.pattern == 6, "the selected pattern should be back");
+    expect (view.click, "the metronome should be back on");
+    expect (! rig.engine.hasUnsavedChanges(), "an opened project has nothing to save");
+    folder.deleteRecursively();
+}
+
 void namesProjectFiles()
 {
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory);
@@ -724,6 +750,7 @@ int main (int argc, char** argv)
     run ("opens projects written by hand", opensProjectsWrittenByHand);
     run ("saves changes to plugins that do not play", savesChangesToPluginsThatDoNotPlay);
     run ("keeps the last settings of a plugin that fails", keepsTheLastSettingsOfAPluginThatFails);
+    run ("opens where it was saved", opensWhereItWasSaved);
     run ("names project files", namesProjectFiles);
     run ("sends MIDI at its time", sendsMidiAtItsTime);
     run ("a bypassed effect never silences its track", aBypassedEffectNeverSilencesItsTrack);

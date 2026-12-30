@@ -1623,7 +1623,7 @@ AC groovebox :: Projects are YAML files :: A mistake in the file
   test cpp:tests/cpp/GrooveboxTest.cpp
 
 AC groovebox :: Projects are YAML files :: Save and open
-  fp f218965b5b32
+  fp f456188a72b6
   test rust:a_saved_project_opens_the_same
   test cpp:tests/cpp/GrooveboxTest.cpp
 

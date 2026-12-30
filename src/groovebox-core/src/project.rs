@@ -53,6 +53,7 @@ pub struct Chain {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Project {
     pub song: Song,
+    pub place: Place,
     pub chains: [Chain; TRACKS],
 }
 
@@ -66,6 +67,12 @@ struct FileRoot {
     swing: f64,
     #[serde(default = "default_true")]
     quantise: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    click: bool,
+    #[serde(default = "default_number", skip_serializing_if = "is_first")]
+    selected_track: usize,
+    #[serde(default = "default_number", skip_serializing_if = "is_first")]
+    selected_pattern: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tracks: Vec<FileTrack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -150,6 +157,12 @@ fn is_full_volume(volume: &f64) -> bool {
 }
 fn is_one_step(length: &f64) -> bool {
     *length == default_note_length()
+}
+fn is_first(number: &usize) -> bool {
+    *number == default_number()
+}
+fn default_number() -> usize {
+    1
 }
 fn default_tempo() -> f64 {
     DEFAULT_TEMPO
@@ -244,6 +257,9 @@ impl Project {
             tempo: song.tempo,
             swing: song.swing,
             quantise: song.quantise,
+            click: self.place.click,
+            selected_track: self.place.track + 1,
+            selected_pattern: self.place.pattern + 1,
             tracks,
             patterns,
         };
@@ -262,6 +278,11 @@ impl Project {
         project.song.tempo = check("", "tempo", file.tempo, MIN_TEMPO, MAX_TEMPO)?;
         project.song.swing = check("", "swing", file.swing, MIN_SWING, MAX_SWING)?;
         project.song.quantise = file.quantise;
+        project.place = Place {
+            track: check("", "selected_track", file.selected_track, 1, TRACKS)? - 1,
+            pattern: check("", "selected_pattern", file.selected_pattern, 1, PATTERNS)? - 1,
+            click: file.click,
+        };
         let mut used = Vec::new();
         for track in file.tracks {
             let index = index("", "track", track.track, TRACKS, &mut used)?;

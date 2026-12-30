@@ -225,11 +225,12 @@ pub unsafe extern "C" fn groovebox_sequencer_free(sequencer: *mut Sequencer) {
     }
 }
 
-/// A stopped sequencer with the same song, to save while this one plays on.
+/// A stopped sequencer with the same song and place, to save while this one plays on.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn groovebox_sequencer_copy(sequencer: *const Sequencer) -> *mut Sequencer {
-    let song = unsafe { &*sequencer }.song().clone();
-    Box::into_raw(Box::new(Sequencer::new(song)))
+    let sequencer = unsafe { &*sequencer };
+    let copy = Sequencer::open(sequencer.song().clone(), sequencer.place());
+    Box::into_raw(Box::new(copy))
 }
 
 #[unsafe(no_mangle)]
@@ -277,8 +278,13 @@ pub unsafe extern "C" fn groovebox_project_save(
     });
     match chains {
         Ok(chains) => {
-            let song = unsafe { &*sequencer }.song().clone();
-            to_text(&Project { song, chains }.to_yaml())
+            let sequencer = unsafe { &*sequencer };
+            let project = Project {
+                song: sequencer.song().clone(),
+                place: sequencer.place(),
+                chains,
+            };
+            to_text(&project.to_yaml())
         }
         Err(message) => {
             unsafe { put_text(error, &message) };
@@ -299,7 +305,7 @@ pub unsafe extern "C" fn groovebox_project_open(
         .map(|project| {
             let json = serde_json::to_string(&project.chains).unwrap_or_default();
             unsafe { put_text(chains, &json) };
-            Box::new(Sequencer::new(project.song))
+            Box::new(Sequencer::open(project.song, project.place))
         });
     unsafe { boxed(opened, error) }
 }

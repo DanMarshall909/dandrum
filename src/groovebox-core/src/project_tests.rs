@@ -12,7 +12,14 @@ fn plugin() -> Plugin {
 }
 
 fn full_project() -> Project {
-    let mut project = Project::default();
+    let mut project = Project {
+        place: Place {
+            track: TRACKS - 1,
+            pattern: PATTERNS - 1,
+            click: true,
+        },
+        ..Project::default()
+    };
     let song = &mut project.song;
     song.tempo = 97.5;
     song.swing = 62.0;
@@ -220,5 +227,19 @@ fn a_mistake_is_refused_with_a_message_that_names_it() {
     for (yaml, message) in cases {
         let error = Project::from_yaml(&yaml).expect_err(&yaml);
         assert!(error.contains(message), "{yaml}\ngave: {error}");
+    }
+}
+
+#[test]
+fn a_selection_out_of_range_is_refused() {
+    for (yaml, name) in [
+        ("groovebox: 1\nselected_track: 9\n", "selected_track is 9"),
+        (
+            "groovebox: 1\nselected_pattern: 0\n",
+            "selected_pattern is 0",
+        ),
+    ] {
+        let error = Project::from_yaml(yaml).expect_err("it is out of range");
+        assert!(error.contains(name), "{error}");
     }
 }

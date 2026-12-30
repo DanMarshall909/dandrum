@@ -471,7 +471,7 @@ patterns:
       knobs: { 1: 110 }
 ```
 
-Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
+Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. The project also remembers the selected track and pattern and the metronome. Comments in a file written by hand are lost when the app saves it. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
 
 ## Patch Player: try patches in a DAW
 
