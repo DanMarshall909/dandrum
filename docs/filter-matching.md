@@ -127,8 +127,9 @@ Root-mean-square error over all harmonics, on 2026-12-30:
 - `algorithm: diode_ladder` in the engine keeps the first 12 harmonics of the second note of A1 within 0.11 dB, the
   best of that set.
 - Between 25 and 100 % resonance in A2, B2 and C2, the level falls by 43 to 68 % of the decibels that the feedback
-  alone would take.
-  The filter takes half.
+  alone would take. The filter takes half.
+- Through the engine, over a second of five notes from A1 to D1, the diode ladder is 0.2 to 1.4 dB off and the Moog
+  ladder 0.8 to 1.6 dB, each at its own best settings. High resonance and strong envelopes are the least alike.
 - Not tested: distortion, accents, square notes, and the other sets.
 
 ## Recordings to try

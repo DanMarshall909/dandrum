@@ -1,5 +1,5 @@
 - [x] 1.1 [frontier] The diode ladder, tests first.
 - [x] 1.2 [standard] Sync the delta spec, map its scenarios, and update the guides.
-- [ ] 1.3 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 1.4 Independent completion review PASS.
+- [x] 1.3 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
+- [x] 1.4 Independent completion review PASS.
 - [ ] 1.5 Comparison clips; owner listens and accepts; push; update #62.
