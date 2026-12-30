@@ -17,10 +17,12 @@
 - **`accent_sweep` is a primitive.** Its diode charges the capacitor by one path and lets it empty by another, which cables
   cannot express. It needs state for each voice and has clear, testable behaviour.
 - **Twice the sample rate, with sudden changes spread over two steps,** keeps both waves clean. The transistor switches on
-  almost as fast as the saw jumps, so the square follows it in 16 finer parts, only while it switches. What folds back down
-  is at least 67 dB below the note up to 2.1 kHz, at 44.1 to 96 kHz. The first version rounded only the jump, and reached
+  almost as fast as the saw jumps, so the square follows it in 16 finer parts, only while it switches. Below 10 kHz,
+  what folds back down is at least 66 dB under notes up to 2.1 kHz, at 44.1 to 96 kHz. From 10 to 20 kHz it is at least
+  54 dB under them. The first version rounded only the jump, and reached
   -38 dB. The plain `saw` stays as it is, so no patch changes.
-- **Cost:** the whole patch takes about 4.3 % of one core at 48 kHz on the development machine, against 2.4 % before.
+- **Cost:** the whole patch takes about 4 % of one core for a low C at 48 kHz on the development machine, against 2.4 % before. The
+  transistor switches more slowly on lower notes, so an octave down it takes 6 to 7 %.
 - **The oscillators run on between notes**, as on the original.
 - **`accent` starts at 0.8**, three quarters of the way on the hardware. At 0.6 an accent hardly passes the threshold.
 

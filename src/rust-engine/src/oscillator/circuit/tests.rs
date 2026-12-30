@@ -139,6 +139,23 @@ fn circuit_waves_stay_bounded_at_any_pitch() {
 }
 
 #[test]
+fn circuit_waves_survive_a_stop_at_the_end_of_a_cycle() {
+    for wave in [CircuitWave::Saw, CircuitWave::Square] {
+        let mut oscillator = CircuitOscillator::new(wave, SAMPLE_RATE_HZ);
+        // A phase just below 1 rounds up to it when it is stored.
+        let mut phase = 1.0;
+        oscillator.next(&mut phase, 0.0);
+        let sound: Vec<_> = (0..4_800)
+            .map(|_| oscillator.next(&mut phase, 440.0))
+            .collect();
+        assert!(
+            level(&sound, 440.0) > -12.0,
+            "{wave:?} should sound again after a pitch of 0"
+        );
+    }
+}
+
+#[test]
 fn circuit_oscillator_reset_starts_it_over() {
     for wave in [CircuitWave::Saw, CircuitWave::Square] {
         let mut oscillator = CircuitOscillator::new(wave, SAMPLE_RATE_HZ);

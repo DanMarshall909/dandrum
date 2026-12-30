@@ -6,8 +6,8 @@
 //! changes its shape as the pitch rises.
 //!
 //! Runs at twice the sample rate, and spreads every sudden change over the two
-//! steps around it, so that few harmonics fold back down: at 1.2 kHz they are
-//! more than 60 dB below the note.
+//! steps around it, so that few harmonics fold back down: below 10 kHz they
+//! are more than 60 dB under a note of 1.2 kHz.
 
 use crate::filter::HalfBand;
 
@@ -84,7 +84,8 @@ impl CircuitOscillator {
         let increment = (f64::from(frequency) * self.step_seconds)
             .clamp(0.0, HIGHEST_INCREMENT)
             .max(0.0);
-        let mut position = f64::from(*phase);
+        // Storing the phase as an f32 can round it up to 1.
+        let mut position = f64::from(*phase).fract();
         let pair = std::array::from_fn(|_| {
             let sample = match self.wave {
                 CircuitWave::Saw => 2.0 * position - 1.0 - rounded_jump(position, increment),

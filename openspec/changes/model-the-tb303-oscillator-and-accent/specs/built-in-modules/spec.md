@@ -2,7 +2,7 @@
 
 ### Requirement: Oscillator offers waveforms modelled on a circuit
 
-`oscillator` SHALL offer `clean_saw`, a saw that folds no audible harmonics back down, and `transistor_square`, the square of a TB-303 after its service schematic. The square SHALL change its width and shape with the pitch, and SHALL be as loud against `clean_saw` as in recordings of the hardware. Existing waveforms SHALL NOT change.
+`oscillator` SHALL offer `clean_saw`, a saw that folds few harmonics back down, and `transistor_square`, the square of a TB-303 after its service schematic. The square SHALL change its width and shape with the pitch, and SHALL be as loud against `clean_saw` as in recordings of the hardware. Existing waveforms SHALL NOT change.
 
 #### Scenario: The square matches the recordings
 
