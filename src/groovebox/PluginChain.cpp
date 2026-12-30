@@ -1,0 +1,254 @@
+#include "PluginChain.h"
+
+namespace groovebox
+{
+namespace
+{
+constexpr int stereo = 2;
+constexpr int messageBytes = 16384;
+
+juce::AudioProcessorParameter* findParameter (const ChainSlot& slot, const juce::String& id)
+{
+    if (slot.instance != nullptr)
+        for (auto* parameter : slot.instance->getParameters())
+            if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*> (parameter))
+                if (hosted->getParameterID() == id)
+                    return parameter;
+    return nullptr;
+}
+
+/// Keeps the messages of a block that could not play, so that no note stays on.
+void keep (juce::MidiBuffer& missed, const juce::MidiBuffer& midi)
+{
+    if (missed.data.size() + midi.data.size() <= messageBytes)
+        for (const auto message : midi)
+            missed.addEvent (message.data, message.numBytes, 0);
+}
+
+/// Puts what was missed before the messages of this block.
+void collect (juce::MidiBuffer& messages, juce::MidiBuffer& missed, const juce::MidiBuffer& midi, int frames)
+{
+    messages.clear();
+    messages.addEvents (missed, 0, 1, 0);
+    messages.addEvents (midi, 0, frames, 0);
+    missed.clear();
+}
+} // namespace
+
+juce::String PluginEntry::idOf (const juce::PluginDescription& description)
+{
+    return juce::String::toHexString (description.uniqueId);
+}
+
+PluginEntry PluginEntry::from (const juce::PluginDescription& description)
+{
+    return { description.name, description.pluginFormatName, description.fileOrIdentifier, idOf (description) };
+}
+
+ChainSlot::ChainSlot (PluginEntry entryToUse, std::unique_ptr<juce::AudioPluginInstance> instanceToUse)
+    : entry (std::move (entryToUse)), instance (std::move (instanceToUse))
+{
+    messages.ensureSize (2 * messageBytes);
+    missed.ensureSize (messageBytes);
+}
+
+bool ChainSlot::isInstrument() const
+{
+    return instance != nullptr && instance->getPluginDescription().isInstrument;
+}
+
+juce::MemoryBlock ChainSlot::state() const
+{
+    if (instance == nullptr)
+        return keptState;
+    juce::MemoryBlock block;
+    instance->getStateInformation (block);
+    return block;
+}
+
+void ChainSlot::prepare (double sampleRate, int blockSize, juce::AudioPlayHead& playHead)
+{
+    if (instance == nullptr)
+        return;
+    instance->setPlayHead (&playHead);
+    instance->releaseResources();
+    instance->setRateAndBufferSizeDetails (sampleRate, blockSize);
+    instance->prepareToPlay (sampleRate, blockSize);
+    channels.setSize (juce::jmax (stereo, instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels()),
+                      blockSize);
+}
+
+void ChainSlot::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi)
+{
+    const auto frames = audio.getNumSamples();
+    if (instance == nullptr || frames > channels.getNumSamples())
+        return;
+    const auto isOff = isBypassed.load();
+    if (isOff && ! isInstrument())
+        return;
+    const juce::ScopedTryLock scopedLock (instance->getCallbackLock());
+    if (! scopedLock.isLocked() || instance->isSuspended())
+    {
+        keep (missed, midi);
+        audio.clear();
+        return;
+    }
+    channels.clear();
+    for (int channel = 0; channel < juce::jmin (stereo, instance->getMainBusNumInputChannels()); ++channel)
+        channels.copyFrom (channel, 0, audio, channel, 0, frames);
+    // A plugin may write to these.
+    collect (messages, missed, midi, frames);
+    // An instrument that is off still runs, so that the notes it has can end.
+    if (isOff)
+    {
+        missed.swapWith (messages);
+        messages.clear();
+        for (const auto message : missed)
+            if (! message.getMessage().isNoteOn())
+                messages.addEvent (message.data, message.numBytes, message.samplePosition);
+        missed.clear();
+    }
+    juce::AudioBuffer<float> view (channels.getArrayOfWritePointers(), channels.getNumChannels(), frames);
+    instance->processBlock (view, messages);
+    if (isOff)
+    {
+        audio.clear();
+        return;
+    }
+    const auto outputs = instance->getMainBusNumOutputChannels();
+    for (int channel = 0; channel < stereo && outputs > 0; ++channel)
+        audio.copyFrom (channel, 0, channels, juce::jmin (channel, outputs - 1), 0, frames);
+}
+
+PluginChain::PluginChain()
+{
+    messages.ensureSize (2 * messageBytes);
+    missed.ensureSize (messageBytes);
+}
+
+bool PluginChain::add (std::shared_ptr<ChainSlot> slot)
+{
+    auto next = current;
+    if (slot->isInstrument())
+    {
+        if (! next.empty() && next.front()->isInstrument())
+            next.erase (next.begin());
+        next.insert (next.begin(), std::move (slot));
+    }
+    else
+    {
+        next.push_back (std::move (slot));
+    }
+    if (next.size() > static_cast<std::size_t> (maxPlugins))
+        return false;
+    replaceAll (std::move (next));
+    return true;
+}
+
+void PluginChain::remove (std::size_t index)
+{
+    auto next = current;
+    if (index < next.size())
+        next.erase (next.begin() + static_cast<std::ptrdiff_t> (index));
+    replaceAll (std::move (next));
+}
+
+void PluginChain::moveEarlier (std::size_t index)
+{
+    auto next = current;
+    if (index > 0 && index < next.size() && ! next[index - 1]->isInstrument())
+        std::swap (next[index], next[index - 1]);
+    replaceAll (std::move (next));
+}
+
+void PluginChain::replaceAll (Slots newSlots)
+{
+    for (const auto& slot : newSlots)
+        if (head != nullptr && std::find (current.begin(), current.end(), slot) == current.end())
+            slot->prepare (rate, block, *head);
+    publish (std::move (newSlots));
+}
+
+void PluginChain::prepare (double sampleRate, int blockSize, juce::AudioPlayHead& playHead)
+{
+    rate = sampleRate;
+    block = blockSize;
+    head = &playHead;
+    for (const auto& slot : current)
+        slot->prepare (rate, block, playHead);
+}
+
+void PluginChain::publish (Slots newSlots)
+{
+    current = std::move (newSlots);
+    auto next = current;
+    Targets nextTargets;
+    for (int knob = 0; knob < knobCount; ++knob)
+        nextTargets[static_cast<std::size_t> (knob)] = target (knob);
+    {
+        const juce::SpinLock::ScopedLockType scopedLock (lock);
+        playing.swap (next);
+        targets = nextTargets;
+    }
+    // `next` now holds the plugins that were removed, and frees them here.
+}
+
+juce::AudioProcessorParameter* PluginChain::target (int knob) const
+{
+    const auto found = assignment (knob);
+    return found ? findParameter (*current[found->first], found->second) : nullptr;
+}
+
+void PluginChain::assign (int knob, std::size_t slot, const juce::String& parameter)
+{
+    if (slot < current.size())
+        assignments[static_cast<std::size_t> (knob)] = { current[slot], parameter };
+    publish (current);
+}
+
+void PluginChain::unassign (int knob)
+{
+    assignments[static_cast<std::size_t> (knob)] = {};
+    publish (current);
+}
+
+std::optional<std::pair<std::size_t, juce::String>> PluginChain::assignment (int knob) const
+{
+    const auto& wanted = assignments[static_cast<std::size_t> (knob)];
+    const auto slot = std::find (current.begin(), current.end(), wanted.slot.lock());
+    if (slot == current.end())
+        return std::nullopt;
+    return std::pair { static_cast<std::size_t> (slot - current.begin()), wanted.parameter };
+}
+
+juce::String PluginChain::assignmentText (int knob) const
+{
+    const auto found = assignment (knob);
+    if (! found)
+        return {};
+    const auto* parameter = target (knob);
+    return parameter != nullptr ? parameter->getName (64) : found->second;
+}
+
+bool PluginChain::setKnob (int knob, int value)
+{
+    const juce::SpinLock::ScopedTryLockType scopedLock (lock);
+    auto* parameter = scopedLock.isLocked() ? targets[static_cast<std::size_t> (knob)] : nullptr;
+    if (parameter != nullptr)
+        parameter->setValue (static_cast<float> (value) / static_cast<float> (midiMaximum));
+    return parameter != nullptr;
+}
+
+void PluginChain::process (juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi)
+{
+    const juce::SpinLock::ScopedTryLockType scopedLock (lock);
+    if (! scopedLock.isLocked())
+    {
+        keep (missed, midi);
+        return;
+    }
+    collect (messages, missed, midi, audio.getNumSamples());
+    for (const auto& slot : playing)
+        slot->process (audio, messages);
+}
+} // namespace groovebox

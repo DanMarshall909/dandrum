@@ -1576,6 +1576,100 @@ AC graph-kernel :: Unified graph definition model :: Primitive and defined modul
   test rust:parsed_root_defined_module_script_and_primitive_use_the_same_discovery_schema
   test rust:a_primitive_can_replace_a_defined_module_without_changing_the_caller_graph
 
+AC groovebox :: A groovebox panel :: Pages
+  fp 90f4c04214d3
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: A groovebox panel :: Programming a beat
+  fp e4a9424716be
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Loop patterns of steps :: A pattern repeats in time
+  fp 77c7a4bd1897
+  test rust:a_pattern_repeats_in_time_at_any_block_size
+
+AC groovebox :: Loop patterns of steps :: Changing pattern while playing
+  fp eb43581ee388
+  test rust:a_chosen_pattern_waits_for_the_end_of_the_loop
+
+AC groovebox :: Loop patterns of steps :: Swing
+  fp 9985f8302166
+  test rust:full_swing_delays_every_second_step_by_half_a_step
+
+AC groovebox :: Loop patterns of steps :: Tracks of different lengths
+  fp 5d10618b2e94
+  test rust:tracks_repeat_after_their_own_number_of_steps
+
+AC groovebox :: Plugin chains :: A CLAP instrument and effect
+  fp 23934b025c73
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Plugin chains :: A VST3 instrument
+  fp 9038092f6da1
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Plugin chains :: A knob on a plugin parameter
+  fp e8c55afc7943
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Plugin chains :: A missing plugin
+  fp e41c9704a5b9
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Projects are YAML files :: A mistake in the file
+  fp 9b5ccc0982da
+  test rust:a_mistake_is_refused_with_a_message_that_names_it
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Projects are YAML files :: Save and open
+  fp f218965b5b32
+  test rust:a_saved_project_opens_the_same
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Projects are YAML files :: Written by hand
+  fp 95ce695dfd25
+  test rust:a_file_written_by_hand_needs_only_a_version_and_a_note
+
+AC groovebox :: Record keys :: Live recording
+  fp 1efa7a87e116
+  test rust:live_keys_are_recorded_on_the_nearest_step_and_heard_once
+
+AC groovebox :: Record keys :: Recording without quantise
+  fp 76753cb6058a
+  test rust:without_quantise_a_note_plays_back_as_it_was_played
+
+AC groovebox :: Record keys :: Step recording
+  fp e75be1ebdc54
+  test rust:a_chord_is_recorded_on_the_current_step_when_stopped
+
+AC groovebox :: Record keys :: Undo a recording
+  fp bac85617965e
+  test rust:undo_removes_a_recording_and_a_second_undo_restores_it
+
+AC groovebox :: Record knobs :: A value for one step
+  fp 3c4db407f3f3
+  test rust:a_value_on_one_step_returns_to_the_knobs_own_value_before_its_note
+
+AC groovebox :: Record knobs :: Learning a controller
+  fp a1879ca25d4e
+  test rust:a_learned_controller_works_the_knob
+
+AC groovebox :: Record knobs :: Recording a knob
+  fp 3657e5a0ecef
+  test rust:a_recorded_controller_is_stored_on_the_steps_that_pass
+
+AC groovebox :: Send MIDI :: A repeated note
+  fp b1ae035fd7dd
+  test rust:a_repeated_note_ends_before_it_starts_again
+
+AC groovebox :: Send MIDI :: Keys follow the selected track
+  fp b676d3f8a5d7
+  test rust:a_held_key_ends_on_the_track_where_it_started
+
+AC groovebox :: Send MIDI :: No note is left sounding
+  fp a6fa3c10172a
+  test rust:stopping_ends_a_sounding_note_at_once
+
 AC headless-engine :: Block processing model :: Render uses block scheduler
   fp 504c3c36db02
   todo not yet mapped to a test

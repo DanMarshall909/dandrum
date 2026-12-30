@@ -16,6 +16,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo trigger-slint                  # silent native Slint macro performance preview
 ./demo slint-library                  # complete guide component catalog, silent native UI
 ./demo sampler-slint                  # advanced native sampler editor, silent mock engine
+./demo groovebox                      # step sequencer that hosts CLAP and VST3 plugins, real audio
 ./demo patch-player                   # play and edit any YAML synth, real audio
 ./demo patch-player-fx                # play and edit any YAML effect, real audio
 ./demo drums --list-midi-inputs
@@ -432,6 +433,45 @@ ctest --test-dir build-native -R native-editor-smoke --output-on-failure
 The native editor target currently verifies processor ownership, instrument identity and editor construction. Parameter editing and prepared sample views are subsequent UI tasks.
 
 The `Dandrum` TB-303 plugin embeds its default patch and Sound Lab fixture, then stages them in the user's application data directory before loading, so its instrument and React panel work outside the source checkout. The sampler VST3 likewise embeds its default patch and synthetic WAV. The optional 808 kick developer demo still resolves its patch and fixture from the CMake source checkout. The executable browser, bridge, processor, and Rust checks run through `ctest --test-dir build --output-on-failure`.
+
+## Groovebox
+
+`./demo groovebox` opens a step sequencer with 8 tracks, 16 patterns and up to 64 steps per track. It sends MIDI, records MIDI keys and knobs, and plays each track through a chain of CLAP and VST3 plugins.
+
+- **Program**: click a step to turn it on. Right-click it to edit that step alone: turn knobs, play its notes, or set velocity and length.
+- **Record**: press REC while playing to record keys and knobs over the loop. Press REC while stopped to enter one step at a time; REST leaves a step empty.
+- **Plugins**: `+ Plugin` adds an instrument or effect to the selected track. Right-click a plugin to bypass, move or remove it. `Scan plugins` finds the ones installed on this computer.
+- **Knobs**: right-click a knob to learn a controller or to assign a plugin parameter.
+- **MIDI**: every track sends on its own channel to the "Dandrum Groovebox" port (not on Windows) and to the output chosen in `Audio & MIDI`.
+- **Keys**: space plays and stops, R records, return rests, Escape ends editing, and the letter keys play notes.
+
+A project is a YAML file. Numbers count from 1, and anything left out has its default, so this is a whole project:
+
+```yaml
+groovebox: 1
+tempo: 124
+tracks:
+- track: 1
+  plugins:
+  - name: Dandrum Patch Player
+    format: VST3
+    file: /home/me/.vst3/Dandrum Patch Player.vst3
+patterns:
+- pattern: 1
+  tracks:
+  - track: 1
+    steps:
+    - step: 1
+      notes:
+      - note: 48
+    - step: 5
+      notes:
+      - note: 55
+        velocity: 90
+      knobs: { 1: 110 }
+```
+
+Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
 
 ## Patch Player: try patches in a DAW
 

@@ -843,6 +843,10 @@ juce_add_plugin(dandrum-patch-player-fx
     NEEDS_MIDI_OUTPUT TRUE
     PRODUCT_NAME "Dandrum Patch Player FX")
 include(cmake/PatchPlayerTargets.cmake)
+juce_add_gui_app(dandrum-groovebox
+    COMPANY_NAME Dandrum
+    PRODUCT_NAME "Dandrum Groovebox")
+include(cmake/GrooveboxTargets.cmake)
 
 juce_add_plugin(dandrum-sampler-plugin
     PLUGIN_MANUFACTURER_CODE Dndr
