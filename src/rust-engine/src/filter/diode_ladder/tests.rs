@@ -184,3 +184,25 @@ fn reset_leaves_silence() {
         "because a new voice starts without the last one's sound"
     );
 }
+
+#[test]
+fn a_cutoff_of_nothing_lets_nothing_through() {
+    let mut filter = tuned(0.0, 0.5, RATE_HZ);
+    let output: Vec<f32> = (0..100).map(|_| filter.process(1.0)).collect();
+    assert_eq!(
+        output, [0.0; 100],
+        "because a closed filter is silent, not broken"
+    );
+}
+
+#[test]
+fn a_tail_fades_to_exact_silence() {
+    let mut filter = tuned(1_000.0, 0.5, RATE_HZ);
+    filter.process(1.0);
+    let tail = (0..96_000).map(|_| filter.process(0.0)).last();
+    assert_eq!(tail, Some(0.0), "because the sound has long ended");
+    assert_eq!(
+        filter.levels, [0.0; 4],
+        "because levels too small to hear would make every later sample slow"
+    );
+}

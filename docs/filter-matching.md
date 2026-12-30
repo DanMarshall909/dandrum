@@ -124,9 +124,11 @@ Root-mean-square error over all harmonics, on 2026-12-30:
 - Stop at the first harmonic that is lost in noise. Counting the noise hid the difference between the shapes.
 - Use a short window when the envelope moves the cutoff. Over 190 ms, which blurs the sweep, the Moog shape won B1, C1,
   D1 and E1. With 90 ms it won D1 only.
-- `algorithm: diode_ladder` in the engine keeps the first 12 harmonics of the second note of A1 within 0.11 dB.
-- Between 25 and 100 % resonance in A2, B2 and C2, the level falls by about half of what the feedback alone would take.
-  The filter does the same.
+- `algorithm: diode_ladder` in the engine keeps the first 12 harmonics of the second note of A1 within 0.11 dB, the
+  best of that set.
+- Between 25 and 100 % resonance in A2, B2 and C2, the level falls by 43 to 68 % of the decibels that the feedback
+  alone would take.
+  The filter takes half.
 - Not tested: distortion, accents, square notes, and the other sets.
 
 ## Recordings to try

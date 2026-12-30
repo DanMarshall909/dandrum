@@ -1188,9 +1188,11 @@ AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder ref
   test rust:a_diode_ladder_refuses_adjustments_with_the_reason
 
 AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder stays bounded
-  fp 0413437f163f
+  fp c42a5b0bf4ec
   test rust:a_loud_constant_settles_where_the_loop_balances
   test rust:it_stays_bounded_while_its_settings_jump
+  test rust:a_cutoff_of_nothing_lets_nothing_through
+  test rust:a_tail_fades_to_exact_silence
 
 AC filter-module :: Diode ladder filter follows the TB-303 :: Diode ladder resonance keeps half of the bass
   fp 3cbd095b8459

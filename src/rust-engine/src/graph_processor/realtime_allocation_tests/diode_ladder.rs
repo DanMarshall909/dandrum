@@ -45,11 +45,12 @@ fn a_patch_can_choose_the_diode_ladder_and_oversample_it() {
 
 #[test]
 fn a_stolen_voice_starts_its_diode_ladder_empty() {
-    assert_stolen_voice_restarts(
-        RATE_HZ,
-        "probe.audio_out",
-        &audio_voice("{ id: probe, type: filter, static: { algorithm: diode_ladder } }"),
-    );
+    for oversampling in [1, 2] {
+        let probe = format!(
+            "{{ id: probe, type: filter, static: {{ algorithm: diode_ladder, oversampling: {oversampling} }} }}"
+        );
+        assert_stolen_voice_restarts(RATE_HZ, "probe.audio_out", &audio_voice(&probe));
+    }
 }
 
 #[test]

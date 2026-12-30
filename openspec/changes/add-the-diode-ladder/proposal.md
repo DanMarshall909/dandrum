@@ -1,7 +1,8 @@
 ## Why
 
 Recordings of a TB-303 fit a diode ladder better than our Moog ladder in six of eight sets, most of all on dark notes: the
-first 12 harmonics of one note come within 0.11 dB, where the best Moog setting misses by 1.8 dB. The owner asked on
+first 12 harmonics of the best note come within 0.11 dB, where the best Moog setting misses by 1.8 dB. The mean error of the
+other three notes of that set is 0.3 to 0.6 dB, against 0.9 to 1.2 dB. The owner asked on
 2026-12-30 to start on the 303. `improve-tb303-dsp-fidelity` had left this open until there was such evidence.
 
 ## What Changes

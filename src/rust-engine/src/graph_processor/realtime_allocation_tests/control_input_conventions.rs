@@ -378,10 +378,11 @@ connections: []
 }
 
 /// Every algorithm that keeps past samples, as `filter` static arguments.
-const FILTER_ALGORITHMS: [&str; 5] = [
+const FILTER_ALGORITHMS: [&str; 6] = [
     "algorithm: biquad, mode: lowpass",
     "algorithm: biquad, mode: peaking",
     "algorithm: moog",
+    "algorithm: diode_ladder",
     "algorithm: comb, comb_type: feedback",
     "algorithm: comb, comb_type: feedforward",
 ];

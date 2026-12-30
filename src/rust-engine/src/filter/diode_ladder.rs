@@ -13,6 +13,8 @@ const MAX_FEEDBACK: f64 = 1.05 * OSCILLATION_FEEDBACK;
 const OSCILLATION_RATE_SQUARED: f64 = 10.0 / 7.0;
 /// The highest cutoff, as a part of the sample rate.
 const MAX_NORMALIZED_CUTOFF: f64 = 0.49;
+/// Far below hearing. Ends a fading tail before its numbers get slow.
+const SILENCE: f64 = 1e-30;
 const SOLVER_TOLERANCE: f64 = 1e-9;
 /// Bounds the work of a sample; ordinary levels need two or three steps.
 const SOLVER_STEPS: usize = 12;
@@ -31,6 +33,8 @@ pub struct DiodeLadder {
     driven: f64,
     /// How far a stage moves towards its neighbours in half a sample.
     rate: f64,
+    /// How much of what it already holds each stage keeps in its new level.
+    keeps: [f64; STAGES],
     /// How much of the next stage's level each stage takes on.
     shares: [f64; STAGES],
     feedback: f64,
@@ -46,6 +50,7 @@ impl DiodeLadder {
             levels: [0.0; STAGES],
             driven: 0.0,
             rate: 0.0,
+            keeps: [0.0; STAGES],
             shares: [0.0; STAGES],
             feedback: 0.0,
             makeup: 1.0,
@@ -59,11 +64,11 @@ impl DiodeLadder {
         let normalized = (hz / self.sample_rate).clamp(0.0, MAX_NORMALIZED_CUTOFF);
         self.rate = (std::f64::consts::PI * normalized).tan() / OSCILLATION_RATE_SQUARED.sqrt();
         // The first stage has one neighbour, the others two.
-        let mut share = self.rate / (1.0 + self.rate);
-        self.shares[0] = share;
-        for next in &mut self.shares[1..] {
-            share = self.rate / (1.0 + self.rate * (2.0 - share));
-            *next = share;
+        let mut pull = self.rate;
+        for (keep, share) in self.keeps.iter_mut().zip(&mut self.shares) {
+            *keep = 1.0 / (1.0 + pull);
+            *share = self.rate * *keep;
+            pull = self.rate * (2.0 - *share);
         }
     }
 
@@ -107,8 +112,7 @@ impl FilterAlgorithm for DiodeLadder {
         let mut held = [0.0; STAGES];
         for (stage, held) in held.iter_mut().enumerate() {
             let known = self.levels[stage] + self.rate * (pull[stage] + below);
-            // `share / rate` is one over this stage's own part of its equation.
-            below = known * self.shares[stage] / self.rate;
+            below = known * self.keeps[stage];
             *held = below;
         }
         let through: f64 = self.shares.iter().product();
@@ -124,6 +128,9 @@ impl FilterAlgorithm for DiodeLadder {
         let mut above = 0.0;
         for stage in (0..STAGES).rev() {
             above = held[stage] + self.shares[stage] * above;
+            if above.abs() < SILENCE {
+                above = 0.0;
+            }
             self.levels[stage] = above;
         }
         self.levels[STAGES - 1] as f32

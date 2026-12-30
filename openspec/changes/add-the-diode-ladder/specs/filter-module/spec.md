@@ -26,8 +26,8 @@ With `algorithm: diode_ladder` a `filter` SHALL be a low-pass of four stages tha
 
 #### Scenario: A diode ladder stays bounded
 
-- **WHEN** the input is far too loud, or the settings of a diode ladder jump
-- **THEN** its feedback SHALL still balance, and its output SHALL stay below 4
+- **WHEN** the input is far too loud, the settings of a diode ladder jump, its cutoff is 0 Hz, or its sound ends
+- **THEN** its feedback SHALL still balance, its output SHALL stay below 4, and it SHALL fade to exact silence
 
 #### Scenario: A diode ladder in a patch
 
