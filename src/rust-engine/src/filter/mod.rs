@@ -3,12 +3,14 @@ mod biquad;
 mod comb;
 mod moog;
 mod one_pole;
+mod oversampled;
 
 pub use adjustment::{CutPlace, FilterAdjustment, SaturatePlace, SaturationShape};
 pub use biquad::{BiquadFilter, BiquadMode};
 pub use comb::{CombFilter, CombType};
 pub use moog::{AdjustedMoogLadder, MoogLadder};
 pub use one_pole::OnePoleFilter;
+pub use oversampled::Oversampled;
 
 /// Frequencies the lowest and highest `cutoff` control values ask for.
 pub const MIN_CUTOFF_HZ: f64 = 20.0;

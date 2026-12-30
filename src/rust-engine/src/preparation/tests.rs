@@ -3101,6 +3101,7 @@ modules:
                 crate::filter::BiquadMode::Highpass,
             ),
             adjustments: Box::default(),
+            oversampled: false,
         }
     );
     assert_eq!(

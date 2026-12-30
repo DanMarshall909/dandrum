@@ -8,7 +8,7 @@
 ## 2. Verification
 
 - [x] 2.1 Sync the delta spec and map its scenarios.
-- [ ] 2.2 Run cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
-- [ ] 2.3 Independent completion review PASS.
-- [ ] 2.4 Owner listens to the renders and accepts.
-- [ ] 2.5 Push, update #62.
+- [x] 2.2 Run cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
+- [x] 2.3 Independent completion review PASS.
+- [x] 2.4 Owner listens to the renders and accepts.
+- [x] 2.5 Push, update #62.

@@ -11,10 +11,11 @@ use crate::builtins::{
     DYNAMICS_TOPOLOGY_FEEDBACK, DYNAMICS_TOPOLOGY_PARAMETER, EVENT_FILTER_NOTE_PARAMETER,
     EVENT_FILTER_NOTE_SELECTOR, EVENT_FILTER_SELECTOR_PARAMETER, FILTER_ALGORITHM_BIQUAD,
     FILTER_ALGORITHM_COMB, FILTER_ALGORITHM_PARAMETER, FILTER_COMB_TYPE_PARAMETER,
-    FILTER_MODE_HIGHPASS, FILTER_MODE_PARAMETER, FILTER_MODE_PEAKING, INTERPOLATION_CUBIC,
-    INTERPOLATION_PARAMETER, NOISE_DEFAULT_SEED, NOISE_SEED_PARAMETER, PHASE_MODE_PARAMETER,
-    SCRIPT_SOURCE_PARAMETER, SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER,
-    SPECTRAL_MODE_PARAMETER, SPECTRAL_MODE_PASSTHROUGH, STEPS_PARAMETER, WAVEFORM_PARAMETER,
+    FILTER_MODE_HIGHPASS, FILTER_MODE_PARAMETER, FILTER_MODE_PEAKING, FILTER_OVERSAMPLING_OFF,
+    FILTER_OVERSAMPLING_PARAMETER, INTERPOLATION_CUBIC, INTERPOLATION_PARAMETER,
+    NOISE_DEFAULT_SEED, NOISE_SEED_PARAMETER, PHASE_MODE_PARAMETER, SCRIPT_SOURCE_PARAMETER,
+    SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_PARAMETER,
+    SPECTRAL_MODE_PASSTHROUGH, STEPS_PARAMETER, WAVEFORM_PARAMETER,
 };
 use crate::curve_mapper::{CurveKind, CurveMapper};
 use crate::decay::DecayCurve;
@@ -330,6 +331,8 @@ pub enum CompiledConstruction {
     Filter {
         algorithm: CompiledFilterAlgorithm,
         adjustments: Box<[FilterAdjustment]>,
+        /// Whether a Moog filter runs at twice the sample rate.
+        oversampled: bool,
     },
     Echo {
         interpolation: InterpolationMode,
@@ -771,6 +774,8 @@ fn construction_from_static_values(
                 enum_value(FILTER_COMB_TYPE_PARAMETER),
             ),
             adjustments: crate::kernel::adjustments_in(args).into(),
+            oversampled: int_value(FILTER_OVERSAMPLING_PARAMETER)
+                .is_some_and(|factor| factor != FILTER_OVERSAMPLING_OFF),
         },
         ModuleKind::Echo => CompiledConstruction::Echo {
             interpolation: interpolation_construction(enum_value(INTERPOLATION_PARAMETER)),
@@ -969,6 +974,7 @@ fn construction_from_legacy_values(
                 value(FILTER_COMB_TYPE_PARAMETER),
             ),
             adjustments: Box::default(),
+            oversampled: false,
         },
         ModuleKind::Echo => CompiledConstruction::Echo {
             interpolation: interpolation_construction(value(INTERPOLATION_PARAMETER)),

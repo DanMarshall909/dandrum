@@ -17,6 +17,7 @@ const MAX_NORMALIZED_CUTOFF: f64 = 0.49;
 /// A four-pole ladder low-pass that solves its feedback loop within each sample
 /// (zero-delay feedback), so it resonates and oscillates at its cutoff instead
 /// of below it. The input of the ladder saturates, which bounds the oscillation.
+#[derive(Clone)]
 pub struct MoogLadder {
     /// The last input of the first stage, then the last output of each stage.
     /// Unlike an integrator's stored value these are sound levels, so they

@@ -82,6 +82,9 @@ pub const FILTER_MODE_HIGHPASS: &str = "highpass";
 pub const FILTER_MODE_PEAKING: &str = "peaking";
 pub const FILTER_COMB_TYPE_PARAMETER: &str = "comb_type";
 pub const FILTER_ADJUSTMENTS_PARAMETER: &str = "adjustments";
+/// How many times the sample rate a Moog filter runs at.
+pub const FILTER_OVERSAMPLING_PARAMETER: &str = "oversampling";
+pub const FILTER_OVERSAMPLING_OFF: i64 = 1;
 pub const SPECTRAL_MODE_PARAMETER: &str = "mode";
 pub const SPECTRAL_MODE_GATE: &str = "gate";
 pub const SPECTRAL_MODE_PASSTHROUGH: &str = "passthrough";

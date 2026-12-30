@@ -180,7 +180,7 @@ fn a_stolen_voice_starts_its_adjusted_filter_empty() {
 }
 
 /// Why `yaml` does not load or prepare.
-fn refusal(yaml: &str) -> String {
+pub(super) fn refusal(yaml: &str) -> String {
     let settings = RenderSettings {
         sample_rate_hz: RATE_HZ,
         block_size_frames: FRAMES as u32,

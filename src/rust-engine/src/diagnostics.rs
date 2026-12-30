@@ -123,6 +123,7 @@ pub mod error_codes {
         "kernel.definition.empty_builtin_override";
     pub const KERNEL_SCRIPT_DEFINITION_INVALID: &str = "kernel.definition.script_invalid";
     pub const KERNEL_FILTER_ADJUSTMENTS_INVALID: &str = "kernel.filter.adjustments_invalid";
+    pub const KERNEL_FILTER_OVERSAMPLING_INVALID: &str = "kernel.filter.oversampling_invalid";
     pub const KERNEL_POLY_INVALID_MAX_VOICES: &str = "kernel.poly.invalid_max_voices";
     pub const KERNEL_POLY_UNKNOWN_WRAPPED_DEFINITION: &str =
         "kernel.poly.unknown_wrapped_definition";

@@ -996,6 +996,31 @@ AC fft-analysis :: Spectral processor round-trip can be verified via FFT :: Spec
   fp 7dfdb0683ab1
   todo not yet mapped to a test
 
+AC filter-module :: A Moog filter can run at twice the sample rate :: A high cutoff keeps more of its slope
+  fp 28aa85f58013
+  test rust:a_high_cutoff_keeps_more_of_its_analog_slope
+
+AC filter-module :: A Moog filter can run at twice the sample rate :: An oversampled tail ends
+  fp 8a498e297ee9
+  test rust:a_tail_fades_to_exact_silence_and_reset_ends_it_at_once
+  test rust:a_stolen_voice_starts_its_oversampled_filter_empty
+
+AC filter-module :: A Moog filter can run at twice the sample rate :: An oversampling that cannot work is refused
+  fp d33491841118
+  test rust:an_oversampling_that_cannot_work_is_refused_with_the_reason
+
+AC filter-module :: A Moog filter can run at twice the sample rate :: Harmonics fold back less
+  fp 74cf0a347942
+  test rust:harmonics_beyond_hearing_do_not_fold_back
+
+AC filter-module :: A Moog filter can run at twice the sample rate :: Oversampling is off by default
+  fp 6fb3dd67c003
+  test rust:oversampling_is_off_unless_the_patch_asks
+
+AC filter-module :: A Moog filter can run at twice the sample rate :: The conversions keep audible levels
+  fp 8dfbdf149123
+  test rust:the_conversions_keep_every_audible_level
+
 AC filter-module :: A Moog filter takes a list of adjustments :: A list that cannot work is refused
   fp c50dd9bc353c
   test rust:a_list_that_cannot_work_is_refused_with_the_reason

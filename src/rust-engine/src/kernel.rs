@@ -980,6 +980,35 @@ impl ResolvedPort {
     }
 }
 
+/// Why the oversampling in the `static_args` of a built-in filter cannot work,
+/// if it cannot. Other modules may have a setting of that name.
+fn oversampling_conflict(static_args: &BTreeMap<String, StaticValue>) -> Option<String> {
+    use crate::builtins::{
+        FILTER_ADJUSTMENTS_PARAMETER, FILTER_ALGORITHM_MOOG, FILTER_ALGORITHM_PARAMETER,
+        FILTER_OVERSAMPLING_OFF, FILTER_OVERSAMPLING_PARAMETER,
+    };
+    let Some(StaticValue::FilterAdjustments(_)) = static_args.get(FILTER_ADJUSTMENTS_PARAMETER)
+    else {
+        return None;
+    };
+    let on = i64::from(crate::filter::Oversampled::<crate::filter::MoogLadder>::FACTOR);
+    match (
+        static_args.get(FILTER_OVERSAMPLING_PARAMETER),
+        static_args.get(FILTER_ALGORITHM_PARAMETER),
+    ) {
+        (Some(StaticValue::Int(FILTER_OVERSAMPLING_OFF)), _) => None,
+        (Some(StaticValue::Int(factor)), _) if *factor != on => Some(format!(
+            "filter oversampling is {factor}, but must be {FILTER_OVERSAMPLING_OFF} or {on}"
+        )),
+        (_, Some(StaticValue::Enum(algorithm))) if algorithm != FILTER_ALGORITHM_MOOG => {
+            Some(format!(
+                "filter oversampling needs algorithm: {FILTER_ALGORITHM_MOOG}, not {algorithm}"
+            ))
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn adjustments_in(static_args: &BTreeMap<String, StaticValue>) -> &[FilterAdjustment] {
     match static_args.get(crate::builtins::FILTER_ADJUSTMENTS_PARAMETER) {
         Some(StaticValue::FilterAdjustments(adjustments)) => adjustments,
@@ -1900,6 +1929,18 @@ impl GraphDefinition {
                 );
                 ok = false;
             }
+        }
+
+        if let Some(conflict) = oversampling_conflict(static_args) {
+            diagnostics.push(
+                Diagnostic::new(
+                    error_codes::KERNEL_FILTER_OVERSAMPLING_INVALID,
+                    Severity::Error,
+                    conflict,
+                )
+                .with_module_id(self.name()),
+            );
+            ok = false;
         }
 
         if let Some(conflict) = self.adjustment_conflict(static_args) {

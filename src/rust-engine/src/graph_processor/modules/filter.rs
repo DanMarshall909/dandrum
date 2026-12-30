@@ -3,7 +3,7 @@
 use crate::compiled_patch::{CompiledConstruction, CompiledFilterAlgorithm};
 use crate::filter::{
     AdjustedMoogLadder, BiquadFilter, BiquadMode, CombFilter, FilterAdjustment, FilterAlgorithm,
-    MoogLadder,
+    MoogLadder, Oversampled,
 };
 use crate::graph_processor::arena_processing;
 use crate::graph_processor::module_runtime::{ModuleBindContext, ModuleRuntime};
@@ -37,17 +37,28 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
     let CompiledConstruction::Filter {
         algorithm,
         adjustments,
+        oversampled,
     } = &context.node.construction
     else {
         context.construction_mismatch()
     };
     let sample_rate = context.sample_rate as f64;
+    let moog_rate = if *oversampled {
+        sample_rate * f64::from(Oversampled::<MoogLadder>::FACTOR)
+    } else {
+        sample_rate
+    };
     let make_filter = || -> Box<dyn FilterAlgorithm> {
         match algorithm {
-            CompiledFilterAlgorithm::Moog if !adjustments.is_empty() => {
-                Box::new(AdjustedMoogLadder::new(sample_rate, adjustments))
-            }
-            CompiledFilterAlgorithm::Moog => Box::new(MoogLadder::new(sample_rate)),
+            CompiledFilterAlgorithm::Moog => match (adjustments.is_empty(), oversampled) {
+                (true, false) => Box::new(MoogLadder::new(moog_rate)),
+                (true, true) => Box::new(Oversampled::new(MoogLadder::new(moog_rate))),
+                (false, false) => Box::new(AdjustedMoogLadder::new(moog_rate, adjustments)),
+                (false, true) => Box::new(Oversampled::new(AdjustedMoogLadder::new(
+                    moog_rate,
+                    adjustments,
+                ))),
+            },
             CompiledFilterAlgorithm::Biquad(mode) => {
                 let norm = INITIAL_BIQUAD_HZ / sample_rate;
                 match mode {

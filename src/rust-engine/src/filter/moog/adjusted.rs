@@ -42,6 +42,7 @@ enum Keeps {
     QuietSound,
 }
 
+#[derive(Clone)]
 struct Saturation {
     shape: SaturationShape,
     keeps: Keeps,
@@ -111,6 +112,7 @@ impl Saturation {
 }
 
 /// A one-pole cut, holding sound levels as the ladder's stages do.
+#[derive(Clone)]
 struct Cut {
     keeps_low: bool,
     frequency: f64,
@@ -171,6 +173,7 @@ fn one_pole(warped: f64, input: Traced, last_input: f64, last_output: f64) -> Tr
     }
 }
 
+#[derive(Clone)]
 enum Adjuster {
     Saturate(SaturatePlace, Saturation),
     Cut(CutPlace, Cut),
@@ -250,6 +253,7 @@ impl Adjuster {
 
 /// A Moog ladder whose signal passes the adjusters listed for each place. With
 /// none of them it is the plain [`MoogLadder`].
+#[derive(Clone)]
 pub struct AdjustedMoogLadder {
     /// Holds the tuning. Its own levels stay unused.
     ladder: MoogLadder,

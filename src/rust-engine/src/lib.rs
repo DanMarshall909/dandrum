@@ -70,7 +70,7 @@ pub(crate) mod fft;
 
 pub(crate) mod delay_line;
 pub(crate) mod echo;
-pub(crate) mod filter;
+pub mod filter;
 pub(crate) mod reverb;
 
 pub(crate) mod realtime;

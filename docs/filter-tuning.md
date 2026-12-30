@@ -49,6 +49,9 @@ Adjustments at one place act in the order of the list.
 - A cut in the feedback moves the note the filter plays at high resonance. A `high_cut` lowers it and starts it sooner; a
   `low_cut` raises it and may stop it.
 - A `saturate` with a bias can leave a constant offset. A `low_cut` at the `output` removes it.
-- `hard` at a high amount can add harsh tones that are out of tune, most on high notes. There is no oversampling yet.
+- `hard` at a high amount can add harsh tones that are out of tune, most on high notes. `oversampling: 2` beside
+  `algorithm` in `static` makes them much quieter and gives high cutoffs a truer slope. It about doubles the cost.
 - A list takes up to eight adjustments. The biquad and comb algorithms refuse one.
 - To make your own named filter sound, put the filter in a `module_definitions` entry and give that the knobs you want.
+
+To find the settings that match a piece of real equipment, see [matching our sound to real hardware](filter-matching.md).
