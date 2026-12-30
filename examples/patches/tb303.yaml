@@ -107,7 +107,7 @@ modules:
   - { id: envelope, type: decay }
 
   # Cutoff on the scale of `filter`: 0 is 20 Hz, and 0.1 is almost one
-  # octave. The knob spans 175 Hz to 1.4 kHz. Envelope modulation lifts the
+  # octave. The knob spans 177 Hz to 1.54 kHz. Envelope modulation lifts the
   # start of a note and lowers where it ends.
   - { id: cutoff_knob, type: curve_mapper, static: { curve: s_curve }, defaults: { scale: 0.313, offset: 0.316 } }
   - { id: env_mod_lowers, type: curve_mapper, defaults: { amount: 0, scale: -0.148 } }
@@ -123,7 +123,7 @@ modules:
   - { id: resonance_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.66 } }
   - { id: resonance_sum, type: control_mixer }
   - { id: filter, type: filter, static: { algorithm: diode_ladder, oversampling: 2 } }
-  # The capacitors on the way to the amplifier thin the lowest notes: 141 Hz.
+  # The capacitors on the way to the amplifier thin the lowest notes: about 145 Hz.
   - { id: low_cut, type: filter, static: { algorithm: biquad, mode: highpass }, defaults: { cutoff: 0.049, resonance: 0.0083 } }
 
   # Loudness: a slow fade that every note has, and the accent's burst on top.

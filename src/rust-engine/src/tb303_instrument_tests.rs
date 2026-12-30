@@ -322,32 +322,145 @@ fn tb303_each_imperfection_can_be_turned_up() {
     );
 }
 
-#[test]
-fn tb303_drift_keeps_the_note_in_tune() {
-    // Full drift moves the pitch by a quarter semitone at most, and tolerances
-    // by a fifth.
-    let sound = held(&[(DRIFT, 1.0), (VARIATION, 1.0)], PLAIN);
-    let wrong = [-1.0, 1.0].map(|semitones: f64| {
-        level_at(
-            &sound,
-            500,
-            10.0 * LOW_C_HZ * 2.0_f64.powf(semitones / 12.0),
-        )
+/// How many semitones the note is off, by its tenth harmonic. Reaches just past
+/// a semitone, short of the harmonics next to it.
+fn semitones_off(sound: &[f32], ms: u64) -> f64 {
+    let level = |semitones: f64| {
+        let hz = 10.0 * LOW_C_HZ * 2.0_f64.powf(semitones / 12.0);
+        level_at(sound, ms, hz)
+    };
+    let loudest = |around: f64, step: f64, steps: i32| {
+        (-steps..=steps)
+            .map(|index| around + f64::from(index) * step)
+            .max_by(|&a, &b| level(a).total_cmp(&level(b)))
+            .expect("there are steps to choose from")
+    };
+    // The peak is a semitone wide, so coarse steps cannot miss it.
+    loudest(loudest(0.0, 0.15, 8), 0.02, 7)
+}
+
+/// How far one harmonic stands above the fundamental of a note that is some
+/// semitones off.
+fn brightness(sound: &[f32], ms: u64, harmonic: f64, semitones: f64) -> f64 {
+    let hz = LOW_C_HZ * 2.0_f64.powf(semitones / 12.0);
+    level_at(sound, ms, harmonic * hz) - level_at(sound, ms, hz)
+}
+
+fn range(values: &[f64]) -> (f64, f64) {
+    values.iter().fold((f64::MAX, f64::MIN), |(low, high), &x| {
+        (low.min(x), high.max(x))
+    })
+}
+
+/// The lowest and highest measurement of the sixteen units at full variation.
+fn over_units(knobs: Knobs, measure: impl Fn(&[f32]) -> f64 + Sync) -> (f64, f64) {
+    let measure_unit = &|unit: u8| {
+        let mut knobs = knobs.to_vec();
+        knobs.extend([(VARIATION, 1.0), (UNIT, f32::from(unit))]);
+        measure(&held(&knobs, PLAIN))
+    };
+    let values: Vec<f64> = std::thread::scope(|scope| {
+        let units: Vec<_> = (1..=16)
+            .map(|unit| scope.spawn(move || measure_unit(unit)))
+            .collect();
+        units
+            .into_iter()
+            .map(|unit| unit.join().expect("a unit should render"))
+            .collect()
     });
-    let near = [-0.45, -0.3, -0.15, 0.0, 0.15, 0.3, 0.45]
-        .map(|semitones: f64| {
-            level_at(
-                &sound,
-                500,
-                10.0 * LOW_C_HZ * 2.0_f64.powf(semitones / 12.0),
-            )
-        })
-        .into_iter()
-        .fold(f64::MIN, f64::max);
+    range(&values)
+}
+
+/// An open filter that stands still.
+const OPEN: [(&str, f32); 3] = [(CUTOFF, 1.0), (ENV_MOD, 0.0), (RESONANCE, 0.0)];
+
+#[test]
+fn tb303_drift_wanders_in_pitch_and_cutoff_but_stays_in_tune() {
+    const SECONDS: u64 = 10;
+    let sound = |drift| {
+        let mut knobs = OPEN.to_vec();
+        knobs.push((DRIFT, drift));
+        play(&knobs, &[(0, LOW_C, PLAIN)], SECONDS * SECOND)
+    };
+    let (steady, wandering) = (sound(0.0), sound(1.0));
+    let times = || (100..SECONDS * 1000 - 200).step_by(400);
+    let pitches: Vec<f64> = times().map(|ms| semitones_off(&wandering, ms)).collect();
+    let (low, high) = range(&pitches);
     assert!(
-        wrong.iter().all(|&level| near > level + 10.0),
-        "the note should stay within half a semitone, but has {near:.1} dB there against {wrong:.1?}"
+        -0.27 < low && low < -0.1 && 0.1 < high && high < 0.27,
+        "the pitch should wander up to a quarter semitone both ways, but goes from {low:.2} to {high:.2}"
     );
+    let brighter: Vec<f64> = times()
+        .zip(&pitches)
+        .map(|(ms, &off)| {
+            brightness(&wandering, ms, 12.0, off) - brightness(&steady, ms, 12.0, 0.0)
+        })
+        .collect();
+    let (low, high) = range(&brighter);
+    assert!(
+        (0.7..3.0).contains(&(high - low)),
+        "the cutoff should wander too, but the 12th harmonic goes from {low:.2} to {high:.2} dB"
+    );
+}
+
+#[test]
+fn tb303_units_differ_in_tuning_but_stay_in_tune() {
+    let (low, high) = over_units(&OPEN, |sound| semitones_off(sound, 300));
+    assert!(
+        -0.21 < low && low < -0.1 && 0.1 < high && high < 0.21,
+        "units should be up to a fifth of a semitone off both ways, but go from {low:.2} to {high:.2}"
+    );
+}
+
+#[test]
+fn tb303_units_differ_in_cutoff_resonance_envelope_and_decay() {
+    let spread = |(low, high): (f64, f64)| high - low;
+    let short = |cutoff, env_mod| {
+        [
+            (CUTOFF, cutoff),
+            (ENV_MOD, env_mod),
+            (RESONANCE, 0.0),
+            (DECAY, 0.0),
+        ]
+    };
+    let cutoff = spread(over_units(&short(0.6, 0.0), |sound| {
+        brightness(sound, 800, 12.0, semitones_off(sound, 800))
+    }));
+    // Resonance takes bass away.
+    let low = [
+        (CUTOFF, 1.0),
+        (ENV_MOD, 0.0),
+        (RESONANCE, 0.25),
+        (DECAY, 0.0),
+    ];
+    let resonance = spread(over_units(&low, |sound| level_at(sound, 800, LOW_C_HZ)));
+    let envelope = spread(over_units(&short(0.3, 0.3), |sound| {
+        let off = semitones_off(sound, 800);
+        brightness(sound, 0, 6.0, off) - brightness(sound, 800, 6.0, off)
+    }));
+    // The part of the sweep that is over half way through.
+    let sweep = [
+        (CUTOFF, 0.3),
+        (ENV_MOD, 0.6),
+        (RESONANCE, 0.0),
+        (DECAY, 0.7),
+    ];
+    let decay = spread(over_units(&sweep, |sound| {
+        let off = semitones_off(sound, 800);
+        let [start, middle, end] = [0, 400, 800].map(|ms| brightness(sound, ms, 8.0, off));
+        (start - middle) / (start - end)
+    }));
+    for (what, spread, least) in [
+        ("cutoff, in dB of the 12th harmonic", cutoff, 5.0),
+        ("resonance, in dB of bass", resonance, 3.0),
+        ("envelope modulation, in dB of sweep", envelope, 2.3),
+        ("decay, in parts of the sweep", decay, 0.06),
+    ] {
+        assert!(
+            spread > least,
+            "units should differ in {what}, by more than {least}, but do by {spread:.3}"
+        );
+    }
 }
 
 #[test]

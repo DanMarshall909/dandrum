@@ -4,7 +4,8 @@ use super::FilterAlgorithm;
 
 const STAGES: usize = 4;
 /// The feedback from which the ladder sustains its own oscillation. It is where
-/// `s^4 + 7s^3 + 15s^2 + 10s + 1 + feedback` reaches zero for a steady sine.
+/// `s^4 + 7s^3 + 15s^2 + 10s + 1 + feedback` reaches zero for a steady sine. That leaves out the low cut in the loop,
+/// which asks for more at low cutoffs.
 const OSCILLATION_FEEDBACK: f64 = 15.0 * 10.0 / 7.0 - 100.0 / 49.0 - 1.0;
 /// Full resonance goes a little past that, as the Moog ladder's does.
 const MAX_FEEDBACK: f64 = 1.05 * OSCILLATION_FEEDBACK;

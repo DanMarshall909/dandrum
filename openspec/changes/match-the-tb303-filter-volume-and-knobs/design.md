@@ -25,10 +25,13 @@
 - **Imperfections start at 0,** so the patch plays the machine that was measured. How far they go at 1 was chosen, not
   measured: a quarter semitone and a fifth of an octave for drift, a fifth of a semitone and half an octave for a unit.
 - **The hiss goes into the filter,** so it ends with the note. The original always hisses, which few would want in a DAW.
-- **Cost:** about 1 % of a core more than before, at 48 kHz on the development machine.
+- **Cost:** about 1 to 1.5 % of a core more than before, at 48 kHz on the development machine.
 
 ## Limits
 
+- `variation` can ask for a decay of 5.3 s, but the envelope stops at 5 s. At full `decay` and `variation` the three slowest
+  units are about 6 % short.
+- With all imperfections at 1, a few of the loudest settings peak just over full scale. The highest found was 1.06.
 - The filter's saturation is not fitted. Below about 1 kHz the low cut in the loop keeps full resonance from sustaining
   itself, which the TB-303 does not do either.
 - At full resonance the lowest three harmonics are about 1.5 dB too loud.

@@ -231,7 +231,8 @@ fn a_tail_fades_to_exact_silence() {
     let tail = (0..192_000).map(|_| filter.process(0.0)).last();
     assert_eq!(tail, Some(0.0), "because the sound has long ended");
     assert_eq!(
-        filter.levels, [0.0; 4],
+        (filter.levels, filter.loop_lows),
+        ([0.0; 4], 0.0),
         "because levels too small to hear would make every later sample slow"
     );
 }

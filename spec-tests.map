@@ -140,9 +140,15 @@ AC acceptance-examples :: The playable TB-303 follows the original's oscillator 
   fp bc89e9245c4b
   test rust:tb303_square_narrows_as_the_pitch_rises
 
+AC acceptance-examples :: The playable TB-303 has adjustable imperfections :: Drift and variation reach the filter
+  fp 25e8e92abbd0
+  test rust:tb303_drift_wanders_in_pitch_and_cutoff_but_stays_in_tune
+  test rust:tb303_units_differ_in_cutoff_resonance_envelope_and_decay
+
 AC acceptance-examples :: The playable TB-303 has adjustable imperfections :: Imperfect notes stay in tune
-  fp 59e5249165af
-  test rust:tb303_drift_keeps_the_note_in_tune
+  fp 37990f5c8647
+  test rust:tb303_drift_wanders_in_pitch_and_cutoff_but_stays_in_tune
+  test rust:tb303_units_differ_in_tuning_but_stay_in_tune
 
 AC acceptance-examples :: The playable TB-303 has adjustable imperfections :: Imperfections are off at 0
   fp c68dba4097d2

@@ -16,8 +16,13 @@ The playable TB-303 SHALL have `drift` (pitch and cutoff wander), `noise` (hiss 
 
 #### Scenario: Imperfect notes stay in tune
 
-- **WHEN** a note plays with `drift` and `variation` at 1
-- **THEN** its pitch SHALL stay within half a semitone
+- **WHEN** a note plays for 10 s with `drift` at 1, or on each unit with `variation` at 1
+- **THEN** its pitch SHALL stray up to 0.27 of a semitone with `drift` and 0.21 with `variation`, and no further
+
+#### Scenario: Drift and variation reach the filter
+
+- **WHEN** a note plays with `drift` at 1, or on each unit with `variation` at 1
+- **THEN** `drift` SHALL move the cutoff, and units SHALL differ in cutoff, resonance, envelope modulation and decay
 
 ## MODIFIED Requirements
 
