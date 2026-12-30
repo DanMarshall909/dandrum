@@ -1,0 +1,388 @@
+//! `examples/patches/tb303.yaml`, played as a host plays it and compared with
+//! levels measured from recordings of a TB-303 (docs/tb303.md).
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::core::TimedInputEvent;
+use crate::graph_processor::render_kernel_offline_named_with_inputs;
+use crate::kernel::document::load_kernel_patch_file;
+use crate::patch::RenderSettings;
+use crate::preparation::{
+    HostBuses, PreparationContext, prepare_kernel_patch_for_planar_host_with_context,
+};
+use crate::sample::PreparedSamplerAssets;
+use crate::script::ScriptEvent;
+
+const PATCH: &str = "../../examples/patches/tb303.yaml";
+const OUTPUT: &str = "master";
+const CUTOFF: &str = "cutoff";
+const RESONANCE: &str = "resonance";
+const ENV_MOD: &str = "env_mod";
+const DECAY_MS: &str = "decay_ms";
+const ACCENT: &str = "accent";
+const WAVEFORM: &str = "waveform";
+const TUNE: &str = "tune";
+
+const SAMPLE_RATE_HZ: u32 = 48_000;
+const BLOCK_FRAMES: u32 = 64;
+const SECOND: u64 = SAMPLE_RATE_HZ as u64;
+/// The note of the recordings, 65.4 Hz.
+const LOW_C: u8 = 36;
+const LOW_C_HZ: f64 = 65.406;
+const PLAIN: u8 = 99;
+const ACCENTED: u8 = 100;
+const HARMONICS: usize = 12;
+
+type Knobs<'a> = &'a [(&'a str, f32)];
+/// `(frame, note, velocity)`; velocity 0 ends the note.
+type Notes<'a> = &'a [(u64, u8, u8)];
+
+fn play(knobs: Knobs, notes: Notes, frames: u64) -> Vec<f32> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PATCH);
+    let patch = load_kernel_patch_file(&path).expect("the TB-303 patch should load");
+    let settings = RenderSettings {
+        sample_rate_hz: SAMPLE_RATE_HZ,
+        block_size_frames: BLOCK_FRAMES,
+        duration_frames: frames,
+    };
+    let mut buses = HostBuses::new().with_output(OUTPUT, 1);
+    let mut inputs = BTreeMap::new();
+    for &(name, value) in knobs {
+        buses = buses.with_input(name, 1);
+        inputs.insert(name.to_string(), vec![vec![value; frames as usize]]);
+    }
+    let prepared = prepare_kernel_patch_for_planar_host_with_context(
+        &patch,
+        &settings,
+        &buses,
+        &PreparationContext::new(path.parent().expect("a file has a folder"), SAMPLE_RATE_HZ),
+    )
+    .expect("the TB-303 patch should prepare for a host");
+    let events = notes
+        .iter()
+        .map(|&(frame, note, velocity)| {
+            let event = match velocity {
+                0 => ScriptEvent::NoteOff { note },
+                _ => ScriptEvent::NoteOn { note, velocity },
+            };
+            TimedInputEvent::new(frame, event)
+        })
+        .collect();
+    let mut outputs = render_kernel_offline_named_with_inputs(
+        &prepared,
+        events,
+        &PreparedSamplerAssets::empty(),
+        &inputs,
+    )
+    .expect("the TB-303 patch should render");
+    outputs.remove(0).1.remove(0)
+}
+
+fn held(knobs: Knobs, velocity: u8) -> Vec<f32> {
+    play(knobs, &[(0, LOW_C, velocity)], SECOND)
+}
+
+fn rms(sound: &[f32]) -> f64 {
+    let power: f64 = sound.iter().map(|&x| f64::from(x).powi(2)).sum();
+    (power / sound.len() as f64).sqrt()
+}
+
+fn rms_at(sound: &[f32], ms: u64) -> f64 {
+    let start = (ms * SECOND / 1000) as usize;
+    rms(&sound[start..start + 1920])
+}
+
+fn decibels(ratio: f64) -> f64 {
+    20.0 * ratio.log10()
+}
+
+/// The level of one frequency over the 93 ms from `ms`, through a Hann window.
+fn level_at(sound: &[f32], ms: u64, hz: f64) -> f64 {
+    const FRAMES: usize = 4464;
+    let start = (ms * SECOND / 1000) as usize;
+    let (mut real, mut imaginary) = (0.0, 0.0);
+    for (index, &x) in sound[start..start + FRAMES].iter().enumerate() {
+        let turn = std::f64::consts::TAU * index as f64;
+        let windowed = f64::from(x) * (0.5 - 0.5 * (turn / FRAMES as f64).cos());
+        let angle = turn * hz / f64::from(SAMPLE_RATE_HZ);
+        real += windowed * angle.cos();
+        imaginary += windowed * angle.sin();
+    }
+    decibels(real.hypot(imaginary))
+}
+
+fn harmonics(sound: &[f32], ms: u64) -> [f64; HARMONICS] {
+    std::array::from_fn(|index| level_at(sound, ms, LOW_C_HZ * (index + 1) as f64))
+}
+
+/// The spread of `ours - theirs`, whatever the difference in overall level.
+fn mismatch(ours: &[f64; HARMONICS], theirs: &[f64; HARMONICS]) -> f64 {
+    let difference: [f64; HARMONICS] = std::array::from_fn(|index| ours[index] - theirs[index]);
+    let mean = difference.iter().sum::<f64>() / HARMONICS as f64;
+    let spread: f64 = difference.iter().map(|d| (d - mean).powi(2)).sum();
+    (spread / HARMONICS as f64).sqrt()
+}
+
+struct Recorded {
+    note: &'static str,
+    /// Cutoff, resonance, envelope modulation, decay in ms, accent, waveform.
+    knobs: [f32; 6],
+    velocity: u8,
+    /// The first harmonics in dB, 100 ms and 600 ms into the note.
+    levels: [[f64; HARMONICS]; 2],
+}
+
+const RECORDED: [Recorded; 6] = [
+    Recorded {
+        note: "dark saw",
+        knobs: [0.08, 0.03, 0.0, 300.0, 0.0, 0.0],
+        velocity: PLAIN,
+        levels: [
+            [
+                0.0, -9.9, -18.0, -24.9, -30.9, -36.1, -41.0, -45.3, -49.2, -53.0, -56.1, -59.7,
+            ],
+            [
+                0.0, -10.2, -18.5, -25.5, -31.7, -37.1, -42.0, -46.6, -50.4, -54.0, -56.8, -59.0,
+            ],
+        ],
+    },
+    Recorded {
+        note: "saw, knobs half way",
+        knobs: [0.36, 0.5, 0.39, 898.0, 0.15, 0.0],
+        velocity: PLAIN,
+        levels: [
+            [
+                0.0, -2.4, -3.9, -4.9, -6.1, -8.8, -13.1, -17.6, -21.8, -25.4, -28.6, -31.4,
+            ],
+            [
+                0.0, -1.9, -3.5, -7.7, -14.2, -20.2, -25.2, -29.4, -33.0, -36.3, -39.3, -42.3,
+            ],
+        ],
+    },
+    Recorded {
+        note: "saw, full resonance",
+        knobs: [0.36, 0.95, 0.39, 898.0, 0.15, 0.0],
+        velocity: PLAIN,
+        levels: [
+            [
+                0.0, -2.2, -3.7, -4.4, -4.2, -2.9, -0.1, 0.0, -7.7, -14.1, -18.7, -22.5,
+            ],
+            [
+                -0.1, -1.7, -1.8, 0.0, -0.1, -9.2, -16.3, -21.7, -26.3, -30.0, -32.9, -35.9,
+            ],
+        ],
+    },
+    Recorded {
+        note: "square, long decay",
+        knobs: [0.36, 0.5, 0.39, 2564.0, 0.15, 1.0],
+        velocity: PLAIN,
+        levels: [
+            [
+                0.0, -13.2, -4.6, -12.5, -7.4, -11.5, -11.2, -14.1, -19.4, -19.7, -29.5, -25.2,
+            ],
+            [
+                0.0, -12.9, -3.6, -12.0, -9.4, -17.7, -20.6, -25.1, -31.0, -31.1, -41.0, -36.5,
+            ],
+        ],
+    },
+    Recorded {
+        note: "accented saw",
+        knobs: [0.36, 0.5, 0.39, 898.0, 0.8, 0.0],
+        velocity: ACCENTED,
+        levels: [
+            [
+                0.0, -2.3, -3.7, -5.7, -9.9, -15.3, -20.4, -24.8, -28.5, -31.8, -34.7, -37.4,
+            ],
+            [
+                0.0, -2.0, -4.3, -9.7, -16.3, -22.2, -27.0, -31.2, -34.8, -38.0, -41.4, -44.3,
+            ],
+        ],
+    },
+    Recorded {
+        note: "accented square, bright",
+        knobs: [0.76, 0.97, 0.79, 3800.0, 0.8, 1.0],
+        velocity: ACCENTED,
+        levels: [
+            [
+                0.0, -13.1, -4.4, -12.5, -7.3, -10.8, -8.5, -7.7, -8.7, -5.8, -14.3, -10.7,
+            ],
+            [
+                0.0, -12.7, -3.3, -10.1, -2.9, -5.5, -8.4, -14.7, -21.6, -22.7, -33.0, -29.0,
+            ],
+        ],
+    },
+];
+
+#[test]
+fn tb303_notes_have_the_harmonics_of_a_recorded_one() {
+    const LIMIT_DB: f64 = 2.5;
+    for recorded in &RECORDED {
+        let names = [CUTOFF, RESONANCE, ENV_MOD, DECAY_MS, ACCENT, WAVEFORM];
+        let knobs: Vec<_> = names.into_iter().zip(recorded.knobs).collect();
+        let sound = held(&knobs, recorded.velocity);
+        for (ms, theirs) in [100, 600].into_iter().zip(&recorded.levels) {
+            let difference = mismatch(&harmonics(&sound, ms), theirs);
+            assert!(
+                difference < LIMIT_DB,
+                "{} at {ms} ms should be within {LIMIT_DB} dB of the TB-303, but is {difference:.2} dB away",
+                recorded.note
+            );
+        }
+    }
+}
+
+#[test]
+fn tb303_velocity_switches_the_accent() {
+    let sound = |velocity| held(&[], velocity);
+    assert_eq!(
+        sound(1),
+        sound(PLAIN),
+        "velocity below 100 should change nothing"
+    );
+    assert_eq!(
+        sound(ACCENTED),
+        sound(127),
+        "every velocity from 100 up should be the same accent"
+    );
+    let louder = decibels(rms(&sound(ACCENTED)[..960]) / rms(&sound(PLAIN)[..960]));
+    assert!(
+        (2.0..8.0).contains(&louder),
+        "an accent should start a note some 2 to 8 dB louder, but is {louder:.1} dB"
+    );
+}
+
+#[test]
+fn tb303_accented_notes_ignore_the_decay_knob() {
+    let late = |decay_ms, velocity| {
+        let sound = held(&[(ENV_MOD, 0.8), (DECAY_MS, decay_ms)], velocity);
+        level_at(&sound, 300, LOW_C_HZ * 10.0) - level_at(&sound, 300, LOW_C_HZ)
+    };
+    let accented = (late(3800.0, ACCENTED) - late(300.0, ACCENTED)).abs();
+    assert!(
+        accented < 0.1,
+        "an accent should always use the shortest decay, but the knob moves it {accented:.2} dB"
+    );
+    let plain = late(3800.0, PLAIN) - late(300.0, PLAIN);
+    assert!(
+        plain > 10.0,
+        "a longer decay should keep a plain note bright, but adds only {plain:.1} dB"
+    );
+}
+
+#[test]
+fn tb303_overlapping_notes_slide_and_separate_notes_do_not() {
+    const NEXT: u64 = SECOND / 2;
+    const OCTAVE_UP: u8 = LOW_C + 12;
+    let bright = [(CUTOFF, 1.0), (ENV_MOD, 0.8)];
+    let play_two = |first_ends| {
+        let mut notes = [
+            (0, LOW_C, PLAIN),
+            (NEXT, OCTAVE_UP, PLAIN),
+            (first_ends, LOW_C, 0),
+        ];
+        notes.sort_by_key(|note| note.0);
+        play(&bright, &notes, SECOND)
+    };
+    let slid = play_two(NEXT + 480);
+    let separate = play_two(NEXT - 480);
+
+    // How far the new pitch stands out from one between the two notes.
+    let pitch_share = |sound: &[f32], ms| {
+        level_at(sound, ms, 2.0 * LOW_C_HZ) - level_at(sound, ms, 1.7 * LOW_C_HZ)
+    };
+    let arrived = pitch_share(&slid, 700);
+    assert!(
+        arrived > 20.0,
+        "a slide should reach the new note, but it stands out by only {arrived:.1} dB"
+    );
+    let gliding = pitch_share(&separate, 500) - pitch_share(&slid, 500);
+    assert!(
+        gliding > 10.0,
+        "a slide should still be on its way where a separate note has arrived, but differs by {gliding:.1} dB"
+    );
+
+    // Envelope: a separate note opens the filter again, a slide does not.
+    let top = |sound: &[f32]| level_at(sound, 510, 40.0 * LOW_C_HZ);
+    let reopened = top(&separate) - top(&slid);
+    assert!(
+        reopened > 6.0,
+        "only a separate note should restart the envelope, but it adds {reopened:.1} dB"
+    );
+}
+
+#[test]
+fn tb303_loudness_fades_while_held_and_ends_with_the_note() {
+    let sound = play(
+        &[(ENV_MOD, 0.0)],
+        &[(0, LOW_C, PLAIN), (SECOND, LOW_C, 0)],
+        SECOND + SECOND / 2,
+    );
+    let fade = decibels(rms_at(&sound, 900) / rms_at(&sound, 400));
+    assert!(
+        (-6.0..-2.0).contains(&fade),
+        "half a second should cost a held note 2 to 6 dB, as in the TB-303, but costs {fade:.1} dB"
+    );
+    let end = sound[SECOND as usize + 4800..]
+        .iter()
+        .fold(0.0_f32, |peak, x| peak.max(x.abs()));
+    assert!(
+        end < 1.0e-6,
+        "100 ms after its end a note should be silent, but peaks at {end}"
+    );
+}
+
+#[test]
+fn tb303_back_to_back_notes_do_not_drop_out() {
+    const MIDDLE_C: u8 = LOW_C + 24;
+    /// One cycle of middle C.
+    const CYCLE: usize = 183;
+    let next = SECOND / 4;
+    let sound = play(
+        &[],
+        &[
+            (0, MIDDLE_C, PLAIN),
+            (next, MIDDLE_C, 0),
+            (next, MIDDLE_C, PLAIN),
+        ],
+        SECOND / 2,
+    );
+    let next = next as usize;
+    let dip = decibels(rms(&sound[next..next + CYCLE]) / rms(&sound[next - CYCLE..next]));
+    assert!(
+        dip > -1.0,
+        "a note that starts as another ends should not dip, but drops {dip:.1} dB"
+    );
+}
+
+#[test]
+fn tb303_stays_below_full_scale_at_its_default_level() {
+    const LOUDEST_NOTE: u8 = LOW_C + 7;
+    for corner in 0..32 {
+        let knob = |bit: u32| if corner >> bit & 1 == 1 { 1.0 } else { 0.0 };
+        let knobs = [
+            (CUTOFF, knob(0)),
+            (RESONANCE, knob(1)),
+            (ENV_MOD, knob(2)),
+            (WAVEFORM, knob(3)),
+            (ACCENT, knob(4)),
+        ];
+        let peak = play(&knobs, &[(0, LOUDEST_NOTE, ACCENTED)], SECOND / 5)
+            .iter()
+            .fold(0.0_f32, |peak, x| peak.max(x.abs()));
+        assert!(
+            (0.02..1.0).contains(&peak),
+            "{knobs:?} should be audible and below full scale, but peaks at {peak}"
+        );
+    }
+}
+
+#[test]
+fn tb303_tune_knob_moves_the_pitch_in_semitones() {
+    let sound = held(&[(TUNE, 12.0)], PLAIN);
+    let octave = level_at(&sound, 300, 2.0 * LOW_C_HZ) - level_at(&sound, 300, LOW_C_HZ);
+    assert!(
+        octave > 40.0,
+        "12 semitones up should leave nothing at the old pitch, but only {octave:.1} dB separate them"
+    );
+}

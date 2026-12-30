@@ -461,6 +461,9 @@ cp -r build/patch-player-release/dandrum-patch-player*_artefacts/Release/VST3/*.
 logarithmically. The host's project keeps the bindings, the knob values and a copy of the patch. Script modules cannot
 play live, patches cannot send notes, and the sustain pedal is only a bindable CC.
 
+`examples/patches/tb303.yaml` is a TB-303 fitted to recordings of a real one. Velocity 100 or more accents a note, and
+overlapping notes slide. See [playing the TB-303](docs/tb303.md).
+
 Both starter patches have `bass` and `dirt` knobs that adjust the inside of their Moog filter. See
 [tuning the Moog filter](docs/filter-tuning.md).
 

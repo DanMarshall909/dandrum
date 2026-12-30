@@ -1,0 +1,141 @@
+# A playable TB-303, fitted to recordings of a real one. Open it in Dandrum Patch
+# Player and play one note at a time.
+#
+#   Accent: play a note at velocity 100 or more. Below that, velocity does nothing.
+#   Slide:  let a note overlap the next one. Notes that do not touch start afresh.
+#
+# docs/tb303.md tells how the numbers below were measured.
+metadata:
+  name: TB-303
+ports:
+  - { name: tune, direction: input, signal: control, channels: 1, default: 0, min: -12, max: 12, maps_to: tune_ratio.semitones }
+  - { name: waveform, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: waveform.value }
+  - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.4, min: 0, max: 1, maps_to: cutoff_knob.value }
+  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.7, min: 0, max: 1, maps_to: resonance_knob.value }
+  - { name: env_mod, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: env_mod_squared.value }
+  - { name: decay_ms, direction: input, signal: control, channels: 1, default: 800, min: 300, max: 3800, maps_to: knob_decay.base }
+  - { name: accent, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: accent_knob.value }
+  - { name: slide_ms, direction: input, signal: control, channels: 1, default: 22, min: 1, max: 200, maps_to: slide.time_ms }
+  - { name: level, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: level_knob.value }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: output.audio_out }
+modules:
+  - { id: midi, type: midi_input }
+  # Notes. A slide keeps the gate open, so the envelopes run on.
+  - { id: note, type: note_to_control }
+  - { id: slide, type: slew }
+  - { id: tune_ratio, type: semitones_to_ratio }
+  - { id: pitch, type: control_multiply }
+
+  # Saw, or a square made as the difference of two saws almost half a cycle
+  # apart. They differ in level because the square of a real one is uneven.
+  - { id: waveform, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: saw, type: oscillator }
+  - { id: ahead, type: oscillator, defaults: { phase: 0.466 } }
+  - { id: saw_level, type: curve_mapper, defaults: { amount: 0, scale: -0.129, offset: 0.222 } }
+  - { id: ahead_level, type: curve_mapper, defaults: { amount: 0, scale: -0.138 } }
+  - { id: saw_vca, type: gain }
+  - { id: ahead_vca, type: gain }
+  - { id: wave, type: audio_mixer }
+
+  # 1 for an accented note, else 0. `bias` puts the step at velocity 100.
+  - { id: is_accent, type: curve_mapper, static: { curve: step, steps: 2 }, defaults: { bias: -0.287 } }
+  - { id: accented, type: slew, defaults: { glide: 1, time_ms: 2 } }
+  - { id: accent_knob, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: accent_amount, type: control_multiply }
+
+  # The filter's envelope. An accent always gives it the shortest decay.
+  - { id: not_accented, type: curve_mapper, defaults: { amount: 0, scale: -1, offset: 1 } }
+  - { id: knob_decay, type: control_multiply }
+  - { id: accent_decay, type: control_multiply, defaults: { factor: 300 } }
+  - { id: decay_time, type: control_mixer }
+  - { id: envelope, type: decay }
+
+  # Cutoff on the scale of `filter`: 0 is 20 Hz, and 0.1 is almost one
+  # octave. The knob spans 170 Hz to 1.55 kHz. Envelope modulation lifts the
+  # start of a note and lowers where it ends.
+  - { id: cutoff_knob, type: curve_mapper, defaults: { amount: 0, scale: 0.32, offset: 0.31 } }
+  - { id: env_mod_squared, type: curve_mapper, static: { curve: exponential } }
+  - { id: env_mod_lowers, type: curve_mapper, defaults: { amount: 0, scale: -0.16, offset: 0.03 } }
+  - { id: env_mod_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.45, offset: 0.08 } }
+  - { id: accent_squared, type: curve_mapper, static: { curve: exponential } }
+  - { id: accent_opens, type: curve_mapper, defaults: { amount: 0, scale: 0.2 } }
+  - { id: sweep_depth, type: control_mixer }
+  - { id: sweep, type: control_multiply }
+  - { id: cutoff_sum, type: control_mixer }
+  - { id: resonance_knob, type: curve_mapper, defaults: { amount: 0, scale: 0.5 } }
+  - { id: filter, type: filter, static: { algorithm: diode_ladder, oversampling: 2 } }
+  # The circuit after the filter thins the lowest notes.
+  - { id: low_cut, type: filter, static: { algorithm: biquad, mode: highpass }, defaults: { cutoff: 0.193, resonance: 0.0404 } }
+
+  # Loudness: a slow fade that every note has, and the accent's burst on top.
+  - { id: fade, type: decay, defaults: { time_ms: 5000 } }
+  - { id: burst_depth, type: curve_mapper, defaults: { amount: 0, scale: 1.9 } }
+  - { id: burst, type: control_multiply }
+  - { id: loudness, type: control_mixer }
+  # `smooth` keeps a note that starts right as another ends from clicking.
+  - { id: gate, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 15 } }
+  - { id: gated, type: control_multiply }
+  - { id: smooth, type: slew, defaults: { glide: 1, time_ms: 1.5 } }
+  - { id: vca, type: gain }
+  - { id: level_knob, type: curve_mapper, defaults: { amount: 0, scale: 1.2 } }
+  - { id: output, type: gain }
+connections:
+  - { from: midi.events, to: note.events }
+  - { from: note.pitch_ratio, to: slide.value }
+  - { from: note.slide, to: slide.glide }
+  - { from: slide.value, to: pitch.base }
+  - { from: tune_ratio.ratio, to: pitch.factor }
+  - { from: pitch.value, to: saw.pitch }
+  - { from: pitch.value, to: ahead.pitch }
+  - { from: waveform.value, to: saw_level.value }
+  - { from: waveform.value, to: ahead_level.value }
+  - { from: saw.audio, to: saw_vca.audio_in }
+  - { from: saw_level.value, to: saw_vca.gain }
+  - { from: ahead.audio, to: ahead_vca.audio_in }
+  - { from: ahead_level.value, to: ahead_vca.gain }
+  - { from: saw_vca.audio_out, to: wave.inputs }
+  - { from: ahead_vca.audio_out, to: wave.inputs }
+
+  - { from: note.velocity, to: is_accent.value }
+  - { from: is_accent.value, to: accented.value }
+  - { from: accented.value, to: accent_amount.base }
+  - { from: accent_knob.value, to: accent_amount.factor }
+
+  - { from: accented.value, to: not_accented.value }
+  - { from: not_accented.value, to: knob_decay.factor }
+  - { from: accented.value, to: accent_decay.base }
+  - { from: knob_decay.value, to: decay_time.inputs }
+  - { from: accent_decay.value, to: decay_time.inputs }
+  - { from: decay_time.sum, to: envelope.time_ms }
+  - { from: note.gate, to: envelope.trigger }
+
+  - { from: env_mod_squared.value, to: env_mod_lowers.value }
+  - { from: env_mod_squared.value, to: env_mod_depth.value }
+  - { from: accent_amount.value, to: accent_squared.value }
+  - { from: env_mod_depth.value, to: sweep_depth.inputs }
+  - { from: accent_squared.value, to: accent_opens.value }
+  - { from: accent_opens.value, to: sweep_depth.inputs }
+  - { from: envelope.value, to: sweep.base }
+  - { from: sweep_depth.sum, to: sweep.factor }
+  - { from: cutoff_knob.value, to: cutoff_sum.inputs }
+  - { from: env_mod_lowers.value, to: cutoff_sum.inputs }
+  - { from: sweep.value, to: cutoff_sum.inputs }
+  - { from: cutoff_sum.sum, to: filter.cutoff }
+  - { from: resonance_knob.value, to: filter.resonance }
+  - { from: wave.mix, to: filter.audio_in }
+  - { from: filter.audio_out, to: low_cut.audio_in }
+
+  - { from: note.gate, to: fade.trigger }
+  - { from: accent_squared.value, to: burst_depth.value }
+  - { from: burst_depth.value, to: burst.base }
+  - { from: envelope.value, to: burst.factor }
+  - { from: fade.value, to: loudness.inputs }
+  - { from: burst.value, to: loudness.inputs }
+  - { from: low_cut.audio_out, to: vca.audio_in }
+  - { from: note.gate, to: gate.gate }
+  - { from: loudness.sum, to: gated.base }
+  - { from: gate.value, to: gated.factor }
+  - { from: gated.value, to: smooth.value }
+  - { from: smooth.value, to: vca.gain }
+  - { from: vca.audio_out, to: output.audio_in }
+  - { from: level_knob.value, to: output.gain }

@@ -592,6 +592,44 @@ void theEditorShowsEveryPort (const juce::File& pictures)
 }
 
 /// Every checked-in example either plays or gives a reason.
+void theTb303Plays (const juce::File& patch)
+{
+    const auto open = [&patch] (Host& host)
+    { require (host.processor.openFile (patch), "the TB-303 opens: " + host.processor.errorText()); };
+    Host host (Kind::instrument);
+    open (host);
+    auto knob = 0;
+    for (const auto* name : { "tune", "waveform", "cutoff", "resonance", "env_mod", "decay_ms", "accent", "slide_ms", "level" })
+        require (sourceOf (host.processor, name) == ControlSource::knob (knob++), juce::String (name) + " takes a knob in order");
+    require (host.peak (10) <= 0.0f, "it is silent before a note");
+
+    // The loudest sample of a low C's first 50 ms.
+    const auto strike = [&open] (juce::uint8 velocity)
+    {
+        Host fresh (Kind::instrument);
+        open (fresh);
+        fresh.send (juce::MidiMessage::noteOn (1, 36, velocity));
+        const auto left = fresh.peak (10);
+        require (fresh.buffer.getMagnitude (0, 0, blockSize) > 0.0f
+                     && std::equal (fresh.buffer.getReadPointer (0), fresh.buffer.getReadPointer (0) + blockSize,
+                                    fresh.buffer.getReadPointer (1)),
+                 "both sides play the same");
+        return left;
+    };
+    const auto plain = strike (99);
+    require (plain > 0.05f && plain < 0.5f, "a note sounds at a sane level, got " + juce::String (plain));
+    require (strike (100) > plain * 1.2f, "velocity 100 accents it");
+
+    host.send (juce::MidiMessage::noteOn (1, 36, juce::uint8 { 80 }));
+    host.peak (10);
+    host.send (juce::MidiMessage::noteOn (1, 48, juce::uint8 { 80 }));
+    host.send (juce::MidiMessage::noteOff (1, 36), 10);
+    require (host.peak (40) > 0.02f, "the note a slide leads to plays on after the first ends");
+    host.send (juce::MidiMessage::noteOff (1, 48));
+    host.peak (20);
+    require (host.peak (10) < 1.0e-4f, "its note off ends it");
+}
+
 void theExamplesOpen (const juce::File& examples)
 {
     auto playable = 0;
@@ -629,6 +667,7 @@ int main (int argc, char** argv)
         { "any size of block plays", anySizeOfBlockPlays },
         { "the callback does not allocate", theCallbackDoesNotAllocate },
         { "the editor shows every port", [&] { theEditorShowsEveryPort (pictures); } },
+        { "the TB-303 plays", [] { theTb303Plays (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches/tb303.yaml")); } },
         { "the examples open", [] { theExamplesOpen (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches")); } },
     };
     auto failures = 0;

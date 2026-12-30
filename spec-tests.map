@@ -12,6 +12,26 @@
 # whether the mapped tests still prove the AC, then re-bless with
 # scripts/check-spec-coverage --update-fingerprints.
 
+AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: A held note fades and a released one ends
+  fp 5561a36b3cf0
+  test rust:tb303_loudness_fades_while_held_and_ends_with_the_note
+
+AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: Notes have the harmonics of a TB-303
+  fp 58b6c3b144dc
+  test rust:tb303_notes_have_the_harmonics_of_a_recorded_one
+
+AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The TB-303 plays in Dandrum Patch Player
+  fp 0e45c313cfb0
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The default level does not clip
+  fp 2607210a9997
+  test rust:tb303_stays_below_full_scale_at_its_default_level
+
+AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The tuning knob moves in semitones
+  fp 178fe1676770
+  test rust:tb303_tune_knob_moves_the_pitch_in_semitones
+
 AC acceptance-examples :: Acceptance examples are staged :: First example completed before broad library
   fp 132400f99d12
   todo not yet mapped to a test
@@ -99,6 +119,22 @@ AC acceptance-examples :: TB-303 acid acceptance example drives deliberate reson
 AC acceptance-examples :: TB-303 acid acceptance example sustains an evolving filter spectrum :: Held unaccented note retains mid-decay brightness
   fp 8c5f933cabaa
   test rust:tb303_acid_held_note_retains_mid_decay_brightness
+
+AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Accented notes ignore the decay knob
+  fp 77ab86098108
+  test rust:tb303_accented_notes_ignore_the_decay_knob
+
+AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Back-to-back notes do not drop out
+  fp 934d4a2a6520
+  test rust:tb303_back_to_back_notes_do_not_drop_out
+
+AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Overlapping notes slide
+  fp 5bc922d34ba9
+  test rust:tb303_overlapping_notes_slide_and_separate_notes_do_not
+
+AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Velocity switches the accent
+  fp e65fdada1deb
+  test rust:tb303_velocity_switches_the_accent
 
 AC advanced-sampling-options :: Choke groups control overlapping drum articulations :: Closed hat cuts its open articulation
   fp c0255fa35ff5
