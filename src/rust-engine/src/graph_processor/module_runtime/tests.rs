@@ -151,6 +151,7 @@ fn every_kind() -> impl Iterator<Item = ModuleKind> {
         EnvelopeFollower,
         CurveMapper,
         Slew,
+        AccentSweep,
         Decay,
         ControlToAudio,
         CompensationDelay,

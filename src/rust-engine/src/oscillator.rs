@@ -1,9 +1,13 @@
 use std::f32::consts::TAU;
 
 use crate::builtins::{
-    PHASE_MODE_FREE, PHASE_MODE_RETRIGGER, WAVEFORM_SAW, WAVEFORM_SINE, WAVEFORM_SQUARE,
-    WAVEFORM_TRIANGLE,
+    PHASE_MODE_FREE, PHASE_MODE_RETRIGGER, WAVEFORM_CLEAN_SAW, WAVEFORM_SAW, WAVEFORM_SINE,
+    WAVEFORM_SQUARE, WAVEFORM_TRANSISTOR_SQUARE, WAVEFORM_TRIANGLE,
 };
+
+pub mod circuit;
+
+use circuit::CircuitWave;
 
 /// Reference frequency (Hz) produced by the oscillator when its `pitch` input
 /// carries a ratio of `1.0`. A drum body oscillator tunes itself by driving this
@@ -20,6 +24,10 @@ pub enum Waveform {
     Sine,
     Triangle,
     Square,
+    /// A saw whose jump makes no harmonics above hearing.
+    CleanSaw,
+    /// The square of a TB-303, which changes with the pitch.
+    TransistorSquare,
 }
 
 impl Waveform {
@@ -31,18 +39,30 @@ impl Waveform {
             WAVEFORM_SINE => Some(Self::Sine),
             WAVEFORM_TRIANGLE => Some(Self::Triangle),
             WAVEFORM_SQUARE => Some(Self::Square),
+            WAVEFORM_CLEAN_SAW => Some(Self::CleanSaw),
+            WAVEFORM_TRANSISTOR_SQUARE => Some(Self::TransistorSquare),
             _ => None,
         }
     }
 
+    /// The circuit that makes this waveform, if [`Self::sample`] cannot.
+    pub fn circuit(self) -> Option<CircuitWave> {
+        match self {
+            Self::CleanSaw => Some(CircuitWave::Saw),
+            Self::TransistorSquare => Some(CircuitWave::Square),
+            Self::Saw | Self::Sine | Self::Triangle | Self::Square => None,
+        }
+    }
+
     /// Evaluate the waveform at a normalised phase in `[0.0, 1.0)`, returning a
-    /// sample in `[-1.0, 1.0]`.
+    /// sample in `[-1.0, 1.0]`. A waveform with a [`Self::circuit`] gives its
+    /// plain counterpart.
     pub fn sample(self, phase: f32) -> f32 {
         match self {
-            Self::Saw => phase * 2.0 - 1.0,
+            Self::Saw | Self::CleanSaw => phase * 2.0 - 1.0,
             Self::Sine => (phase * TAU).sin(),
             Self::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
-            Self::Square => {
+            Self::Square | Self::TransistorSquare => {
                 if phase < 0.5 {
                     1.0
                 } else {

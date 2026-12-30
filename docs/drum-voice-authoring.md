@@ -18,7 +18,7 @@ library is built from this set alone:
 
 | Primitive        | Role in drum voices                                             |
 | ---------------- | -------------------------------------------------------------- |
-| `oscillator`     | Tuned body tone; waveform (sine/triangle/saw/square) selectable |
+| `oscillator`     | Tuned body tone; waveform (sine/triangle/saw/square, or clean_saw/transistor_square) selectable |
 | `noise`          | Snare/clap/hat noise source (global-scoped, always running)     |
 | `decay`          | One-shot exponential/linear envelopes for amp, pitch, transient |
 | `adsr`           | Gated envelope where sustain/release matter                     |

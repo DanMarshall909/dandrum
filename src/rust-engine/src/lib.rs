@@ -28,6 +28,7 @@ mod legacy_declarative_parameters_remaining_red_tests;
 #[path = "legacy_tests/engine_patch_behaviour_tests.rs"]
 mod legacy_engine_patch_behaviour_tests;
 
+mod accent_sweep;
 pub mod core;
 
 pub mod compiled_patch;
@@ -84,8 +85,8 @@ pub(crate) mod spectral;
 
 pub(crate) mod curve_mapper;
 pub(crate) mod decay;
-pub(crate) mod held_notes;
 pub(crate) mod envelope_follower;
+pub(crate) mod held_notes;
 pub(crate) mod oscillator;
 
 pub(crate) mod audio_loading;

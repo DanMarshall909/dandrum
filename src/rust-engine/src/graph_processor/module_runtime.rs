@@ -52,12 +52,12 @@
 #[cfg(test)]
 use super::modules::audio_output;
 use super::modules::{
-    adsr, audio_mixer, compensation_delay, control_mixer, control_multiply, control_to_audio,
-    convolution, curve_mapper, decay, dynamics_processor, echo, envelope_follower, event_filter,
-    feedback_delay, filter, frequency_splitter, gain, impulse, lfo, midi_input, multiply, noise,
-    note_to_control, note_to_rate, oscillator, poly, retired_delay, reverb, sample_map_player,
-    sample_player, sample_slicer, sampler, saturator, script, semitones_to_ratio, slew,
-    spectral_processor, voice_intrinsics,
+    accent_sweep, adsr, audio_mixer, compensation_delay, control_mixer, control_multiply,
+    control_to_audio, convolution, curve_mapper, decay, dynamics_processor, echo,
+    envelope_follower, event_filter, feedback_delay, filter, frequency_splitter, gain, impulse,
+    lfo, midi_input, multiply, noise, note_to_control, note_to_rate, oscillator, poly,
+    retired_delay, reverb, sample_map_player, sample_player, sample_slicer, sampler, saturator,
+    script, semitones_to_ratio, slew, spectral_processor, voice_intrinsics,
 };
 use super::realtime_graph_processor::PreparedStepExecutor;
 use super::render_plan::RenderStep;
@@ -122,6 +122,7 @@ pub(super) fn module_runtime(kind: ModuleKind) -> &'static ModuleRuntime {
         ModuleKind::Oscillator => &oscillator::RUNTIME,
         ModuleKind::Lfo => &lfo::RUNTIME,
         ModuleKind::Slew => &slew::RUNTIME,
+        ModuleKind::AccentSweep => &accent_sweep::RUNTIME,
         ModuleKind::Filter => &filter::RUNTIME,
         ModuleKind::DynamicsProcessor => &dynamics_processor::RUNTIME,
         ModuleKind::EnvelopeFollower => &envelope_follower::RUNTIME,

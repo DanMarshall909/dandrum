@@ -124,6 +124,18 @@ AC acceptance-examples :: TB-303 acid acceptance example sustains an evolving fi
   fp 8c5f933cabaa
   test rust:tb303_acid_held_note_retains_mid_decay_brightness
 
+AC acceptance-examples :: The playable TB-303 follows the original's oscillator and accent circuits :: Accents in a row climb
+  fp 2971b7329d30
+  test rust:tb303_accents_in_a_row_climb_when_resonance_is_up
+
+AC acceptance-examples :: The playable TB-303 follows the original's oscillator and accent circuits :: Resonance softens the accent
+  fp 7f8fc765396c
+  test rust:tb303_velocity_switches_the_accent
+
+AC acceptance-examples :: The playable TB-303 follows the original's oscillator and accent circuits :: The square changes with pitch
+  fp bc89e9245c4b
+  test rust:tb303_square_narrows_as_the_pitch_rises
+
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Accented notes ignore the decay knob
   fp 77ab86098108
   test rust:tb303_accented_notes_ignore_the_decay_knob
@@ -457,6 +469,18 @@ AC built-in-modules :: ADSR times are milliseconds :: Zero release is silent at 
   fp 4ae0af196994
   test rust:an_adsr_with_zero_release_falls_silent_at_note_off
 
+AC built-in-modules :: Accent sweep keeps charge between accents :: Close accents climb
+  fp 4b13ba86ce7f
+  test rust:accents_close_together_climb_at_high_resonance
+
+AC built-in-modules :: Accent sweep keeps charge between accents :: Resonance softens the start
+  fp f54fdf700467
+  test rust:resonance_turns_a_sharp_accent_into_a_swell
+
+AC built-in-modules :: Accent sweep keeps charge between accents :: Small accents are blocked
+  fp 20662859a970
+  test rust:an_accent_below_the_diode_does_nothing_and_reset_empties_the_charge
+
 AC built-in-modules :: Advanced sampling primitives declare connectable registry surfaces :: Map player declares bounded voice and choke options
   fp ddc32dc06200
   test rust:sample_map_player_exposes_bounded_voices_choke_and_live_controls
@@ -578,6 +602,18 @@ AC built-in-modules :: Note-to-control returns to a held note :: Older releases 
 AC built-in-modules :: Note-to-control returns to a held note :: Releases walk back through the held notes
   fp c64d7039ab1e
   test rust:releasing_the_newest_key_returns_to_the_newest_still_held
+
+AC built-in-modules :: Oscillator offers waveforms modelled on a circuit :: High notes stay clean
+  fp 4e9615ed0197
+  test rust:circuit_waves_do_not_fold_harmonics_back_down
+
+AC built-in-modules :: Oscillator offers waveforms modelled on a circuit :: The square matches the recordings
+  fp 8bc81bff1e39
+  test rust:circuit_square_differs_from_the_saw_as_in_a_recorded_tb303
+
+AC built-in-modules :: Oscillator offers waveforms modelled on a circuit :: The square narrows with pitch
+  fp 9fb8e7b58601
+  test rust:circuit_square_narrows_as_the_pitch_rises
 
 AC built-in-modules :: Oscillator waveform support is explicit :: Oscillator waveform queried
   fp cc477f15394a

@@ -39,8 +39,8 @@ use crate::builtins::{
     SCRIPT_LANGUAGE_PARAMETER, SCRIPT_LANGUAGE_RHAI, SCRIPT_SOURCE_PARAMETER,
     SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_GATE,
     SPECTRAL_MODE_PARAMETER, SPECTRAL_MODE_PASSTHROUGH, SPECTRAL_WINDOW_HANN,
-    SPECTRAL_WINDOW_PARAMETER, STEPS_PARAMETER, WAVEFORM_PARAMETER, WAVEFORM_SAW, WAVEFORM_SINE,
-    WAVEFORM_SQUARE, WAVEFORM_TRIANGLE,
+    SPECTRAL_WINDOW_PARAMETER, STEPS_PARAMETER, WAVEFORM_CLEAN_SAW, WAVEFORM_PARAMETER,
+    WAVEFORM_SAW, WAVEFORM_SINE, WAVEFORM_SQUARE, WAVEFORM_TRANSISTOR_SQUARE, WAVEFORM_TRIANGLE,
 };
 use crate::convolution::Convolution;
 use crate::graph::SignalType;
@@ -87,6 +87,8 @@ pub const GAIN_MIN: f64 = -4.0;
 pub const GAIN_MAX: f64 = 4.0;
 /// Default of both `control_multiply` operands: the identity of a product.
 pub const CONTROL_MULTIPLY_DEFAULT_OPERAND: f64 = 1.0;
+/// What the diode of `accent_sweep` takes off its input.
+pub const ACCENT_SWEEP_THRESHOLD_DEFAULT: f64 = 0.1;
 /// Default and declared range of `semitones_to_ratio.semitones`.
 pub const SEMITONES_TO_RATIO_DEFAULT: f64 = 0.0;
 pub const SEMITONES_TO_RATIO_MIN: f64 = -128.0;
@@ -216,6 +218,8 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                     WAVEFORM_SINE,
                     WAVEFORM_TRIANGLE,
                     WAVEFORM_SQUARE,
+                    WAVEFORM_CLEAN_SAW,
+                    WAVEFORM_TRANSISTOR_SQUARE,
                 ],
             ))
             .with_static_param(enum_param(
@@ -287,6 +291,11 @@ fn builtin_definitions() -> Vec<GraphDefinition> {
                 5000.0,
                 ControlDefault::UNIT_MS,
             ))
+            .with_port(control_out(ports::VALUE)),
+        primitive(names::ACCENT_SWEEP)
+            .with_port(control_in(ports::VALUE))
+            .with_port(normalized(ports::RESONANCE, 0.0))
+            .with_port(normalized(ports::THRESHOLD, ACCENT_SWEEP_THRESHOLD_DEFAULT))
             .with_port(control_out(ports::VALUE)),
         primitive(names::LFO)
             .with_port(defaulted(ports::RATE, 1.0))

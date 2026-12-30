@@ -53,10 +53,10 @@ impl Chain {
 
 /// The two chains of one conversion between the rates.
 #[derive(Clone)]
-struct HalfBand([Chain; 2]);
+pub(crate) struct HalfBand([Chain; 2]);
 
 impl HalfBand {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self([FIRST_CHAIN, SECOND_CHAIN].map(Chain::new))
     }
 
@@ -64,7 +64,7 @@ impl HalfBand {
         self.0.each_mut().map(|chain| chain.process(sample))
     }
 
-    fn halve(&mut self, [earlier, later]: [f64; 2]) -> f64 {
+    pub(crate) fn halve(&mut self, [earlier, later]: [f64; 2]) -> f64 {
         let [first, second] = &mut self.0;
         (first.process(later) + second.process(earlier)) / 2.0
     }

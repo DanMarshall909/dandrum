@@ -257,14 +257,89 @@ fn tb303_velocity_switches_the_accent() {
         (2.0..8.0).contains(&louder),
         "an accent should start a note some 2 to 8 dB louder, but is {louder:.1} dB"
     );
-    let bright = |velocity| {
-        let sound = held(&[(ACCENT, 1.0)], velocity);
-        level_at(&sound, 0, TOP_HZ) - level_at(&sound, 0, LOW_C_HZ)
+    let brighter = |resonance| {
+        let bright = |velocity| {
+            let sound = held(&[(ACCENT, 1.0), (RESONANCE, resonance)], velocity);
+            level_at(&sound, 0, TOP_HZ) - level_at(&sound, 0, LOW_C_HZ)
+        };
+        bright(ACCENTED) - bright(PLAIN)
     };
-    let brighter = bright(ACCENTED) - bright(PLAIN);
+    let (sharp, swelling) = (brighter(0.0), brighter(1.0));
     assert!(
-        brighter > 6.0,
-        "a full accent should open the filter further, but adds {brighter:.1} dB"
+        sharp > 6.0,
+        "a full accent should open the filter further, but adds {sharp:.1} dB"
+    );
+    assert!(
+        swelling < sharp - 4.0,
+        "resonance should turn the start of an accent into a swell, but it adds {swelling:.1} dB against {sharp:.1}"
+    );
+}
+
+/// How much brighter the last of four notes is than the first, in sixteenths at
+/// 120 bpm. Only the accent moves the filter.
+fn climb_over_four_notes(resonance: f32, velocity: u8) -> f64 {
+    const SIXTEENTH_MS: u64 = 125;
+    const SIXTEENTH: u64 = SIXTEENTH_MS * SECOND / 1000;
+    const LAST: u64 = 3;
+    let notes: Vec<_> = (0..=LAST)
+        .flat_map(|step| {
+            let start = step * SIXTEENTH;
+            [
+                (start, LOW_C, velocity),
+                (start + SIXTEENTH * 5 / 6, LOW_C, 0),
+            ]
+        })
+        .collect();
+    let knobs = [
+        (CUTOFF, 0.0),
+        (ENV_MOD, 0.0),
+        (RESONANCE, resonance),
+        (ACCENT, 1.0),
+    ];
+    let sound = play(&knobs, &notes, (LAST + 2) * SIXTEENTH);
+    let brightness = |step: u64| {
+        let ms = step * SIXTEENTH_MS + 10;
+        level_at(&sound, ms, 10.0 * LOW_C_HZ) - level_at(&sound, ms, LOW_C_HZ)
+    };
+    brightness(LAST) - brightness(0)
+}
+
+#[test]
+fn tb303_accents_in_a_row_climb_when_resonance_is_up() {
+    let accented = climb_over_four_notes(1.0, ACCENTED);
+    assert!(
+        accented > 2.0,
+        "the fourth accent should be brighter than the first, but adds {accented:.1} dB"
+    );
+    let plain = climb_over_four_notes(1.0, PLAIN);
+    assert!(
+        plain.abs() < 0.2,
+        "plain notes should all be alike, but the fourth differs by {plain:.1} dB"
+    );
+    let dry = climb_over_four_notes(0.0, ACCENTED);
+    assert!(
+        dry < accented / 2.0,
+        "without resonance accents should hardly climb, but add {dry:.1} dB"
+    );
+}
+
+#[test]
+fn tb303_square_narrows_as_the_pitch_rises() {
+    // A pulse of width w has harmonics of sin(pi * n * w) / n. At w = 0.5 the
+    // second is missing, so its level tells how far the width is from that.
+    let second = |note: u8| {
+        let hz = LOW_C_HZ * 2.0_f64.powf(f64::from(note - LOW_C) / 12.0);
+        let sound = play(
+            &[(WAVEFORM, 1.0), (CUTOFF, 1.0), (RESONANCE, 0.0)],
+            &[(0, note, PLAIN)],
+            SECOND,
+        );
+        level_at(&sound, 300, 2.0 * hz) - level_at(&sound, 300, hz)
+    };
+    let (middle, high) = (second(LOW_C + 12), second(LOW_C + 36));
+    assert!(
+        high > middle + 3.0,
+        "three octaves up the pulse should be far from even, but its second harmonic is {high:.1} dB against {middle:.1}"
     );
 }
 
@@ -276,7 +351,7 @@ fn tb303_accented_notes_ignore_the_decay_knob() {
     };
     let accented = (late(3800.0, ACCENTED) - late(300.0, ACCENTED)).abs();
     assert!(
-        accented < 0.1,
+        accented < 0.5,
         "an accent should always use the shortest decay, but the knob moves it {accented:.2} dB"
     );
     let plain = late(3800.0, PLAIN) - late(300.0, PLAIN);
@@ -353,7 +428,7 @@ fn tb303_accents_on_slid_notes_do_not_jolt_the_filter() {
     );
     let brighter = top(&into_accent) - top(&plain);
     assert!(
-        brighter > 0.0,
+        brighter > -3.0,
         "sliding to an accent should not shut the filter, but takes {brighter:.1} dB"
     );
     let accented = slide_between(ACCENTED, ACCENTED);

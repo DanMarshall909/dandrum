@@ -12,6 +12,7 @@ pub use comb::{CombFilter, CombType};
 pub use diode_ladder::DiodeLadder;
 pub use moog::{AdjustedMoogLadder, MoogLadder};
 pub use one_pole::OnePoleFilter;
+pub(crate) use oversampled::HalfBand;
 pub use oversampled::Oversampled;
 
 /// Frequencies the lowest and highest `cutoff` control values ask for.

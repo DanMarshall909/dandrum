@@ -3440,6 +3440,7 @@ fn voice_intrinsics_carry_each_notes_pitch_ratio_and_velocity() {
     }
 }
 
+mod circuit_models;
 mod control_input_conventions;
 mod diode_ladder;
 mod filter_adjustments;

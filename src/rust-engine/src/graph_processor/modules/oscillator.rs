@@ -8,11 +8,14 @@ use crate::graph_processor::process_context::ProcessContext;
 use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, PreparedStepExecutor};
 use crate::graph_processor::render_plan::RenderStep;
 use crate::kernel::builtins::OSCILLATOR_PHASE_DEFAULT;
-use crate::oscillator::PhaseMode;
+use crate::oscillator::circuit::CircuitOscillator;
+use crate::oscillator::{OSCILLATOR_BASE_HZ, PhaseMode};
 
 /// `pitch` and `phase`.
 const INPUTS: usize = 2;
+const PITCH_INPUT: usize = 0;
 const PHASE_INPUT: usize = 1;
+const PITCH_DEFAULT: f32 = 1.0;
 
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_step,
@@ -37,6 +40,9 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
         phase: None,
         sample_rate: context.sample_rate,
         waveform: *waveform,
+        circuit: waveform
+            .circuit()
+            .map(|wave| CircuitOscillator::new(wave, context.sample_rate)),
         phase_mode: *phase_mode,
     })
 }
@@ -46,7 +52,18 @@ struct OscillatorStepExecutor {
     phase: Option<f32>,
     sample_rate: f32,
     waveform: crate::oscillator::Waveform,
+    /// Makes the waveforms that depend on more than the phase.
+    circuit: Option<CircuitOscillator>,
     phase_mode: PhaseMode,
+}
+
+impl OscillatorStepExecutor {
+    fn restart(&mut self) {
+        self.phase = None;
+        if let Some(circuit) = &mut self.circuit {
+            circuit.reset();
+        }
+    }
 }
 
 impl PreparedStepExecutor for OscillatorStepExecutor {
@@ -62,21 +79,33 @@ impl PreparedStepExecutor for OscillatorStepExecutor {
                 .input_sample(PHASE_INPUT, 0, OSCILLATOR_PHASE_DEFAULT as f32)
                 .rem_euclid(1.0)
         });
-        arena_processing::process_oscillator_state(
-            phase,
-            self.sample_rate,
-            self.waveform,
-            &mut process_context,
-        );
+        let Some(circuit) = &mut self.circuit else {
+            arena_processing::process_oscillator_state(
+                phase,
+                self.sample_rate,
+                self.waveform,
+                &mut process_context,
+            );
+            return;
+        };
+        for frame in 0..process_context.frames() {
+            let pitch = process_context.input_sample(PITCH_INPUT, frame, PITCH_DEFAULT);
+            let sample = circuit.next(phase, OSCILLATOR_BASE_HZ * pitch);
+            for channel in 0..process_context.output_count() {
+                process_context
+                    .set_output_sample(channel, frame, sample)
+                    .expect("oscillator output buffers are present in a supported arena step");
+            }
+        }
     }
 
     fn reset_voice(&mut self) {
         if self.phase_mode == PhaseMode::Retrigger {
-            self.phase = None;
+            self.restart();
         }
     }
 
     fn reset_all(&mut self) {
-        self.phase = None;
+        self.restart();
     }
 }

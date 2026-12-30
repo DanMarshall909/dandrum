@@ -38,6 +38,7 @@ pub enum ModuleKind {
     EnvelopeFollower,
     CurveMapper,
     Slew,
+    AccentSweep,
     Decay,
     /// Compiler-generated control→audio promotion (see `unify-graph-kernel` §2.5).
     ControlToAudio,
@@ -86,6 +87,7 @@ impl ModuleKind {
             module_types::ENVELOPE_FOLLOWER => Some(Self::EnvelopeFollower),
             module_types::CURVE_MAPPER => Some(Self::CurveMapper),
             module_types::SLEW => Some(Self::Slew),
+            module_types::ACCENT_SWEEP => Some(Self::AccentSweep),
             module_types::DECAY => Some(Self::Decay),
             module_types::CONTROL_TO_AUDIO => Some(Self::ControlToAudio),
             module_types::COMPENSATION_DELAY => Some(Self::CompensationDelay),

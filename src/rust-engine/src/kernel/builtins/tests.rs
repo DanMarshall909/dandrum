@@ -15,8 +15,8 @@ use crate::builtins::{
     PHASE_MODE_RETRIGGER, SCRIPT_LANGUAGE_PARAMETER, SCRIPT_LANGUAGE_RHAI, SCRIPT_SOURCE_PARAMETER,
     SPECTRAL_DEFAULT_FFT_SIZE, SPECTRAL_FFT_SIZE_PARAMETER, SPECTRAL_MODE_GATE,
     SPECTRAL_MODE_PARAMETER, SPECTRAL_MODE_PASSTHROUGH, SPECTRAL_WINDOW_HANN,
-    SPECTRAL_WINDOW_PARAMETER, STEPS_PARAMETER, WAVEFORM_PARAMETER, WAVEFORM_SAW, WAVEFORM_SINE,
-    WAVEFORM_SQUARE, WAVEFORM_TRIANGLE,
+    SPECTRAL_WINDOW_PARAMETER, STEPS_PARAMETER, WAVEFORM_CLEAN_SAW, WAVEFORM_PARAMETER,
+    WAVEFORM_SAW, WAVEFORM_SINE, WAVEFORM_SQUARE, WAVEFORM_TRANSISTOR_SQUARE, WAVEFORM_TRIANGLE,
 };
 use crate::convolution::Convolution;
 use crate::diagnostics::error_codes;
@@ -27,7 +27,7 @@ use crate::kernel::{
 };
 
 /// Every builtin the kernel registry must declare.
-const EXPECTED: [&str; 41] = [
+const EXPECTED: [&str; 42] = [
     names::MIDI_INPUT,
     names::OSCILLATOR,
     names::GAIN,
@@ -36,6 +36,7 @@ const EXPECTED: [&str; 41] = [
     names::CONTROL_MULTIPLY,
     names::ADSR,
     names::SLEW,
+    names::ACCENT_SWEEP,
     names::LFO,
     names::FILTER,
     names::AUDIO_DELAY_ONE_SAMPLE,
@@ -548,6 +549,8 @@ fn builtins_declare_all_non_resource_construction_parameters() {
             WAVEFORM_SINE,
             WAVEFORM_TRIANGLE,
             WAVEFORM_SQUARE,
+            WAVEFORM_CLEAN_SAW,
+            WAVEFORM_TRANSISTOR_SQUARE,
         ],
     );
     assert_enum_param(

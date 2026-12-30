@@ -1,5 +1,6 @@
 //! Built-in DSP primitives, one file each, registered in `module_runtime`.
 
+pub(super) mod accent_sweep;
 pub(super) mod adsr;
 pub(super) mod audio_mixer;
 #[cfg(test)]

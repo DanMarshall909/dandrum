@@ -39,6 +39,7 @@ pub const EVENT_FILTER: &str = "event_filter";
 pub const ENVELOPE_FOLLOWER: &str = "envelope_follower";
 pub const CURVE_MAPPER: &str = "curve_mapper";
 pub const SLEW: &str = "slew";
+pub const ACCENT_SWEEP: &str = "accent_sweep";
 pub const DECAY: &str = "decay";
 pub const POLY: &str = "poly";
 /// Compiler-injected source for `voice.note`, `voice.velocity`, and

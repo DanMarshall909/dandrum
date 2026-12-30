@@ -12,10 +12,10 @@ ports:
   - { name: tune, direction: input, signal: control, channels: 1, default: 0, min: -12, max: 12, maps_to: tune_ratio.semitones }
   - { name: waveform, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: waveform.value }
   - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.4, min: 0, max: 1, maps_to: cutoff_knob.value }
-  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.7, min: 0, max: 1, maps_to: resonance_knob.value }
+  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.7, min: 0, max: 1, maps_to: resonance_knob_position.value }
   - { name: env_mod, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: env_mod_squared.value }
   - { name: decay_ms, direction: input, signal: control, channels: 1, default: 800, min: 300, max: 3800, maps_to: knob_decay.base }
-  - { name: accent, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: accent_knob.value }
+  - { name: accent, direction: input, signal: control, channels: 1, default: 0.8, min: 0, max: 1, maps_to: accent_knob.value }
   - { name: slide_ms, direction: input, signal: control, channels: 1, default: 22, min: 1, max: 200, maps_to: slide.time_ms }
   - { name: level, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: level_knob.value }
   - { name: master, direction: output, signal: audio, channels: 1, maps_from: output.audio_out }
@@ -27,15 +27,15 @@ modules:
   - { id: tune_ratio, type: semitones_to_ratio }
   - { id: pitch, type: control_multiply }
 
-  # Saw, or a square made as the difference of two saws almost half a cycle
-  # apart. They differ in level because the square of a real one is uneven.
+  # Both waves follow the circuit of the original, so the square narrows as
+  # the pitch rises. They run on between notes, as on the original.
   - { id: waveform, type: curve_mapper, defaults: { amount: 0 } }
-  - { id: saw, type: oscillator }
-  - { id: ahead, type: oscillator, defaults: { phase: 0.466 } }
-  - { id: saw_level, type: curve_mapper, defaults: { amount: 0, scale: -0.129, offset: 0.222 } }
-  - { id: ahead_level, type: curve_mapper, defaults: { amount: 0, scale: -0.138 } }
+  - { id: saw, type: oscillator, static: { waveform: clean_saw, phase_mode: free } }
+  - { id: square, type: oscillator, static: { waveform: transistor_square, phase_mode: free } }
+  - { id: saw_level, type: curve_mapper, defaults: { amount: 0, scale: -0.222, offset: 0.222 } }
+  - { id: square_level, type: curve_mapper, defaults: { amount: 0, scale: 0.222 } }
   - { id: saw_vca, type: gain }
-  - { id: ahead_vca, type: gain }
+  - { id: square_vca, type: gain }
   - { id: wave, type: audio_mixer }
 
   # 1 for an accented note, else 0. `bias` puts the step at velocity 100.
@@ -59,10 +59,14 @@ modules:
   - { id: env_mod_lowers, type: curve_mapper, defaults: { amount: 0, scale: -0.16, offset: 0.03 } }
   - { id: env_mod_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.45, offset: 0.08 } }
   - { id: accent_squared, type: curve_mapper, static: { curve: exponential } }
-  - { id: accent_opens, type: curve_mapper, defaults: { amount: 0, scale: 0.2 } }
-  - { id: sweep_depth, type: control_mixer }
+  # The accent sweep. Turning `resonance` up makes it swell instead of snap,
+  # and climb over accents that follow each other closely.
+  - { id: accent_envelope, type: control_multiply }
+  - { id: accent_sweep, type: accent_sweep, defaults: { threshold: 0.5 } }
+  - { id: accent_opens, type: curve_mapper, defaults: { amount: 0, scale: 1.17 } }
   - { id: sweep, type: control_multiply }
   - { id: cutoff_sum, type: control_mixer }
+  - { id: resonance_knob_position, type: curve_mapper, defaults: { amount: 0 } }
   - { id: resonance_knob, type: curve_mapper, defaults: { amount: 0, scale: 0.5 } }
   - { id: filter, type: filter, static: { algorithm: diode_ladder, oversampling: 2 } }
   # The circuit after the filter thins the lowest notes.
@@ -87,15 +91,15 @@ connections:
   - { from: slide.value, to: pitch.base }
   - { from: tune_ratio.ratio, to: pitch.factor }
   - { from: pitch.value, to: saw.pitch }
-  - { from: pitch.value, to: ahead.pitch }
+  - { from: pitch.value, to: square.pitch }
   - { from: waveform.value, to: saw_level.value }
-  - { from: waveform.value, to: ahead_level.value }
+  - { from: waveform.value, to: square_level.value }
   - { from: saw.audio, to: saw_vca.audio_in }
   - { from: saw_level.value, to: saw_vca.gain }
-  - { from: ahead.audio, to: ahead_vca.audio_in }
-  - { from: ahead_level.value, to: ahead_vca.gain }
+  - { from: square.audio, to: square_vca.audio_in }
+  - { from: square_level.value, to: square_vca.gain }
   - { from: saw_vca.audio_out, to: wave.inputs }
-  - { from: ahead_vca.audio_out, to: wave.inputs }
+  - { from: square_vca.audio_out, to: wave.inputs }
 
   - { from: note.velocity, to: is_accent.value }
   - { from: is_accent.value, to: accented.value }
@@ -113,15 +117,19 @@ connections:
   - { from: env_mod_squared.value, to: env_mod_lowers.value }
   - { from: env_mod_squared.value, to: env_mod_depth.value }
   - { from: accent_amount.value, to: accent_squared.value }
-  - { from: env_mod_depth.value, to: sweep_depth.inputs }
-  - { from: accent_squared.value, to: accent_opens.value }
-  - { from: accent_opens.value, to: sweep_depth.inputs }
+  - { from: envelope.value, to: accent_envelope.base }
+  - { from: accent_amount.value, to: accent_envelope.factor }
+  - { from: accent_envelope.value, to: accent_sweep.value }
+  - { from: resonance_knob_position.value, to: accent_sweep.resonance }
+  - { from: accent_sweep.value, to: accent_opens.value }
+  - { from: accent_opens.value, to: cutoff_sum.inputs }
   - { from: envelope.value, to: sweep.base }
-  - { from: sweep_depth.sum, to: sweep.factor }
+  - { from: env_mod_depth.value, to: sweep.factor }
   - { from: cutoff_knob.value, to: cutoff_sum.inputs }
   - { from: env_mod_lowers.value, to: cutoff_sum.inputs }
   - { from: sweep.value, to: cutoff_sum.inputs }
   - { from: cutoff_sum.sum, to: filter.cutoff }
+  - { from: resonance_knob_position.value, to: resonance_knob.value }
   - { from: resonance_knob.value, to: filter.resonance }
   - { from: wave.mix, to: filter.audio_in }
   - { from: filter.audio_out, to: low_cut.audio_in }
