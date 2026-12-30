@@ -90,7 +90,8 @@ fn a_dark_note_falls_off_as_a_recorded_tb_303_does() {
 #[test]
 fn it_rings_at_its_cutoff_and_sustains_only_near_full_resonance() {
     for rate_hz in [44_100.0, 96_000.0] {
-        for cutoff_hz in [200.0, 1_000.0, 8_000.0] {
+        // Lower down, the low cut in the loop keeps it from sustaining itself.
+        for cutoff_hz in [4_000.0, 8_000.0] {
             let ring = |resonance: f64| {
                 let mut filter = tuned(cutoff_hz, resonance, rate_hz);
                 filter.process(1.0);
@@ -121,34 +122,62 @@ fn it_rings_at_its_cutoff_and_sustains_only_near_full_resonance() {
     }
 }
 
-/// Feedback alone would leave `1 / (1 + feedback)` of the lows.
+/// The gain of the circuit in dB: `1 / (s^4 + 7s^3 + 15s^2 + 10s + 1)` in a loop
+/// with a low cut of 43 Hz, and 0.165 of the feedback added to the input.
+fn circuit_response(cutoff_hz: f64, feedback: f64, hz: f64) -> f64 {
+    let times = |a: (f64, f64), b: (f64, f64)| (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
+    let w = hz / cutoff_hz * (10.0_f64 / 7.0).sqrt();
+    let ladder = (w.powi(4) - 15.0 * w * w + 1.0, 10.0 * w - 7.0 * w.powi(3));
+    let ratio = hz / 43.0;
+    let low_cut = (
+        ratio * ratio / (1.0 + ratio * ratio),
+        ratio / (1.0 + ratio * ratio),
+    );
+    let looped = times((feedback, 0.0), low_cut);
+    let below = (ladder.0 + looped.0, ladder.1 + looped.1);
+    20.0 * ((1.0 + 0.165 * feedback) / below.0.hypot(below.1)).log10()
+}
+
 #[test]
-fn resonance_takes_half_as_much_bass_as_the_feedback_would() {
-    for (resonance, expected) in [(0.0, 0.0), (0.25, -7.66), (0.5, -10.28), (0.9, -12.64)] {
-        let mut filter = tuned(1_000.0, resonance, RATE_HZ);
-        let output = (0..96_000).map(|_| filter.process(QUIET as f32)).last();
-        let level = 20.0 * (f64::from(output.unwrap_or_default()) / QUIET).log10();
-        assert!(
-            (level - expected).abs() < 0.02,
-            "because the recorded 303 loses about half the decibels: {level} dB at {resonance}"
-        );
+fn resonance_follows_the_circuit_down_to_the_bass() {
+    let full = 1.05 * (150.0 / 7.0 - 100.0 / 49.0 - 1.0);
+    for resonance in [0.25, 0.5, 0.65] {
+        for hz in [30.0, 65.0, 130.0, 500.0, 950.0] {
+            let expected = circuit_response(1_000.0, resonance * full, hz);
+            let level = response(&mut tuned(1_000.0, resonance, RATE_HZ), hz);
+            assert!(
+                (level - expected).abs() < 0.1,
+                "because the TB-303 cuts the lows of its feedback, a resonance of {resonance} \
+                 should give {expected:.2} dB at {hz} Hz, not {level:.2}"
+            );
+        }
     }
 }
 
-/// The feedback loop is exact when `output = tanh(input - feedback * output)`.
+/// The feedback loop is exact when the ladder's input is
+/// `tanh(input - feedback * low_cut(output))` on every sample.
 #[test]
-fn a_loud_constant_settles_where_the_loop_balances() {
-    let feedback = 1.05 * (150.0 / 7.0 - 100.0 / 49.0 - 1.0);
-    for input in [0.5_f64, 5.0, 100.0] {
+fn a_loud_sound_keeps_the_loop_balanced() {
+    let feedback = 0.9 * 1.05 * (150.0 / 7.0 - 100.0 / 49.0 - 1.0);
+    let slope = (std::f64::consts::PI * 43.0 / RATE_HZ).tan();
+    for level in [0.5_f64, 5.0, 100.0] {
         let mut filter = tuned(1_000.0, 0.9, RATE_HZ);
-        let output = (0..96_000).map(|_| filter.process(input as f32)).last();
-        let output = f64::from(output.unwrap_or_default());
-        let feedback: f64 = 0.9 * feedback;
-        let balance = (input * (1.0 + feedback).sqrt() - feedback * output).tanh();
-        assert!(
-            (output - balance).abs() < 1e-5,
-            "because an unsolved loop is out of tune when loud: {output}, not {balance}, for {input}"
-        );
+        let mut lows = 0.0;
+        for frame in 0..4_800 {
+            let input = (level * (TAU * 300.0 * f64::from(frame) / RATE_HZ).sin()) as f32;
+            filter.process(input);
+            let output = filter.levels[3];
+            let moved = (output - lows) * slope / (1.0 + slope);
+            let cut = output - lows - moved;
+            lows += 2.0 * moved;
+            let balance = (f64::from(input) * (1.0 + 0.165 * feedback) - feedback * cut).tanh();
+            assert!(
+                (filter.driven - balance).abs() < 1e-6,
+                "because an unsolved loop is out of tune when loud: {}, not {balance}, at frame \
+                 {frame} of level {level}",
+                filter.driven
+            );
+        }
     }
 }
 
@@ -199,7 +228,7 @@ fn a_cutoff_of_nothing_lets_nothing_through() {
 fn a_tail_fades_to_exact_silence() {
     let mut filter = tuned(1_000.0, 0.5, RATE_HZ);
     filter.process(1.0);
-    let tail = (0..96_000).map(|_| filter.process(0.0)).last();
+    let tail = (0..192_000).map(|_| filter.process(0.0)).last();
     assert_eq!(tail, Some(0.0), "because the sound has long ended");
     assert_eq!(
         filter.levels, [0.0; 4],

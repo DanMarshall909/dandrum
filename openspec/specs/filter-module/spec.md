@@ -269,7 +269,7 @@ A `filter` SHALL accept a static `oversampling` of 1 or 2, with 1 as the default
 
 ### Requirement: Diode ladder filter follows the TB-303
 
-With `algorithm: diode_ladder` a `filter` SHALL be a low-pass of four stages that load each other, as in the TB-303. It SHALL solve its feedback within each sample, ring at its cutoff, and sustain itself only near full resonance. Resonance SHALL take half as many decibels from the lows as its feedback alone would. It SHALL accept `oversampling`, and SHALL refuse `adjustments` with the reason.
+With `algorithm: diode_ladder` a `filter` SHALL be a low-pass of four stages that load each other, as in the TB-303. It SHALL solve its feedback within each sample, ring at its cutoff, and sustain itself only near full resonance. A low cut of 43 Hz SHALL act on its feedback, and 0.165 of the feedback SHALL be added to its gain, as the original's coupling capacitors and amplifier do. It SHALL accept `oversampling`, and SHALL refuse `adjustments` with the reason.
 
 #### Scenario: The diode ladder steepens gradually
 
@@ -283,13 +283,13 @@ With `algorithm: diode_ladder` a `filter` SHALL be a low-pass of four stages tha
 
 #### Scenario: The diode ladder rings at its cutoff
 
-- **WHEN** an impulse passes a diode ladder at 200 Hz, 1 kHz or 8 kHz, at 44.1 or 96 kHz
+- **WHEN** an impulse passes a diode ladder at 4 kHz or 8 kHz, at 44.1 or 96 kHz
 - **THEN** it SHALL sustain a tone within 1.5 % of the cutoff at a `resonance` of 1, and die away at 0.9
 
-#### Scenario: Diode ladder resonance keeps half of the bass
+#### Scenario: Diode ladder resonance follows the circuit into the bass
 
-- **WHEN** a quiet constant passes a diode ladder with `resonance` at 0, 0.25, 0.5 or 0.9
-- **THEN** it SHALL be 0, 7.7, 10.3 or 12.6 dB down
+- **WHEN** quiet sines from 30 to 950 Hz pass a diode ladder at 1 kHz with `resonance` at 0.25, 0.5 or 0.65
+- **THEN** each SHALL be within 0.1 dB of the response of the ladder, its feedback, the low cut and the added gain
 
 #### Scenario: A diode ladder stays bounded
 

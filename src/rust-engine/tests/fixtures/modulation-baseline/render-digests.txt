@@ -157,9 +157,9 @@ examples/patches/synthetic-snare.yaml	controls-max	left[0] hash=0def5674b3142679
 examples/patches/tb303-acid.yaml	defaults	master[0] hash=338791b9202bff85 min=-0.358362 max=0.206554 sum=19.887119; master[1] hash=338791b9202bff85 min=-0.358362 max=0.206554 sum=19.887119
 examples/patches/tb303-acid.yaml	controls-min	master[0] hash=947b58db5720612b min=-0.056474 max=0.007800 sum=-82.623894; master[1] hash=947b58db5720612b min=-0.056474 max=0.007800 sum=-82.623894
 examples/patches/tb303-acid.yaml	controls-max	master[0] hash=e0dea87f2a02bcde min=-0.197160 max=0.195564 sum=-5.585170; master[1] hash=e0dea87f2a02bcde min=-0.197160 max=0.195564 sum=-5.585170
-examples/patches/tb303.yaml	defaults	master[0] hash=acb3e24f97a17c07 min=-0.241809 max=0.062839 sum=1.266173
-examples/patches/tb303.yaml	controls-min	master[0] hash=7b40178d812321a5 min=-0.000000 max=-0.000000 sum=0.000000
-examples/patches/tb303.yaml	controls-max	master[0] hash=894c268556ec205a min=-0.272384 max=0.298553 sum=-0.844705
+examples/patches/tb303.yaml	defaults	master[0] hash=b3742024215c7b4d min=-0.214799 max=0.049951 sum=3.670440
+examples/patches/tb303.yaml	controls-min	master[0] hash=4baf7eb18ea75fa5 min=-0.000000 max=-0.000000 sum=0.000000
+examples/patches/tb303.yaml	controls-max	master[0] hash=955e01b72a24569f min=-0.204352 max=0.242414 sum=-2.623343
 spikes/filter-ui/filter.yaml	defaults	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-min	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622
 spikes/filter-ui/filter.yaml	controls-max	master[0] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622; master[1] hash=839c64666669c4bf min=-0.611129 max=0.433259 sum=4.782622

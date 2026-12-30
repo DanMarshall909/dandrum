@@ -12,6 +12,7 @@ pub(super) mod control_to_audio;
 pub(super) mod convolution;
 pub(super) mod curve_mapper;
 pub(super) mod decay;
+pub(super) mod drift;
 pub(super) mod dynamics_processor;
 pub(super) mod echo;
 pub(super) mod envelope_follower;

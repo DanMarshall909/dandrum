@@ -10,6 +10,7 @@
 
 strict src/rust-engine/src/held_notes.rs
 strict src/rust-engine/src/accent_sweep.rs
+strict src/rust-engine/src/drift.rs
 strict src/rust-engine/src/oscillator/circuit.rs
 strict src/rust-engine/src/voice_allocator.rs
 strict src/rust-engine/src/render_settings.rs
@@ -28,6 +29,7 @@ strict src/rust-engine/src/graph_processor/modules/oscillator.rs
 strict src/rust-engine/src/graph_processor/modules/lfo.rs
 strict src/rust-engine/src/graph_processor/modules/slew.rs
 strict src/rust-engine/src/graph_processor/modules/accent_sweep.rs
+strict src/rust-engine/src/graph_processor/modules/drift.rs
 strict src/rust-engine/src/graph_processor/modules/filter.rs
 strict src/rust-engine/src/filter/adjustment.rs
 strict src/rust-engine/src/filter/diode_ladder.rs

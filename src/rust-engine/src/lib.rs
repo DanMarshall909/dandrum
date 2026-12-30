@@ -30,6 +30,7 @@ mod legacy_engine_patch_behaviour_tests;
 
 mod accent_sweep;
 pub mod core;
+mod drift;
 
 pub mod compiled_patch;
 

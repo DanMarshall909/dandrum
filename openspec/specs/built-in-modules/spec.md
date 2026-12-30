@@ -307,6 +307,30 @@ When `time_ms` of a `decay` changes while it falls, the envelope SHALL carry on 
 - **WHEN** either waveform plays at 1244.5 Hz and a sample rate of 48 kHz
 - **THEN** anything between its harmonics below 10 kHz SHALL be at least 60 dB below the note
 
+### Requirement: Drift wanders slowly at random
+
+`drift` SHALL give a smooth random control value from -1 to 1 that heads for `rate` new values a second, or holds one at a `rate` of 0. Its static `seed` and its `variant`, rounded to a whole number, SHALL each pick another wander. The same settings SHALL always give the same values, and a new voice and a reset SHALL start over.
+
+#### Scenario: Drift is smooth and uses its range
+
+- **WHEN** `drift` runs through many values
+- **THEN** it SHALL reach beyond 0.95 both ways, stay within 1, average about 0, and never jump
+
+#### Scenario: Drift follows its rate
+
+- **WHEN** `rate` is 0, 0.3 or 20
+- **THEN** the value SHALL hold still, move slowly, or move at least five times further
+
+#### Scenario: Seed and variant pick the wander
+
+- **WHEN** two `drift` modules differ in `seed` or `variant`
+- **THEN** their values SHALL be unrelated, and equal settings SHALL give equal values
+
+#### Scenario: Drift starts over
+
+- **WHEN** a voice is stolen or reset
+- **THEN** its `drift` SHALL start from the beginning
+
 ### Requirement: Accent sweep keeps charge between accents
 
 `accent_sweep` SHALL pass its `value` less `threshold` through the accent circuit of a TB-303. At `resonance` 0 its output SHALL follow an accent at once. At `resonance` 1 it SHALL swell and lag, and each of several close accents SHALL start from the charge the last one left. A new voice and a reset SHALL start without charge.

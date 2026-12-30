@@ -27,7 +27,7 @@ use crate::kernel::{
 };
 
 /// Every builtin the kernel registry must declare.
-const EXPECTED: [&str; 42] = [
+const EXPECTED: [&str; 43] = [
     names::MIDI_INPUT,
     names::OSCILLATOR,
     names::GAIN,
@@ -37,6 +37,7 @@ const EXPECTED: [&str; 42] = [
     names::ADSR,
     names::SLEW,
     names::ACCENT_SWEEP,
+    names::DRIFT,
     names::LFO,
     names::FILTER,
     names::AUDIO_DELAY_ONE_SAMPLE,

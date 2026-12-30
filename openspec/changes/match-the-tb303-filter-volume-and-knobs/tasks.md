@@ -1,0 +1,7 @@
+- [x] 1.1 [frontier] Fit the filter's circuit, the knobs and the accent to the recordings.
+- [x] 1.2 [frontier] The diode ladder's feedback and gain, tests first.
+- [x] 1.3 [standard] `drift`, tests first.
+- [x] 1.4 [standard] The patch, its tests, specs, guide and scenario map.
+- [ ] 1.5 cargo test, clippy, coverage gate, spec coverage, CMake build and CTest.
+- [ ] 1.6 Independent completion review PASS.
+- [ ] 1.7 Comparison clips; owner listens and accepts; push; reinstall the Patch Player; update #62.

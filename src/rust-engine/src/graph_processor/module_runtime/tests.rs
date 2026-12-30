@@ -9,6 +9,7 @@ use crate::sample::PreparedSamplerAssets;
 /// Registered kinds whose `bind` reads compiled construction data.
 const CONSTRUCTION_DEPENDENT_KINDS: &[ModuleKind] = &[
     ModuleKind::Noise,
+    ModuleKind::Drift,
     ModuleKind::CurveMapper,
     ModuleKind::CompensationDelay,
     ModuleKind::FeedbackDelay,
@@ -152,6 +153,7 @@ fn every_kind() -> impl Iterator<Item = ModuleKind> {
         CurveMapper,
         Slew,
         AccentSweep,
+        Drift,
         Decay,
         ControlToAudio,
         CompensationDelay,

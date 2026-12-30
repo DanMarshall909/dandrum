@@ -19,12 +19,16 @@ const OUTPUT: &str = "master";
 const CUTOFF: &str = "cutoff";
 const RESONANCE: &str = "resonance";
 const ENV_MOD: &str = "env_mod";
-const DECAY_MS: &str = "decay_ms";
+const DECAY: &str = "decay";
 const ACCENT: &str = "accent";
 const WAVEFORM: &str = "waveform";
 const TUNE: &str = "tune";
 const SLIDE_MS: &str = "slide_ms";
 const LEVEL: &str = "level";
+const DRIFT: &str = "drift";
+const NOISE: &str = "noise";
+const VARIATION: &str = "variation";
+const UNIT: &str = "unit";
 
 const SAMPLE_RATE_HZ: u32 = 48_000;
 const BLOCK_FRAMES: u32 = 64;
@@ -133,7 +137,8 @@ fn mismatch(ours: &[f64; HARMONICS], theirs: &[f64; HARMONICS]) -> f64 {
 
 struct Recorded {
     note: &'static str,
-    /// Cutoff, resonance, envelope modulation, decay in ms, accent, waveform.
+    /// Cutoff, resonance, envelope modulation, decay, accent and waveform, where
+    /// the knobs of the hardware stood.
     knobs: [f32; 6],
     velocity: u8,
     /// The first harmonics in dB, 100 ms and 600 ms into the note.
@@ -143,7 +148,7 @@ struct Recorded {
 const RECORDED: [Recorded; 6] = [
     Recorded {
         note: "dark saw",
-        knobs: [0.08, 0.03, 0.0, 300.0, 0.0, 0.0],
+        knobs: [0.25, 0.0, 0.0, 0.0, 0.0, 0.0],
         velocity: PLAIN,
         levels: [
             [
@@ -156,7 +161,7 @@ const RECORDED: [Recorded; 6] = [
     },
     Recorded {
         note: "saw, knobs half way",
-        knobs: [0.36, 0.5, 0.39, 898.0, 0.15, 0.0],
+        knobs: [0.5, 0.5, 0.5, 0.5, 0.5, 0.0],
         velocity: PLAIN,
         levels: [
             [
@@ -169,7 +174,7 @@ const RECORDED: [Recorded; 6] = [
     },
     Recorded {
         note: "saw, full resonance",
-        knobs: [0.36, 0.95, 0.39, 898.0, 0.15, 0.0],
+        knobs: [0.5, 1.0, 0.5, 0.5, 0.5, 0.0],
         velocity: PLAIN,
         levels: [
             [
@@ -182,7 +187,7 @@ const RECORDED: [Recorded; 6] = [
     },
     Recorded {
         note: "square, long decay",
-        knobs: [0.36, 0.5, 0.39, 2564.0, 0.15, 1.0],
+        knobs: [0.5, 0.5, 0.5, 0.75, 0.5, 1.0],
         velocity: PLAIN,
         levels: [
             [
@@ -195,7 +200,7 @@ const RECORDED: [Recorded; 6] = [
     },
     Recorded {
         note: "accented saw",
-        knobs: [0.36, 0.5, 0.39, 898.0, 0.8, 0.0],
+        knobs: [0.5, 0.5, 0.5, 0.5, 0.75, 0.0],
         velocity: ACCENTED,
         levels: [
             [
@@ -208,7 +213,7 @@ const RECORDED: [Recorded; 6] = [
     },
     Recorded {
         note: "accented square, bright",
-        knobs: [0.76, 0.97, 0.79, 3800.0, 0.8, 1.0],
+        knobs: [0.75, 0.75, 0.75, 1.0, 0.75, 1.0],
         velocity: ACCENTED,
         levels: [
             [
@@ -223,9 +228,9 @@ const RECORDED: [Recorded; 6] = [
 
 #[test]
 fn tb303_notes_have_the_harmonics_of_a_recorded_one() {
-    const LIMIT_DB: f64 = 2.5;
+    const LIMIT_DB: f64 = 2.0;
     for recorded in &RECORDED {
-        let names = [CUTOFF, RESONANCE, ENV_MOD, DECAY_MS, ACCENT, WAVEFORM];
+        let names = [CUTOFF, RESONANCE, ENV_MOD, DECAY, ACCENT, WAVEFORM];
         let knobs: Vec<_> = names.into_iter().zip(recorded.knobs).collect();
         let sound = held(&knobs, recorded.velocity);
         for (ms, theirs) in [100, 600].into_iter().zip(&recorded.levels) {
@@ -237,6 +242,112 @@ fn tb303_notes_have_the_harmonics_of_a_recorded_one() {
             );
         }
     }
+}
+
+/// How much louder an accent starts at each position of its knob. In the
+/// recordings: nothing at a quarter, then 1.3, 3.3 and 5 dB over 90 ms.
+#[test]
+fn tb303_small_accents_add_no_loudness() {
+    let louder = |accent| {
+        let level = |velocity| {
+            let knobs = [
+                (CUTOFF, 1.0),
+                (RESONANCE, 0.0),
+                (ENV_MOD, 0.0),
+                (ACCENT, accent),
+            ];
+            level_at(&held(&knobs, velocity), 20, LOW_C_HZ)
+        };
+        level(ACCENTED) - level(PLAIN)
+    };
+    for (accent, recorded, limit) in [
+        (0.25, 0.0, 0.2),
+        (0.5, 1.3, 1.0),
+        (0.75, 3.3, 1.0),
+        (1.0, 4.8, 1.0),
+    ] {
+        let ours = louder(accent);
+        assert!(
+            (ours - recorded).abs() < limit,
+            "with the accent knob at {accent} an accent should add about {recorded} dB, but adds {ours:.2}"
+        );
+    }
+}
+
+#[test]
+fn tb303_imperfections_are_off_at_0() {
+    let clean = held(&[], PLAIN);
+    for unit in [2.0, 16.0] {
+        assert_eq!(
+            clean,
+            held(&[(UNIT, unit)], PLAIN),
+            "without variation every unit should sound the same"
+        );
+    }
+    assert_eq!(
+        clean,
+        held(&[(DRIFT, 0.0), (NOISE, 0.0), (VARIATION, 0.0)], PLAIN),
+        "the imperfections should start at 0"
+    );
+}
+
+#[test]
+fn tb303_each_imperfection_can_be_turned_up() {
+    let apart = |knobs: Knobs, reference: &[f32]| {
+        let difference: Vec<f32> = held(knobs, PLAIN)
+            .iter()
+            .zip(reference)
+            .map(|(a, b)| a - b)
+            .collect();
+        decibels(rms(&difference) / rms(reference))
+    };
+    let clean = held(&[], PLAIN);
+    for name in [DRIFT, NOISE, VARIATION] {
+        let (half, full) = (apart(&[(name, 0.5)], &clean), apart(&[(name, 1.0)], &clean));
+        assert!(
+            half > -60.0 && full > half + 3.0,
+            "{name} should change the sound, and more so at 1, but differs by {half:.1} and {full:.1} dB"
+        );
+    }
+    let one = held(&[(VARIATION, 1.0), (UNIT, 1.0)], PLAIN);
+    let other = apart(&[(VARIATION, 1.0), (UNIT, 2.0)], &one);
+    assert!(
+        other > -20.0,
+        "two units should differ, but are {other:.1} dB apart"
+    );
+    assert_eq!(
+        one,
+        held(&[(VARIATION, 1.0), (UNIT, 1.0)], PLAIN),
+        "a unit should sound the same every time"
+    );
+}
+
+#[test]
+fn tb303_drift_keeps_the_note_in_tune() {
+    // Full drift moves the pitch by a quarter semitone at most, and tolerances
+    // by a fifth.
+    let sound = held(&[(DRIFT, 1.0), (VARIATION, 1.0)], PLAIN);
+    let wrong = [-1.0, 1.0].map(|semitones: f64| {
+        level_at(
+            &sound,
+            500,
+            10.0 * LOW_C_HZ * 2.0_f64.powf(semitones / 12.0),
+        )
+    });
+    let near = [-0.45, -0.3, -0.15, 0.0, 0.15, 0.3, 0.45]
+        .map(|semitones: f64| {
+            level_at(
+                &sound,
+                500,
+                10.0 * LOW_C_HZ * 2.0_f64.powf(semitones / 12.0),
+            )
+        })
+        .into_iter()
+        .fold(f64::MIN, f64::max);
+    assert!(
+        wrong.iter().all(|&level| near > level + 10.0),
+        "the note should stay within half a semitone, but has {near:.1} dB there against {wrong:.1?}"
+    );
 }
 
 #[test]
@@ -345,16 +456,16 @@ fn tb303_square_narrows_as_the_pitch_rises() {
 
 #[test]
 fn tb303_accented_notes_ignore_the_decay_knob() {
-    let late = |decay_ms, velocity| {
-        let sound = held(&[(ENV_MOD, 0.8), (DECAY_MS, decay_ms)], velocity);
+    let late = |decay, velocity| {
+        let sound = held(&[(ENV_MOD, 0.8), (DECAY, decay)], velocity);
         level_at(&sound, 300, LOW_C_HZ * 10.0) - level_at(&sound, 300, LOW_C_HZ)
     };
-    let accented = (late(3800.0, ACCENTED) - late(300.0, ACCENTED)).abs();
+    let accented = (late(1.0, ACCENTED) - late(0.0, ACCENTED)).abs();
     assert!(
         accented < 0.25,
         "an accent should always use the shortest decay, but the knob moves it {accented:.2} dB"
     );
-    let plain = late(3800.0, PLAIN) - late(300.0, PLAIN);
+    let plain = late(1.0, PLAIN) - late(0.0, PLAIN);
     assert!(
         plain > 10.0,
         "a longer decay should keep a plain note bright, but adds only {plain:.1} dB"
@@ -405,7 +516,7 @@ fn tb303_overlapping_notes_slide_and_separate_notes_do_not() {
 fn slide_between(first: u8, second: u8) -> Vec<f32> {
     const NEXT: u64 = SECOND / 8;
     play(
-        &[(RESONANCE, 0.95), (DECAY_MS, 1500.0), (ACCENT, 1.0)],
+        &[(RESONANCE, 0.75), (DECAY, 0.6), (ACCENT, 1.0)],
         &[
             (0, LOW_C, first),
             (NEXT, OCTAVE_UP, second),
@@ -520,14 +631,14 @@ fn tb303_level_knob_goes_from_silence_to_4_db_more() {
 #[test]
 fn tb303_loudness_fades_while_held_and_ends_with_the_note() {
     let sound = play(
-        &[(ENV_MOD, 0.0)],
+        &[(ENV_MOD, 0.0), (RESONANCE, 0.0)],
         &[(0, LOW_C, PLAIN), (SECOND, LOW_C, 0)],
         SECOND + SECOND / 2,
     );
     let fade = decibels(rms_at(&sound, 900) / rms_at(&sound, 400));
     assert!(
-        (-6.0..-2.0).contains(&fade),
-        "half a second should cost a held note 2 to 6 dB, as in the TB-303, but costs {fade:.1} dB"
+        (-3.5..-2.5).contains(&fade),
+        "half a second should cost a held note about 3 dB, as in the TB-303, but costs {fade:.1} dB"
     );
     let end = sound[SECOND as usize + 4800..]
         .iter()
@@ -577,7 +688,7 @@ fn tb303_stays_below_full_scale_at_its_default_level() {
             .iter()
             .fold(0.0_f32, |peak, x| peak.max(x.abs()));
         assert!(
-            (0.02..1.0).contains(&peak),
+            (0.01..1.0).contains(&peak),
             "{knobs:?} should be audible and below full scale, but peaks at {peak}"
         );
     }

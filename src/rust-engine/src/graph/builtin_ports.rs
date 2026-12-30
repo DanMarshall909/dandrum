@@ -41,6 +41,7 @@ pub const LOOP_START: &str = "loop_start";
 pub const LOOP_END: &str = "loop_end";
 pub const SIDECHAIN_IN: &str = "sidechain_in";
 pub const THRESHOLD: &str = "threshold";
+pub const VARIANT: &str = "variant";
 pub const BELOW_RATIO: &str = "below_ratio";
 pub const ABOVE_RATIO: &str = "above_ratio";
 pub const KNEE: &str = "knee";

@@ -11,6 +11,13 @@ const MAX_FEEDBACK: f64 = 1.05 * OSCILLATION_FEEDBACK;
 /// The square of the frequency of that oscillation, as a multiple of the rate
 /// at which one stage alone would respond.
 const OSCILLATION_RATE_SQUARED: f64 = 10.0 / 7.0;
+/// The coupling capacitors in the loop, as one low cut. It is a fit to 100
+/// recorded notes; the capacitors' own corners add up to 34 Hz.
+const LOOP_LOW_CUT_HZ: f64 = 43.0;
+/// The original also sends its feedback on to its amplifier, which gives back
+/// some of the level that feedback takes. Fitted to the same notes. The
+/// resistors of the service schematic give 0.175.
+const MAKEUP_PER_FEEDBACK: f64 = 0.165;
 /// The highest cutoff, as a part of the sample rate.
 const MAX_NORMALIZED_CUTOFF: f64 = 0.49;
 /// Far below hearing. Ends a fading tail before its numbers get slow.
@@ -22,7 +29,7 @@ const SOLVER_STEPS: usize = 12;
 /// A low-pass of four stages that load each other, as nothing isolates the
 /// diodes and capacitors of the circuit. It starts to fall earlier than a Moog
 /// ladder and steepens more gradually, and it rings at its cutoff. The feedback
-/// is solved within each sample. The input of the ladder saturates, which
+/// loses its lowest sounds, and is solved within each sample. The input of the ladder saturates, which
 /// bounds the oscillation.
 #[derive(Clone)]
 pub struct DiodeLadder {
@@ -38,9 +45,11 @@ pub struct DiodeLadder {
     /// How much of the next stage's level each stage takes on.
     shares: [f64; STAGES],
     feedback: f64,
-    /// Restores half of the decibels that feedback takes from the lows. In
-    /// recordings of a TB-303 the level falls by only about half as much.
     makeup: f64,
+    /// What the low cut in the loop takes out of the feedback.
+    loop_lows: f64,
+    /// How much of a sudden change that low cut passes on at once.
+    loop_passes: f64,
     sample_rate: f64,
 }
 
@@ -54,6 +63,8 @@ impl DiodeLadder {
             shares: [0.0; STAGES],
             feedback: 0.0,
             makeup: 1.0,
+            loop_lows: 0.0,
+            loop_passes: 1.0 / (1.0 + (std::f64::consts::PI * LOOP_LOW_CUT_HZ / sample_rate).tan()),
             sample_rate,
         };
         filter.set_cutoff_hz(1000.0);
@@ -83,12 +94,13 @@ impl DiodeLadder {
         ]
     }
 
-    /// Solves `drive = target - feedback * (held + through * tanh(drive))`. The
+    /// Solves `drive = target - feedback * low_cut(held + through * tanh(drive))`. The
     /// search starts between zero and the answer, where the curve bends such
     /// that Newton's method closes in from that side without overshooting.
     fn solve_drive(&self, target: f64, held: f64, through: f64) -> f64 {
-        let target = target - self.feedback * held;
-        let through = self.feedback * through;
+        let feedback = self.feedback * self.loop_passes;
+        let target = target - feedback * (held - self.loop_lows);
+        let through = feedback * through;
         let mut drive = target / (1.0 + through);
         for _ in 0..SOLVER_STEPS {
             let saturated = drive.tanh();
@@ -133,12 +145,18 @@ impl FilterAlgorithm for DiodeLadder {
             }
             self.levels[stage] = above;
         }
-        self.levels[STAGES - 1] as f32
+        let output = self.levels[STAGES - 1];
+        self.loop_lows += 2.0 * (1.0 - self.loop_passes) * (output - self.loop_lows);
+        if self.loop_lows.abs() < SILENCE {
+            self.loop_lows = 0.0;
+        }
+        output as f32
     }
 
     fn reset(&mut self) {
         self.levels = [0.0; STAGES];
         self.driven = 0.0;
+        self.loop_lows = 0.0;
     }
 
     fn set_cutoff(&mut self, hz: f64, _sample_rate: f64) {
@@ -147,7 +165,7 @@ impl FilterAlgorithm for DiodeLadder {
 
     fn set_resonance(&mut self, resonance: f64) {
         self.feedback = resonance.clamp(0.0, 1.0) * MAX_FEEDBACK;
-        self.makeup = (1.0 + self.feedback).sqrt();
+        self.makeup = 1.0 + MAKEUP_PER_FEEDBACK * self.feedback;
     }
 }
 

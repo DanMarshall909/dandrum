@@ -97,6 +97,8 @@ pub const SPECTRAL_WINDOW_PARAMETER: &str = "window";
 pub const SPECTRAL_WINDOW_HANN: &str = "hann";
 pub const NOISE_SEED_PARAMETER: &str = "seed";
 pub const NOISE_DEFAULT_SEED: u32 = 0;
+pub const DRIFT_SEED_PARAMETER: &str = "seed";
+pub const DRIFT_DEFAULT_SEED: u32 = 0;
 
 #[cfg(test)]
 impl ParameterMetadata {

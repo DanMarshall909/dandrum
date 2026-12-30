@@ -601,7 +601,8 @@ void theTb303Plays (const juce::File& patch)
     Host host (Kind::instrument);
     open (host);
     auto knob = 0;
-    for (const auto* name : { "tune", "waveform", "cutoff", "resonance", "env_mod", "decay_ms", "accent", "slide_ms", "level" })
+    for (const auto* name : { "tune", "waveform", "cutoff", "resonance", "env_mod", "decay", "accent", "slide_ms", "level",
+                              "drift", "noise", "variation", "unit" })
         require (sourceOf (host.processor, name) == ControlSource::knob (knob++), juce::String (name) + " takes a knob in order");
     require (host.peak (10) <= 0.0f, "it is silent before a note");
 

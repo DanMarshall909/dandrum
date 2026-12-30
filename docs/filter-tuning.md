@@ -55,7 +55,8 @@ Adjustments at one place act in the order of the list.
   mix the filtered sound with the dry one.
 - A list takes up to eight adjustments. Only `algorithm: moog` takes one.
 - `algorithm: diode_ladder` gives the softer slope of a TB-303. It sounds darker than the Moog ladder at the same `cutoff`.
-  With resonance it loses about as much bass: 1.4 dB more at 0.25, and 1 dB less at 0.9. It takes `oversampling` but no adjustments yet.
+  With resonance it loses more bass: 4 dB more at 0.25, and about as much at 0.9. Below some 40 Hz resonance fades out,
+  so the very lowest notes come back up. Follow it with a low cut, as the original does. It takes `oversampling` but no adjustments yet.
 - To make your own named filter sound, put the filter in a `module_definitions` entry and give that the knobs you want.
 
 To find the settings that match a piece of real equipment, see [matching our sound to real hardware](filter-matching.md).

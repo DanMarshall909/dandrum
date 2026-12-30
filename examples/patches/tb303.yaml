@@ -9,23 +9,76 @@
 metadata:
   name: TB-303
 ports:
-  - { name: tune, direction: input, signal: control, channels: 1, default: 0, min: -12, max: 12, maps_to: tune_ratio.semitones }
+  - { name: tune, direction: input, signal: control, channels: 1, default: 0, min: -12, max: 12, maps_to: tune_knob.value }
   - { name: waveform, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: waveform.value }
-  - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.4, min: 0, max: 1, maps_to: cutoff_knob.value }
-  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.7, min: 0, max: 1, maps_to: resonance_knob_position.value }
-  - { name: env_mod, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: env_mod_squared.value }
-  - { name: decay_ms, direction: input, signal: control, channels: 1, default: 800, min: 300, max: 3800, maps_to: knob_decay.base }
-  - { name: accent, direction: input, signal: control, channels: 1, default: 0.8, min: 0, max: 1, maps_to: accent_knob.value }
+  - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.5, min: 0, max: 1, maps_to: cutoff_bend.value }
+  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: resonance_bend.value }
+  - { name: env_mod, direction: input, signal: control, channels: 1, default: 0.65, min: 0, max: 1, maps_to: env_mod_bend.value }
+  - { name: decay, direction: input, signal: control, channels: 1, default: 0.5, min: 0, max: 1, maps_to: decay_bend.value }
+  - { name: accent, direction: input, signal: control, channels: 1, default: 0.75, min: 0, max: 1, maps_to: accent_bend.value }
   - { name: slide_ms, direction: input, signal: control, channels: 1, default: 22, min: 1, max: 200, maps_to: slide.time_ms }
   - { name: level, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 1, maps_to: level_knob.value }
+  # Imperfections, all off at 0. `unit` picks one of 16 machines, and
+  # `variation` how far each strays from the one that was measured.
+  - { name: drift, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: drift_knob.value }
+  - { name: noise, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: noise_knob.value }
+  - { name: variation, direction: input, signal: control, channels: 1, default: 0, min: 0, max: 1, maps_to: variation_knob.value }
+  - { name: unit, direction: input, signal: control, channels: 1, default: 1, min: 1, max: 16, maps_to: unit_knob.value }
   - { name: master, direction: output, signal: audio, channels: 1, maps_from: output.audio_out }
 modules:
   - { id: midi, type: midi_input }
   # Notes. A slide keeps the gate open, so the envelopes run on.
   - { id: note, type: note_to_control }
   - { id: slide, type: slew }
+  - { id: tune_knob, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: semitones, type: control_mixer }
   - { id: tune_ratio, type: semitones_to_ratio }
   - { id: pitch, type: control_multiply }
+
+  # The knobs of the original, by position. A bend and an S-curve or two give
+  # the travel measured from the recordings.
+  - { id: cutoff_bend, type: curve_mapper, static: { curve: exponential }, defaults: { amount: 0.44 } }
+  - { id: resonance_bend, type: curve_mapper, static: { curve: exponential }, defaults: { amount: 0.16 } }
+  - { id: resonance_travel, type: curve_mapper, static: { curve: s_curve } }
+  - { id: resonance_knob, type: curve_mapper, static: { curve: s_curve } }
+  - { id: env_mod_bend, type: curve_mapper, static: { curve: exponential }, defaults: { amount: 0.87 } }
+  - { id: env_mod_knob, type: curve_mapper, static: { curve: s_curve } }
+  - { id: decay_bend, type: curve_mapper, static: { curve: exponential }, defaults: { amount: 0.93 } }
+  - { id: decay_knob, type: curve_mapper, static: { curve: s_curve }, defaults: { scale: 0.936, offset: 0.064 } }
+  - { id: accent_bend, type: curve_mapper, static: { curve: exponential }, defaults: { amount: 0.27 } }
+  - { id: accent_travel, type: curve_mapper, static: { curve: s_curve } }
+  - { id: accent_knob, type: curve_mapper, static: { curve: s_curve } }
+
+  # Imperfections. At their most, drift moves the pitch by a quarter semitone
+  # and the cutoff by a fifth of an octave.
+  - { id: drift_knob, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: pitch_wander, type: drift, static: { seed: 1 }, defaults: { rate: 0.4 } }
+  - { id: pitch_drift, type: control_multiply }
+  - { id: pitch_drift_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.25 } }
+  - { id: cutoff_wander, type: drift, static: { seed: 2 }, defaults: { rate: 0.25 } }
+  - { id: cutoff_drift, type: control_multiply }
+  - { id: cutoff_drift_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.02 } }
+  - { id: hiss, type: noise, static: { seed: 3 } }
+  - { id: noise_knob, type: curve_mapper, static: { curve: exponential }, defaults: { scale: 0.03 } }
+  - { id: hiss_vca, type: gain }
+  # Each machine has its own trimmers and part tolerances.
+  - { id: unit_knob, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: variation_knob, type: curve_mapper, defaults: { amount: 0 } }
+  - { id: unit_tune, type: drift, static: { seed: 11 }, defaults: { rate: 0 } }
+  - { id: tune_offset, type: control_multiply }
+  - { id: tune_offset_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.2 } }
+  - { id: unit_cutoff, type: drift, static: { seed: 12 }, defaults: { rate: 0 } }
+  - { id: cutoff_offset, type: control_multiply }
+  - { id: cutoff_offset_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.05 } }
+  - { id: unit_resonance, type: drift, static: { seed: 13 }, defaults: { rate: 0 } }
+  - { id: resonance_offset, type: control_multiply }
+  - { id: resonance_offset_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.05 } }
+  - { id: unit_env_mod, type: drift, static: { seed: 14 }, defaults: { rate: 0 } }
+  - { id: env_mod_offset, type: control_multiply }
+  - { id: env_mod_offset_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.05 } }
+  - { id: unit_decay, type: drift, static: { seed: 15 }, defaults: { rate: 0 } }
+  - { id: decay_offset, type: control_multiply }
+  - { id: decay_factor, type: curve_mapper, defaults: { amount: 0, scale: 0.3, offset: 1 } }
 
   # Both waves follow the circuit of the original, so the square narrows as
   # the pitch rises. They run on between notes, as on the original.
@@ -41,54 +94,60 @@ modules:
   # 1 for an accented note, else 0. `bias` puts the step at velocity 100.
   - { id: is_accent, type: curve_mapper, static: { curve: step, steps: 2 }, defaults: { bias: -0.287 } }
   - { id: accented, type: slew, defaults: { glide: 1, time_ms: 2 } }
-  - { id: accent_knob, type: curve_mapper, defaults: { amount: 0 } }
   - { id: accent_amount, type: control_multiply }
 
-  # The filter's envelope. An accent always gives it the shortest decay.
+  # The filter's envelope. An accent always gives it the shortest decay. The
+  # times are shares of the longest one.
   - { id: not_accented, type: curve_mapper, defaults: { amount: 0, scale: -1, offset: 1 } }
   - { id: knob_decay, type: control_multiply }
-  - { id: accent_decay, type: control_multiply, defaults: { factor: 300 } }
-  - { id: decay_time, type: control_mixer }
+  - { id: accent_decay, type: control_multiply, defaults: { factor: 0.068 } }
+  - { id: decay_share, type: control_mixer }
+  - { id: unit_decay_share, type: control_multiply }
+  - { id: decay_ms, type: control_multiply, defaults: { factor: 4180 } }
   - { id: envelope, type: decay }
 
   # Cutoff on the scale of `filter`: 0 is 20 Hz, and 0.1 is almost one
-  # octave. The knob spans 170 Hz to 1.55 kHz. Envelope modulation lifts the
+  # octave. The knob spans 175 Hz to 1.4 kHz. Envelope modulation lifts the
   # start of a note and lowers where it ends.
-  - { id: cutoff_knob, type: curve_mapper, defaults: { amount: 0, scale: 0.32, offset: 0.31 } }
-  - { id: env_mod_squared, type: curve_mapper, static: { curve: exponential } }
-  - { id: env_mod_lowers, type: curve_mapper, defaults: { amount: 0, scale: -0.16, offset: 0.03 } }
-  - { id: env_mod_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.45, offset: 0.08 } }
-  - { id: accent_squared, type: curve_mapper, static: { curve: exponential } }
+  - { id: cutoff_knob, type: curve_mapper, static: { curve: s_curve }, defaults: { scale: 0.313, offset: 0.316 } }
+  - { id: env_mod_lowers, type: curve_mapper, defaults: { amount: 0, scale: -0.148 } }
+  - { id: env_mod_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.434, offset: 0.073 } }
   # The accent sweep. Turning `resonance` up makes it swell instead of snap,
   # and climb over accents that follow each other closely.
   - { id: accent_envelope, type: control_multiply }
-  - { id: accent_sweep, type: accent_sweep, defaults: { threshold: 0.5 } }
-  - { id: accent_opens, type: curve_mapper, defaults: { amount: 0, scale: 1.17 } }
+  - { id: accent_sweep, type: accent_sweep, defaults: { threshold: 0.356 } }
+  - { id: accent_opens, type: curve_mapper, defaults: { amount: 0, scale: 1.1 } }
+  - { id: env_mod_sum, type: control_mixer }
   - { id: sweep, type: control_multiply }
   - { id: cutoff_sum, type: control_mixer }
-  - { id: resonance_knob_position, type: curve_mapper, defaults: { amount: 0 } }
-  - { id: resonance_knob, type: curve_mapper, defaults: { amount: 0, scale: 0.5 } }
+  - { id: resonance_depth, type: curve_mapper, defaults: { amount: 0, scale: 0.66 } }
+  - { id: resonance_sum, type: control_mixer }
   - { id: filter, type: filter, static: { algorithm: diode_ladder, oversampling: 2 } }
-  # The circuit after the filter thins the lowest notes.
-  - { id: low_cut, type: filter, static: { algorithm: biquad, mode: highpass }, defaults: { cutoff: 0.193, resonance: 0.0404 } }
+  # The capacitors on the way to the amplifier thin the lowest notes: 141 Hz.
+  - { id: low_cut, type: filter, static: { algorithm: biquad, mode: highpass }, defaults: { cutoff: 0.049, resonance: 0.0083 } }
 
   # Loudness: a slow fade that every note has, and the accent's burst on top.
+  # The burst comes through a diode, so a small accent adds nothing.
   - { id: fade, type: decay, defaults: { time_ms: 5000 } }
-  - { id: burst_depth, type: curve_mapper, defaults: { amount: 0, scale: 1.9 } }
-  - { id: burst, type: control_multiply }
+  - { id: fade_bend, type: curve_mapper, static: { curve: logarithmic }, defaults: { amount: 0.18 } }
+  - { id: burst, type: curve_mapper, static: { curve: hard_clip }, defaults: { bias: -0.105, scale: 1.92 } }
   - { id: loudness, type: control_mixer }
   # `smooth` rounds off the steps when a note or an accent starts.
   - { id: gate, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 15 } }
   - { id: gated, type: control_multiply }
   - { id: smooth, type: slew, defaults: { glide: 1, time_ms: 1.5 } }
   - { id: vca, type: gain }
-  - { id: level_knob, type: curve_mapper, defaults: { amount: 0, scale: 1.15 } }
+  - { id: level_knob, type: curve_mapper, defaults: { amount: 0, scale: 1.3 } }
   - { id: output, type: gain }
 connections:
   - { from: midi.events, to: note.events }
   - { from: note.pitch_ratio, to: slide.value }
   - { from: note.slide, to: slide.glide }
   - { from: slide.value, to: pitch.base }
+  - { from: tune_knob.value, to: semitones.inputs }
+  - { from: pitch_drift_depth.value, to: semitones.inputs }
+  - { from: tune_offset_depth.value, to: semitones.inputs }
+  - { from: semitones.sum, to: tune_ratio.semitones }
   - { from: tune_ratio.ratio, to: pitch.factor }
   - { from: pitch.value, to: saw.pitch }
   - { from: pitch.value, to: square.pitch }
@@ -103,42 +162,88 @@ connections:
 
   - { from: note.velocity, to: is_accent.value }
   - { from: is_accent.value, to: accented.value }
+  - { from: pitch_wander.value, to: pitch_drift.base }
+  - { from: drift_knob.value, to: pitch_drift.factor }
+  - { from: pitch_drift.value, to: pitch_drift_depth.value }
+  - { from: cutoff_wander.value, to: cutoff_drift.base }
+  - { from: drift_knob.value, to: cutoff_drift.factor }
+  - { from: cutoff_drift.value, to: cutoff_drift_depth.value }
+  - { from: hiss.audio, to: hiss_vca.audio_in }
+  - { from: noise_knob.value, to: hiss_vca.gain }
+  - { from: hiss_vca.audio_out, to: wave.inputs }
+  - { from: unit_knob.value, to: unit_tune.variant }
+  - { from: unit_tune.value, to: tune_offset.base }
+  - { from: variation_knob.value, to: tune_offset.factor }
+  - { from: tune_offset.value, to: tune_offset_depth.value }
+  - { from: unit_knob.value, to: unit_cutoff.variant }
+  - { from: unit_cutoff.value, to: cutoff_offset.base }
+  - { from: variation_knob.value, to: cutoff_offset.factor }
+  - { from: cutoff_offset.value, to: cutoff_offset_depth.value }
+  - { from: unit_knob.value, to: unit_resonance.variant }
+  - { from: unit_resonance.value, to: resonance_offset.base }
+  - { from: variation_knob.value, to: resonance_offset.factor }
+  - { from: resonance_offset.value, to: resonance_offset_depth.value }
+  - { from: unit_knob.value, to: unit_env_mod.variant }
+  - { from: unit_env_mod.value, to: env_mod_offset.base }
+  - { from: variation_knob.value, to: env_mod_offset.factor }
+  - { from: env_mod_offset.value, to: env_mod_offset_depth.value }
+  - { from: unit_knob.value, to: unit_decay.variant }
+  - { from: unit_decay.value, to: decay_offset.base }
+  - { from: variation_knob.value, to: decay_offset.factor }
+  - { from: decay_offset.value, to: decay_factor.value }
+
+  - { from: cutoff_bend.value, to: cutoff_knob.value }
+  - { from: resonance_bend.value, to: resonance_travel.value }
+  - { from: resonance_travel.value, to: resonance_knob.value }
+  - { from: env_mod_bend.value, to: env_mod_knob.value }
+  - { from: decay_bend.value, to: decay_knob.value }
+  - { from: accent_bend.value, to: accent_travel.value }
+  - { from: accent_travel.value, to: accent_knob.value }
+
   - { from: accented.value, to: accent_amount.base }
   - { from: accent_knob.value, to: accent_amount.factor }
 
   - { from: accented.value, to: not_accented.value }
+  - { from: decay_knob.value, to: knob_decay.base }
   - { from: not_accented.value, to: knob_decay.factor }
   - { from: accented.value, to: accent_decay.base }
-  - { from: knob_decay.value, to: decay_time.inputs }
-  - { from: accent_decay.value, to: decay_time.inputs }
-  - { from: decay_time.sum, to: envelope.time_ms }
+  - { from: knob_decay.value, to: decay_share.inputs }
+  - { from: accent_decay.value, to: decay_share.inputs }
+  - { from: decay_share.sum, to: unit_decay_share.base }
+  - { from: decay_factor.value, to: unit_decay_share.factor }
+  - { from: unit_decay_share.value, to: decay_ms.base }
+  - { from: decay_ms.value, to: envelope.time_ms }
   - { from: note.gate, to: envelope.trigger }
 
-  - { from: env_mod_squared.value, to: env_mod_lowers.value }
-  - { from: env_mod_squared.value, to: env_mod_depth.value }
-  - { from: accent_amount.value, to: accent_squared.value }
+  - { from: env_mod_knob.value, to: env_mod_lowers.value }
+  - { from: env_mod_knob.value, to: env_mod_depth.value }
   - { from: envelope.value, to: accent_envelope.base }
   - { from: accent_amount.value, to: accent_envelope.factor }
   - { from: accent_envelope.value, to: accent_sweep.value }
-  - { from: resonance_knob_position.value, to: accent_sweep.resonance }
+  - { from: resonance_knob.value, to: accent_sweep.resonance }
   - { from: accent_sweep.value, to: accent_opens.value }
   - { from: accent_opens.value, to: cutoff_sum.inputs }
   - { from: envelope.value, to: sweep.base }
-  - { from: env_mod_depth.value, to: sweep.factor }
+  - { from: env_mod_depth.value, to: env_mod_sum.inputs }
+  - { from: env_mod_offset_depth.value, to: env_mod_sum.inputs }
+  - { from: env_mod_sum.sum, to: sweep.factor }
   - { from: cutoff_knob.value, to: cutoff_sum.inputs }
   - { from: env_mod_lowers.value, to: cutoff_sum.inputs }
   - { from: sweep.value, to: cutoff_sum.inputs }
+  - { from: cutoff_drift_depth.value, to: cutoff_sum.inputs }
+  - { from: cutoff_offset_depth.value, to: cutoff_sum.inputs }
   - { from: cutoff_sum.sum, to: filter.cutoff }
-  - { from: resonance_knob_position.value, to: resonance_knob.value }
-  - { from: resonance_knob.value, to: filter.resonance }
+  - { from: resonance_knob.value, to: resonance_depth.value }
+  - { from: resonance_depth.value, to: resonance_sum.inputs }
+  - { from: resonance_offset_depth.value, to: resonance_sum.inputs }
+  - { from: resonance_sum.sum, to: filter.resonance }
   - { from: wave.mix, to: filter.audio_in }
   - { from: filter.audio_out, to: low_cut.audio_in }
 
   - { from: note.gate, to: fade.trigger }
-  - { from: accent_squared.value, to: burst_depth.value }
-  - { from: burst_depth.value, to: burst.base }
-  - { from: envelope.value, to: burst.factor }
-  - { from: fade.value, to: loudness.inputs }
+  - { from: accent_envelope.value, to: burst.value }
+  - { from: fade.value, to: fade_bend.value }
+  - { from: fade_bend.value, to: loudness.inputs }
   - { from: burst.value, to: loudness.inputs }
   - { from: low_cut.audio_out, to: vca.audio_in }
   - { from: note.gate, to: gate.gate }

@@ -13,11 +13,11 @@
 # scripts/check-spec-coverage --update-fingerprints.
 
 AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: A held note fades and a released one ends
-  fp 5561a36b3cf0
+  fp cca556be7234
   test rust:tb303_loudness_fades_while_held_and_ends_with_the_note
 
 AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: Notes have the harmonics of a TB-303
-  fp 58b6c3b144dc
+  fp 622c412ae81a
   test rust:tb303_notes_have_the_harmonics_of_a_recorded_one
 
 AC acceptance-examples :: A playable TB-303 follows the recordings of a real one :: The TB-303 plays in Dandrum Patch Player
@@ -132,12 +132,28 @@ AC acceptance-examples :: The playable TB-303 follows the original's oscillator 
   fp 7f8fc765396c
   test rust:tb303_velocity_switches_the_accent
 
+AC acceptance-examples :: The playable TB-303 follows the original's oscillator and accent circuits :: Small accents add no loudness
+  fp 50ac59efd114
+  test rust:tb303_small_accents_add_no_loudness
+
 AC acceptance-examples :: The playable TB-303 follows the original's oscillator and accent circuits :: The square changes with pitch
   fp bc89e9245c4b
   test rust:tb303_square_narrows_as_the_pitch_rises
 
+AC acceptance-examples :: The playable TB-303 has adjustable imperfections :: Imperfect notes stay in tune
+  fp 59e5249165af
+  test rust:tb303_drift_keeps_the_note_in_tune
+
+AC acceptance-examples :: The playable TB-303 has adjustable imperfections :: Imperfections are off at 0
+  fp c68dba4097d2
+  test rust:tb303_imperfections_are_off_at_0
+
+AC acceptance-examples :: The playable TB-303 has adjustable imperfections :: Imperfections can be turned up
+  fp 5abcbf7108dc
+  test rust:tb303_each_imperfection_can_be_turned_up
+
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Accented notes ignore the decay knob
-  fp a0d2d2b27140
+  fp ce8159dfce30
   test rust:tb303_accented_notes_ignore_the_decay_knob
 
 AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap :: Back-to-back notes do not drop out
@@ -546,6 +562,25 @@ AC built-in-modules :: Built-in parameter declarations are authoritative :: Unkn
 AC built-in-modules :: Decay carries on when its time changes :: A changed time keeps the level
   fp 639e7cab5b57
   test rust:a_decay_carries_on_when_its_time_changes
+
+AC built-in-modules :: Drift wanders slowly at random :: Drift follows its rate
+  fp ba365f52d53d
+  test rust:drift_moves_at_its_rate_and_a_rate_of_0_holds
+  test rust:no_step_holds_a_value_that_depends_on_the_variant
+
+AC built-in-modules :: Drift wanders slowly at random :: Drift is smooth and uses its range
+  fp e7da40c1daf5
+  test rust:it_wanders_smoothly_over_the_whole_range
+
+AC built-in-modules :: Drift wanders slowly at random :: Drift starts over
+  fp 9f437defd365
+  test rust:reset_starts_over
+  test rust:a_stolen_voice_starts_its_drift_over
+
+AC built-in-modules :: Drift wanders slowly at random :: Seed and variant pick the wander
+  fp 4fab116b7206
+  test rust:seeds_and_variants_each_wander_their_own_way
+  test rust:the_seed_and_the_variant_pick_another_wander
 
 AC built-in-modules :: Impulse generator module :: Impulse module in registry
   fp 4ad2685c4d0d
@@ -1293,21 +1328,21 @@ AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder ref
 
 AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder stays bounded
   fp c42a5b0bf4ec
-  test rust:a_loud_constant_settles_where_the_loop_balances
+  test rust:a_loud_sound_keeps_the_loop_balanced
   test rust:it_stays_bounded_while_its_settings_jump
   test rust:a_cutoff_of_nothing_lets_nothing_through
   test rust:a_tail_fades_to_exact_silence
 
-AC filter-module :: Diode ladder filter follows the TB-303 :: Diode ladder resonance keeps half of the bass
-  fp 3cbd095b8459
-  test rust:resonance_takes_half_as_much_bass_as_the_feedback_would
+AC filter-module :: Diode ladder filter follows the TB-303 :: Diode ladder resonance follows the circuit into the bass
+  fp b76884c6dc45
+  test rust:resonance_follows_the_circuit_down_to_the_bass
 
 AC filter-module :: Diode ladder filter follows the TB-303 :: The diode ladder matches a recorded TB-303 note
   fp 61813116e8b6
   test rust:a_dark_note_falls_off_as_a_recorded_tb_303_does
 
 AC filter-module :: Diode ladder filter follows the TB-303 :: The diode ladder rings at its cutoff
-  fp fe8fc37ac6d4
+  fp 1de37bea268d
   test rust:it_rings_at_its_cutoff_and_sustains_only_near_full_resonance
 
 AC filter-module :: Diode ladder filter follows the TB-303 :: The diode ladder steepens gradually
