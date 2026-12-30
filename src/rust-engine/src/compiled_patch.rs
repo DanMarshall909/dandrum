@@ -284,6 +284,7 @@ pub struct CompiledControlRange {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompiledFilterAlgorithm {
     Moog,
+    DiodeLadder,
     Biquad(BiquadMode),
     Comb(CombType),
 }
@@ -1043,6 +1044,9 @@ fn filter_construction(
             Some(crate::builtins::DYNAMICS_TOPOLOGY_FEEDFORWARD) => CombType::Feedforward,
             _ => CombType::Feedback,
         }),
+        Some(crate::builtins::FILTER_ALGORITHM_DIODE_LADDER) => {
+            CompiledFilterAlgorithm::DiodeLadder
+        }
         _ => CompiledFilterAlgorithm::Moog,
     }
 }

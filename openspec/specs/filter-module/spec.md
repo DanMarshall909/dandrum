@@ -1,13 +1,13 @@
 ## Purpose
 
-Specify the filter module with multiple algorithms (biquad, Moog ladder, comb) and algorithm-adaptive control ports.
+Specify the filter module with multiple algorithms (biquad, Moog ladder, diode ladder, comb) and algorithm-adaptive control ports.
 
 ## Requirements
 
 ### Requirement: Filter module supports multiple algorithms
 
 The system SHALL include a `filter` built-in module type with a configurable `algorithm` parameter (`biquad`, `moog`,
-`comb`). The module SHALL expose a single `audio_in` (Audio) input and `audio_out` (Audio) output. Control inputs (
+`diode_ladder`, `comb`). The module SHALL expose a single `audio_in` (Audio) input and `audio_out` (Audio) output. Control inputs (
 `cutoff`, `resonance`, `gain`) SHALL adapt their semantics to the active algorithm. The `mode` parameter is specific to
 the `biquad` algorithm.
 
@@ -235,7 +235,7 @@ A Moog filter SHALL solve its feedback within each sample through every adjustme
 
 ### Requirement: A Moog filter can run at twice the sample rate
 
-A `filter` SHALL accept a static `oversampling` of 1 or 2, with 1 as the default. At 1 the filter SHALL render as without the setting. At 2 a Moog filter, with its adjustments, SHALL run at twice the sample rate, so that its harmonics fold back less and a high `cutoff` keeps more of its slope. The conversions SHALL keep every level up to 20 kHz at 48 kHz. A setting that cannot work SHALL be refused with the reason.
+A `filter` SHALL accept a static `oversampling` of 1 or 2, with 1 as the default. At 1 the filter SHALL render as without the setting. At 2 a Moog or diode ladder, with its adjustments, SHALL run at twice the sample rate, so that its harmonics fold back less and a high `cutoff` keeps more of its slope. The conversions SHALL keep every level up to 20 kHz at 48 kHz. A setting that cannot work SHALL be refused with the reason.
 
 #### Scenario: Oversampling is off by default
 
@@ -265,6 +265,45 @@ A `filter` SHALL accept a static `oversampling` of 1 or 2, with 1 as the default
 #### Scenario: An oversampling that cannot work is refused
 
 - **WHEN** `oversampling` is neither 1 nor 2, or is 2 with another algorithm
+- **THEN** the patch SHALL be refused with the reason
+
+### Requirement: Diode ladder filter follows the TB-303
+
+With `algorithm: diode_ladder` a `filter` SHALL be a low-pass of four stages that load each other, as in the TB-303. It SHALL solve its feedback within each sample, ring at its cutoff, and sustain itself only near full resonance. Resonance SHALL take half as many decibels from the lows as its feedback alone would. It SHALL accept `oversampling`, and SHALL refuse `adjustments` with the reason.
+
+#### Scenario: The diode ladder steepens gradually
+
+- **WHEN** a quiet sine passes a diode ladder at 1 kHz without resonance, at 48 kHz
+- **THEN** it SHALL be 3.0 dB down at 100 Hz, 10.6 dB at 300 Hz, 25.3 dB at 1 kHz and 58.0 dB at 4 kHz, within 0.05 dB
+
+#### Scenario: The diode ladder matches a recorded TB-303 note
+
+- **WHEN** an ideal saw passes a diode ladder tuned to a dark note of a TB-303, and one low cut
+- **THEN** the first 12 harmonics SHALL be within 0.2 dB of the recording
+
+#### Scenario: The diode ladder rings at its cutoff
+
+- **WHEN** an impulse passes a diode ladder at 200 Hz, 1 kHz or 8 kHz, at 44.1 or 96 kHz
+- **THEN** it SHALL sustain a tone within 1.5 % of the cutoff at a `resonance` of 1, and die away at 0.9
+
+#### Scenario: Diode ladder resonance keeps half of the bass
+
+- **WHEN** a quiet constant passes a diode ladder with `resonance` at 0, 0.25, 0.5 or 0.9
+- **THEN** it SHALL be 0, 7.7, 10.3 or 12.6 dB down
+
+#### Scenario: A diode ladder stays bounded
+
+- **WHEN** the input is far too loud, or the settings of a diode ladder jump
+- **THEN** its feedback SHALL still balance, and its output SHALL stay below 4
+
+#### Scenario: A diode ladder in a patch
+
+- **WHEN** a patch sets `algorithm: diode_ladder`, with or without `oversampling: 2`
+- **THEN** it SHALL render without allocation, and a new or stolen voice SHALL start empty
+
+#### Scenario: A diode ladder refuses adjustments
+
+- **WHEN** a diode ladder has a list of `adjustments`
 - **THEN** the patch SHALL be refused with the reason
 
 ### Requirement: Comb filter produces periodic notches or peaks

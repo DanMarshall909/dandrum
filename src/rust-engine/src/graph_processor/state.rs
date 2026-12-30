@@ -582,6 +582,9 @@ impl PerModuleState {
                 let make_filter = || -> Box<dyn FilterAlgorithm> {
                     match algorithm {
                         CompiledFilterAlgorithm::Moog => Box::new(MoogLadder::new(sample_rate_f64)),
+                        CompiledFilterAlgorithm::DiodeLadder => {
+                            Box::new(crate::filter::DiodeLadder::new(sample_rate_f64))
+                        }
                         CompiledFilterAlgorithm::Biquad(bq_mode) => {
                             let norm = filter::INITIAL_BIQUAD_HZ / sample_rate_f64;
                             match bq_mode {

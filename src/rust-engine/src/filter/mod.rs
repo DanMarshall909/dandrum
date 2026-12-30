@@ -1,6 +1,7 @@
 mod adjustment;
 mod biquad;
 mod comb;
+mod diode_ladder;
 mod moog;
 mod one_pole;
 mod oversampled;
@@ -8,6 +9,7 @@ mod oversampled;
 pub use adjustment::{CutPlace, FilterAdjustment, SaturatePlace, SaturationShape};
 pub use biquad::{BiquadFilter, BiquadMode};
 pub use comb::{CombFilter, CombType};
+pub use diode_ladder::DiodeLadder;
 pub use moog::{AdjustedMoogLadder, MoogLadder};
 pub use one_pole::OnePoleFilter;
 pub use oversampled::Oversampled;

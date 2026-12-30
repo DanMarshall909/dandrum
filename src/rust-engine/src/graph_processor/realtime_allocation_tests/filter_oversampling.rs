@@ -80,7 +80,7 @@ fn an_oversampling_that_cannot_work_is_refused_with_the_reason() {
         ("oversampling: 0", "oversampling is 0, but must be 1 or 2"),
         (
             "algorithm: biquad, oversampling: 2",
-            "oversampling needs algorithm: moog, not biquad",
+            "oversampling needs algorithm: moog or diode_ladder, not biquad",
         ),
     ] {
         let message = refusal(&patch(settings));

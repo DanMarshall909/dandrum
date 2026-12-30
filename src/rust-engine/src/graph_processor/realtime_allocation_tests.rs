@@ -3441,6 +3441,7 @@ fn voice_intrinsics_carry_each_notes_pitch_ratio_and_velocity() {
 }
 
 mod control_input_conventions;
+mod diode_ladder;
 mod filter_adjustments;
 mod filter_oversampling;
 mod modulation_semantics;

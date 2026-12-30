@@ -1178,6 +1178,36 @@ AC filter-module :: Cuts act at a chosen place :: Cuts have their exact response
   fp 51206da7c988
   test rust:cuts_have_their_exact_response_at_every_place
 
+AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder in a patch
+  fp 6601417167b0
+  test rust:a_patch_can_choose_the_diode_ladder_and_oversample_it
+  test rust:a_stolen_voice_starts_its_diode_ladder_empty
+
+AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder refuses adjustments
+  fp 8935a3cab55b
+  test rust:a_diode_ladder_refuses_adjustments_with_the_reason
+
+AC filter-module :: Diode ladder filter follows the TB-303 :: A diode ladder stays bounded
+  fp 0413437f163f
+  test rust:a_loud_constant_settles_where_the_loop_balances
+  test rust:it_stays_bounded_while_its_settings_jump
+
+AC filter-module :: Diode ladder filter follows the TB-303 :: Diode ladder resonance keeps half of the bass
+  fp 3cbd095b8459
+  test rust:resonance_takes_half_as_much_bass_as_the_feedback_would
+
+AC filter-module :: Diode ladder filter follows the TB-303 :: The diode ladder matches a recorded TB-303 note
+  fp 61813116e8b6
+  test rust:a_dark_note_falls_off_as_a_recorded_tb_303_does
+
+AC filter-module :: Diode ladder filter follows the TB-303 :: The diode ladder rings at its cutoff
+  fp fe8fc37ac6d4
+  test rust:it_rings_at_its_cutoff_and_sustains_only_near_full_resonance
+
+AC filter-module :: Diode ladder filter follows the TB-303 :: The diode ladder steepens gradually
+  fp 5ba8a1991e8b
+  test rust:the_slope_starts_early_and_steepens_gradually
+
 AC filter-module :: Each adjustment adds control inputs :: A cable moves an adjustment by name
   fp d8846d401db2
   test rust:a_cable_moves_an_adjustment_by_name_within_its_range

@@ -2,8 +2,8 @@
 
 use crate::compiled_patch::{CompiledConstruction, CompiledFilterAlgorithm};
 use crate::filter::{
-    AdjustedMoogLadder, BiquadFilter, BiquadMode, CombFilter, FilterAdjustment, FilterAlgorithm,
-    MoogLadder, Oversampled,
+    AdjustedMoogLadder, BiquadFilter, BiquadMode, CombFilter, DiodeLadder, FilterAdjustment,
+    FilterAlgorithm, MoogLadder, Oversampled,
 };
 use crate::graph_processor::arena_processing;
 use crate::graph_processor::module_runtime::{ModuleBindContext, ModuleRuntime};
@@ -43,7 +43,7 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
         context.construction_mismatch()
     };
     let sample_rate = context.sample_rate as f64;
-    let moog_rate = if *oversampled {
+    let ladder_rate = if *oversampled {
         sample_rate * f64::from(Oversampled::<MoogLadder>::FACTOR)
     } else {
         sample_rate
@@ -51,14 +51,18 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
     let make_filter = || -> Box<dyn FilterAlgorithm> {
         match algorithm {
             CompiledFilterAlgorithm::Moog => match (adjustments.is_empty(), oversampled) {
-                (true, false) => Box::new(MoogLadder::new(moog_rate)),
-                (true, true) => Box::new(Oversampled::new(MoogLadder::new(moog_rate))),
-                (false, false) => Box::new(AdjustedMoogLadder::new(moog_rate, adjustments)),
+                (true, false) => Box::new(MoogLadder::new(ladder_rate)),
+                (true, true) => Box::new(Oversampled::new(MoogLadder::new(ladder_rate))),
+                (false, false) => Box::new(AdjustedMoogLadder::new(ladder_rate, adjustments)),
                 (false, true) => Box::new(Oversampled::new(AdjustedMoogLadder::new(
-                    moog_rate,
+                    ladder_rate,
                     adjustments,
                 ))),
             },
+            CompiledFilterAlgorithm::DiodeLadder if *oversampled => {
+                Box::new(Oversampled::new(DiodeLadder::new(ladder_rate)))
+            }
+            CompiledFilterAlgorithm::DiodeLadder => Box::new(DiodeLadder::new(ladder_rate)),
             CompiledFilterAlgorithm::Biquad(mode) => {
                 let norm = INITIAL_BIQUAD_HZ / sample_rate;
                 match mode {

@@ -74,6 +74,7 @@ pub const PHASE_MODE_FREE: &str = "free";
 pub const DELAY_SAMPLES_PARAMETER: &str = "delay_samples";
 pub const FILTER_ALGORITHM_PARAMETER: &str = "algorithm";
 pub const FILTER_ALGORITHM_MOOG: &str = "moog";
+pub const FILTER_ALGORITHM_DIODE_LADDER: &str = "diode_ladder";
 pub const FILTER_ALGORITHM_BIQUAD: &str = "biquad";
 pub const FILTER_ALGORITHM_COMB: &str = "comb";
 pub const FILTER_MODE_PARAMETER: &str = "mode";
@@ -467,6 +468,7 @@ fn filter_definition() -> BuiltInModuleDefinition {
                 .with_default(FILTER_ALGORITHM_MOOG)
                 .with_enum_values(vec![
                     FILTER_ALGORITHM_MOOG,
+                    FILTER_ALGORITHM_DIODE_LADDER,
                     FILTER_ALGORITHM_BIQUAD,
                     FILTER_ALGORITHM_COMB,
                 ])

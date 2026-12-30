@@ -564,6 +564,7 @@ fn builtins_declare_all_non_resource_construction_parameters() {
         FILTER_ALGORITHM_MOOG,
         &[
             FILTER_ALGORITHM_MOOG,
+            FILTER_ALGORITHM_DIODE_LADDER,
             FILTER_ALGORITHM_BIQUAD,
             FILTER_ALGORITHM_COMB,
         ],

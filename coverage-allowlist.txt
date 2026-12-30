@@ -26,6 +26,7 @@ strict src/rust-engine/src/graph_processor/modules/lfo.rs
 strict src/rust-engine/src/graph_processor/modules/slew.rs
 strict src/rust-engine/src/graph_processor/modules/filter.rs
 strict src/rust-engine/src/filter/adjustment.rs
+strict src/rust-engine/src/filter/diode_ladder.rs
 strict src/rust-engine/src/filter/moog/adjusted.rs
 strict src/rust-engine/src/filter/oversampled.rs
 strict src/rust-engine/src/graph_processor/modules/dynamics_processor.rs

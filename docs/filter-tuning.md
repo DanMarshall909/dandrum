@@ -53,7 +53,9 @@ Adjustments at one place act in the order of the list.
   `algorithm` in `static` makes them much quieter and gives high cutoffs a truer slope. It about doubles the cost.
   It also delays the sound by about 3 samples, and the very highest frequencies by more, which colours the highs if you
   mix the filtered sound with the dry one.
-- A list takes up to eight adjustments. The biquad and comb algorithms refuse one.
+- A list takes up to eight adjustments. Only `algorithm: moog` takes one.
+- `algorithm: diode_ladder` gives the softer slope of a TB-303. It sounds darker than the Moog ladder at the same `cutoff`,
+  and loses less bass with resonance. It takes `oversampling` but no adjustments yet.
 - To make your own named filter sound, put the filter in a `module_definitions` entry and give that the knobs you want.
 
 To find the settings that match a piece of real equipment, see [matching our sound to real hardware](filter-matching.md).
