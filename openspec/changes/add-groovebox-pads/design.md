@@ -16,6 +16,10 @@ compared with Pioneer's "List of MIDI Messages":
 - Knobs send 14 bits as two controller messages. BEATS knobs send relative steps (from the list, not measured).
 - The pads of decks 3 and 4 use other channels than those of decks 1 and 2 (from the list).
 
+An open mapping for Mixxx (github.com/tildearrow/mixxx-pioneer-ddj-sx2) sets pad colours with the velocity of the pad's own
+note: 0 is off, 1 to 62 go round the colour wheel from blue through green, yellow, red and magenta, and 64 is a light blue.
+There is no brightness. This is not tried on the owner's controller yet.
+
 ## Goals / Non-Goals
 
 **Goals:** the same movement always does the same thing; everything works while the loop plays; no delay added to a hit.
@@ -39,6 +43,14 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 - **The wheel plays all drums on a step**, not only the chosen one, as scrubbing does in a DAW. It also sounds while the loop plays.
 - **Sixteen steps for one turn of the wheel** to begin with, one constant, set by ear once the wheel is measured.
 - **The strength of a hit is the velocity of its step.** This gives accents without another control.
+- **Colours follow the circle of fifths, not the order of the keys.** With the order of the keys, C and C sharp would look alike
+  although they clash. In fifths, a scale of seven notes is one unbroken half of the wheel, so notes from outside it stand
+  out. The colour belongs to the note and not to its place in the scale, because the owner wants the colour to name the note.
+- **A playing pad goes dark in Synth mode**, since the pads have no brightness and another colour would be another note. The
+  running light in Steps mode does the same.
+- **Drums have no note colours.** Their note numbers only name sounds, so a colour in fifths would show relations that do not
+  exist. The modes are then easy to tell apart: Drums is dark until hit, Synth is a rainbow, and Steps is red as on a TR-909.
+- **Names beside the colours on the panel**, for players who do not see all colours.
 - **New projects start with track 1 as drums and the rest as synths.** Files without a kind have synth tracks, so that
   existing songs open unchanged.
 - **Input has a source: pads, keyboard or panel.** The app turns each device's messages into actions before they reach the
@@ -97,5 +109,5 @@ a message naming the key, as it does today for any unknown name.
 
 ## Open Questions
 
+- Whether 12 colours look different enough on the pads. The table can be tuned by eye if the order round the wheel stays.
 - Whether the cursor's blinking is clear enough beside the running light. The owner judges it on the controller.
-- Pad colours: whether the DDJ-SX2 takes a colour for each pad. If it does, the three modes get different colours.

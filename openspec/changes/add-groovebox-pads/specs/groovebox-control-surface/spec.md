@@ -51,6 +51,26 @@ In Synth mode the pads SHALL play notes of the project's scale and root on the s
 - **WHEN** the octave is raised while a pad is held
 - **THEN** the held note ends when its pad is released, and the next hit is 12 semitones higher
 
+### Requirement: Notes have colours
+
+Each of the 12 notes SHALL have its own colour, the same in every octave, scale and project. The colours SHALL go round the colour wheel in fifths, so that notes a fifth apart have neighbouring colours and notes a semitone apart have contrasting ones. In Synth mode each pad SHALL have the colour of the note it plays. The panel SHALL use the same colours for its pads, keyboard and the steps of a synth track, and SHALL also show the name of each pad's note.
+
+#### Scenario: Octaves match
+- **WHEN** Synth mode is on
+- **THEN** each upper pad has the same colour as the pad below it
+
+#### Scenario: Notes that fit and notes that clash
+- **WHEN** the colours of C, G and C sharp are compared
+- **THEN** G is one twelfth of the colour wheel from C, and C sharp is five twelfths from C
+
+#### Scenario: Another scale
+- **WHEN** the root or the scale changes
+- **THEN** each pad takes the colour of its new note, and C has the colour that it had before
+
+#### Scenario: Watching a melody
+- **WHEN** the pattern or the keyboard plays a note of a pad in Synth mode
+- **THEN** that pad goes dark while the note plays and then has its colour again
+
 ### Requirement: Steps mode
 
 In Steps mode the 16 pads SHALL be 16 steps of one drum sound on the selected drum track. A hit SHALL set an empty step, with the velocity of the hit, or clear a set one, without playing the sound at once. Other sounds on the step SHALL NOT change. Steps mode SHALL be entered and left while the loop plays, and leaving it SHALL return to the mode before it.
@@ -113,7 +133,7 @@ In Steps mode a jog wheel SHALL move a cursor step by step through the drum trac
 
 ### Requirement: Steps mode lights
 
-In Steps mode a pad SHALL be lit when its step has the chosen drum sound. The step that is playing SHALL be shown by reversing its light. While the jog wheel is touched, the pad under the cursor SHALL blink.
+In Steps mode a pad SHALL be lit, in one colour for all steps, when its step has the chosen drum sound. The step that is playing SHALL be shown by reversing its light. While the jog wheel is touched, the pad under the cursor SHALL blink.
 
 #### Scenario: Seeing a pattern
 - **WHEN** the chosen sound is on steps 1 and 5 and the loop is stopped
@@ -261,7 +281,7 @@ The eight knobs along the top of the DDJ-SX2 SHALL work the eight knobs of the s
 
 ### Requirement: DDJ-SX2 lights show what is happening
 
-The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat, Erase, and, in Drums and Synth mode, each pad while its sound plays.
+The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat and Erase. In Drums mode the pads SHALL be dark, and each SHALL light up while its sound plays.
 
 #### Scenario: A pad's sound plays
 - **WHEN** a pattern in Drums mode plays a note that belongs to a pad

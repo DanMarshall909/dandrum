@@ -9,6 +9,7 @@ mode. Today it is worked with a mouse, and every pad, button and key of a MIDI c
 - The Pioneer DDJ-SX2 is recognised and works without set-up: pads that respond to strength, knobs, transport and lights.
 - **Steps**, a third mode for drums: the pads are the 16 steps of one drum sound and light up where it plays, as on a TR-909.
   A touch strip and a jog wheel move through longer loops, and the wheel plays the steps it passes.
+- **Each note has a colour**, chosen so that notes that fit together look alike. It shows how notes relate without any theory.
 - A MIDI keyboard always plays the synth while the pads play drums, so both hands have their own instrument.
 - Note Repeat and Erase, for as long as a button is held.
 - Capture keeps what was just played without recording.
