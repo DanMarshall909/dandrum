@@ -107,33 +107,9 @@ In Steps mode the pads SHALL show one part of 16 steps of the drum track. A stri
 - **WHEN** the drum track has 16 steps and the strip is touched anywhere
 - **THEN** the pads still show steps 1 to 16
 
-### Requirement: A cursor over the steps
-
-In Steps mode a jog wheel SHALL move a cursor step by step through the drum track, and all drum sounds on a step SHALL sound as the cursor reaches it, without being recorded. Past the last step shown, the pads SHALL show the next part, and past the end of the loop the first; backwards likewise. While the wheel is touched, a knob SHALL change only the step under the cursor.
-
-#### Scenario: Hearing the steps
-- **WHEN** the cursor moves over a step with a kick and a snare and then an empty step
-- **THEN** both sounds play once at their stored velocities, and the empty step is silent
-
-#### Scenario: Into the next part
-- **WHEN** the drum track has 32 steps, the cursor is on step 16 and moves one step forward
-- **THEN** the pads show steps 17 to 32 and the cursor is on step 17
-
-#### Scenario: Around the end
-- **WHEN** the cursor is on the last step of the loop and moves one step forward
-- **THEN** it is on step 1 and the pads show steps 1 to 16
-
-#### Scenario: A fast turn
-- **WHEN** the wheel moves the cursor over several steps at once
-- **THEN** each step that it passed sounds in order, and no note is left sounding
-
-#### Scenario: A knob on one step
-- **WHEN** the wheel is touched with the cursor on step 5 and a knob is turned
-- **THEN** only step 5 has the value, and once the wheel is let go the knob works the whole track again
-
 ### Requirement: Steps mode lights
 
-In Steps mode a pad SHALL be lit, in one colour for all steps, when its step has the chosen drum sound. The step that is playing SHALL be shown by reversing its light. While the jog wheel is touched, the pad under the cursor SHALL blink.
+In Steps mode a pad SHALL be lit, in one colour for all steps, when its step has the chosen drum sound. The step that is playing SHALL be shown by reversing its light.
 
 #### Scenario: Seeing a pattern
 - **WHEN** the chosen sound is on steps 1 and 5 and the loop is stopped
@@ -248,7 +224,7 @@ A connected Pioneer DDJ-SX2 SHALL be recognised by its name, also when it is plu
 - **THEN** the pad plays without any setting being changed
 
 #### Scenario: A button without a use
-- **WHEN** a button that has no use is pressed, or a tempo slider or the left jog wheel is moved
+- **WHEN** a button that has no use is pressed, or a tempo slider or a jog wheel is moved
 - **THEN** no note is played, no knob changes and nothing is recorded
 
 #### Scenario: Unplugging it

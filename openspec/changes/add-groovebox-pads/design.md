@@ -37,11 +37,8 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 - **Each hand has half a bar.** The first half is on the right pads and the second on the left, as the owner asked. On each side the
   upper row is the first beat and the lower row the second. The core has this order as one constant, so that swapping the
   sides is one change. Drum sounds count from the lower left instead, as on an MPC.
-- **The strip jumps and the wheel steps.** The strip gives an absolute place, so the same spot is always the same part of the loop.
-  The wheel is relative and has touch, so the cursor exists only while a hand is on it. This keeps knobs honest: they
-  change one step only while the wheel is touched, using the step editing that the sequencer has.
-- **The wheel plays all drums on a step**, not only the chosen one, as scrubbing does in a DAW. It also sounds while the loop plays.
-- **Sixteen steps for one turn of the wheel** to begin with, one constant, set by ear once the wheel is measured.
+- **The strip gives an absolute place**, so the same spot is always the same part of the loop. The jog wheels are left for the
+  focus of `add-groovebox-subloops`.
 - **The strength of a hit is the velocity of its step.** This gives accents without another control.
 - **Faders and LOAD follow the printed numbers**, 3, 1, 2, 4 from left to right, because the owner knows them from DJing. Tracks 5
   to 8 have no fader. A second bank would leave the faders at places that are wrong for the other bank.
@@ -97,9 +94,8 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 | LOOP IN, either side | Erase while held |
 | PARAMETER left and right, either side | Go Back; Keep. With SHIFT: octave down and up |
 | NEEDLE SEARCH strip, either side | Steps mode: the part of the loop |
-| Right jog wheel | Steps mode: the cursor; the left one has no use yet |
 
-Except for the jog wheels, controls that exist on both sides do the same on both, so that either hand can hold while the other plays.
+Controls that exist on both sides do the same on both, so that either hand can hold while the other plays.
 
 ## Risks / Trade-offs
 
@@ -123,4 +119,3 @@ a message naming the key, as it does today for any unknown name.
 ## Open Questions
 
 - Whether 12 colours look different enough on the pads. The table can be tuned by eye if the order round the wheel stays.
-- Whether the cursor's blinking is clear enough beside the running light. The owner judges it on the controller.

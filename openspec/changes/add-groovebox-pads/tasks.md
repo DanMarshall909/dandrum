@@ -9,7 +9,7 @@
 - [ ] 2.3 [standard] The DDJ-SX2 table, strength, sensitivity, faders, and pick-up for knobs and faders. Done when the recorded fixture gives the expected actions and unused controls give none.
 - [ ] 2.4 [standard] Note Repeat and Erase. Done when their scenarios pass, with no note left sounding for any order of releases.
 - [ ] 2.5 [standard] Steps mode and the choice of drum sound. Done when their scenarios pass, including short tracks and undo.
-- [ ] 2.6 [standard] The strip and the cursor. Done when their scenarios pass, including fast turns, both directions and a loop whose length is not a multiple of 16.
+- [ ] 2.6 [standard] The strip. Done when its scenarios pass, including a loop whose length is not a multiple of 16.
 - [ ] 2.7 [standard] Capture. Done when its scenarios pass, with quantise on and off, swing, and tracks of different lengths.
 
 ## 3. App (JUCE)
