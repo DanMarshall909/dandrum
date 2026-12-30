@@ -948,32 +948,9 @@ pub(super) fn process_note_to_control(
     events: &[BlockEvent],
     frames: usize,
 ) -> ModuleOutputs {
-    let (
-        gate_active,
-        current_note,
-        current_velocity,
-        current_frequency,
-        current_pitch_ratio,
-        current_slide,
-    ) = match state {
-        PerModuleState::NoteToControl {
-            gate_active,
-            current_note,
-            current_velocity,
-            current_frequency,
-            current_pitch_ratio,
-            current_slide,
-        } => (
-            gate_active,
-            current_note,
-            current_velocity,
-            current_frequency,
-            current_pitch_ratio,
-            current_slide,
-        ),
-        _ => unreachable!(),
+    let PerModuleState::NoteToControl { notes } = state else {
+        unreachable!()
     };
-
     let mut frequency_out = vec![0.0_f32; frames];
     let mut pitch_ratio_out = vec![0.0_f32; frames];
     let mut velocity_out = vec![0.0_f32; frames];
@@ -985,51 +962,22 @@ pub(super) fn process_note_to_control(
             if event.frame_offset as usize != i {
                 continue;
             }
-            match &event.event {
-                ScriptEvent::NoteOn { note, velocity } => {
-                    let freq = midi_note_to_freq(*note);
-                    let ratio = freq / OSCILLATOR_BASE_HZ;
-                    let norm_vel = (*velocity as f32) / 127.0;
-                    // A note that starts while the previous one is still held is
-                    // a legato slide: keep the envelope gate high (no retrigger)
-                    // and flag the slide so a downstream slew glides the pitch.
-                    // A note from silence retriggers and snaps.
-                    *current_slide = *gate_active;
-                    if !*gate_active {
-                        *gate_active = true;
-                        gate_events.push(BlockEvent {
-                            frame_offset: event.frame_offset,
-                            event: ScriptEvent::NoteOn {
-                                note: *note,
-                                velocity: *velocity,
-                            },
-                        });
-                    }
-                    *current_note = Some(*note);
-                    *current_velocity = norm_vel;
-                    *current_frequency = freq;
-                    *current_pitch_ratio = ratio;
-                }
-                ScriptEvent::NoteOff { note } => {
-                    // Only the currently sounding note releases the gate; a stale
-                    // note-off from a slid-away note is ignored so legato holds.
-                    if current_note.map(|n| n == *note).unwrap_or(false) {
-                        *gate_active = false;
-                        *current_note = None;
-                        *current_slide = false;
-                        gate_events.push(BlockEvent {
-                            frame_offset: event.frame_offset,
-                            event: ScriptEvent::NoteOff { note: *note },
-                        });
-                    }
+            if notes.apply(&event.event) {
+                gate_events.push(event.clone());
+            }
+            // The reference renderer's voice allocator drops the release of a
+            // note that a newer one replaced, so release it here.
+            if let ScriptEvent::NoteOn { note: newest, .. } = event.event {
+                for note in (0..=u8::MAX).filter(|&note| note != newest) {
+                    notes.apply(&ScriptEvent::NoteOff { note });
                 }
             }
         }
-
-        frequency_out[i] = *current_frequency;
-        pitch_ratio_out[i] = *current_pitch_ratio;
-        velocity_out[i] = *current_velocity;
-        slide_out[i] = if *current_slide { 1.0 } else { 0.0 };
+        let now = notes.sounding();
+        frequency_out[i] = now.frequency;
+        pitch_ratio_out[i] = now.pitch_ratio;
+        velocity_out[i] = now.velocity;
+        slide_out[i] = f32::from(now.slide);
     }
 
     let mut outputs = ModuleOutputs::empty();
@@ -1100,8 +1048,4 @@ pub(super) fn process_script_state(
     }
 
     outputs
-}
-
-pub(super) fn midi_note_to_freq(note: u8) -> f32 {
-    440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0)
 }

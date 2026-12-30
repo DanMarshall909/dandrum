@@ -12,8 +12,7 @@
 - **Notes come from `midi_input`.** An `event` port reaches only a `poly`; wired to another module it stays silent.
 
 - **A slid accent carries on.** The hardware's envelope is a discharging capacitor, and an accent only discharges it faster.
-- **Releasing the newest key ends the sound**, even with an older key held. `note_to_control` works this way. Most mono
-  synths return to the older note, so this departs from the convention. It is raised with the owner, not decided here.
+- **Releasing the newest key returns to an older one**, as the owner chose. See `return-to-the-held-note`.
 
 ## Not modelled
 

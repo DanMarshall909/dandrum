@@ -19,6 +19,7 @@ use crate::graph::SignalType;
 use crate::graph_processor::modules::{
     dynamics_processor, envelope_follower, filter, frequency_splitter,
 };
+use crate::held_notes::HeldNotes;
 use crate::kernel::document::{SampleRegion, SampleSlice};
 use crate::oscillator::Waveform;
 use crate::reverb::Reverb;
@@ -139,12 +140,7 @@ pub(super) enum PerModuleState {
     Impulse,
     Multiply,
     NoteToControl {
-        gate_active: bool,
-        current_note: Option<u8>,
-        current_velocity: f32,
-        current_frequency: f32,
-        current_pitch_ratio: f32,
-        current_slide: bool,
+        notes: HeldNotes,
     },
     EventFilter {
         note: Option<u8>,
@@ -270,21 +266,7 @@ impl PerModuleState {
                     *state = initial_seed.wrapping_add(channel as u32);
                 }
             }
-            Self::NoteToControl {
-                gate_active,
-                current_note,
-                current_velocity,
-                current_frequency,
-                current_pitch_ratio,
-                current_slide,
-            } => {
-                *gate_active = false;
-                *current_note = None;
-                *current_velocity = 0.0;
-                *current_frequency = 0.0;
-                *current_pitch_ratio = 0.0;
-                *current_slide = false;
-            }
+            Self::NoteToControl { notes } => *notes = HeldNotes::new(),
             Self::EnvelopeFollower { detector, .. } => detector.reset(),
             Self::Decay { envelope, .. } => envelope.reset(),
             Self::Script { state, .. } => *state = ScriptModuleState::default(),
@@ -665,12 +647,7 @@ impl PerModuleState {
             ModuleKind::Impulse => PerModuleState::Impulse,
             ModuleKind::Multiply => PerModuleState::Multiply,
             ModuleKind::NoteToControl => PerModuleState::NoteToControl {
-                gate_active: false,
-                current_note: None,
-                current_velocity: 0.0,
-                current_frequency: 0.0,
-                current_pitch_ratio: 0.0,
-                current_slide: false,
+                notes: HeldNotes::new(),
             },
             ModuleKind::EventFilter => {
                 let CompiledConstruction::EventFilter { note } = construction else {

@@ -3,7 +3,7 @@
 #
 #   Accent: play a note at velocity 100 or more. Below that, velocity does nothing.
 #   Slide:  let a note overlap the next one. Notes that do not touch start afresh.
-#   Release the newest key and the sound stops, even if you hold an older one.
+#   Release it while you hold an older one, and the pitch slides back.
 #
 # docs/tb303.md tells how the numbers below were measured.
 metadata:

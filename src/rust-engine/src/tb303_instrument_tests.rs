@@ -366,6 +366,33 @@ fn tb303_accents_on_slid_notes_do_not_jolt_the_filter() {
 }
 
 #[test]
+fn tb303_releasing_a_note_returns_to_the_one_still_held() {
+    let tapped = SECOND / 4;
+    let sound = play(
+        &[],
+        &[
+            (0, LOW_C, PLAIN),
+            (tapped, OCTAVE_UP, PLAIN),
+            (2 * tapped, OCTAVE_UP, 0),
+            (3 * tapped, LOW_C, 0),
+        ],
+        SECOND,
+    );
+    let low = level_at(&sound, 640, LOW_C_HZ) - level_at(&sound, 400, LOW_C_HZ);
+    assert!(
+        low > 20.0,
+        "the held low note should sound again, but its pitch rises by only {low:.1} dB"
+    );
+    let end = sound[(3 * tapped + SECOND / 10) as usize..]
+        .iter()
+        .fold(0.0_f32, |peak, x| peak.max(x.abs()));
+    assert!(
+        end < 1.0e-6,
+        "releasing the last key should end the sound, but it peaks at {end}"
+    );
+}
+
+#[test]
 fn tb303_slide_knob_sets_the_glide() {
     const NEXT_MS: u64 = 250;
     const DEFAULT_SLIDE_MS: f32 = 22.0;

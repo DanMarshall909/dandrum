@@ -3,4 +3,4 @@
 - [x] 1.3 [standard] Guide, README, spec sync and scenario map.
 - [x] 1.4 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
 - [x] 1.5 Independent completion review PASS.
-- [ ] 1.6 Install the plugin; owner plays and accepts; push; update #62.
+- [x] 1.6 Install the plugin; owner accepts; push; update #62.

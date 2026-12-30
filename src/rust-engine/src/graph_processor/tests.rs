@@ -5018,15 +5018,9 @@ fn expected_pitch_ratio(note: u8) -> f32 {
 }
 
 fn note_to_control_holding(note: u8) -> PerModuleState {
-    let ratio = expected_pitch_ratio(note);
-    PerModuleState::NoteToControl {
-        gate_active: true,
-        current_note: Some(note),
-        current_velocity: 100.0 / 127.0,
-        current_frequency: ratio * OSCILLATOR_BASE_HZ,
-        current_pitch_ratio: ratio,
-        current_slide: false,
-    }
+    let mut notes = crate::held_notes::HeldNotes::new();
+    notes.apply(&ntc_note_on(note).event);
+    PerModuleState::NoteToControl { notes }
 }
 
 fn ntc_note_on(note: u8) -> BlockEvent {
@@ -5079,12 +5073,7 @@ fn note_to_control_snaps_and_retriggers_from_silence() {
     // A note from silence snaps instantly to pitch, triggers the gate, and does
     // not raise the slide flag.
     let mut state = PerModuleState::NoteToControl {
-        gate_active: false,
-        current_note: None,
-        current_velocity: 0.0,
-        current_frequency: 0.0,
-        current_pitch_ratio: 0.0,
-        current_slide: false,
+        notes: crate::held_notes::HeldNotes::new(),
     };
 
     let outputs = process_note_to_control(&mut state, &[ntc_note_on(60)], 64);

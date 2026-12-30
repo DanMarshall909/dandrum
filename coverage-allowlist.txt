@@ -8,6 +8,7 @@
 # Before splitting a large Rust file, add each new extracted file here as strict,
 # run scripts/check-rust-coverage, then add tests until it is fully covered.
 
+strict src/rust-engine/src/held_notes.rs
 strict src/rust-engine/src/voice_allocator.rs
 strict src/rust-engine/src/render_settings.rs
 strict src/rust-engine/src/graph_processor/module_runtime.rs

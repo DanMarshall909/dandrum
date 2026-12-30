@@ -6,6 +6,7 @@ use super::process_context::ProcessContext;
 use super::state::PerModuleState;
 use crate::compiled_patch::{SampleInterpolation, SampleSelectionMode};
 use crate::decay::DecayEnvelope;
+use crate::held_notes::HeldNotes;
 use crate::kernel::builtins::{
     ADSR_ATTACK_DEFAULT_MS, ADSR_DECAY_DEFAULT_MS, ADSR_RELEASE_DEFAULT_MS, ADSR_SUSTAIN_DEFAULT,
     FILTER_CUTOFF_DEFAULT, FILTER_GAIN_DEFAULT, FILTER_RESONANCE_DEFAULT, SATURATOR_BIAS_DEFAULT,
@@ -952,77 +953,30 @@ pub(super) fn process_note_to_control(
     events: &[BlockEvent],
     gate_output: &mut BoundedEventQueue,
 ) {
-    let PerModuleState::NoteToControl {
-        gate_active,
-        current_note,
-        current_velocity,
-        current_frequency,
-        current_pitch_ratio,
-        current_slide,
-    } = state
-    else {
+    let PerModuleState::NoteToControl { notes } = state else {
         unreachable!()
     };
-    process_note_to_control_state(
-        gate_active,
-        current_note,
-        current_velocity,
-        current_frequency,
-        current_pitch_ratio,
-        current_slide,
-        context,
-        events,
-        gate_output,
-    );
+    process_note_to_control_state(notes, context, events, gate_output);
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Shared signal kernel borrows independent prepared and reference state fields"
-)]
 pub(super) fn process_note_to_control_state(
-    gate_active: &mut bool,
-    current_note: &mut Option<u8>,
-    current_velocity: &mut f32,
-    current_frequency: &mut f32,
-    current_pitch_ratio: &mut f32,
-    current_slide: &mut bool,
+    notes: &mut HeldNotes,
     context: &mut ProcessContext<'_>,
     events: &[BlockEvent],
     gate_output: &mut BoundedEventQueue,
 ) {
     for frame in 0..context.frames() {
         for event in events {
-            if event.frame_offset as usize != frame {
-                continue;
-            }
-            match &event.event {
-                ScriptEvent::NoteOn { note, velocity } => {
-                    let frequency = super::processing::midi_note_to_freq(*note);
-                    *current_slide = *gate_active;
-                    if !*gate_active {
-                        *gate_active = true;
-                        let _ = gate_output.push_at(event.event.clone(), event.frame_offset);
-                    }
-                    *current_note = Some(*note);
-                    *current_velocity = f32::from(*velocity) / 127.0;
-                    *current_frequency = frequency;
-                    *current_pitch_ratio = frequency / OSCILLATOR_BASE_HZ;
-                }
-                ScriptEvent::NoteOff { note } if *current_note == Some(*note) => {
-                    *gate_active = false;
-                    *current_note = None;
-                    *current_slide = false;
-                    let _ = gate_output.push_at(event.event.clone(), event.frame_offset);
-                }
-                ScriptEvent::NoteOff { .. } => {}
+            if event.frame_offset as usize == frame && notes.apply(&event.event) {
+                let _ = gate_output.push_at(event.event.clone(), event.frame_offset);
             }
         }
+        let now = notes.sounding();
         for (channel, value) in [
-            *current_frequency,
-            *current_pitch_ratio,
-            *current_velocity,
-            if *current_slide { 1.0 } else { 0.0 },
+            now.frequency,
+            now.pitch_ratio,
+            now.velocity,
+            f32::from(now.slide),
         ]
         .into_iter()
         .enumerate()

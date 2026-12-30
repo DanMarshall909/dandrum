@@ -148,6 +148,10 @@ AC acceptance-examples :: The playable TB-303 is phrased by velocity and overlap
   fp a1d7ff9255b1
   test rust:tb303_velocity_switches_the_accent
 
+AC acceptance-examples :: The playable TB-303 returns to a held key :: A tapped key returns to the held one
+  fp 0379c8cbc7ea
+  test rust:tb303_releasing_a_note_returns_to_the_one_still_held
+
 AC advanced-sampling-options :: Choke groups control overlapping drum articulations :: Closed hat cuts its open articulation
   fp c0255fa35ff5
   test rust:closed_hat_cuts_open_hat_at_its_event_frame_without_choking_kick
@@ -562,6 +566,18 @@ AC built-in-modules :: Note-to-control module :: No note has played
 AC built-in-modules :: Note-to-control module :: Note-to-control module in registry
   fp 4df6a5a55526
   todo not yet mapped to a test
+
+AC built-in-modules :: Note-to-control returns to a held note :: A repeated note ends once
+  fp 686e4fb5018f
+  test rust:a_key_struck_twice_is_held_once
+
+AC built-in-modules :: Note-to-control returns to a held note :: Older releases change nothing
+  fp 611ffba17e24
+  test rust:releasing_an_older_key_changes_nothing_and_it_does_not_return
+
+AC built-in-modules :: Note-to-control returns to a held note :: Releases walk back through the held notes
+  fp c64d7039ab1e
+  test rust:releasing_the_newest_key_returns_to_the_newest_still_held
 
 AC built-in-modules :: Oscillator waveform support is explicit :: Oscillator waveform queried
   fp cc477f15394a

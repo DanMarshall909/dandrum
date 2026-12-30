@@ -5,6 +5,7 @@ use crate::graph_processor::module_runtime::{ModuleBindContext, ModuleRuntime};
 use crate::graph_processor::process_context::ProcessContext;
 use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, PreparedStepExecutor};
 use crate::graph_processor::render_plan::RenderStep;
+use crate::held_notes::HeldNotes;
 
 /// `frequency`, `pitch_ratio`, `velocity` and `slide`.
 const CONTROL_OUTPUTS: usize = 4;
@@ -29,22 +30,12 @@ fn supports_step(step: &RenderStep) -> bool {
 
 fn bind(_: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
     Box::new(NoteToControlStepExecutor {
-        gate_active: false,
-        current_note: None,
-        current_velocity: 0.0,
-        current_frequency: 0.0,
-        current_pitch_ratio: 0.0,
-        current_slide: false,
+        notes: HeldNotes::new(),
     })
 }
 
 struct NoteToControlStepExecutor {
-    gate_active: bool,
-    current_note: Option<u8>,
-    current_velocity: f32,
-    current_frequency: f32,
-    current_pitch_ratio: f32,
-    current_slide: bool,
+    notes: HeldNotes,
 }
 
 impl PreparedStepExecutor for NoteToControlStepExecutor {
@@ -60,12 +51,7 @@ impl PreparedStepExecutor for NoteToControlStepExecutor {
             context.frames,
         );
         arena_processing::process_note_to_control_state(
-            &mut self.gate_active,
-            &mut self.current_note,
-            &mut self.current_velocity,
-            &mut self.current_frequency,
-            &mut self.current_pitch_ratio,
-            &mut self.current_slide,
+            &mut self.notes,
             &mut process_context,
             input.events(),
             output,
@@ -73,11 +59,6 @@ impl PreparedStepExecutor for NoteToControlStepExecutor {
     }
 
     fn reset_voice(&mut self) {
-        self.gate_active = false;
-        self.current_note = None;
-        self.current_velocity = 0.0;
-        self.current_frequency = 0.0;
-        self.current_pitch_ratio = 0.0;
-        self.current_slide = false;
+        self.notes = HeldNotes::new();
     }
 }

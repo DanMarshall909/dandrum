@@ -2,4 +2,4 @@
 - [x] 1.2 [standard] Sync the delta spec, map its scenarios, and update the guides.
 - [x] 1.3 cargo test, clippy, coverage gate, spec-coverage, CMake build and CTest.
 - [x] 1.4 Independent completion review PASS.
-- [ ] 1.5 Comparison clips; owner listens and accepts; push; update #62.
+- [x] 1.5 Comparison clips; owner listens and accepts; push; update #62.
