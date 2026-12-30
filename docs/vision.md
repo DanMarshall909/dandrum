@@ -3,6 +3,13 @@
 This page states the goal of Dandrum in the owner's words. Plans are checked against it. It says what Dandrum is for, not
 how it is built.
 
+## The theme
+
+> "The overarching theme should always be: how does this empower the musician to create what they're after, NOT how do I
+> make this like everything else."
+
+Every choice below is judged by this first.
+
 ## The goal
 
 > "I want to provide the tools for an LLM to create tools for a musician to make music the way THEY want to do it."
