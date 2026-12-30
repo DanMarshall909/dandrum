@@ -40,6 +40,13 @@ Hardware such as the TB-303, the TR-909 and the MPC is a source of ideas. No ins
   Dandrum's work. An agent never meets them.
 - **Skills come with it.** They tell an agent how to do each job and how to check it.
 
+## Scripts
+
+Small scripts that shape notes are "desirable as an advanced feature. What I don't want is for it to be a shortcut to wider
+antipatterns."
+
+Wiring comes first, a building block second and a script last. A script is a sign that a block may be missing.
+
 ## Two tests
 
 1. **For an instrument:** can the musician do it in the middle of a phrase, without stopping the music or reading a screen?
