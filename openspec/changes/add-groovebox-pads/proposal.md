@@ -11,6 +11,8 @@ mode. Today it is worked with a mouse, and every pad, button and key of a MIDI c
   A touch strip and a jog wheel move through longer loops, and the wheel plays the steps it passes.
 - **Each note has a colour**, chosen so that notes that fit together look alike. It shows how notes relate without any theory.
 - A MIDI keyboard always plays the synth while the pads play drums, so both hands have their own instrument.
+- The four faders of the DDJ-SX2 are the volumes of tracks 1 to 4, and LOAD above each puts another instrument on its track:
+  a plugin, or a Dandrum patch without opening the Patch Player first.
 - Note Repeat and Erase, for as long as a button is held.
 - Capture keeps what was just played without recording.
 - Keep and Go Back: mark a good moment, try anything, and return to it.
@@ -33,5 +35,6 @@ mode. Today it is worked with a mouse, and every pad, button and key of a MIDI c
 - `src/groovebox-core/`: sources of input, track kinds, Note Repeat, Erase, Capture, snapshots, project format.
 - `src/groovebox/`: telling MIDI devices apart, the DDJ-SX2, its lights, the mode and new buttons on the panel.
 - A new example patch, README, `scripts/demos.json` only if the demo's description changes.
-- Not included: chopping samples, A/B morph on the crossfader, other uses of the jog wheels, channel strips, 16 Levels, Mutate, a song strip,
+- Not included: chopping samples, A/B morph on the crossfader, other uses of the jog wheels, EQ and filter on the channel strips,
+  faders for tracks 5 to 8, 16 Levels, Mutate, a song strip,
   knobs for each drum sound, and other pad controllers.

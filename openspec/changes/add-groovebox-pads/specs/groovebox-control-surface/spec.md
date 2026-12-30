@@ -248,7 +248,7 @@ A connected Pioneer DDJ-SX2 SHALL be recognised by its name, also when it is plu
 - **THEN** the pad plays without any setting being changed
 
 #### Scenario: A button without a use
-- **WHEN** a button that has no use is pressed, or a fader or the left jog wheel is moved
+- **WHEN** a button that has no use is pressed, or a tempo slider or the left jog wheel is moved
 - **THEN** no note is played, no knob changes and nothing is recorded
 
 #### Scenario: Unplugging it
@@ -279,9 +279,49 @@ The eight knobs along the top of the DDJ-SX2 SHALL work the eight knobs of the s
 - **WHEN** a track is selected whose first knob is at 100 while the controller's first knob is at 20, and it is then turned up
 - **THEN** the value stays at 100 until the controller's knob reaches it, and follows from there
 
+### Requirement: DDJ-SX2 faders are track volumes
+
+The channel faders 1 to 4 of the DDJ-SX2, by the numbers printed on it, SHALL set the volume of tracks 1 to 4. After a project opens or a volume changes in another way, a fader SHALL have no effect until it passes the current volume. The level lights beside them SHALL show how loud each track is.
+
+#### Scenario: Turning a track down
+- **WHEN** fader 2 is moved from the top to the bottom while tracks 1 and 2 play
+- **THEN** track 2 fades out, track 1 does not change, and the panel shows the new volume
+
+#### Scenario: Opening a project
+- **WHEN** a project opens with track 1 at half volume while fader 1 is at the top
+- **THEN** the volume stays at half until the fader reaches it
+
+### Requirement: Load an instrument by hand
+
+LOAD on a track SHALL select the track and show a list of instruments: the instrument plugins that were found, and the Dandrum patches in the patch folders. The selector SHALL move through the list, and pressing it SHALL put the chosen instrument on the track. The list SHALL stay open, so that others can be tried, until LOAD is pressed again. The same SHALL work with the mouse on the panel.
+
+#### Scenario: Trying instruments
+- **WHEN** LOAD is pressed for track 2, the selector is turned to an instrument and pressed, and a pad is hit
+- **THEN** the pad plays that instrument on track 2, and the list is still open
+
+#### Scenario: Loading while the loop plays
+- **WHEN** an instrument is loaded while the loop plays
+- **THEN** the other tracks play on without a gap, and the old instrument plays until the new one is ready
+
+#### Scenario: What stays
+- **WHEN** a track with notes, a volume and effects gets another instrument
+- **THEN** its notes, volume and effects are as they were, and Go Back brings the old instrument back with its settings
+
+#### Scenario: A Dandrum patch
+- **WHEN** a patch file is chosen in the list
+- **THEN** the track plays that patch, and its knobs work the patch's own knobs
+
+#### Scenario: An instrument that does not load
+- **WHEN** the chosen instrument cannot be loaded
+- **THEN** the old one stays and the panel says why
+
+#### Scenario: The selector afterwards
+- **WHEN** the list is closed with LOAD in Steps mode
+- **THEN** the selector chooses the drum sound again
+
 ### Requirement: DDJ-SX2 lights show what is happening
 
-The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat and Erase. In Drums mode the pads SHALL be dark, and each SHALL light up while its sound plays.
+The pads and buttons of the DDJ-SX2 SHALL be lit to show the state of the groovebox: the mode, play, record, Repeat, Erase and the track whose list is open. In Drums mode the pads SHALL be dark, and each SHALL light up while its sound plays.
 
 #### Scenario: A pad's sound plays
 - **WHEN** a pattern in Drums mode plays a note that belongs to a pad

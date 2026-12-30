@@ -43,6 +43,15 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 - **The wheel plays all drums on a step**, not only the chosen one, as scrubbing does in a DAW. It also sounds while the loop plays.
 - **Sixteen steps for one turn of the wheel** to begin with, one constant, set by ear once the wheel is measured.
 - **The strength of a hit is the velocity of its step.** This gives accents without another control.
+- **Faders and LOAD follow the printed numbers**, 3, 1, 2, 4 from left to right, because the owner knows them from DJing. Tracks 5
+  to 8 have no fader. A second bank would leave the faders at places that are wrong for the other bank.
+- **LOAD opens a list instead of loading at once**, and the list stays open. Trying ten sounds is then ten turns and presses of one
+  knob. While it is open the selector belongs to it, and the lit LOAD button shows that.
+- **Loading makes the new instrument beside the old one** and then exchanges them, as the chain does now, so nothing stops.
+  Knobs assigned to parameters of the old instrument lose their assignment, because the parameters are gone.
+- **A patch is a Patch Player whose saved settings name the file.** The Patch Player already reads the file that its state names,
+  so it needs no change. The app writes that state for the CLAP version, where it is not wrapped as in VST3. The eight knobs
+  are assigned to the player's first eight knobs. The folders are the examples and one that the user chooses, saved per app.
 - **Colours follow the circle of fifths, not the order of the keys.** With the order of the keys, C and C sharp would look alike
   although they clash. In fifths, a scale of seven notes is one unbroken half of the wheel, so notes from outside it stand
   out. The colour belongs to the note and not to its place in the scale, because the owner wants the colour to name the note.
@@ -78,7 +87,9 @@ such a system needs. Knobs for each drum sound need values for each note, which 
 |---|---|
 | Pads, both sides | the 16 pads; lower rows are pads 1 to 8 from left to right, upper rows 9 to 16 |
 | KEY LOCK (the note symbol), either side | mode, lit in Synth mode |
-| Selector knob, top centre of the mixer | turn: drum sound; press: Steps mode on or off |
+| Selector knob, top centre of the mixer | turn: drum sound; press: Steps mode on or off. While a LOAD list is open: move and choose |
+| Channel faders 1 to 4 | volume of tracks 1 to 4 |
+| LOAD 1 to 4 | list of instruments for tracks 1 to 4; then turn and press the selector knob |
 | FX1 1, 2, 3, BEATS, then FX2 1, 2, 3, BEATS | knobs 1 to 8 |
 | PLAY/PAUSE and CUE, either side | play or stop; back to the first step |
 | FLIP REC and FLIP START, either side | record; Capture |
@@ -97,6 +108,8 @@ Except for the jog wheels, controls that exist on both sides do the same on both
   Measured with Dandrum's plugins, and the result is written here.
 - [Three uses of the pads could be confused] → Steps mode has its own way in and out, its running light is unlike the other two, and
   Drums and Synth stay on their own button.
+- [Making a plugin blocks the message thread, so lights and the panel wait] → The sound does not. The panel says that it is loading.
+- [Plugins cannot be found while no scan has run] → The list then says how to scan, and still has the patches.
 - [Reading the state of every plugin for Keep takes time on the message thread] → The audio does not wait for it, as when saving.
 - [A pad's strength could come without a note] → The pad's release also ends a note that started from strength alone; if
   neither comes within two seconds the note is ended.
