@@ -63,7 +63,8 @@ product or of all products, including the product's registrations, and SHALL NOT
 
 #### Scenario: Changing a product's title
 - **WHEN** the title in a product's declaration is edited and the product is regenerated
-- **THEN** its build file, its page's product details, its demo entry and its README row show the new title
+- **THEN** its build file, its page's product details and its demo entry show the new title, and its README row
+  shows its description as declared
 - **AND** its patch, its page sources and its Rust implementation are unchanged
 
 #### Scenario: Dandrum changes what it generates

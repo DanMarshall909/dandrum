@@ -55,7 +55,7 @@
 
 ## 9. Integration
 
-- [ ] 9.1 [standard] Run the full `ctest --test-dir build`, the page tests and `openspec validate add-product-scaffold`; verify all pass, or record each failure that predates this change with its cause
+- [x] 9.1 [standard] Run the full `ctest --test-dir build`, the page tests and `openspec validate add-product-scaffold`; verify all pass, or record each failure that predates this change with its cause
 - [ ] 9.2 [frontier] Get an independent completion review of the exact candidate and resolve its findings; verify the recorded verdict is PASS before pushing
 
 ## Workflow follow-up

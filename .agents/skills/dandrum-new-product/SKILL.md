@@ -15,8 +15,12 @@ This is a change to Dandrum. `AGENTS.md` applies in full: test first, one verifi
 - Create and extend a product with `./scaffold`. Never copy a product folder or write `product.cmake`,
   `generated/`, `screen/index.html`, `screen/vite.config.mjs` or `screen/public/product.js` by hand: they are
   generated, and `./scaffold check` fails when they differ.
-- Hand-owned files are yours: `product.json`, `patch.yaml`, `bindings.json`, `README.md`, `tests/`, `screen/src/`,
-  `screen/tests/`, `core/src/`. The scaffold creates them once and never edits them again.
+- Hand-owned files are yours: `patch.yaml`, `README.md`, `tests/`, `screen/src/`, `screen/tests/`, `core/src/`.
+  The scaffold creates them once and never edits them again.
+- The declarations `product.json` and `bindings.json` are yours to edit too, and `./scaffold add` rewrites them:
+  their content is kept, their layout is not.
+- A product's own Rust is one per program, not one per plugin instance: two instances in a host share the state in
+  `core/` and its event queue. Keep in it only what is right to share, until Dandrum gives a core an instance.
 - Use domain terms for names in files (`cutoff`, `decay_ms`). Follow `docs/nomenclature.md`.
 - Follow plugin convention for parameters, automation, MIDI and state. Raise a departure with the owner.
 

@@ -167,5 +167,7 @@ Every product's screen has these, whatever its own declaration says. They are de
   lists the controls there are.
 - `ready` is false, and `error` says why, when the product's patch did not load.
 
-The event `controlChanged` carries `name`, `normalised`, `value` and `text`. A page is told of every control once at
-first, and then whenever one changes, whether the page, the host or automation changed it.
+The event `controlChanged` carries `name`, `normalised`, `value` and `text`. A page that is showing is told whenever
+a control changes, whether the page, the host or automation changed it. A page reads each control with `getControl`
+when it starts: the first telling may come before it listens. A change the page made itself comes back as an event
+too, a moment later, so a page takes its own value while a control is being dragged.

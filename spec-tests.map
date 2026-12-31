@@ -3049,7 +3049,7 @@ AC product-scaffold :: Generated parts are regenerated, not edited :: A hand-own
   test py:tests/python/test_scaffold.py
 
 AC product-scaffold :: Generated parts are regenerated, not edited :: Changing a product's title
-  fp 3475802ab244
+  fp eb0ce30cead8
   test py:tests/python/test_scaffold.py
 
 AC product-scaffold :: Generated parts are regenerated, not edited :: Dandrum changes what it generates

@@ -192,8 +192,8 @@ As built (task 4.3): each event has a generated `raise_<event>` function in Rust
 declaration and puts the event in one queue of 256, in the order raised. A raise is refused, and its caller told
 which, when the queue is full (`QueueFull`) or the payload is not as declared (`NotAsDeclared`); nothing is dropped
 silently and nothing already queued is lost. The host takes events with the generated `drainEvents`, called by
-`dandrum::web::ScreenEventPump` (`src/juce-web/ScreenEventPump.h`), a JUCE timer at 30 Hz, and so on the message
-thread. One drain takes no more than the queue holds. Raising takes a lock and may allocate, so a core does not
+`dandrum::web::ScreenEventPump` (`src/juce-web/ScreenEventPump.h`), a JUCE timer at 30 Hz that a product's editor
+holds, and so on the message thread. One drain takes no more than the queue holds. Raising takes a lock and may allocate, so a core does not
 raise from the audio callback; a core that must report from there keeps its own realtime-safe value and raises from
 a call or a timer. A web view sends an event only while it is visible, as JUCE's `emitEventIfBrowserIsVisible`
 does, so an event taken while the page is hidden is not seen: a page reads the state it needs when it is shown.
@@ -317,8 +317,9 @@ The owner's model is Angular's `ng` tool. Creating a product is the `ng new` hal
   never edited.
 - `add call` creates `core/src/calls/<call>.rs` holding a function that does not compile until it is written, and a
   failing test beside it, so the next step is in front of the person and TDD starts red.
-- `add control` checks the port against the patch, adds it to `product.json`, and the build function binds it to a
-  Patch Player knob by port name. The starter page draws its controls from the generated product details, so a new
+- `add control` checks the port against the patch and adds it to `product.json`. (As first written this said the
+  build function binds it to a knob; as built, below, every control input is a knob already and the list is what
+  the page draws.) The starter page draws its controls from the generated product details, so a new
   control appears without a change to the page's sources. A page that has been redesigned by hand reads the same
   details and decides for itself.
 - The declarations stay small text files, so everything `add` does can also be done by editing them and running
@@ -438,6 +439,25 @@ afterwards; the reference products keep no call of their own.
 its call and event test first, built it, passed its checks and launched it. What it had to work out for itself was
 then written into the skill; the one fault that a correct reading of the skill still ran into, a stale page after
 `add call`, is now said by the scaffold itself when it happens.
+
+**Known limit: a core is one per program.** The generated Rust keeps one event queue, and a core keeps its state in
+statics, so two instances of one plugin in a host share both: an event raised for one instance's call is taken by
+whichever instance's editor looks first. This departs from the plugin convention of state per instance. No shipped
+product is affected, because the reference products and the filter declare no call or event of their own. It is
+said in the skill, and is *for the owner to decide*: give each call and drain an instance handle before a product
+with a core is shipped as a plugin. An app has one instance and is not affected.
+
+**Accepted from the completion review.** A control the page sets comes back to it as `controlChanged`, as the
+reference says; a page takes its own value during a drag. `./scaffold add` rewrites the two declarations in the
+scaffold's layout. The effect's starter page has no key to play, since an effect makes no sound of its own: the
+requirement's "plays a note" holds for the instrument and the app, *for the owner to confirm or reword*.
+"Launching a new product" is proven by the launcher's own tests, the catalogue entry the scaffold writes, and a run
+of `./demo` by hand for each kind; no automated test opens a window through `./demo`.
+
+**A build without a browser, with pages declared.** Configured with `-DDANDRUM_NATIVE_ONLY=ON` in a fresh folder,
+the starter instrument (VST3, standalone and host test) and the starter app (program and app test) built with
+`JUCE_WEB_BROWSER=0` and no page editor compiled; `product-starter-instrument-vst3`, `product-starter-app-core` and
+`product-starter-app-app` passed, and the app opened its window with Dandrum's generic controls.
 
 **Known limit.** A product stopped by a signal leaves JUCE's web view helper process behind on Linux. Closing the
 window does not. This is JUCE's, and is the same for the groovebox.

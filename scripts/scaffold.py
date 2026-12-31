@@ -5,7 +5,8 @@ the binding declaration (bindings.json), the host test, the README, and the sour
 its page (screen/). The rest is generated from the two declarations: product.cmake, the screen bindings in
 generated/, the page's entry file, build configuration and product details, and the product's lines in
 products/products.cmake, scripts/demos.json and README.md. Nothing here edits a hand-owned file after creating it,
-but for the version product.json records.
+but for the two declarations: regenerating records the version in product.json, and the add commands write what
+they add into product.json and bindings.json, keeping their content and not their layout.
 """
 import argparse
 import functools
@@ -563,9 +564,10 @@ def new(root, options):
 
 
 def with_key(declaration, key, value):
-    """The declaration with one more key, placed before the version it records."""
+    """The declaration with one more key, placed before the version. Adding generates everything again, so the
+    product is then of this scaffold's version."""
     rest = {name: held for name, held in declaration.items() if name != VERSION_KEY}
-    return {**rest, key: value, **({VERSION_KEY: declaration[VERSION_KEY]} if VERSION_KEY in declaration else {})}
+    return {**rest, key: value, VERSION_KEY: SCAFFOLD_VERSION}
 
 
 def add(root, options):

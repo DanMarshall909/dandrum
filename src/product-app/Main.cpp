@@ -42,7 +42,7 @@ public:
         // Without an audio output the app still opens: its page is there, and it sounds once a device is chosen.
         if (const auto error = app->start (devices); error.isNotEmpty())
             std::cerr << getApplicationName() << ": the audio output could not be opened: " << error << '\n';
-        window = std::make_unique<ProductWindow> (getApplicationName(), app->processor().createEditor());
+        window = std::make_unique<ProductWindow> (getApplicationName(), app->processor().createEditorIfNeeded());
     }
 
     void shutdown() override

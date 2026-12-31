@@ -44,7 +44,7 @@ juce::WebBrowserComponent::Options pageOptions (dandrum::web::EmbeddedPage page)
 }
 
 /// Shows the page and answers it. Everything here runs on the message thread.
-class ProductScreenEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class ProductScreenEditor final : public juce::AudioProcessorEditor
 {
 public:
     ProductScreenEditor (PatchPlayerProcessor& processorToShow, dandrum::web::EmbeddedPage page)
@@ -57,20 +57,19 @@ public:
         setResizeLimits (minimumWidth, minimumHeight, maximumWidth, maximumHeight);
         setSize (defaultWidth, defaultHeight);
         browser.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
-        startTimerHz (dandrum::web::screenChecksPerSecond);
     }
 
     /// A key held as the editor closes must not sound on.
     ~ProductScreenEditor() override
     {
-        stopTimer();
         screen.releaseNotes();
     }
 
     void resized() override { browser.setBounds (getLocalBounds()); }
 
 private:
-    void timerCallback() override
+    /// Run by the pump, thirty times a second, on the message thread.
+    void check()
     {
         const auto emit = [this] (const char* event, const juce::var& payload)
         {
@@ -84,6 +83,8 @@ private:
 
     ProductScreen screen;
     juce::WebBrowserComponent browser;
+    // Declared last: it stops before the screen and the browser it reaches are gone.
+    dandrum::web::ScreenEventPump pump { [this] { check(); } };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProductScreenEditor)
 };

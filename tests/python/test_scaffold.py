@@ -208,6 +208,10 @@ class ScaffoldTest(unittest.TestCase):
     def test_products_that_cannot_be_created_safely_are_refused_by_rule(self):
         cases = [
             (["new", "instrument", "Bright_Keys"], "must be lower-case words joined by hyphens, such as bright-keys"),
+            (["new", "instrument", "bright keys"], "must be lower-case words joined by hyphens, such as bright-keys"),
+            (["new", "instrument", "bright_keys"], "must be lower-case words joined by hyphens, such as bright-keys"),
+            (["new", "instrument", "BrightKeys"], "must be lower-case words joined by hyphens, such as bright-keys"),
+            (["new", "instrument", "9keys"], "must be lower-case words joined by hyphens, such as bright-keys"),
             (["new", "instrument", "filter"], "products/filter already exists"),
             (["new", "instrument", "groovebox"], "a demo named groovebox already exists"),
             (["new", "sequencer", "bright-keys"], "kind 'sequencer' must be one of: instrument, effect"),
@@ -456,6 +460,14 @@ class ScaffoldTest(unittest.TestCase):
         code, _, error = self.run_scaffold("check")
         self.assertEqual(code, 1)
         self.assertIn("products/starter-instrument/patch.yaml differs from scripts/scaffold-templates/instrument/patch.yaml", error)
+
+    def test_adding_to_an_older_product_brings_it_to_the_current_version(self):
+        declaration = self.root / "products/filter/product.json"
+        declaration.write_text(declaration.read_text().replace(f'"scaffoldVersion": {scaffold.SCAFFOLD_VERSION}', '"scaffoldVersion": 1'))
+        code, _, error = self.run_scaffold("add", "core", "filter")
+        self.assertEqual(code, 0, error)
+        self.assertEqual(self.declaration("filter")["scaffoldVersion"], scaffold.SCAFFOLD_VERSION, "adding generated everything again")
+        self.assertEqual(self.run_scaffold("check")[0], 0, "so nothing is left to regenerate")
 
     def test_a_product_from_a_newer_scaffold_is_refused(self):
         declaration = self.declaration("filter")
