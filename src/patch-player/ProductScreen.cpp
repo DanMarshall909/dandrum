@@ -22,9 +22,11 @@ ProductScreen::ProductScreen (PatchPlayerProcessor& processorToPlay, Clock clock
 {
 }
 
-void ProductScreen::tick (const Emit& emit)
+void ProductScreen::tick (const Emit& emit, bool pageIsShowing)
 {
     notes.expire (clock());
+    if (! pageIsShowing)
+        return;
     for (const auto& each : controls())
     {
         const auto reading = read (each);

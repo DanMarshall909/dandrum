@@ -565,6 +565,8 @@ const juce::MidiBuffer& PatchPlayerProcessor::withScreenNotes (const juce::MidiB
 
 juce::AudioProcessorEditor* PatchPlayerProcessor::createEditor()
 {
+    if (isProduct() && product->screen)
+        return product->screen (*this);
     return createPatchPlayerEditor (*this);
 }
 

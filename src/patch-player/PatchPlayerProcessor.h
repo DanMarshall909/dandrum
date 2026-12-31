@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -54,6 +55,9 @@ public:
     {
         juce::String title;
         juce::String patchYaml;
+        /// Makes the editor that shows the product's page. Without one, as in a build with no web view, the
+        /// product shows the Patch Player's knobs.
+        std::function<juce::AudioProcessorEditor* (PatchPlayerProcessor&)> screen = {};
     };
 
     explicit PatchPlayerProcessor (Kind kindToUse, std::optional<Product> productToPlay = std::nullopt);

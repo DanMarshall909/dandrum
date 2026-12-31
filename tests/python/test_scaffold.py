@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -18,6 +19,10 @@ import scaffold
 from test_demo_inventory import inventory_errors
 
 COPIED = ["CMakeLists.txt", scaffold.README, "cmake", "products", scaffold.CATALOG, scaffold.TEMPLATES]
+SCREEN_FILES = ["index.html", "vite.config.mjs", "package.json", "package-lock.json", "tsconfig.json", ".gitignore",
+                "src/main.tsx", "src/Screen.tsx", "src/product-screen.mjs", "src/styles.css",
+                "tests/page.test.mjs", "tests/product-screen.test.mjs",
+                "dist/index.html", "dist/app.js", "dist/app.css", "dist/.source-hash", "public/product.js"]
 BINDING_FILES = ["bindings.mjs", "silent-bindings.mjs", "Bindings.h", "bindings_abi.h", "bindings.rs"]
 A_CALL = {"name": "setSwing", "params": {"amount": {"type": "number", "min": 0, "max": 1}},
           "result": {"amount": {"type": "number", "min": 0, "max": 1}}}
@@ -39,7 +44,8 @@ class ScaffoldTest(unittest.TestCase):
         for item in COPIED:
             source, target = ROOT / item, self.root / item
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(source, target) if source.is_dir() else shutil.copy(source, target)
+            # A page's installed packages are not part of the repository.
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns("node_modules")) if source.is_dir() else shutil.copy(source, target)
 
     def run_scaffold(self, *args):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -73,13 +79,22 @@ class ScaffoldTest(unittest.TestCase):
         for built_in in ["noteOn", "noteOff", "noteHeartbeat", "getState", "getControl", "setControl"]:
             self.assertIn(f"    {built_in}: call('{built_in}'),", client, "the page client offers Dandrum's own calls")
         self.assertIn("    onControlChanged: on('controlChanged'),", client)
+        for file in SCREEN_FILES:
+            self.assertTrue((product / "screen" / file).is_file(), file)
+            self.assertIn(f"products/bright-keys/screen/{file}", output)
+        self.assertEqual((product / "screen/public/product.js").read_text().split("\n")[1],
+                         f'window.{scaffold.PRODUCT_GLOBAL} = {{"name":"bright-keys","title":"Dandrum Bright Keys","kind":"instrument","controls":[]}};')
+        self.assertIn(f"export const PRODUCT_GLOBAL = '{scaffold.PRODUCT_GLOBAL}';", (product / "screen/src/product-screen.mjs").read_text(),
+                      "the page reads the details from where the scaffold puts them")
+        self.assertEqual(self.declaration("bright-keys")["screen"], scaffold.SCREEN_FOLDER)
+        self.assertIn("PATCH patch.yaml SCREEN screen)", (product / "product.cmake").read_text())
         self.assertEqual(self.declaration("bright-keys"), {
             "name": "bright-keys", "kind": "instrument", "title": "Dandrum Bright Keys",
             "description": "Dandrum Bright Keys — a new instrument product, real Rust audio",
-            "pluginCode": "Dbke", "patch": "patch.yaml", "scaffoldVersion": scaffold.SCAFFOLD_VERSION})
+            "pluginCode": "Dbke", "patch": "patch.yaml", "screen": "screen", "scaffoldVersion": scaffold.SCAFFOLD_VERSION})
         build = (product / "product.cmake").read_text()
         self.assertTrue(build.startswith(scaffold.GENERATED_MARK))
-        self.assertIn('dandrum_add_product(NAME bright-keys KIND instrument\n    TITLE "Dandrum Bright Keys" PLUGIN_CODE Dbke PATCH patch.yaml)', build)
+        self.assertIn('dandrum_add_product(NAME bright-keys KIND instrument\n    TITLE "Dandrum Bright Keys" PLUGIN_CODE Dbke PATCH patch.yaml SCREEN screen)', build)
         self.assertIn("dandrum_add_product_host_test(NAME bright-keys)", build)
         self.assertNotIn("{{", "".join(path.read_text() for path in product.rglob("*") if path.is_file()))
         for changed in [scaffold.LISTING, scaffold.CATALOG, "README.md"]:
@@ -111,7 +126,7 @@ class ScaffoldTest(unittest.TestCase):
             path = self.root / shared
             path.write_text("\n".join(line for line in path.read_text().split("\n") if not line.startswith(mark) and mark not in line[:20]))
         code, _, error = self.run_scaffold("new", "effect", "filter", "--title", original["title"],
-                                           "--plugin-code", original["pluginCode"], "--description", original["description"])
+                                           "--plugin-code", original["pluginCode"], "--description", original["description"], "--no-screen")
         self.assertEqual(code, 0, error)
         for file, content in kept.items():
             self.assertEqual((self.root / "products/filter" / file).read_bytes(), content, file)
@@ -139,6 +154,11 @@ class ScaffoldTest(unittest.TestCase):
             (["new", "effect", "bright-keys", "--title", 'Bright "Keys"'], scaffold.TITLE_MESSAGE),
         ]
         cases.append((["new", "effect", "bright-keys", "--description", 'A "quoted" one'], "description must not contain a double quote"))
+        for description in ["two\rlines", "a\ttab", "ended\x00early", "half \ud83c of a pair", "   "]:
+            cases.append((["new", "effect", "bright-keys", "--description", description], scaffold.DESCRIPTION_MESSAGE))
+        # A value that is one of the build function's own argument names would be read as that argument.
+        cases.append((["new", "effect", "bright-keys", "--title", "PATCH"], "title 'PATCH' is the name of an argument of dandrum_add_product"))
+        cases.append((["new", "effect", "bright-keys", "--plugin-code", "KIND"], "plugin code 'KIND' is the name of an argument of dandrum_add_product"))
         for args, reason in cases:
             with self.subTest(args=args):
                 self.assert_refused(args, reason)
@@ -204,7 +224,9 @@ class ScaffoldTest(unittest.TestCase):
     def test_regenerating_follows_the_declaration_and_leaves_hand_owned_files_alone(self):
         self.run_scaffold("new", "instrument", "bright-keys")
         product = self.root / "products/bright-keys"
-        hand_owned = {file: (product / file).read_bytes() for file in ["patch.yaml", "README.md", "tests/HostTest.cpp"]}
+        hand_owned = {file: (product / file).read_bytes() for file in [
+            "patch.yaml", "README.md", "tests/HostTest.cpp", "bindings.json", "screen/src/main.tsx", "screen/src/Screen.tsx",
+            "screen/package.json", "screen/dist/app.js", "screen/dist/.source-hash"]}
         declaration = self.declaration("bright-keys")
         declaration.update(title="Brighter Keys", description="Brighter, real Rust audio")
         (product / "product.json").write_text(json.dumps(declaration, indent=2) + "\n")
@@ -212,6 +234,7 @@ class ScaffoldTest(unittest.TestCase):
         code, output, error = self.run_scaffold("regenerate", "bright-keys")
         self.assertEqual(code, 0, error)
         self.assertIn('TITLE "Brighter Keys"', (product / "product.cmake").read_text())
+        self.assertIn('"title":"Brighter Keys"', (product / "screen/public/product.js").read_text(), "the page's product details follow")
         demos = {demo["name"]: demo for demo in json.loads((self.root / scaffold.CATALOG).read_text())}
         self.assertEqual(demos["bright-keys"]["artifact"], "dandrum-product-bright-keys_artefacts/Standalone/Brighter Keys")
         self.assertEqual(demos["bright-keys"]["description"], "Brighter, real Rust audio")
@@ -225,6 +248,52 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Nothing to change", output)
         self.assertEqual(tree(self.root), before, "a second run changes no file")
+
+    def test_a_product_created_without_a_screen_has_none(self):
+        code, output, error = self.run_scaffold("new", "effect", "warm-tape", "--no-screen")
+        self.assertEqual(code, 0, error)
+        product = self.root / "products/warm-tape"
+        self.assertFalse((product / "screen").exists())
+        self.assertNotIn("screen", self.declaration("warm-tape"))
+        self.assertNotIn("SCREEN", (product / "product.cmake").read_text())
+        self.assertNotIn("/screen/", output)
+        self.assertEqual(self.run_scaffold("check")[0], 0)
+
+    def test_a_change_to_what_dandrum_generates_reaches_every_product_on_regeneration(self):
+        self.run_scaffold("new", "instrument", "bright-keys")
+        template = self.root / scaffold.TEMPLATES / scaffold.SCREEN_FOLDER / "vite.config.mjs"
+        template.write_text(template.read_text() + "// a setting every page now builds with\n")
+        with_screens = [name for name in scaffold.product_names(self.root) if "screen" in self.declaration(name)]
+        self.assertIn("bright-keys", with_screens)
+        self.assertIn("starter-instrument", with_screens)
+        hand_owned = {path: path.read_bytes() for name in with_screens
+                      for path in sorted((self.root / "products" / name).rglob("*"))
+                      if path.is_file() and path.name not in ("vite.config.mjs",)}
+        code, _, error = self.run_scaffold("check")
+        self.assertEqual(code, 1)
+        for name in with_screens:
+            self.assertIn(f"products/{name}/screen/vite.config.mjs is not what products/{name}/product.json generates. "
+                          f"Run: ./scaffold regenerate {name}", error)
+        self.assertEqual(self.run_scaffold("regenerate", "--all")[0], 0)
+        for name in with_screens:
+            self.assertEqual((self.root / "products" / name / "screen/vite.config.mjs").read_text(), template.read_text())
+        for path, content in hand_owned.items():
+            self.assertEqual(path.read_bytes(), content, f"{path} is hand-owned")
+        self.assertEqual(self.run_scaffold("check")[0], 0)
+
+    def test_a_hand_written_page_file_in_the_way_of_a_generated_one_is_refused(self):
+        entry = self.root / "products/starter-instrument/screen/index.html"
+        entry.write_text("<!doctype html>\n<title>Mine</title>\n")
+        before = tree(self.root)
+        self.assert_refused(["regenerate", "starter-instrument"], "products/starter-instrument/screen/index.html is not marked as generated")
+        self.assertEqual(tree(self.root), before)
+
+    def test_check_names_a_page_source_that_drifted_from_its_template(self):
+        source = self.root / scaffold.TEMPLATES / scaffold.SCREEN_FOLDER / "src/Screen.tsx"
+        source.write_text(source.read_text() + "// a change made to the template alone\n")
+        code, _, error = self.run_scaffold("check")
+        self.assertEqual(code, 1)
+        self.assertIn("products/starter-instrument/screen/src/Screen.tsx differs from scripts/scaffold-templates/screen/src/Screen.tsx", error)
 
     def test_regenerating_refuses_to_overwrite_a_file_that_is_not_generated(self):
         build = self.root / "products/filter/product.cmake"
@@ -382,8 +451,24 @@ class ScaffoldTest(unittest.TestCase):
         self.assertNotIn("Created:", output)
         self.assertIn("Nothing was changed", error)
 
+    def test_a_declared_patch_that_is_not_there_is_refused(self):
+        (self.root / "products/filter/patch.yaml").rename(self.root / "products/filter/sound.yaml")
+        for args in (["regenerate", "filter"], ["regenerate", "--all"]):
+            self.assert_refused(args, "products/filter/product.json names the patch 'patch.yaml', and products/filter/patch.yaml does not exist")
+        code, _, error = self.run_scaffold("check")
+        self.assertEqual(code, 1)
+        self.assertIn("products/filter/patch.yaml does not exist", error)
+        declaration = self.root / "products/filter/product.json"
+        declaration.write_text(declaration.read_text().replace('"patch": "patch.yaml"', '"patch": "sound.yaml"'))
+        self.assertEqual(self.run_scaffold("regenerate", "filter")[0], 0, "a patch of another name is used when it is declared")
+        self.assertIn("PATCH sound.yaml", (self.root / "products/filter/product.cmake").read_text())
+        declaration.write_text(declaration.read_text().replace('"patch": "sound.yaml"', '"patch": "SCREEN"'))
+        self.assert_refused(["regenerate", "filter"], "patch 'SCREEN' is the name of an argument of dandrum_add_product")
+
     def test_the_name_and_plugin_code_rules_are_the_build_functions(self):
         build = (ROOT / "cmake/DandrumProduct.cmake").read_text()
+        arguments = re.search(r'cmake_parse_arguments\(PRODUCT "" "([A-Z_;]+)" ""', build).group(1).split(";")
+        self.assertEqual(sorted(scaffold.BUILD_ARGUMENTS), sorted(arguments), "the argument names the scaffold keeps values apart from")
         self.assertIn(f'"^{scaffold.NAME_RULE}$"', build)
         self.assertIn(f'"^{scaffold.CODE_RULE}$"', build)
 

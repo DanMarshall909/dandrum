@@ -219,6 +219,26 @@ A page build writes `dist/.source-hash`, the hash of the page's sources, lock fi
 check recomputes it for every product page and for `web/groovebox`. Hashes, not file times, because Git does not
 keep times. This closes the gap recorded on issue #63.
 
+As built (task 5.3): the record is JSON, `{ "hash", "sources": { path: hash } }`, with one hash for each source so
+that the check can name the file that changed. A Vite plugin (`scripts/page-source-hash.mjs`) writes it, taking the
+sources from the modules Vite bundled and the files the build configuration imports, so no list of sources is kept
+by hand. Paths are relative to the page, which keeps the record the same for every product made from the template.
+
+As built (tasks 5.1 and 5.2):
+
+- The page's entry file, build configuration and product details are generated; its sources, tests, package files
+  and built files are hand-owned and written once. A template is generated exactly when its first line says so.
+- The built files are the same for every product. What differs is `screen/public/product.js`, generated from
+  `product.json` and embedded beside them, so a new product needs no page build.
+- `src/juce-web/EmbeddedPage.h` serves any JUCE binary-data namespace by file name with the MIME type of its
+  ending. `ProductScreenEditor.cpp` is the one web-view editor for every product; each product compiles it with its
+  own generated bindings.
+- A product's page is tested three ways: its logic and its built files in a simulated browser
+  (`product-<name>-screen`), and its editor in a real web view (`product-<name>-webview`, skipped without a display).
+- On an effect the starter page shows no key, since an effect has no notes to play, and says so. *For the owner to
+  confirm:* the spec asks every starter page to play a note.
+- `./scaffold new` takes `--no-screen`.
+
 ### 7. Skill and rules
 
 A `dandrum-new-product` skill covers running the scaffold, what to edit and what to check. `dandrum-instrument` keeps

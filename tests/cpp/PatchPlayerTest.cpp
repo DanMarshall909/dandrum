@@ -831,6 +831,29 @@ void aHostIsToldTheNameAndAnUnknownTail()
                  "a patch may hold any delay or reverb, so a host is told the tail has no known end");
 }
 
+/// An editor a test can tell from the Patch Player's own.
+struct PageEditor final : juce::AudioProcessorEditor
+{
+    explicit PageEditor (juce::AudioProcessor& processor) : AudioProcessorEditor (processor) { setSize (100, 100); }
+};
+
+void aProductWithAPageShowsItAndOneWithoutShowsTheKnobs()
+{
+    auto product = filterProduct();
+    PatchPlayerProcessor* shown = nullptr;
+    product.screen = [&shown] (PatchPlayerProcessor& processor) -> juce::AudioProcessorEditor*
+    {
+        shown = &processor;
+        return new PageEditor (processor);
+    };
+    Host withPage (Kind::effect, std::move (product)), without (Kind::effect, filterProduct());
+    const std::unique_ptr<juce::AudioProcessorEditor> page (withPage.processor.createEditor()), knobs (without.processor.createEditor());
+    require (dynamic_cast<PageEditor*> (page.get()) != nullptr && shown == &withPage.processor,
+             "a product with a page shows the editor its page makes, for its own processor");
+    require (knobs != nullptr && dynamic_cast<PageEditor*> (knobs.get()) == nullptr, "a product without one shows the Patch Player's knobs");
+    require (withPage.processor.hasEditor() && without.processor.hasEditor(), "either way a host is told there is an editor");
+}
+
 void aProductEditorOffersNoFile()
 {
     Host host (Kind::effect, filterProduct());
@@ -942,6 +965,7 @@ int main (int argc, char** argv)
         { "controls beyond the knobs stay at their defaults", controlsBeyondTheKnobsStayAtTheirDefaults },
         { "a product whose patch cannot load is silent and says why", aProductWhosePatchCannotLoadIsSilentAndSaysWhy },
         { "a host is told the name and an unknown tail", aHostIsToldTheNameAndAnUnknownTail },
+        { "a product with a page shows it and one without shows the knobs", aProductWithAPageShowsItAndOneWithoutShowsTheKnobs },
         { "a product's editor offers no file", aProductEditorOffersNoFile },
         { "the TB-303 plays", [] { theTb303Plays (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches/tb303.yaml")); } },
         { "the examples open", [] { theExamplesOpen (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches")); } },

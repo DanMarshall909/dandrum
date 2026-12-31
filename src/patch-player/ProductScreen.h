@@ -26,8 +26,9 @@ public:
     explicit ProductScreen (PatchPlayerProcessor& processorToPlay, Clock clockToRead = juce::Time::getMillisecondCounterHiRes);
 
     /// What the host's UI timer does for the page: ends its notes if it has gone quiet for a lease, and tells
-    /// it of each control whose value it does not have yet.
-    void tick (const Emit& emit);
+    /// it of each control whose value it does not have yet. A page that is not showing receives no events, so
+    /// it is told nothing and hears of each control when it next shows.
+    void tick (const Emit& emit, bool pageIsShowing = true);
     /// Ends every note the page holds, as when its window closes.
     void releaseNotes() { notes.releaseAll(); }
 

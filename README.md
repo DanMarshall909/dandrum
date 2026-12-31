@@ -539,6 +539,13 @@ ctest --test-dir build -R 'product'
 `--title`, `--plugin-code` and `--description`, and `--dry-run` lists what it would write and writes nothing. It refuses
 a name or plugin code already in use, and a failure part of the way through leaves the repository as it was.
 
+- The name is lower-case words joined by hyphens, such as `bright-keys`.
+- The title is what a host shows. It holds letters, digits, spaces, `.` and `-`, and starts and ends with a letter or
+  digit, because it is also a file name and part of the build.
+- The plugin code is four letters or digits starting with an upper-case letter, unlike every other plugin's.
+- The description is one line without a double quote.
+- The patch is a file in the product's own folder, named with letters, digits, `.`, `_` and `-`.
+
 | File in the product | Owner | What it is |
 |---|---|---|
 | `product.json` | you | The name, kind, title, description, plugin code and patch file. |
@@ -548,6 +555,15 @@ a name or plugin code already in use, and a failure part of the way through leav
 | `bindings.json` | you | The calls and events of your own that the product's screen has. A new product has none. |
 | `product.cmake` | `./scaffold` | Generated from `product.json`. |
 | `generated/` | `./scaffold` | The screen bindings for the page, the host and Rust, generated from `bindings.json`. |
+| `screen/src/`, `screen/tests/` | you | The product's page, in React, and its tests. |
+| `screen/dist/` | you, by building | The page's built files, which the plugin embeds. `npm run build --prefix products/<name>/screen` makes them. |
+| `screen/index.html`, `screen/vite.config.mjs`, `screen/public/product.js` | `./scaffold` | The page's entry file and build configuration, and what the page is told of its product. |
+
+A product shows its page in a web view. A build without browser support (`DANDRUM_NATIVE_ONLY`) shows the Patch
+Player's knobs in its place, and `./scaffold new ... --no-screen` creates a product with no page at all. The page
+opens in a browser by itself with `npm run dev --prefix products/<name>/screen`; there it is a silent preview and says
+so. The built files are checked in, so the check `page-builds-current` fails when a page's sources have changed since
+they were built, for every product's page and for `web/groovebox`, and names the page and the command that rebuilds it.
 
 Every screen also has Dandrum's own calls, declared in `src/juce-web/screen-bindings.json`: `noteOn`, `noteOff`,
 `noteHeartbeat`, `getState`, `getControl` and `setControl`, and the event `controlChanged`. A product may not

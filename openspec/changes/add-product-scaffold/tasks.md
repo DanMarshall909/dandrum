@@ -30,9 +30,9 @@
 
 ## 5. The starter page and the stale-page guard
 
-- [ ] 5.1 [standard] Build the starter React page (title, a note control, connection state, silent-preview notice) on the generated client, with page tests; verify `npm test` passes and the page opens in a browser as a labelled silent preview
-- [ ] 5.2 [standard] Add the shared embedded-page server and the generic-editor fallback to the build function's `SCREEN` argument; verify a product with a screen shows it, and that a `DANDRUM_NATIVE_ONLY` configure builds it with the generic controls
-- [ ] 5.3 [standard] Add the content-hash guard for built page files, covering product pages and `web/groovebox`; inject a source change without a rebuild and verify the check names the page and the rebuild command
+- [x] 5.1 [standard] Build the starter React page (title, a note control, connection state, silent-preview notice) on the generated client, with page tests; verify `npm test` passes and the page opens in a browser as a labelled silent preview
+- [x] 5.2 [standard] Add the shared embedded-page server and the generic-editor fallback to the build function's `SCREEN` argument; verify a product with a screen shows it, and that a `DANDRUM_NATIVE_ONLY` configure builds it with the generic controls
+- [x] 5.3 [standard] Add the content-hash guard for built page files, covering product pages and `web/groovebox`; inject a source change without a rebuild and verify the check names the page and the rebuild command
 
 ## 6. The app kind
 

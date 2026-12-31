@@ -1,0 +1,91 @@
+:root {
+  color-scheme: dark;
+  --surface: #16181d;
+  --raised: #23262e;
+  --text: #eceef2;
+  --muted: #a2a8b4;
+  --accent: #f2a33a;
+  --problem: #ff8a7a;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.connection,
+.no-notes {
+  margin: 0;
+  color: var(--muted);
+}
+
+.connection-silent {
+  color: var(--accent);
+}
+
+.connection-failed {
+  color: var(--problem);
+}
+
+.key {
+  padding: 20px;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.key-held {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.key:focus-visible,
+.control input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.control {
+  display: grid;
+  grid-template-columns: 8rem 1fr 6rem;
+  align-items: center;
+  gap: 12px;
+}
+
+.control-value {
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.control input {
+  accent-color: var(--accent);
+}

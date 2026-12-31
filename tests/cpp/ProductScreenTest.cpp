@@ -272,6 +272,31 @@ void aPageIsToldOfEachControlOnceAndThenOfChanges()
     require (own.size() == 1 && own[0].second["name"].toString() == levelControl, "a control the page moved is told back as what it now is");
     require (product.tick().empty(), "once");
 }
+
+void aHiddenPageIsToldWhenItShows()
+{
+    Product product;
+    std::vector<juce::String> heard;
+    const auto emit = [&heard] (const char*, const juce::var& payload) { heard.push_back (payload["name"].toString()); };
+    product.screen.tick (emit, false);
+    require (heard.empty(), "a page that is not showing receives no events, so it is sent none");
+    product.screen.tick (emit, true);
+    require (heard.size() == 5, "when it shows it is told of every control");
+    heard.clear();
+    product.processor.knob (2).setValueNotifyingHost (0.5f);
+    product.screen.tick (emit, false);
+    product.screen.tick (emit, false);
+    require (heard.empty(), "a change while it is hidden is kept");
+    product.screen.tick (emit, true);
+    require (heard == std::vector<juce::String> { "sustain" }, "and told when the page shows again");
+
+    // A hidden page still loses its notes when it goes quiet.
+    product.accepted (calls::calls::call_noteOn, values ({ { "note", baseNote }, { "velocity", 0.8 } }));
+    product.now += dandrum::web::noteLeaseMilliseconds;
+    product.screen.tick (emit, false);
+    product.loudest (releaseBlocks);
+    require (product.loudest (10) < 1.0e-4f, "a hidden page that has gone quiet loses its notes");
+}
 } // namespace
 
 int main()
@@ -283,6 +308,7 @@ int main()
         { "a page reads the state and the controls", aPageReadsTheStateAndTheControls },
         { "a page sets a control as a host's editor would", aPageSetsAControlAsAHostsEditorWould },
         { "a page is told of each control once and then of changes", aPageIsToldOfEachControlOnceAndThenOfChanges },
+        { "a hidden page is told when it shows", aHiddenPageIsToldWhenItShows },
     };
     auto failures = 0;
     for (const auto& [name, test] : tests)
