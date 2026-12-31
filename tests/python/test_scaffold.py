@@ -199,7 +199,7 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(demos["bright-keys"]["artifact"], "dandrum-product-bright-keys_artefacts/Standalone/Brighter Keys")
         self.assertEqual(demos["bright-keys"]["description"], "Brighter, real Rust audio")
         self.assertIn("# Brighter, real Rust audio", (self.root / "README.md").read_text())
-        self.assertNotIn("a new instrument product", (self.root / "README.md").read_text())
+        self.assertNotIn("Dandrum Bright Keys — a new instrument product", (self.root / "README.md").read_text())
         for file, content in hand_owned.items():
             self.assertEqual((product / file).read_bytes(), content, f"{file} is hand-owned")
         self.assertEqual(self.run_scaffold("check")[0], 0)

@@ -18,7 +18,7 @@
 - [x] 3.2 [standard] Add the refusals (bad name, name in use, plugin code in use, unknown kind, missing markers) and removal of partial output on failure; verify a test for each leaves the repository unchanged and that each message names the rule
 - [x] 3.3 [standard] Register a new product in `products/products.cmake`, `scripts/demos.json` and `README.md` between markers; verify the catalog guard passes after a scaffold and that a missing marker is refused before anything is written
 - [x] 3.4 [standard] Add the template check: `products/starter-instrument` and `products/starter-effect` equal what the templates render, byte for byte, and `./scaffold new effect filter` reproduces the declaration and generated files of `products/filter`; edit a template alone and verify the check names the first differing file
-- [ ] 3.5 [mechanical] Scaffold a throwaway instrument and effect, build them, run `./demo <name>` and their tests, then remove them; record the commands and results in the change's notes, and document `./scaffold new` in `README.md`
+- [x] 3.5 [mechanical] Scaffold a throwaway instrument and effect, build them, run `./demo <name>` and their tests, then remove them; record the commands and results in the change's notes, and document `./scaffold new` in `README.md`
 
 ## 4. Screen bindings
 
