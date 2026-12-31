@@ -16,7 +16,8 @@
 ///
 /// Calls from the screen:
 ///   noteOn (note, velocity)   note 0 to 127, velocity above 0 and up to 1;
-///                             refused while something else holds that note
+///                             refused while that note is down on the
+///                             on-screen keyboard
 ///   noteOff (note)
 ///   noteHeartbeat ()          keeps held notes sounding; see noteLeaseMilliseconds
 ///   getGrooveboxState ()      answered with the state
@@ -61,9 +62,9 @@ private:
 
 /// The notes one screen holds. They play on `keys`, the state the on-screen
 /// keyboard plays, so they are heard and recorded the same way. `keys` knows
-/// only whether a note is down, not who holds it, so a note that something
-/// else holds is refused here, as Trigger's hosts refuse a note another
-/// editor holds. Times are in
+/// only whether a note is down, not who holds it, so a note already down on
+/// it is refused here, as Trigger's hosts refuse a note another editor holds.
+/// Notes from a MIDI controller do not pass through `keys` and are not seen. Times are in
 /// milliseconds from any fixed start.
 class NoteSession final
 {

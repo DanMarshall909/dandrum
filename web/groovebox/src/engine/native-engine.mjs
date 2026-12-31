@@ -56,4 +56,3 @@ export function createNativeEngine(backend, { heartbeatMs = HEARTBEAT_MS, onErro
     },
   };
 }
-

@@ -32,8 +32,9 @@ React. `src/groovebox/GrooveboxScreen.h` is the groovebox's side and checks ever
 - A note plays on the selected track, as a key of the on-screen keyboard does, so it is heard and can be recorded.
 - A refused call is answered with a string saying what was wrong, and nothing sounds. An extra argument to `noteOn`
   or `noteOff` is refused: Trigger's hosts take a generation there, and the groovebox has none.
-- `noteOn` is refused while something else, such as the on-screen keyboard, holds that note. The groovebox knows only
-  that a note is down, not who holds it, so a screen may not take one over.
+- `noteOn` is refused while that note is already down on the on-screen keyboard, so a screen cannot take over a held
+  key and then end it. This is all the groovebox can tell: a note held on a MIDI controller is not seen, and is struck
+  again and ended by the screen; and a key pressed on a note a screen already holds shares its fate with the screen's.
 - The groovebox ends every note a screen holds when it has heard no note call and no heartbeat from it for 2 seconds,
   and when the screen closes. A screen holding a note sends `noteHeartbeat` each second.
 

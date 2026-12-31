@@ -57,7 +57,7 @@ juce::var NoteSession::noteOn (const juce::Array<juce::var>& arguments, double n
     if (! key.has_value() || ! (velocity > 0.0 && velocity <= 1.0))
         return "noteOn requires a note from 0 to 127 and a velocity above 0 and up to 1";
     if (keys.isNoteOn (keyboardChannel, *key) && ! held.test (static_cast<std::size_t> (*key)))
-        return "This note is held by something else";
+        return "This note is held on the on-screen keyboard";
     keys.noteOn (keyboardChannel, *key, static_cast<float> (velocity));
     held.set (static_cast<std::size_t> (*key));
     lastHeard = now;
@@ -71,7 +71,7 @@ juce::var NoteSession::noteOff (const juce::Array<juce::var>& arguments, double 
     const auto key = keyOf (arguments[0]);
     if (! key.has_value())
         return "noteOff requires a note from 0 to 127";
-    // Only a note this screen started is ended: another holder's stays.
+    // Only a note this screen started is ended.
     if (held.test (static_cast<std::size_t> (*key)))
     {
         held.reset (static_cast<std::size_t> (*key));
