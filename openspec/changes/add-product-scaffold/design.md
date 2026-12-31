@@ -38,6 +38,8 @@ See `proposal.md` for the motivation. What exists today, and shapes the approach
   emitter for them can be added later.
 - A sequencer inside a scaffolded app. The groovebox's sequencing lives in `src/groovebox-core` and
   `src/groovebox/GrooveboxEngine.cpp` and is not packaged for a second app; that is a separate change.
+- Migrations between scaffold versions, a watch-and-reload loop, a per-product test command and a machine-readable
+  listing of products. Each is a later change; only the version record they depend on is included here.
 - Removing or renaming a product by command, and products outside this repository.
 - New engine modules, plugin formats or page technologies. The starter page is React because the owner asked for the
   React wiring; the contract underneath stays plain calls and events, as `docs/vision.md` requires.
@@ -129,7 +131,7 @@ build on every run. *Cost of the choice:* three more plugin or app targets in th
 | `bindings.mjs` | the page client: one function per call, subscriptions per event, the same checks as the host |
 | `silent-bindings.mjs` | the stand-in for the browser preview and page tests |
 | `Bindings.h` | call and event names as constants, argument parsing and checking, registration with the WebView |
-| `bindings.rs` | a trait with one method per call, `extern "C"` functions that call it, and a `repr(C)` record per shape |
+| `bindings.rs` | `extern "C"` functions, one per call, each calling that call's function, and a `repr(C)` record per shape |
 | `bindings_abi.h` | the C declarations of those functions and records, with size assertions matching the Rust side |
 
 The wire stays the JUCE native-function form already in use; only its arguments become one named object. Types are
@@ -137,6 +139,11 @@ boolean, integer, number and text. Text crosses the C boundary as pointer and le
 declared maximum, so no generated function allocates across the boundary. Events are a fixed-size queue filled by
 Rust and drained by the host's existing UI timer, as the groovebox's change feed is; nothing is called from the audio
 thread.
+
+A product's Rust implementation is one function per call, each in its own hand-owned file,
+`core/src/calls/<call>.rs`; the generated code names every such function, so a missing one fails the build. One file
+per call, not one trait implementation, is what lets `./scaffold add call` (decision 9) create a file without
+editing one a person has written.
 
 Dandrum's own calls (notes, lease heartbeat, state, control values) are declared in
 `src/juce-web/screen-bindings.json` and generated the same way, with the host implementing them. A product's
@@ -185,6 +192,37 @@ exactly when a person has no reason to edit it, and then `product.json` and `bin
 *Alternative considered:* generate at build time into the build folder and check nothing in. It removes the stale
 state entirely, but the pages are built outside CMake and need the generated client on disk, and the repository
 already checks in generated files with a `--check`.
+
+### 9. Adding to a product, in the manner of `ng generate`
+
+The owner's model is Angular's `ng` tool. Creating a product is the `ng new` half; this is the `ng generate` half.
+
+```
+./scaffold add call <product> setSwing amount:number:0..1 --returns amount:number:0..1
+./scaffold add event <product> swingChanged amount:number:0..1
+./scaffold add control <product> cutoff
+./scaffold add screen <product>
+./scaffold add core <product>
+```
+
+- Each edits `product.json` or `bindings.json`, then runs the regeneration of decision 8. `ng generate` rewrote
+  hand-written files such as `app.module.ts`, and that was its fragile part; here an existing hand-owned file is
+  never edited.
+- `add call` creates `core/src/calls/<call>.rs` holding a function that does not compile until it is written, and a
+  failing test beside it, so the next step is in front of the person and TDD starts red.
+- `add control` checks the port against the patch, adds it to `product.json`, and the build function binds it to a
+  Patch Player knob by port name. The starter page draws its controls from the generated product details, so a new
+  control appears without a change to the page's sources. A page that has been redesigned by hand reads the same
+  details and decides for itself.
+- The declarations stay small text files, so everything `add` does can also be done by editing them and running
+  `./scaffold regenerate`. The commands are a convenience and a check, not the only way in.
+
+### 10. A version in every product
+
+`product.json` carries `scaffoldVersion`, written on creation and on every regeneration. It costs one field now and
+is what a later `./scaffold update`, with a migration per version in the manner of `ng update`, will need in order to
+know where a product starts from. Migrations themselves are not part of this change; until one exists, a product
+recorded with a newer version than the tool is refused, and an older one is simply regenerated.
 
 ## Risks / Trade-offs
 

@@ -20,6 +20,9 @@ the way Trigger does it.
   generated files (the build file, the bindings, the page's set-up, the registrations). `./scaffold regenerate`
   rewrites the generated files from the declarations and never touches a hand-owned one, and CTest fails when a
   generated file was edited by hand.
+- Add to an existing product in the manner of Angular's `ng generate`: `./scaffold add call`, `add event`,
+  `add control`, `add screen` and `add core`. Each changes the declarations and regenerates; none edits a file a
+  person has written. Each product records the scaffold version that generated it, for later migrations.
 - Register each generated product where the repository requires it: the build, `./demo`, the README's demo list and
   CTest. A new product builds, launches and passes its own checks before any hand edit.
 - Add a binding generator. One file per product declares the calls a screen may make and the events it may receive.

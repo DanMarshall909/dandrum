@@ -83,6 +83,54 @@ product or of all products, including the product's registrations, and SHALL NOT
 - **WHEN** regeneration would write to a path that holds a file not marked as generated
 - **THEN** it refuses, names the file, and changes nothing
 
+### Requirement: Adding to an existing product
+The command SHALL add a call, an event, a control, a screen or a Rust core to an existing product. It SHALL print
+every file it created and changed, and SHALL leave the product building once any new implementation file is filled
+in. It SHALL refuse, and change nothing, when the product does not exist or already has a thing of that name.
+
+#### Scenario: Adding a call
+- **WHEN** a call with named, typed, limited parameters is added to a product
+- **THEN** the product's binding declaration lists the call and its generated files offer it to the page
+- **AND** a new implementation file and a failing test for the call exist, and the output names both
+
+#### Scenario: Adding a control
+- **WHEN** a control input of the product's patch is added as a control
+- **THEN** the product exposes it to a host as a parameter named for the port
+- **AND** the product's starter screen shows a control for it without a change to the page's sources
+
+#### Scenario: A control the patch does not have
+- **WHEN** a control is added for a port the product's patch does not declare
+- **THEN** the command refuses, lists the patch's control inputs, and changes nothing
+
+#### Scenario: Adding a screen later
+- **WHEN** a screen is added to a product that was created without one
+- **THEN** the product has the starter screen and its declaration names it
+
+#### Scenario: A name already in the product
+- **WHEN** a call, event or control is added under a name the product already uses
+- **THEN** the command refuses, names the existing entry, and changes nothing
+
+### Requirement: Adding never rewrites hand-owned work
+Adding to a product SHALL change only the product's declarations and generated files, and SHALL create hand-owned
+files only where none exists. It SHALL NOT edit an existing hand-owned file.
+
+#### Scenario: Adding a second call
+- **WHEN** a call is added to a product whose earlier call has a hand-written implementation
+- **THEN** the earlier implementation file is byte-for-byte unchanged
+
+### Requirement: A product records what generated it
+A product SHALL record the version of the scaffold that last generated it. Regenerating SHALL update that record. The
+command SHALL refuse to regenerate or add to a product recorded with a newer version than its own, and SHALL say
+which version is needed.
+
+#### Scenario: Regenerating with a newer scaffold
+- **WHEN** a product recorded with an older version is regenerated
+- **THEN** its generated files match the current templates and its record shows the current version
+
+#### Scenario: An older scaffold meets a newer product
+- **WHEN** the command is asked to change a product recorded with a newer version than its own
+- **THEN** it refuses, states both versions, and changes nothing
+
 ### Requirement: An instrument or effect is a plugin of its own
 A scaffolded `instrument` SHALL build as an instrument plugin and a scaffolded `effect` as an audio effect plugin, each
 with a standalone form. Each SHALL appear to a host under the product's own title and plugin code, take its sound from

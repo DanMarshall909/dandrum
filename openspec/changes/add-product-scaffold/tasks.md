@@ -16,7 +16,7 @@
 ## 3. Screen bindings
 
 - [ ] 3.1 [frontier] Write `scripts/generate-screen-bindings.mjs` with declaration validation and the JavaScript emitters (`bindings.mjs`, `silent-bindings.mjs`); verify Node tests cover each refusal in the `screen-bindings` spec and that the stand-in refuses what the client refuses
-- [ ] 3.2 [frontier] Add the C++ emitter (`Bindings.h`) and the Rust and C emitters (`bindings.rs`, `bindings_abi.h`) with size and offset assertions; verify a round-trip test sends each type from a page-side call to a Rust implementation and back with exact values
+- [ ] 3.2 [frontier] Add the C++ emitter (`Bindings.h`) and the Rust and C emitters (`bindings.rs`, `bindings_abi.h`) with size and offset assertions and one implementation function per call in its own file; verify a round-trip test sends each type from a page-side call to a Rust implementation and back with exact values
 - [ ] 3.3 [standard] Add events: the fixed-size queue, the host's drain on its UI timer and the page subscription; verify a test raises an event in Rust and a subscribed page stand-in receives the exact payload, and that nothing in the path runs on the audio thread
 - [ ] 3.4 [standard] Declare Dandrum's own screen calls in `src/juce-web/screen-bindings.json`, generate them, and use them in the starter products; verify notes, the note lease and control values work from a starter page and that redefining a built-in name is refused
 - [ ] 3.5 [mechanical] Add the `--check` mode to CTest for every declaration; inject a stale file and a hand edit and verify the diagnostic names the file and the regenerating command; document the declaration format in `docs/` and verify its example generates
@@ -32,8 +32,11 @@
 - [ ] 5.2 [standard] Add the refusals (bad name, name in use, plugin code in use, unknown kind, missing markers) and removal of partial output on failure; verify a test for each leaves the repository unchanged and that each message names the rule
 - [ ] 5.3 [standard] Register products in `products/CMakeLists.txt`, `scripts/demos.json` and `README.md`, and teach `demo-launcher-inventory` about `products/`; inject an unregistered folder and a registration without a folder and verify each diagnostic names the fault
 - [ ] 5.4 [standard] Add `./scaffold regenerate <name>|--all` and `./scaffold check`, make creation use the same path for generated files, and add `scaffold check` to CTest in place of the per-declaration check of 3.5; verify tests cover a title change reaching every generated file and registration, a second run changing nothing, a hand-owned file in the way being refused, and an injected hand edit naming the file and the regenerate command
-- [ ] 5.5 [mechanical] Regenerate the three starter products from the templates and add the byte-for-byte template check; edit a template without regenerating and verify the check names the first differing file
-- [ ] 5.6 [mechanical] Scaffold a throwaway product of each kind, build it, run `./demo <name>` and its tests, then remove it; record the commands and results in the change's notes
+- [ ] 5.5 [standard] Record `scaffoldVersion` in `product.json` on creation and regeneration, and refuse a product recorded with a newer version; verify tests cover an older product being regenerated to the current version and a newer one being refused with both versions stated
+- [ ] 5.6 [standard] Add `./scaffold add call` and `add event`, with one implementation file and one failing test per call; verify tests cover the declaration and generated files changing, an existing implementation file staying byte-for-byte unchanged, and a repeated name being refused
+- [ ] 5.7 [standard] Add `./scaffold add control`, `add screen` and `add core`, and draw the starter page's controls from the generated product details; verify tests cover a control reaching the host as a parameter and the page without a source change, an unknown port being refused with the patch's ports listed, and a screen added to a product created without one
+- [ ] 5.8 [mechanical] Regenerate the three starter products from the templates and add the byte-for-byte template check; edit a template without regenerating and verify the check names the first differing file
+- [ ] 5.9 [mechanical] Scaffold a throwaway product of each kind, add a call, an event and a control to it, build it, run `./demo <name>` and its tests, then remove it; record the commands and results in the change's notes
 
 ## 6. Skill, rules and spec coverage
 
