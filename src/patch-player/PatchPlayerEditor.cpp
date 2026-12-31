@@ -1,3 +1,4 @@
+#include <array>
 #include <functional>
 
 #include "PatchPlayerProcessor.h"
@@ -234,9 +235,14 @@ public:
         autoReload.onClick = [this] { processor.setAutoReload (autoReload.getToggleState()); };
         saveAs.setTooltip ("Save this patch as a new file and edit that");
         edit.setTooltip ("Open the patch in your text editor");
-        for (auto* component : std::initializer_list<juce::Component*> { &title, &path, &open, &saveAs, &edit, &reload,
-                                                                         &autoReload, &viewport })
+        for (auto* component : std::initializer_list<juce::Component*> { &title, &viewport })
             addAndMakeVisible (component);
+        // A product always plays its own patch, so it has no file to show or choose.
+        for (auto* component : fileControls())
+        {
+            addChildComponent (component);
+            component->setVisible (! processor.isProduct());
+        }
         addChildComponent (error);
         viewport.setViewedComponent (&content, false);
         viewport.setScrollBarsShown (true, false);
@@ -253,11 +259,14 @@ public:
     {
         auto area = getLocalBounds().reduced (margin);
         title.setBounds (area.removeFromTop (barHeight));
-        path.setBounds (area.removeFromTop (barHeight - 6));
-        auto bar = area.removeFromTop (barHeight);
-        for (auto* button : { &open, &saveAs, &edit, &reload })
-            button->setBounds (bar.removeFromLeft (buttonWidth).reduced (2));
-        autoReload.setBounds (bar.reduced (2));
+        if (! processor.isProduct())
+        {
+            path.setBounds (area.removeFromTop (barHeight - 6));
+            auto bar = area.removeFromTop (barHeight);
+            for (auto* button : { &open, &saveAs, &edit, &reload })
+                button->setBounds (bar.removeFromLeft (buttonWidth).reduced (2));
+            autoReload.setBounds (bar.reduced (2));
+        }
         area.removeFromTop (margin / 2);
         if (error.isVisible())
             error.setBounds (area.removeFromTop (errorHeight));
@@ -283,7 +292,8 @@ private:
         shownVersion = processor.surfaceVersion();
         const auto surface = processor.surface();
         const auto hasFile = surface.file != juce::File();
-        title.setText (surface.patchName.isEmpty() ? juce::String ("Untitled patch") : surface.patchName,
+        title.setText (processor.isProduct() ? processor.getName()
+                                             : surface.patchName.isEmpty() ? juce::String ("Untitled patch") : surface.patchName,
                        juce::dontSendNotification);
         path.setText (hasFile ? surface.file.getFullPathName() : juce::String ("Built-in starter: use Save as to edit it"),
                       juce::dontSendNotification);
@@ -369,6 +379,8 @@ private:
 
     PatchPlayerProcessor& processor;
     std::uint32_t shownVersion = 0;
+    std::array<juce::Component*, 6> fileControls() { return { &path, &open, &saveAs, &edit, &reload, &autoReload }; }
+
     juce::Label title, path;
     juce::TextButton open { "Open" }, saveAs { "Save as" }, edit { "Edit" }, reload { "Reload" };
     juce::ToggleButton autoReload { "Reload when the file is saved" };

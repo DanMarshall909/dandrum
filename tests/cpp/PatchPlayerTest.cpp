@@ -6,6 +6,8 @@
 #include <functional>
 #include <iostream>
 #include <new>
+#include <optional>
+#include <set>
 #include <stdexcept>
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -128,7 +130,11 @@ struct Folder
 /// A processor with all its buses on: main in 0-1, sidechain 2-3, main out 0-1, aux 2-7.
 struct Host
 {
-    explicit Host (Kind kind = Kind::effect, int preparedBlock = blockSize) : processor (kind)
+    explicit Host (Kind kind = Kind::effect, int preparedBlock = blockSize) : Host (kind, std::nullopt, preparedBlock) {}
+    Host (Kind kind, PatchPlayerProcessor::Product product) : Host (kind, std::optional (std::move (product)), blockSize) {}
+
+    Host (Kind kind, std::optional<PatchPlayerProcessor::Product> product, int preparedBlock)
+        : processor (kind, std::move (product))
     {
         processor.enableAllBuses();
         processor.setRateAndBufferSizeDetails (sampleRate, preparedBlock);
@@ -591,6 +597,106 @@ void theEditorShowsEveryPort (const juce::File& pictures)
     }
 }
 
+// The filter effect of spikes/filter-ui, as the product that rebuilds it.
+const char* const filterTitle = "Filter";
+const char* const filterPatchName = "Filter UI Spike";
+const char* const lowPassPort = "lp_frequency";
+
+PatchPlayerProcessor::Product filterProduct()
+{
+    return { filterTitle, juce::File (DANDRUM_SOURCE_ROOT "/spikes/filter-ui/filter.yaml").loadFileAsString() };
+}
+
+/// Plays one frame of `left` and `right` after silence, and returns that frame's output.
+std::pair<float, float> impulseThrough (Host& host, float left, float right)
+{
+    host.settled();
+    auto& buffer = host.buffer;
+    buffer.clear();
+    buffer.setSample (0, 0, left);
+    buffer.setSample (1, 0, right);
+    host.processor.processBlock (buffer, host.midi);
+    return { buffer.getSample (0, 0), buffer.getSample (1, 0) };
+}
+
+void aProductPlaysItsOwnPatch()
+{
+    Host host (Kind::effect, filterProduct());
+    require (host.processor.getName() == filterTitle, "a host sees the product under its own title");
+    require (host.processor.surface().patchName == filterPatchName, "the product starts with its own patch");
+    require (host.processor.errorText().isEmpty(), "the product's patch loads: " + host.processor.errorText());
+
+    // The values spikes/filter-ui asserts in FilterSpikeEngineTest.cpp: the first
+    // sample of an RBJ high-pass at 100 Hz into a low-pass at 8 kHz, 48 kHz, Q of
+    // sqrt(0.5), with the bell at no gain.
+    const auto omega = 2.0 * std::acos (-1.0) * 100.0 / sampleRate;
+    const auto highPass = (1.0 + std::cos (omega)) * 0.5 / (1.0 + std::sin (omega) / (2.0 * std::sqrt (0.5)));
+    const auto lowPass = 0.25 / (1.0 + std::sqrt (3.0 / 8.0));
+    const auto [left, right] = impulseThrough (host, 0.5f, -0.25f);
+    requireNear (left, static_cast<float> (0.5 * highPass * lowPass), "the left impulse is filtered as the spike's");
+    requireNear (right, static_cast<float> (-0.25 * highPass * lowPass), "the right impulse keeps its sign");
+}
+
+void aProductKeepsItsPatch()
+{
+    const Folder folder;
+    Host host (Kind::effect, filterProduct());
+    require (! host.processor.openFile (folder.write ("level.yaml", levelPatch)), "a product opens no other patch");
+    require (! host.processor.saveCopyAndOpen (folder.directory.getChildFile ("copy.yaml")),
+             "a product is not saved as another file");
+    require (! folder.directory.getChildFile ("copy.yaml").existsAsFile(), "and writes no file");
+    require (host.processor.surface().patchName == filterPatchName, "its own patch still plays");
+}
+
+void aProductRestoresItsControlsOnItsOwnPatch()
+{
+    juce::MemoryBlock saved, foreign;
+    {
+        Host host (Kind::effect, filterProduct());
+        const auto ports = host.processor.surface().controlInputs;
+        const auto port = std::find_if (ports.begin(), ports.end(), [] (const auto& each) { return each.name == lowPassPort; });
+        require (port != ports.end() && port->source.kind == ControlSource::Kind::knob, "a knob drives the low-pass");
+        static_cast<juce::AudioProcessorParameter&> (host.processor.knob (port->source.number)).setValue (0.25f);
+        host.processor.getStateInformation (saved);
+        const auto [open, ignored] = impulseThrough (host, 0.5f, 0.0f);
+        juce::ignoreUnused (ignored);
+
+        Host restored (Kind::effect, filterProduct());
+        restored.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+        requireNear (restored.processor.knob (port->source.number).get(), 0.25f, "the saved control value returns");
+        requireNear (impulseThrough (restored, 0.5f, 0.0f).first, open, "and the restored product sounds the same");
+    }
+    Host player (Kind::effect);
+    const Folder folder;
+    require (player.processor.openFile (folder.write ("level.yaml", levelPatch)), "the Patch Player opens a patch");
+    player.processor.getStateInformation (foreign);
+    Host host (Kind::effect, filterProduct());
+    host.processor.setStateInformation (foreign.getData(), static_cast<int> (foreign.getSize()));
+    require (host.processor.surface().patchName == filterPatchName, "state holding another patch does not replace a product's");
+    require (host.processor.errorText().isEmpty(), "and is no error");
+}
+
+void aProductEditorOffersNoFile()
+{
+    Host host (Kind::effect, filterProduct());
+    const std::unique_ptr<juce::AudioProcessorEditor> editor (host.processor.createEditor());
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+    std::set<juce::String> buttons, labels;
+    const std::function<void (juce::Component&)> collect = [&] (juce::Component& component)
+    {
+        if (const auto* button = dynamic_cast<juce::Button*> (&component); button != nullptr && button->isVisible())
+            buttons.insert (button->getButtonText());
+        if (const auto* label = dynamic_cast<juce::Label*> (&component))
+            labels.insert (label->getText());
+        for (auto* child : component.getChildren())
+            collect (*child);
+    };
+    collect (*editor);
+    for (const auto* fileControl : { "Open", "Save as", "Edit", "Reload", "Reload when the file is saved" })
+        require (! buttons.contains (fileControl), juce::String ("a product's editor has no ") + fileControl);
+    require (labels.contains (lowPassPort), "it still has a row for each control");
+}
+
 void theTb303Plays (const juce::File& patch)
 {
     constexpr auto lowC = 36;
@@ -671,6 +777,10 @@ int main (int argc, char** argv)
         { "any size of block plays", anySizeOfBlockPlays },
         { "the callback does not allocate", theCallbackDoesNotAllocate },
         { "the editor shows every port", [&] { theEditorShowsEveryPort (pictures); } },
+        { "a product plays its own patch", aProductPlaysItsOwnPatch },
+        { "a product keeps its patch", aProductKeepsItsPatch },
+        { "a product restores its controls on its own patch", aProductRestoresItsControlsOnItsOwnPatch },
+        { "a product's editor offers no file", aProductEditorOffersNoFile },
         { "the TB-303 plays", [] { theTb303Plays (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches/tb303.yaml")); } },
         { "the examples open", [] { theExamplesOpen (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches")); } },
     };

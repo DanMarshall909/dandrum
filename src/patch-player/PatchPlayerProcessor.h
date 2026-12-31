@@ -48,7 +48,15 @@ class PatchPlayerProcessor final : public juce::AudioProcessor
 public:
     enum class Kind { instrument, effect };
 
-    explicit PatchPlayerProcessor (Kind kindToUse);
+    /// A plugin of its own built on this processor: it has a title and one patch,
+    /// which it always plays. It opens no file and offers none in its editor.
+    struct Product
+    {
+        juce::String title;
+        juce::String patchYaml;
+    };
+
+    explicit PatchPlayerProcessor (Kind kindToUse, std::optional<Product> productToPlay = std::nullopt);
     ~PatchPlayerProcessor() override;
 
     /// Opens a patch file and follows its changes. On failure the current patch
@@ -120,6 +128,7 @@ public:
     ControllerEvent lastController() const noexcept;
 
     Kind kind() const noexcept { return pluginKind; }
+    bool isProduct() const noexcept { return product.has_value(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -185,6 +194,7 @@ private:
     void setBinding (Ports LivePatch::* ports, const juce::String& name, Field field, int value);
 
     const Kind pluginKind;
+    const std::optional<Product> product;
     std::vector<KnobParameter*> knobs;
 
     // Held by everything but the audio callback, which takes only patchLock and

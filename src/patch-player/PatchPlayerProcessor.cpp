@@ -103,8 +103,8 @@ juce::AudioProcessor::BusesProperties PatchPlayerProcessor::hostBuses()
     return buses;
 }
 
-PatchPlayerProcessor::PatchPlayerProcessor (Kind kindToUse)
-    : AudioProcessor (hostBuses()), pluginKind (kindToUse)
+PatchPlayerProcessor::PatchPlayerProcessor (Kind kindToUse, std::optional<Product> productToPlay)
+    : AudioProcessor (hostBuses()), pluginKind (kindToUse), product (std::move (productToPlay))
 {
     for (int index = 0; index < knobCount; ++index)
     {
@@ -115,7 +115,7 @@ PatchPlayerProcessor::PatchPlayerProcessor (Kind kindToUse)
     midiOut.ensureSize (LivePatch::midiOutBytes);
     for (auto& watcher : watchers)
         watcher.onReload ([this] (const juce::File& file) { openFile (file); });
-    replacePatch (starterYaml (pluginKind), {}, {});
+    replacePatch (product.has_value() ? product->patchYaml : starterYaml (pluginKind), {}, {});
 }
 
 PatchPlayerProcessor::~PatchPlayerProcessor()
@@ -126,6 +126,8 @@ PatchPlayerProcessor::~PatchPlayerProcessor()
 
 bool PatchPlayerProcessor::openFile (const juce::File& file)
 {
+    if (isProduct())
+        return false;
     juce::MemoryBlock contents;
     LoadedSettings settings;
     {
@@ -208,6 +210,8 @@ bool PatchPlayerProcessor::isAutoReload() const
 
 bool PatchPlayerProcessor::saveCopyAndOpen (const juce::File& file)
 {
+    if (isProduct())
+        return false;
     juce::String yaml;
     LoadedSettings settings;
     {
@@ -525,6 +529,8 @@ juce::AudioProcessorEditor* PatchPlayerProcessor::createEditor()
 
 const juce::String PatchPlayerProcessor::getName() const
 {
+    if (isProduct())
+        return product->title;
     return pluginKind == Kind::instrument ? instrumentName : effectName;
 }
 
@@ -592,6 +598,13 @@ void PatchPlayerProcessor::setStateInformation (const void* data, int size)
     for (int index = 0; index < knobCount; ++index)
         if (const auto found = knobValues.find (KnobParameter::idFor (index)); found != knobValues.end())
             settings.knobs.push_back ({ index, juce::jlimit (0.0f, 1.0f, found->second) });
+
+    if (isProduct())
+    {
+        // A product's patch is its own: only the settings come from the project.
+        replacePatch (product->patchYaml, {}, settings);
+        return;
+    }
 
     const auto path = state[fileKey].toString();
     const auto file = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
