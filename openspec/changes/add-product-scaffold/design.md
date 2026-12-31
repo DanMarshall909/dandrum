@@ -96,12 +96,12 @@ each copy would show plugin-format code and age separately.
 Python matches `scripts/demo_launcher.py`, which owns `scripts/demos.json`. Templates use plain `{{name}}`
 substitution only: no logic in templates, so a template is readable as the file it becomes.
 
-The script works out every file's text first, refusing before anything is written, then writes the product's files
-and the shared files (`products/products.cmake`, `scripts/demos.json`, `README.md`) last. `products/products.cmake`
-has marker comments; in the other two the product's line goes after the last product's line, and a file with no such
-line is refused. On any failure it puts back every file it changed and removes what it added. It never runs a build or `npm install`; the page's built files come from the template, whose
-only product-specific text is read from a small generated `product.js`, so one prebuilt page serves every new
-product.
+The script works out every file's text first, refusing before anything is written, then writes the product's files and
+the shared files (`products/products.cmake`, `scripts/demos.json`, `README.md`) last. `products/products.cmake` has
+marker comments; in the other two the product's line goes after the last product's line, and a file with no such line
+is refused. On any failure it puts back every file it changed and removes what it added. It never runs a build or `npm
+install`; the page's built files come from the template, whose only product-specific text is read from a small
+generated `product.js`, so one prebuilt page serves every new product.
 
 The plugin code is derived from the name and checked against every code in the build. When the derived code is taken
 the last character becomes a digit; a code given with `--plugin-code` that is taken is a refusal, as is finding no free

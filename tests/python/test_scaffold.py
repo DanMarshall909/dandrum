@@ -121,7 +121,7 @@ class ScaffoldTest(unittest.TestCase):
             (["new", "effect", "bright-keys", "--plugin-code", "Dnpp"], "plugin code Dnpp is already used by another plugin"),
             (["new", "effect", "bright-keys", "--plugin-code", "Dflt"], "plugin code Dflt is already used by another plugin"),
             (["new", "effect", "bright-keys", "--plugin-code", "dbrk"], "must be four letters or digits starting with an upper-case letter"),
-            (["new", "effect", "bright-keys", "--title", 'Bright "Keys"'], "title may hold letters, digits, spaces and . , ' & + ( ) - only"),
+            (["new", "effect", "bright-keys", "--title", 'Bright "Keys"'], scaffold.TITLE_MESSAGE),
         ]
         cases.append((["new", "effect", "bright-keys", "--description", 'A "quoted" one'], "description must not contain a double quote"))
         for args, reason in cases:
@@ -264,10 +264,17 @@ class ScaffoldTest(unittest.TestCase):
             ("{ not json", "products/filter/product.json is not valid JSON"),
             (json.dumps({key: value for key, value in json.loads(good).items() if key != "kind"}), "products/filter/product.json has no 'kind'"),
             (good.replace('"name": "filter"', '"name": "another"'), "products/filter/product.json names the product 'another'; the name must be its folder's, 'filter'"),
+            ("[]", "products/filter/product.json has no 'name'"),
+            (good.replace('"scaffoldVersion": 1', '"scaffoldVersion": "1"'), "products/filter/product.json: scaffoldVersion must be a whole number"),
+            (good.replace('"scaffoldVersion": 1', '"scaffoldVersion": true'), "products/filter/product.json: scaffoldVersion must be a whole number"),
+            (b'{"name": "\xff"}', "products/filter/product.json is not valid JSON"),
+            ("[" * 100000, "products/filter/product.json is not valid JSON"),
+            (good.replace('"patch": "patch.yaml"', '"patch": "x.yaml) message(FATAL_ERROR"'), "patch 'x.yaml) message(FATAL_ERROR' must be a file name of letters, digits and . _ -"),
+            (good.replace('"patch": "patch.yaml"', '"patch": "../../CMakeLists.txt"'), "must be a file name of letters, digits and . _ -"),
         ]
         for text, reason in cases:
             with self.subTest(reason=reason):
-                declaration.write_text(text)
+                declaration.write_bytes(text) if isinstance(text, bytes) else declaration.write_text(text)
                 for args in (["check"], ["regenerate", "filter"], ["regenerate", "--all"], ["new", "effect", "warm-tape"]):
                     before = tree(self.root)
                     code, _, error = self.run_scaffold(*args)
@@ -277,9 +284,11 @@ class ScaffoldTest(unittest.TestCase):
                     self.assertEqual(tree(self.root), before)
 
     def test_a_title_that_the_build_or_a_path_would_misread_is_refused(self):
-        for title in ["Odd ${CMAKE_SOURCE_DIR}", "Semi;colon", "Back\\slash", "Sla/sh", "Tab\there"]:
+        for title in ["Odd ${CMAKE_SOURCE_DIR}", "Semi;colon", "Back\\slash", "Sla/sh", "Tab\there", " Leading", "Trailing ",
+                      "Dot.", "Dash-", "Paren (x)", "It's", "A & B", "   "]:
             with self.subTest(title=title):
-                self.assert_refused(["new", "effect", "warm-tape", "--title", title], "title may hold letters, digits, spaces and . , ' & + ( ) - only")
+                self.assert_refused(["new", "effect", "warm-tape", "--title", title], scaffold.TITLE_MESSAGE)
+        self.assertEqual(self.run_scaffold("new", "effect", "warm-tape", "--title", "Warm Tape 2.0 - Mk II")[0], 0)
 
     def test_a_failed_creation_does_not_claim_to_have_created_files(self):
         with patch.object(scaffold, "write_file", side_effect=OSError("disk full")):

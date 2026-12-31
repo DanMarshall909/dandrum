@@ -95,6 +95,7 @@ inline void requireParameters (Hosted& hosted, const juce::StringArray& controls
 /// A control value saved with a project comes back when the project is opened.
 inline void requireStateRestores (Hosted& hosted, int parameter)
 {
+    require (parameter < hosted.plugin->getParameters().size(), "the plugin has no parameter " + juce::String (parameter + 1));
     auto* knob = hosted.plugin->getParameters()[parameter];
     juce::MemoryBlock state;
     knob->setValue (savedKnob);
