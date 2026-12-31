@@ -576,8 +576,8 @@ Every screen also has Dandrum's own calls, declared in `src/juce-web/screen-bind
 redefine them. Generating the bindings needs Node.js. `docs/screen-bindings.md` is the reference for the
 declaration, the generated files and the Rust side.
 
-`./scaffold add` adds to a product by changing its declarations and generating again. It creates a hand-owned file
-where there is none and never edits one that exists.
+`./scaffold add` adds to a product by changing its declarations and generating again. The declarations
+apart, it creates a hand-owned file where there is none and never edits one that exists.
 
 ```bash
 ./scaffold add call bright-keys setSwing amount:number:0..1 --returns amount:number:0..1

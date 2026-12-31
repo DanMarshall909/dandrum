@@ -463,6 +463,14 @@ the starter instrument (VST3, standalone and host test) and the starter app (pro
 **Known limit.** A product stopped by a signal leaves JUCE's web view helper process behind on Linux. Closing the
 window does not. This is JUCE's, and is the same for the groovebox.
 
+**Completion review and the final run (group 9).** Independent reviews recorded PASS on `06977e66`, on `47483a2f`
+and on `1a642939`, each with no blocking finding; the non-blocking findings of the first two were fixed in the
+commit that followed or are recorded above. On `1a642939` the full `ctest --test-dir build` passed 139 of 139. Twelve
+tests were skipped for want of a display: the four `product-*-webview` tests, `web-knob-parity`,
+`web-waveform-parity`, `web-live-renderer`, `web-live-stalled-replies`, `web-spectral-parity`, `tb303-react-layout`,
+`tb303-web-runtime` and `sampler-web-runtime`. The four product web view tests were then run under a display and
+passed. `1a642939` was pushed to `main`.
+
 ## Open Questions
 
 - Whether `app` should later gain the groovebox's sequencer as a block. It does not change this plan: it needs the
