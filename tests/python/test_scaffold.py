@@ -464,10 +464,18 @@ class ScaffoldTest(unittest.TestCase):
     def test_adding_to_an_older_product_brings_it_to_the_current_version(self):
         declaration = self.root / "products/filter/product.json"
         declaration.write_text(declaration.read_text().replace(f'"scaffoldVersion": {scaffold.SCAFFOLD_VERSION}', '"scaffoldVersion": 1'))
-        code, _, error = self.run_scaffold("add", "core", "filter")
-        self.assertEqual(code, 0, error)
-        self.assertEqual(self.declaration("filter")["scaffoldVersion"], scaffold.SCAFFOLD_VERSION, "adding generated everything again")
-        self.assertEqual(self.run_scaffold("check")[0], 0, "so nothing is left to regenerate")
+        older = declaration.read_text()
+        # Each addition generates everything again, whether or not it puts a key of its own in the declaration:
+        # a call or an event added to a product that has its core already changes only the bindings.
+        for arguments in [["core", "filter"], ["call", "filter", "setSwing", "amount:number:0..1"],
+                          ["event", "filter", "swingChanged", "amount:number:0..1"]]:
+            with self.subTest(add=arguments[0]):
+                declaration.write_text(older)
+                code, _, error = self.run_scaffold("add", *arguments)
+                self.assertEqual(code, 0, error)
+                self.assertEqual(self.declaration("filter")["scaffoldVersion"], scaffold.SCAFFOLD_VERSION, "adding generated everything again")
+                self.assertEqual(self.run_scaffold("check")[0], 0, "so nothing is left to regenerate")
+                older = declaration.read_text().replace(f'"scaffoldVersion": {scaffold.SCAFFOLD_VERSION}', '"scaffoldVersion": 1')
 
     def test_a_product_from_a_newer_scaffold_is_refused(self):
         declaration = self.declaration("filter")

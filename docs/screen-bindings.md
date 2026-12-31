@@ -170,4 +170,5 @@ Every product's screen has these, whatever its own declaration says. They are de
 The event `controlChanged` carries `name`, `normalised`, `value` and `text`. A page that is showing is told whenever
 a control changes, whether the page, the host or automation changed it. A page reads each control with `getControl`
 when it starts: the first telling may come before it listens. A change the page made itself comes back as an event
-too, a moment later, so a page takes its own value while a control is being dragged.
+too, a moment later, so a page that must not show an older value during a fast drag takes its own value until the drag ends. The
+starter page shows every event as it comes.

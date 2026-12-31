@@ -563,25 +563,29 @@ def new(root, options):
     return 0
 
 
+def of_this_version(declaration):
+    """The declaration recording this scaffold's version, last. Adding generates everything again, so the product
+    is then of this version whether or not the addition put a key of its own in the declaration."""
+    return {**{name: held for name, held in declaration.items() if name != VERSION_KEY}, VERSION_KEY: SCAFFOLD_VERSION}
+
+
 def with_key(declaration, key, value):
-    """The declaration with one more key, placed before the version. Adding generates everything again, so the
-    product is then of this scaffold's version."""
-    rest = {name: held for name, held in declaration.items() if name != VERSION_KEY}
-    return {**rest, key: value, VERSION_KEY: SCAFFOLD_VERSION}
+    """The declaration with one more key, placed before the version."""
+    return of_this_version({**declaration, key: value})
 
 
 def add(root, options):
-    """Adds to a product by changing its declarations and generating again. A hand-owned file is created where
-    there is none and is never edited."""
+    """Adds to a product by writing the addition into its declarations and generating again. Any other hand-owned
+    file is created where there is none and is never edited."""
     name, what = options.product, options.what
     declaration = load_declaration(root, name)
     folder = f"products/{name}"
+    updated = of_this_version(declaration)
     source, bindings_path = f"{folder}/{DECLARATION}", f"{folder}/{BINDINGS}"
     needs_name = what in ("call", "event", "control")
     if len(options.values) < needs_name or (not needs_name and options.values) or (options.returns is not None and what != "call"):
         raise Refusal(f"add {what} is written as the usage shows:\n{USAGE}")
     bindings = (root / bindings_path).read_text() if (root / bindings_path).is_file() else starters(root, declaration)[bindings_path]
-    updated = declaration
     if what in ("call", "event"):
         added = options.values[0]
         try:

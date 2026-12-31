@@ -314,7 +314,7 @@ The owner's model is Angular's `ng` tool. Creating a product is the `ng new` hal
 
 - Each edits `product.json` or `bindings.json`, then runs the regeneration of decision 8. `ng generate` rewrote
   hand-written files such as `app.module.ts`, and that was its fragile part; here an existing hand-owned file is
-  never edited.
+  never edited, the two declarations apart.
 - `add call` creates `core/src/calls/<call>.rs` holding a function that does not compile until it is written, and a
   failing test beside it, so the next step is in front of the person and TDD starts red.
 - `add control` checks the port against the patch and adds it to `product.json`. (As first written this said the
@@ -448,7 +448,8 @@ said in the skill, and is *for the owner to decide*: give each call and drain an
 with a core is shipped as a plugin. An app has one instance and is not affected.
 
 **Accepted from the completion review.** A control the page sets comes back to it as `controlChanged`, as the
-reference says; a page takes its own value during a drag. `./scaffold add` rewrites the two declarations in the
+reference says. The starter page shows every such event, so during a fast drag it can show the value of a moment
+before until the next reply; a page that minds takes its own value while dragging. `./scaffold add` rewrites the two declarations in the
 scaffold's layout. The effect's starter page has no key to play, since an effect makes no sound of its own: the
 requirement's "plays a note" holds for the instrument and the app, *for the owner to confirm or reword*.
 "Launching a new product" is proven by the launcher's own tests, the catalogue entry the scaffold writes, and a run
