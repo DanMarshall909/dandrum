@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Create a Dandrum product and keep its generated files current; run without arguments for usage."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+sys.dont_write_bytecode = True
+from scaffold import main
+
+sys.exit(main(sys.argv[1:]))

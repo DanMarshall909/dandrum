@@ -14,10 +14,10 @@
 
 ## 3. The scaffold command for plugins
 
-- [ ] 3.1 [standard] Give each product a hand-owned `product.json` (name, kind, title, plugin code, patch, `scaffoldVersion`) and generate its `product.cmake` from it, marked as generated; write `./scaffold new instrument|effect <name>` and `scripts/scaffold.py` with templates made from the two existing products; verify tests cover creation of both kinds, the dry run, and the printed file list and launch command
-- [ ] 3.2 [standard] Add the refusals (bad name, name in use, plugin code in use, unknown kind, missing markers) and removal of partial output on failure; verify a test for each leaves the repository unchanged and that each message names the rule
-- [ ] 3.3 [standard] Register a new product in `products/products.cmake`, `scripts/demos.json` and `README.md` between markers; verify the catalog guard passes after a scaffold and that a missing marker is refused before anything is written
-- [ ] 3.4 [standard] Add the template check: scaffolding `starter-instrument` again reproduces it byte for byte, and `./scaffold new effect filter` reproduces the generated files of `products/filter`; edit a template without regenerating and verify the check names the first differing file
+- [x] 3.1 [standard] Give each product a hand-owned `product.json` (name, kind, title, plugin code, patch, `scaffoldVersion`) and generate its `product.cmake` from it, marked as generated; write `./scaffold new instrument|effect <name>` and `scripts/scaffold.py` with templates made from the two existing products; verify tests cover creation of both kinds, the dry run, and the printed file list and launch command
+- [x] 3.2 [standard] Add the refusals (bad name, name in use, plugin code in use, unknown kind, missing markers) and removal of partial output on failure; verify a test for each leaves the repository unchanged and that each message names the rule
+- [x] 3.3 [standard] Register a new product in `products/products.cmake`, `scripts/demos.json` and `README.md` between markers; verify the catalog guard passes after a scaffold and that a missing marker is refused before anything is written
+- [x] 3.4 [standard] Add the template check: `products/starter-instrument` and `products/starter-effect` equal what the templates render, byte for byte, and `./scaffold new effect filter` reproduces the declaration and generated files of `products/filter`; edit a template alone and verify the check names the first differing file
 - [ ] 3.5 [mechanical] Scaffold a throwaway instrument and effect, build them, run `./demo <name>` and their tests, then remove them; record the commands and results in the change's notes, and document `./scaffold new` in `README.md`
 
 ## 4. Screen bindings

@@ -10,6 +10,8 @@ A stereo filter effect: a high-pass, a bell and a low-pass in a row, with seven 
 | File | What it is |
 |---|---|
 | `patch.yaml` | The sound. Each `control` input under `ports` is a knob in the plugin and a parameter in a host. |
-| `product.cmake` | The product's title, kind and plugin code. `cmake/DandrumProduct.cmake` turns it into the plugin. |
+| `product.json` | The title, kind and plugin code. After changing it, run `./scaffold regenerate filter`. |
+| `product.cmake` | Generated from `product.json`. Do not edit it. |
+| `tests/HostTest.cpp` | Loads the built plugin as a host does and checks its sound, parameters and saved state. |
 
 The product holds no plugin or window code. To change the sound, edit `patch.yaml` and build again.

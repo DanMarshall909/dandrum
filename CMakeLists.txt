@@ -1193,6 +1193,10 @@ add_test(NAME demo-launcher-inventory
     COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
             -p test_demo_inventory.py)
+add_test(NAME scaffold
+    COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
+            -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
+            -p test_scaffold.py)
 add_test(NAME product-declaration
     COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python

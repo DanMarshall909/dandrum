@@ -1,10 +1,12 @@
 # Every product in this folder, one name per line. A product is a folder with a
 # product.cmake that calls dandrum_add_product; cmake/DandrumProduct.cmake builds it.
+# ./scaffold new adds a name before the products:end line, and
 # tests/python/test_demo_inventory.py fails when this list and the folders differ.
 set(DANDRUM_PRODUCTS
     # products:begin
     filter
     starter-instrument
+    starter-effect
     # products:end
 )
 foreach(product ${DANDRUM_PRODUCTS})

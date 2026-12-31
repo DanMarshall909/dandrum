@@ -102,14 +102,17 @@ removes what it added. It never runs a build or `npm install`; the page's built 
 only product-specific text is read from a small generated `product.js`, so one prebuilt page serves every new
 product.
 
-The plugin code is derived from the name and checked against every code in the build; a collision is a refusal that
-asks for `--plugin-code`.
+The plugin code is derived from the name and checked against every code in the build. When the derived code is taken
+the last character becomes a digit; a code given with `--plugin-code` that is taken is a refusal, as is finding no free
+code to derive.
 
 ### 4. Three reference products guard the templates
 
-`products/starter-instrument`, `filter` (decision 11) and, once the app kind exists, `starter-app` are scaffolded, checked in, built and tested with
-everything else. A CTest check scaffolds each again into a temporary folder and compares it byte for byte, hand-owned
-starter files included; `./scaffold check` (decision 8) covers the generated files of every other product. Templates
+`products/starter-instrument`, `starter-effect` and, once the app kind exists, `starter-app` are scaffolded, checked
+in, built and tested with everything else. `./scaffold check` renders each template with the product's declaration and
+compares it byte for byte with the product, hand-owned starter files included, and covers the generated files of every
+product (decision 8). `products/filter` (decision 11) differs from the effect template in its patch and test, so until
+`add control` exists a test scaffolds it again and compares its declaration and generated files only. Templates
 are therefore always the source of products that build, play and pass.
 
 *Alternative considered:* build a freshly scaffolded product in a temporary tree during CTest. That is a second JUCE

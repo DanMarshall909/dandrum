@@ -4,7 +4,7 @@
 # host. `min` and `max` set its range. The voice is a sine wave with an envelope:
 # replace or add modules under `module_definitions` to make it your own.
 metadata:
-  name: Starter Instrument
+  name: Dandrum Starter Instrument
 ports:
   - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }
   - { name: attack_ms, direction: input, signal: control, channels: 1, default: 5, min: 1, max: 2000, maps_to: voices.attack_ms }

@@ -26,8 +26,9 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo groovebox                      # step sequencer that hosts CLAP and VST3 plugins, real audio
 ./demo patch-player                   # play and edit any YAML synth, real audio
 ./demo patch-player-fx                # play and edit any YAML effect, real audio
-./demo filter                         # filter effect product built from one patch, real audio
-./demo starter-instrument             # starter instrument product built from one patch, real audio
+./demo filter                         # Filter effect product — high-pass, bell and low-pass from one patch, real Rust audio
+./demo starter-instrument             # Starter instrument product — a sine wave with an envelope from one patch, real Rust audio
+./demo starter-effect                 # Starter effect product — a level control from one patch, real Rust audio
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -528,17 +529,36 @@ Both starter patches have `bass` and `dirt` knobs that adjust the inside of thei
 A product is a plugin of its own built from a patch. It has a title and a plugin code of its own in a host, and holds
 no plugin, window or audio-device code: the processor, the editor and the saved state are the Patch Player's.
 
-`products/filter` is an effect. It rebuilds the stereo filter of `spikes/filter-ui` from the same patch, and its host
-test asserts the output values that spike's own test asserts. `products/starter-instrument` is an instrument, a sine
-wave with an envelope, and its host test compares each sample with one worked out without the engine.
-
 ```bash
-./demo filter
-./demo starter-instrument
-ctest --test-dir build -R 'product-'
+./scaffold new instrument bright-keys     # or: ./scaffold new effect warm-tape
+./demo bright-keys
+ctest --test-dir build -R 'product'
 ```
 
-A product is a folder under `products/` with a patch, a `product.cmake` and a host test:
+`./scaffold new` creates `products/<name>` and adds it to the build, to `./demo` and to the demo list above. It takes
+`--title`, `--plugin-code` and `--description`, and `--dry-run` lists what it would write and writes nothing. It refuses
+a name or plugin code already in use, and a failure part of the way through leaves the repository as it was.
+
+| File in the product | Owner | What it is |
+|---|---|---|
+| `product.json` | you | The name, kind, title, description, plugin code and patch file. |
+| `patch.yaml` | you | The sound. Each control input is a knob in the plugin and a parameter in a host. |
+| `tests/HostTest.cpp` | you | Loads the built VST3 as a host does. It is the check `product-<name>-vst3`. |
+| `README.md` | you | What the product is. |
+| `product.cmake` | `./scaffold` | Generated from `product.json`. |
+
+The product's lines in `products/products.cmake`, `scripts/demos.json` and the demo list above are generated too.
+After changing `product.json`, run `./scaffold regenerate <name>` (or `--all`). It rewrites the generated files only.
+`./scaffold check` fails and names the file when a generated file is out of date or was edited by hand; the `scaffold`
+check in CTest runs it.
+
+Three products are kept in the repository. `products/starter-instrument` (a sine wave with an envelope) and
+`products/starter-effect` (a level control) are exactly what `./scaffold new` creates: the templates in
+`scripts/scaffold-templates/` are tested through them, and `./scaffold check` fails when a template and its product
+differ. `products/filter` rebuilds the stereo filter of `spikes/filter-ui` from the same patch, and its host test
+asserts the output values that spike's own test asserts.
+
+The generated `product.cmake` calls the build function of `cmake/DandrumProduct.cmake`:
 
 ```cmake
 dandrum_add_product(NAME filter KIND effect
@@ -546,22 +566,16 @@ dandrum_add_product(NAME filter KIND effect
 dandrum_add_product_host_test(NAME filter)
 ```
 
-The second line registers `tests/HostTest.cpp` as the check `product-<name>-vst3`, which loads the built VST3 as a
-host does. `tests/cpp/ProductHostChecks.h` holds what every product checks the same way. One more check,
-`products-told-apart`, fails when a host could not tell two products apart by name or plugin code.
-
 | Argument | Meaning |
 |---|---|
 | `NAME` | Lower-case words joined by hyphens. It is the folder name and the build target `dandrum-product-<name>`. |
 | `KIND` | `instrument` or `effect`. |
 | `TITLE` | The name a host shows. |
 | `PLUGIN_CODE` | Four letters or digits starting with an upper-case letter, used by no other plugin. |
-| `PATCH` | The patch file, of any name, relative to the product's folder. Each control input is a knob and a host parameter. |
+| `PATCH` | The patch file, of any name, relative to the product's folder. |
 
-To add a product by hand, create the folder, add its name to `products/products.cmake`, and add it to
-`scripts/demos.json` and the demo list above. `ctest --test-dir build -R 'demo-launcher-inventory|product-declaration'` fails and names
-what is missing or wrong. A command that does all of this, `./scaffold`, is planned in
-`openspec/changes/add-product-scaffold`.
+`tests/cpp/ProductHostChecks.h` holds what every product's host test checks the same way. One more check,
+`products-told-apart`, fails when a host could not tell two products apart by name or plugin code.
 
 ## Realtime Callback Contract
 

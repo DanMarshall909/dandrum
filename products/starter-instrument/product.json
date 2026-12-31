@@ -1,0 +1,9 @@
+{
+  "name": "starter-instrument",
+  "kind": "instrument",
+  "title": "Dandrum Starter Instrument",
+  "description": "Starter instrument product — a sine wave with an envelope from one patch, real Rust audio",
+  "pluginCode": "Dsti",
+  "patch": "patch.yaml",
+  "scaffoldVersion": 1
+}
