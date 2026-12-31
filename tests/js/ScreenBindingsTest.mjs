@@ -5,10 +5,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
+import { COMMAND, DEFAULT_OUT, errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
 
 const generator = fileURLToPath(new URL('../../scripts/generate-screen-bindings.mjs', import.meta.url));
 const unit = { type: 'number', min: 0, max: 1 };
@@ -31,12 +31,21 @@ function refusal(change, options) {
   return 'accepted';
 }
 
+const scratch = mkdtempSync(path.join(tmpdir(), 'dandrum bindings '));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+let folders = 0;
+const newFolder = () => {
+  const folder = path.join(scratch, `case ${++folders}`);
+  mkdirSync(folder);
+  return folder;
+};
+
 async function generated(source = declaration()) {
-  const folder = mkdtempSync(path.join(tmpdir(), 'dandrum bindings '));
+  const folder = newFolder();
   const file = path.join(folder, 'bindings.json');
   writeFileSync(file, JSON.stringify(source));
   generate(file, {});
-  const load = name => import(pathToFileURL(path.join(folder, 'generated', name)).href);
+  const load = name => import(pathToFileURL(path.join(folder, DEFAULT_OUT, name)).href);
   return { folder, file, client: await load(generatedFiles.client), silent: await load(generatedFiles.silent) };
 }
 
@@ -63,9 +72,17 @@ test('a declaration that is not valid names the entry and the rule', () => {
     [d => { d.schemaVersion = 2; }, 'schemaVersion must be 1'],
     [d => d.events.push({ name: 'swingChanged', payload: {} }), "event 'swingChanged' is declared twice"],
     [d => { d.calls[2].name = 'raise'; }, "call 'raise' has the name the silent stand-in uses to raise events"],
-    [d => { d.calls[2].name = 'onSwingChanged'; }, "event 'swingChanged': its subscription, onSwingChanged, has the name of a call"],
+    [d => { d.calls[2].name = 'onSwingChanged'; }, "call 'onSwingChanged' has the name of the subscription to event 'swingChanged'"],
     [d => { d.calls[2] = 'clear'; }, "call 'undefined' must be an object"],
     [d => { d.calls[0].params.amount = 'number'; }, "call 'setSwing', parameter 'amount': type 'undefined' is not one of"],
+    [d => { d.calls[0].params.amount = { type: 'constructor' }; }, "call 'setSwing', parameter 'amount': type 'constructor' is not one of"],
+    [d => { d.calls[0].params.amount = { type: ['integer'], min: 'a', max: 'b' }; }, "call 'setSwing', parameter 'amount': type 'integer' is not one of"],
+    ...['then', 'toString', 'constructor', 'valueOf', 'hasOwnProperty'].map(name =>
+      [d => { d.calls[2].name = name; }, `call '${name}' is a name every JavaScript object already has`]),
+    [d => { d.calls[0].params = { then: unit }; }, "call 'setSwing', parameter 'then' is a name every JavaScript object already has"],
+    [d => { d.calls = [null]; }, "call 'undefined' must be an object"],
+    [d => { d.calls[0].params = []; }, "call 'setSwing' needs params and result"],
+    [d => { d.events = [{}]; }, "event 'undefined' needs payload"],
     [d => { d.calls = {}; }, 'calls and events must each be a list'],
     [d => { d.calls[1].params.name = { type: 'text', maxLength: 5000 }; }, "call 'renamePattern', parameter 'name': maxLength is a whole number from 1 to 4096"],
   ];
@@ -80,6 +97,10 @@ test('a product may not redefine a built-in call or event', () => {
   const withEvent = { ...builtIn, events: [{ name: 'stateChanged', payload: {} }] };
   assert.match(refusal(d => { d.calls[0].name = 'stateChanged'; }, { builtIn: withEvent }), /call 'stateChanged' has the name of a built-in event/);
   assert.match(refusal(d => { d.events[0].name = 'stateChanged'; }, { builtIn: withEvent }), /event 'stateChanged' redefines a built-in event/);
+  assert.match(refusal(d => { d.calls[0].name = 'onStateChanged'; }, { builtIn: withEvent }),
+    /call 'onStateChanged' has the name of the subscription to event 'stateChanged'/);
+  assert.match(refusal(d => { d.events[0].name = 'teOn'; }, { builtIn: { ...builtIn, calls: [{ name: 'onTeOn', params: {}, result: {} }] } }),
+    /call 'onTeOn' has the name of the subscription to event 'teOn'/);
   assert.doesNotThrow(() => validate(declaration(), { builtIn }));
 });
 
@@ -113,6 +134,19 @@ test('the client refuses bad arguments with a stable code and sends nothing', as
     [bindings.renamePattern({ slot: 1, name: 'ninechars', pinned: false }), errorCodes.tooLong],
     [bindings.renamePattern({ slot: 1, name: 'éééé\u00e9', pinned: false }), errorCodes.tooLong],
     [bindings.renamePattern({ slot: 1, name: 'a', pinned: 1 }), errorCodes.wrongType],
+    [bindings.renamePattern({ slot: 1, name: '\ud800', pinned: true }), errorCodes.wrongType],
+    [bindings.renamePattern({ slot: 2 ** 40, name: 'a', pinned: true }), errorCodes.outOfRange],
+    [bindings.setSwing({ amount: Infinity }), errorCodes.wrongType],
+    [bindings.setSwing(null), errorCodes.notAnObject],
+    [bindings.setSwing([0.5]), errorCodes.notAnObject],
+    [bindings.clear(new Date()), errorCodes.notAnObject],
+    [bindings.clear(new Map()), errorCodes.notAnObject],
+    [bindings.setSwing(Object.create({ amount: 0.5 })), errorCodes.notAnObject],
+    // The order of the checks is part of the contract: an undeclared name, then a missing one, then each value in
+    // the declaration's order.
+    [bindings.renamePattern({ slot: 99, extra: 1 }), errorCodes.unknownArgument],
+    [bindings.renamePattern({ slot: 99 }), errorCodes.missingArgument],
+    [bindings.renamePattern({ slot: 99, name: 'far too long a name', pinned: 0 }), errorCodes.outOfRange],
   ];
   for (const [call, code] of cases) assert.equal(await codeOf(call), code);
   assert.equal(sent, 0);
@@ -126,6 +160,55 @@ test('a refusal or a wrong result from the host reaches the page as an error wit
   assert.equal(await codeOf(answering({ ok: false, error: { code: errorCodes.unknownCall, message: 'no such call' } }).clear({})), errorCodes.unknownCall);
   assert.equal(await codeOf(answering({ ok: true, result: { amount: 7 } }).setSwing({ amount: 0.5 })), errorCodes.badResult);
   assert.equal(await codeOf(answering(undefined).clear({})), errorCodes.badResult);
+  for (const odd of [{ ok: false, error: 'boom' }, { ok: false, error: {} }, { ok: false }, { ok: false, error: { code: 7 } }])
+    assert.equal(await codeOf(answering(odd).clear({})), errorCodes.badResult, JSON.stringify(odd));
+});
+
+test('the bindings can be awaited and returned from an async function', async () => {
+  const { silent } = await generated();
+  const bindings = await (async () => silent.createSilentBindings())();
+  assert.deepEqual(await bindings.clear({}), {});
+});
+
+test('the stand-in ignores an implementation it would only inherit', async () => {
+  const { silent } = await generated();
+  const inherited = Object.create({ clear: () => ({ unexpected: true }) });
+  assert.deepEqual(await silent.createSilentBindings(inherited).clear({}), {});
+});
+
+test('an event payload that is not as declared does not reach the listener and is reported', async () => {
+  const { client } = await generated();
+  const listeners = [];
+  const faults = [];
+  const backend = { getNativeFunction: () => async () => ({ ok: true, result: {} }),
+    addEventListener: (name, listener) => listeners.push(listener), removeEventListener: () => {} };
+  const received = [];
+  client.createBindings(backend, { onBadEvent: fault => faults.push(fault.code) }).onSwingChanged(payload => received.push(payload));
+  listeners[0]({ amount: 5 });
+  listeners[0]({ amount: 0.5 });
+  assert.deepEqual(received, [{ amount: 0.5 }]);
+  assert.deepEqual(faults, [errorCodes.badEvent]);
+  client.createBindings(backend).onSwingChanged(payload => received.push(payload));
+  assert.doesNotThrow(() => listeners[1]({ amount: 5 }));
+  assert.equal(received.length, 1);
+});
+
+test('a repeated name inside one object of the declaration is refused, though JSON would keep the last', async () => {
+  const folder = newFolder();
+  const file = path.join(folder, 'bindings.json');
+  const cases = [
+    ['{"schemaVersion":1,"calls":[{"name":"a","params":{"x":{"type":"boolean"},"x":{"type":"boolean"}},"result":{}}],"events":[]}', /bindings\.json repeats the name 'x'/],
+    ['{"schemaVersion":1,"calls":[],"events":[],"events":[]}', /bindings\.json repeats the name 'events'/],
+  ];
+  for (const [text, reason] of cases) {
+    writeFileSync(file, text);
+    const run = spawnSync(process.execPath, [generator, file], { encoding: 'utf8' });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, reason);
+    assert.equal(existsSync(path.join(folder, DEFAULT_OUT)), false);
+  }
+  writeFileSync(file, '{"schemaVersion":1,"calls":[{"name":"a","params":{"x":{"type":"text","maxLength":4}},"result":{"x":{"type":"text","maxLength":4}}}],"events":[{"name":"b","payload":{"x":{"type":"boolean"}}}]}');
+  assert.equal(spawnSync(process.execPath, [generator, file], { encoding: 'utf8' }).status, 0, 'the same name in different objects is fine');
 });
 
 test('a subscribed page receives exactly the payload of an event, until it unsubscribes', async () => {
@@ -160,9 +243,9 @@ test('the stand-in refuses what the host refuses, and answers a valid call', asy
 test('generation writes marked files, and writes none for a declaration that is not valid', async () => {
   const { folder, file } = await generated();
   for (const name of Object.values(generatedFiles))
-    assert.ok(readFileSync(path.join(folder, 'generated', name), 'utf8').startsWith(`// ${GENERATED_NOTICE}`), name);
+    assert.ok(readFileSync(path.join(folder, DEFAULT_OUT, name), 'utf8').startsWith(`// ${GENERATED_NOTICE}`), name);
 
-  const bad = mkdtempSync(path.join(tmpdir(), 'dandrum bindings '));
+  const bad = newFolder();
   const badFile = path.join(bad, 'bindings.json');
   const changed = declaration();
   changed.calls[0].params.amount = { type: 'number' };
@@ -170,7 +253,7 @@ test('generation writes marked files, and writes none for a declaration that is 
   const run = spawnSync(process.execPath, [generator, badFile], { encoding: 'utf8' });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /call 'setSwing', parameter 'amount': a number needs min and max/);
-  assert.equal(existsSync(path.join(bad, 'generated')), false);
+  assert.equal(existsSync(path.join(bad, DEFAULT_OUT)), false);
 
   writeFileSync(badFile, '{ not json');
   const unreadable = spawnSync(process.execPath, [generator, badFile], { encoding: 'utf8' });
@@ -187,10 +270,10 @@ test('generation writes marked files, and writes none for a declaration that is 
   execFileSync(process.execPath, [generator, badFile, '--out', elsewhere]);
   assert.ok(existsSync(path.join(elsewhere, generatedFiles.client)));
   writeFileSync(path.join(elsewhere, generatedFiles.silent), 'edited');
-  assert.match(spawnSync(process.execPath, [generator, badFile, '--out', elsewhere, '--check'], { encoding: 'utf8' }).stderr,
-    /Run: node scripts\/generate-screen-bindings\.mjs .*bindings\.json --out .*elsewhere/);
-  rmSync(bad, { recursive: true });
-  rmSync(folder, { recursive: true });
+  const moved = spawnSync(process.execPath, [generator, badFile, '--out', elsewhere, '--check'], { encoding: 'utf8' });
+  assert.equal(moved.status, 1);
+  assert.match(moved.stderr, /bindings\.json" --out ".*elsewhere"/);
+  assert.equal(readFileSync(path.join(elsewhere, generatedFiles.silent), 'utf8'), 'edited', 'a check writes nothing');
 });
 
 test('the check names a stale or hand-edited file and the command that regenerates it', async () => {
@@ -198,12 +281,12 @@ test('the check names a stale or hand-edited file and the command that regenerat
   const check = () => spawnSync(process.execPath, [generator, file, '--check'], { encoding: 'utf8' });
   assert.equal(check().status, 0);
 
-  const client = path.join(folder, 'generated', generatedFiles.client);
+  const client = path.join(folder, DEFAULT_OUT, generatedFiles.client);
   writeFileSync(client, `${readFileSync(client, 'utf8')}// edited by hand\n`);
   const edited = check();
   assert.equal(edited.status, 1);
   assert.match(edited.stderr, /generated\/bindings\.mjs is not what .*bindings\.json generates/);
-  assert.match(edited.stderr, /Run: node scripts\/generate-screen-bindings\.mjs /);
+  assert.ok(edited.stderr.includes(`Run: ${COMMAND} `));
   assert.doesNotMatch(edited.stderr, /silent-bindings\.mjs/);
 
   execFileSync(process.execPath, [generator, file]);
@@ -214,20 +297,23 @@ test('the check names a stale or hand-edited file and the command that regenerat
   assert.equal(stale.status, 1);
   assert.match(stale.stderr, /generated\/bindings\.mjs is not what/);
 
-  rmSync(path.join(folder, 'generated', generatedFiles.silent));
-  assert.match(check().stderr, /generated\/silent-bindings\.mjs is missing/);
-  rmSync(folder, { recursive: true });
+  rmSync(path.join(folder, DEFAULT_OUT, generatedFiles.silent));
+  const missing = check();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /generated\/silent-bindings\.mjs is missing/);
+  assert.equal(existsSync(path.join(folder, DEFAULT_OUT, generatedFiles.silent)), false, 'a check writes nothing');
+  assert.ok(missing.stderr.includes(`Run: ${COMMAND} "`), 'a path with a space is quoted in the command');
 });
 
 test('a built-in declaration given on the command line is enforced and its calls are generated too', async () => {
-  const folder = mkdtempSync(path.join(tmpdir(), 'dandrum bindings '));
+  const folder = newFolder();
   mkdirSync(path.join(folder, 'product'));
   const builtInFile = path.join(folder, 'built-in.json');
   const file = path.join(folder, 'product', 'bindings.json');
   writeFileSync(builtInFile, JSON.stringify(builtIn));
   writeFileSync(file, JSON.stringify(declaration()));
   execFileSync(process.execPath, [generator, file, '--built-in', builtInFile]);
-  const silent = await import(pathToFileURL(path.join(folder, 'product', 'generated', generatedFiles.silent)).href);
+  const silent = await import(pathToFileURL(path.join(folder, 'product', DEFAULT_OUT, generatedFiles.silent)).href);
   const bindings = silent.createSilentBindings();
   assert.deepEqual(await bindings.noteOn({ note: 60 }), {});
   assert.equal(await codeOf(bindings.noteOn({ note: 128 })), errorCodes.outOfRange);
@@ -238,5 +324,12 @@ test('a built-in declaration given on the command line is enforced and its calls
   const run = spawnSync(process.execPath, [generator, file, '--built-in', builtInFile], { encoding: 'utf8' });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /call 'noteOn' redefines a built-in call/);
-  rmSync(folder, { recursive: true });
+
+  writeFileSync(file, JSON.stringify(declaration()));
+  for (const [text, reason] of [['null', /built-in\.json: schemaVersion must be 1/], [JSON.stringify({ ...builtIn, calls: [{ name: 'class', params: {}, result: {} }] }), /built-in\.json: call 'class' is a reserved word/]]) {
+    writeFileSync(builtInFile, text);
+    const faulty = spawnSync(process.execPath, [generator, file, '--built-in', builtInFile], { encoding: 'utf8' });
+    assert.equal(faulty.status, 1);
+    assert.match(faulty.stderr, reason);
+  }
 });
