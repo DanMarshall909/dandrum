@@ -22,6 +22,8 @@ def checkouts(root):
 
 PRODUCT_TARGET_PREFIX = "dandrum-product-"
 PRODUCT_COMMAND = "dandrum_add_product"
+PRODUCT_LISTING_BEGIN = "# products:begin"
+PRODUCT_LISTING_END = "# products:end"
 
 
 def product_declaration(text):

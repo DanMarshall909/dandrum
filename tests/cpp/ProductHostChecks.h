@@ -14,7 +14,8 @@ namespace product_host
 constexpr double sampleRate = 48000.0;
 constexpr int blockSize = 64;
 constexpr int settlingBlocks = 40; // longer than the 10 ms glide of a control
-constexpr float savedKnob = 0.25f;
+// Unlike the default of any starter control, so that a restore to defaults is told from a restore of the state.
+constexpr float savedKnob = 0.35f;
 constexpr float otherKnob = 0.9f;
 
 inline void require (bool condition, const juce::String& reason)
@@ -79,9 +80,13 @@ inline void requireListedAs (const juce::PluginDescription& product, const juce:
 /// The first parameters are the patch's control inputs, in the patch's order and by name.
 inline void requireParameters (Hosted& hosted, const juce::StringArray& controls)
 {
+    const auto& parameters = hosted.plugin->getParameters();
+    require (parameters.size() >= controls.size(),
+             "the plugin has " + juce::String (parameters.size()) + " parameters, fewer than the " + juce::String (controls.size())
+                 + " controls expected");
     for (int index = 0; index < controls.size(); ++index)
     {
-        const auto name = hosted.plugin->getParameters()[index]->getName (100);
+        const auto name = parameters[index]->getName (100);
         require (name == controls[index],
                  "parameter " + juce::String (index + 1) + " should be named " + controls[index] + ", got " + name);
     }

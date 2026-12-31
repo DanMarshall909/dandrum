@@ -96,9 +96,10 @@ each copy would show plugin-format code and age separately.
 Python matches `scripts/demo_launcher.py`, which owns `scripts/demos.json`. Templates use plain `{{name}}`
 substitution only: no logic in templates, so a template is readable as the file it becomes.
 
-The script writes the product into a temporary folder, validates it, moves it into place, and edits the shared files
-(`products/products.cmake`, `scripts/demos.json`, `README.md`) last, each between marker comments. On any failure it
-removes what it added. It never runs a build or `npm install`; the page's built files come from the template, whose
+The script works out every file's text first, refusing before anything is written, then writes the product's files
+and the shared files (`products/products.cmake`, `scripts/demos.json`, `README.md`) last. `products/products.cmake`
+has marker comments; in the other two the product's line goes after the last product's line, and a file with no such
+line is refused. On any failure it puts back every file it changed and removes what it added. It never runs a build or `npm install`; the page's built files come from the template, whose
 only product-specific text is read from a small generated `product.js`, so one prebuilt page serves every new
 product.
 
@@ -270,8 +271,8 @@ page and the app kind then extend templates that already have a byte-for-byte ch
 - [A person edits a generated file and loses the edit on regeneration] → The first line says not to, the check
   fails on the next `ctest`, and the fix it prints is the regenerate command. A need to edit a generated file is a
   sign that the declaration is missing a field.
-- [The scaffold edits `README.md` and `scripts/demos.json`] → Only between marker comments, with a check that the
-  markers are present before anything is written.
+- [The scaffold edits `README.md` and `scripts/demos.json`] → Only a product's own line, found by its name or placed
+  after the last product's line, with a check that such a place exists before anything is written.
 
 ## Open Questions
 

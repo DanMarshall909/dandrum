@@ -1,5 +1,7 @@
 // A host keeps plugins apart by name and by identity. Given every product's bundle
 // and Dandrum's other plugins, no two may share either.
+#include <vector>
+
 #include "ProductHostChecks.h"
 
 int main (int argc, char** argv)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from demo_launcher import PRODUCT_COMMAND, PRODUCT_TARGET_PREFIX, product_declaration
+from demo_launcher import PRODUCT_COMMAND, PRODUCT_LISTING_BEGIN, PRODUCT_LISTING_END, PRODUCT_TARGET_PREFIX, product_declaration
 
 
 
@@ -20,7 +20,7 @@ def product_errors(root, demos, targets):
     listing = root / "products/products.cmake"
     listed = []
     if listing.is_file():
-        block = re.search(r"# products:begin\n(.*?)# products:end", listing.read_text(), re.S)
+        block = re.search(rf"{PRODUCT_LISTING_BEGIN}\n(.*?){PRODUCT_LISTING_END}", listing.read_text(), re.S)
         listed = block.group(1).split() if block else []
     folders = sorted(path.name for path in (root / "products").glob("*") if path.is_dir())
     for name in folders:

@@ -49,7 +49,7 @@ Those SHALL come from Dandrum through the product declaration.
 
 #### Scenario: What a generated instrument contains
 - **WHEN** an instrument is scaffolded
-- **THEN** its folder contains no hand-owned C++ source and no reference to a plugin format
+- **THEN** its folder contains no plugin, window or device source, and its only C++ is the host test that checks the built plugin
 - **AND** its product declaration names its title, its kind, its plugin code, its patch and its screen
 
 #### Scenario: Dandrum changes underneath a product
