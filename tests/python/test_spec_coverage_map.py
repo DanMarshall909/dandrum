@@ -67,6 +67,12 @@ class SpecCoverageMapTest(unittest.TestCase):
             checker.test_exists("js:web/trigger-v2/tests/../../scripts/demo_launcher.py", set())
         )
 
+    def test_a_products_page_tests_are_valid_only_under_its_tests_dir(self):
+        self.assertTrue(checker.test_exists("js:products/starter-instrument/screen/tests/page.test.mjs", set()))
+        self.assertFalse(checker.test_exists("js:products/starter-instrument/screen/src/product-screen.mjs", set()))
+        self.assertFalse(checker.test_exists("js:products/starter-instrument/screen/dist/app.js", set()))
+        self.assertFalse(checker.test_exists("js:products/starter-instrument/screen/tests/missing.test.mjs", set()))
+
     def test_rewriting_the_map_keeps_its_comments(self):
         for option in ("--update-fingerprints", "--init"):
             with self.subTest(option=option), tempfile.TemporaryDirectory() as temporary:

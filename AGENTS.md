@@ -5,7 +5,8 @@
 - **Building an instrument, a sound or a track for a musician with Dandrum?** Start with the `dandrum-instrument`
   skill in `.agents/skills/` (linked from `.claude/skills/`). Work in the musician's own folder and leave this
   repository unchanged. The sections below are not for you, apart from "Guiding Principles".
-- **Changing Dandrum itself?** Everything below applies.
+- **Changing Dandrum itself?** Everything below applies. To add a product (a plugin or an app under `products/`),
+  use the `dandrum-new-product` skill.
 
 ## Project Shape
 
@@ -113,6 +114,11 @@
   helpful), without turning implementation updates into long tutorials.
 - Follow `docs/nomenclature.md` for user-facing names in specs, examples, docs, and comments. Internal Rust types may
   keep established implementation names where changing them would create churn without improving the public model.
+- Add a product with `./scaffold new` and extend it with `./scaffold add`; never create or copy a folder under
+  `products/` by hand, and never edit a generated file (`product.cmake`, `generated/`, the page's entry, build
+  configuration and product details). Change `product.json` or `bindings.json` and run `./scaffold regenerate`.
+  A change to a template in `scripts/scaffold-templates/` is made in its reference product in the same commit.
+  `./scaffold check` (CTest `scaffold`) enforces all of this. See the `dandrum-new-product` skill.
 - Add a new built-in primitive only when:
     1. it is performance-critical,
     2. it is reusable across many instruments,

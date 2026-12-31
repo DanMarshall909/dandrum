@@ -2957,6 +2957,134 @@ AC primitive-decision-framework :: Script eligibility :: Event/control behaviour
   fp 4334a1bf1886
   todo not yet mapped to a test
 
+AC product-scaffold :: A page's built files are current :: A page source changes without a build
+  fp 47fd2a1993e7
+  test js:tests/js/PageSourceHashTest.mjs
+
+AC product-scaffold :: A product holds no host code :: Dandrum changes underneath a product
+  fp c4ef914cdd7d
+  test py:tests/python/test_product_declaration.py
+
+AC product-scaffold :: A product holds no host code :: What a generated instrument contains
+  fp 9571ead653ef
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: A product is registered everywhere it must be :: A product folder that is not registered
+  fp 09a6b3899390
+  test py:tests/python/test_demo_inventory.py
+
+AC product-scaffold :: A product is registered everywhere it must be :: Launching a new product
+  fp 49530ee47555
+  test py:tests/python/test_demo_launcher.py
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: A product records what generated it :: An older scaffold meets a newer product
+  fp b35cccb5e38c
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: A product records what generated it :: Regenerating with a newer scaffold
+  fp 06430eb3fd52
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: A starter screen that plays :: A build without a browser
+  fp 0f66415030cc
+  test py:tests/python/test_product_declaration.py
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC product-scaffold :: A starter screen that plays :: Previewing the screen in a browser
+  fp 2d1c822a72db
+  test js:products/starter-instrument/screen/tests/page.test.mjs
+  test js:products/starter-instrument/screen/tests/product-screen.test.mjs
+
+AC product-scaffold :: Adding never rewrites hand-owned work :: Adding a second call
+  fp e0e06a12149e
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Adding to an existing product :: A control the patch does not have
+  fp 8c7b81476b95
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Adding to an existing product :: A name already in the product
+  fp 1af10faa3d1e
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Adding to an existing product :: Adding a call
+  fp daf6d0a4f6b9
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Adding to an existing product :: Adding a control
+  fp 49cc2492527a
+  test py:tests/python/test_scaffold.py
+  test cpp:products/starter-instrument/tests/HostTest.cpp
+  test js:products/starter-instrument/screen/tests/page.test.mjs
+
+AC product-scaffold :: Adding to an existing product :: Adding a screen later
+  fp c9294995ac88
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: An app is a window of its own :: The starter app plays a note from its screen
+  fp 1a7349065e72
+  test cpp:products/starter-app/tests/AppTest.cpp
+  test cpp:tests/cpp/ProductWebViewTest.cpp
+
+AC product-scaffold :: An instrument or effect is a plugin of its own :: A product is told apart in a host
+  fp e7ae3e09fadc
+  test cpp:tests/cpp/ProductsToldApartTest.cpp
+  test py:tests/python/test_product_declaration.py
+
+AC product-scaffold :: An instrument or effect is a plugin of its own :: The starter effect changes sound
+  fp 9b009eeead9d
+  test cpp:products/starter-effect/tests/HostTest.cpp
+
+AC product-scaffold :: An instrument or effect is a plugin of its own :: The starter instrument makes sound
+  fp 5871c8608c1e
+  test cpp:products/starter-instrument/tests/HostTest.cpp
+
+AC product-scaffold :: Generated parts are regenerated, not edited :: A generated file is edited by hand
+  fp 44683a627e38
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Generated parts are regenerated, not edited :: A hand-owned file in the way
+  fp 75c7e50bd8ba
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Generated parts are regenerated, not edited :: Changing a product's title
+  fp 3475802ab244
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Generated parts are regenerated, not edited :: Dandrum changes what it generates
+  fp 2c46448a0d01
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Generated parts are regenerated, not edited :: Regenerating twice
+  fp 7bbf1743206b
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Refusing a product it cannot create safely :: A failure part of the way through
+  fp 4c36dd82e351
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Refusing a product it cannot create safely :: A name already in use
+  fp 7e01486b169c
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Refusing a product it cannot create safely :: A name that is not a domain-style identifier
+  fp cdda6b020d38
+  test py:tests/python/test_scaffold.py
+  test py:tests/python/test_product_declaration.py
+
+AC product-scaffold :: Scaffolding a product :: A new instrument
+  fp 3ce6d3598ff9
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Scaffolding a product :: Listing without writing
+  fp 3b8e978274e9
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: The templates cannot drift from tested products :: A template is edited without its reference product
+  fp a974b4b4a473
+  test py:tests/python/test_scaffold.py
+
 AC react-plugin-efficiency :: Bounded asynchronous parameter refresh :: Accepted drag stays visible while snapshots catch up
   fp d992ec86cae7
   test js:tests/js/ReactPluginEfficiencyTest.mjs
@@ -3195,6 +3323,58 @@ AC rust-engine-architecture :: Runtime dispatch uses typed module kinds :: Modul
 AC rust-engine-architecture :: Runtime dispatch uses typed module kinds :: Unknown module type fails before rendering
   fp 719b4e8638a3
   todo not yet mapped to a test
+
+AC screen-bindings :: A page works without the host :: The stand-in refuses what the host refuses
+  fp f7dd9525fff8
+  test js:tests/js/ScreenBindingsTest.mjs
+
+AC screen-bindings :: Arguments are checked before they reach Rust :: A call that is not declared
+  fp f682e084e598
+  test js:tests/js/ScreenBindingsRoundTripTest.mjs
+
+AC screen-bindings :: Arguments are checked before they reach Rust :: A message that makes no sense
+  fp 332f75bb58f1
+  test js:tests/js/ScreenBindingsRoundTripTest.mjs
+  test js:tests/js/ScreenBindingsTest.mjs
+
+AC screen-bindings :: Generated files are current :: A declaration changes without generating
+  fp 4ae91566f0f4
+  test js:tests/js/ScreenBindingsTest.mjs
+  test py:tests/python/test_scaffold.py
+
+AC screen-bindings :: Generated files are current :: A generated file is edited by hand
+  fp 16c8e466d988
+  test js:tests/js/ScreenBindingsTest.mjs
+  test py:tests/python/test_scaffold.py
+
+AC screen-bindings :: Generated sides agree :: A call from page to Rust and back
+  fp 31809038c7a9
+  test js:tests/js/ScreenBindingsRoundTripTest.mjs
+
+AC screen-bindings :: Generated sides agree :: Adding a call
+  fp 952c6a148401
+  test js:tests/js/ScreenBindingsRoundTripTest.mjs
+  test py:tests/python/test_scaffold.py
+
+AC screen-bindings :: Generated sides agree :: An event from Rust to the page
+  fp 2edd4e552342
+  test js:tests/js/ScreenBindingsRoundTripTest.mjs
+  test cpp:tests/cpp/ScreenEventPumpTest.cpp
+
+AC screen-bindings :: One declaration per product :: A declaration that is not valid
+  fp ecd9bc935a29
+  test js:tests/js/ScreenBindingsTest.mjs
+
+AC screen-bindings :: The built-in screen calls are declared the same way :: A product with no declaration of its own
+  fp 60aa4043ddd9
+  test js:tests/js/ProductScreenTest.mjs
+  test cpp:tests/cpp/ProductScreenTest.cpp
+  test py:tests/python/test_scaffold.py
+
+AC screen-bindings :: The built-in screen calls are declared the same way :: Redefining a built-in call
+  fp 796be3358d95
+  test js:tests/js/ScreenBindingsTest.mjs
+  test py:tests/python/test_scaffold.py
 
 AC script-modules :: Rhai script modules execute only event/control logic :: Audio ports are rejected
   fp 0f9a31335ce4

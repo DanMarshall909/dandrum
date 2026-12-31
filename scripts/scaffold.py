@@ -40,6 +40,8 @@ CRATE_PREFIX = "dandrum_product_"  # as in cmake/DandrumProduct.cmake, which nam
 CODE_KEY = "pluginCode"
 BINDINGS = "bindings.json"
 GENERATED_FOLDER = "generated"
+PRODUCT_CHECKS = "product|scaffold|page|demo-launcher"  # the CTest names that check a product
+PAGE_CLIENT = "bindings.mjs"  # the generated file a page is built with
 # Dandrum's own tools and declarations, which are not part of the tree a product is created in.
 DANDRUM = Path(__file__).resolve().parents[1]
 BINDING_GENERATOR = DANDRUM / "scripts/generate-screen-bindings.mjs"
@@ -556,7 +558,7 @@ def new(root, options):
     if options.dry_run:
         print("Nothing was written.")
         return 0
-    print(f"\nBuild and launch it with: ./demo {name}\nCheck it with: ctest --test-dir build -R 'product'")
+    print(f"\nBuild and launch it with: ./demo {name}\nCheck it with: ctest --test-dir build -R '{PRODUCT_CHECKS}'")
     return 0
 
 
@@ -635,6 +637,10 @@ def add(root, options):
     print("Changed:")
     for path in changed:
         print(f"  {path}")
+    if f"{folder}/{GENERATED_FOLDER}/{PAGE_CLIENT}" in changed and has_screen(updated):
+        page = f"{folder}/{updated[SCREEN_KEY]}"
+        print(f"\nThe page's client has changed. Build the page again, or the check page-builds-current fails:\n"
+              f"  npm ci --prefix {page} && npm run build --prefix {page}")
     for path, text in new_calls.items():
         test = re.search(r"#\[test\]\s+fn (\w+)", text)
         print(f"\nWrite {path}: its test {test.group(1) if test else 'beside it'} fails until then.\n"

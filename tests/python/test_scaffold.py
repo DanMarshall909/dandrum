@@ -100,6 +100,9 @@ class ScaffoldTest(unittest.TestCase):
         self.assertTrue(build.startswith(scaffold.GENERATED_MARK))
         self.assertIn('dandrum_add_product(NAME bright-keys KIND instrument\n    TITLE "Dandrum Bright Keys" PLUGIN_CODE Dbke PATCH patch.yaml SCREEN screen)', build)
         self.assertIn("dandrum_add_product_host_test(NAME bright-keys)", build)
+        self.assertIn(f"Check it with: ctest --test-dir build -R '{scaffold.PRODUCT_CHECKS}'", output)
+        self.assertIn(scaffold.PRODUCT_CHECKS, (ROOT / ".agents/skills/dandrum-new-product/SKILL.md").read_text(),
+                      "the skill names the same checks the scaffold prints")
         # The product holds no plugin, window or device code: its only C++ is the test of the built plugin.
         self.assertEqual([path.relative_to(product).as_posix() for path in sorted(product.rglob("*"))
                           if path.suffix in (".cpp", ".h", ".hpp", ".mm", ".cmake") and scaffold.GENERATED_FOLDER not in path.parts],
@@ -553,6 +556,10 @@ class ScaffoldTest(unittest.TestCase):
         self.assertIn("Write products/bright-keys/core/src/calls/set_swing.rs: its test set_swing_answers_what_the_screen_needs fails until "
                       "then.\nCheck it with: ctest --test-dir build -R product-bright-keys-core", output)
         self.assertEqual(self.run_scaffold("check")[0], 0, "what add writes is what regenerating writes")
+        # The page is built with the generated client, which has changed, so the person is told to build it again.
+        self.assertIn("The page's client has changed. Build the page again, or the check page-builds-current fails:\n"
+                      "  npm ci --prefix products/bright-keys/screen && npm run build --prefix products/bright-keys/screen", output)
+        self.assertNotIn("Build the page again", self.add("control", "bright-keys", "level"), "a control changes no page source")
 
         # A second call leaves the first one's hand-written file exactly as it was.
         written = starter.replace('todo!("write what setSwing answers")', "SetSwingReply { amount: args.amount }")
@@ -643,6 +650,12 @@ class ScaffoldTest(unittest.TestCase):
         green = cargo("test")
         self.assertEqual(green.returncode, 0, green.stdout + green.stderr)
         self.assertIn("set_swing_answers_what_the_screen_needs ... ok", green.stdout)
+
+        # The file is the one hand-written thing a call needs, and the build fails while it is not there.
+        call.unlink()
+        missing = cargo("build")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("set_swing.rs", missing.stderr)
 
     def test_adding_a_control_puts_it_on_the_page_without_touching_the_pages_sources(self):
         self.assertEqual(self.run_scaffold("new", "instrument", "bright-keys")[0], 0)

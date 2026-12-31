@@ -17,6 +17,9 @@ after, NOT how do I make this like everything else." Read `docs/vision.md` once.
 - Do not change anything inside the Dandrum repository. Its `AGENTS.md` from "Project Shape" onwards is for people
   maintaining Dandrum and does not apply to you.
 - Never overwrite a file of the musician's without looking at it and asking first.
+- A plugin or an app of the musician's own, with its own title and page, is a product: a folder under `products/`
+  inside the repository. Adding one is a change to Dandrum, made by someone maintaining it with the skill
+  `dandrum-new-product`. Say so, and ask before leaving the musician's folder to do it.
 
 ## The steps and their skills
 
@@ -53,7 +56,8 @@ Know these before you promise anything:
   cannot yet declare it in a file.
 - A screen can only start and end notes on the selected track and read which track is selected and whether the
   groovebox plays or records (`web/groovebox/README.md`). The drum pad screen is built this way. A screen cannot yet
-  be added without changing Dandrum, and cannot turn knobs, choose patterns or edit steps.
+  be added without changing Dandrum, and cannot turn knobs, choose patterns or edit steps. A product's own screen
+  (`dandrum-new-product`) can play notes and move its patch's controls, and is a change to Dandrum.
 - `dandrum-cli validate` is not implemented. Rendering is the check.
 - A groovebox project cannot name a patch file. See `dandrum-make-a-groove` for the manual step.
 - No tool renders a whole project to a sound file. You can hear one patch at a time.

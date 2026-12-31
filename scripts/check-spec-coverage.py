@@ -236,8 +236,13 @@ def test_exists(test_id: str, rust_fns: set[str]) -> bool:
             path.is_relative_to(ROOT / "web")
             and "tests" in path.relative_to(ROOT / "web").parts[1:-1]
         )
+        # A product's page keeps its tests beside it: products/<name>/screen/tests/.
+        in_product_tests = (
+            path.is_relative_to(ROOT / "products")
+            and "tests" in path.relative_to(ROOT / "products").parts[1:-1]
+        )
         return (
-            (in_repo_tests or in_web_tests)
+            (in_repo_tests or in_web_tests or in_product_tests)
             and path.suffix in {".js", ".mjs"}
             and path.is_file()
         )

@@ -46,12 +46,12 @@
 - [x] 7.3 [standard] Add `./scaffold add call` and `add event`, with one implementation file and one failing test per call; verify tests cover the declaration and generated files changing, an existing implementation file staying byte-for-byte unchanged, and a repeated name being refused
 - [x] 7.4 [standard] Add `./scaffold add control`, `add screen` and `add core`, and draw the starter page's controls from the generated product details; verify tests cover a control reaching the host as a parameter and the page without a source change, an unknown port being refused with the patch's ports listed, and a screen added to a product created without one
 - [x] 7.5 [standard] Rebuild the filter with the scaffold: `./scaffold new effect filter` and `add control` for its seven controls into a temporary tree; verify the generated files equal those of `products/filter` byte for byte and record the commands
-- [ ] 7.6 [mechanical] Measure the default build time before and after the reference products in one run and record both figures in the change's notes
+- [x] 7.6 [mechanical] Measure the default build time before and after the reference products in one run and record both figures in the change's notes
 
 ## 8. Skill, rules and spec coverage
 
-- [ ] 8.1 [mechanical] Write the `dandrum-new-product` skill, update `dandrum-instrument` and add the product rule to `AGENTS.md`; verify a fresh agent given only the skill scaffolds, builds and launches a product without other guidance
-- [ ] 8.2 [mechanical] Map every scenario of `product-scaffold` and `screen-bindings` to a test in `spec-tests.map`; verify `scripts/check-spec-coverage` passes with no `todo` for these scenarios
+- [x] 8.1 [mechanical] Write the `dandrum-new-product` skill, update `dandrum-instrument` and add the product rule to `AGENTS.md`; verify a fresh agent given only the skill scaffolds, builds and launches a product without other guidance
+- [x] 8.2 [mechanical] Map every scenario of `product-scaffold` and `screen-bindings` to a test in `spec-tests.map`; verify `scripts/check-spec-coverage` passes with no `todo` for these scenarios
 
 ## 9. Integration
 

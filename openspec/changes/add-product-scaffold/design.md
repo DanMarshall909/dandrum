@@ -419,6 +419,29 @@ Accepted, not changed:
   `unknown_call`. The generated client cannot send it, a declaration cannot declare it, and JUCE cannot register a
   native function under an empty identifier, so no page can reach that path in a product.
 
+## Measured and proven at the end
+
+**Build time (task 7.6).** One run on 2026-12-31, in a fresh build folder, `-j 8`, same machine and session:
+configure 65 s; the default build without the products (61 targets) 668 s; the four products then added 213 s
+(29 targets: each product's plugin or app, its tests and, for a page, its embedded files), giving 881 s in all.
+The products add about a third to a build from nothing. Each plugin product compiles JUCE's modules again for
+itself, which is most of that time; an incremental build after a change to one product rebuilds that product only.
+
+**A call and an event of a product's own, for each kind.** An instrument, an effect and an app were scaffolded, each
+given `setSwing` and `swingChanged` with `./scaffold add`, and the call written in Rust. Each built, passed its core,
+screen and host or app test, and in a real JUCE web view (`dandrum-product-<name>-webview-test --call setSwing
+'{"amount":0.5}' --event swingChanged`) the page's call was answered `{"amount": 0.5}` by the product's Rust and the
+page heard `swingChanged {"amount": 0.5}`. Each opened a window under its own title. The three products were removed
+afterwards; the reference products keep no call of their own.
+
+**The skill (task 8.1).** An agent given only the `dandrum-new-product` skill scaffolded the instrument above, added
+its call and event test first, built it, passed its checks and launched it. What it had to work out for itself was
+then written into the skill; the one fault that a correct reading of the skill still ran into, a stale page after
+`add call`, is now said by the scaffold itself when it happens.
+
+**Known limit.** A product stopped by a signal leaves JUCE's web view helper process behind on Linux. Closing the
+window does not. This is JUCE's, and is the same for the groovebox.
+
 ## Open Questions
 
 - Whether `app` should later gain the groovebox's sequencer as a block. It does not change this plan: it needs the
