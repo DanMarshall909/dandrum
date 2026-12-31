@@ -15,23 +15,43 @@ add_dependencies(dandrum_groovebox_core dandrum-groovebox-rust)
 set(GROOVEBOX_SOURCES
     src/groovebox/ClapPluginFormat.cpp
     src/groovebox/GrooveboxEngine.cpp
+    src/groovebox/GrooveboxScreen.cpp
     src/groovebox/GrooveboxView.cpp
     src/groovebox/MidiSender.cpp
     src/groovebox/PluginChain.cpp
     src/groovebox/PluginLibrary.cpp)
 
-function(dandrum_configure_groovebox target)
+# `browser` is 1 where the target shows web pages, as the app does for its pad screen.
+function(dandrum_configure_groovebox target browser)
     target_sources(${target} PRIVATE ${GROOVEBOX_SOURCES})
     target_include_directories(${target} PRIVATE src/groovebox src/juce-plugin)
     target_compile_definitions(${target} PRIVATE
-        JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+        JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=${browser})
     target_link_libraries(${target}
         PRIVATE dandrum_groovebox_core dandrum-native-knob-fonts juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endfunction()
 
-dandrum_configure_groovebox(dandrum-groovebox)
+dandrum_configure_groovebox(dandrum-groovebox $<BOOL:${DANDRUM_BROWSER_ENABLED}>)
 target_sources(dandrum-groovebox PRIVATE src/groovebox/GrooveboxDevices.cpp src/groovebox/Main.cpp)
+if(DANDRUM_BROWSER_ENABLED)
+    # The drum pad screen: the built React page of web/groovebox, shown in a window.
+    juce_add_binary_data(dandrum-groovebox-react-resources
+        NAMESPACE GrooveboxReactBinaryData
+        HEADER_NAME GrooveboxReactBinaryData.h
+        SOURCES
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/dist/index.html
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/dist/app.js
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/dist/app.css)
+    target_sources(dandrum-groovebox PRIVATE src/groovebox/GrooveboxPadsWindow.cpp)
+    target_link_libraries(dandrum-groovebox PRIVATE dandrum-groovebox-react-resources juce::juce_gui_extra)
+    target_compile_definitions(dandrum-groovebox PRIVATE DANDRUM_GROOVEBOX_PADS=1)
+    add_test(NAME groovebox-pads-page
+        COMMAND ${DANDRUM_NODE_EXECUTABLE} --test
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/pads.test.mjs
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/host.test.mjs
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/page.test.mjs)
+endif()
 target_compile_definitions(dandrum-groovebox PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:dandrum-groovebox,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:dandrum-groovebox,JUCE_VERSION>")
@@ -60,7 +80,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         COMMENT "Building Dandrum's CLAP plugins for the groovebox tests")
 
     add_executable(dandrum-groovebox-test tests/cpp/GrooveboxTest.cpp)
-    dandrum_configure_groovebox(dandrum-groovebox-test)
+    dandrum_configure_groovebox(dandrum-groovebox-test 0)
     target_compile_definitions(dandrum-groovebox-test PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
     add_dependencies(dandrum-groovebox-test dandrum-groovebox-clap-fixture dandrum-patch-player_VST3)
     get_target_property(GROOVEBOX_VST3 dandrum-patch-player_VST3 JUCE_PLUGIN_ARTEFACT_FILE)

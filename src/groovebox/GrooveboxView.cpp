@@ -460,7 +460,7 @@ private:
     std::vector<bool> shownBypass;
 
     juce::Label title, project;
-    Pad file { "File" }, plugins { "Scan plugins" }, devices { "Audio & MIDI" };
+    Pad file { "File" }, plugins { "Scan plugins" }, devices { "Audio & MIDI" }, pads { "Pads" };
     Field tempo { "Tempo", minimumTempo, maximumTempo, 0.1, " BPM" };
     Field swing { "Swing", minimumSwing, maximumSwing, 1.0, "%" };
     Pad play { "PLAY", playColour }, stop { "STOP" }, record { "REC", recordColour };
@@ -506,6 +506,8 @@ void GrooveboxView::Panel::addHeader()
     add (file, "file", "New, open and save", [this] { showFileMenu(); });
     add (plugins, "plugins", "Find the CLAP and VST3 plugins on this computer", [this] { actions.scanPlugins(); });
     add (devices, "devices", "Choose the sound card and the MIDI inputs and output", [this] { actions.showDevices(); });
+    if (actions.showPads != nullptr)
+        add (pads, padsId, "Play the selected track's drums on 16 pads", [this] { actions.showPads(); });
     tempo.slider.onValueChange = [this] { send (Op::setTempo, 0, tempo.slider.getValue()); };
     swing.slider.onValueChange = [this] { send (Op::setSwing, 0, swing.slider.getValue()); };
     for (auto* field : { &tempo, &swing, &volume, &length, &velocity, &noteLength })
@@ -765,6 +767,8 @@ void GrooveboxView::Panel::layOutAll()
     right (header, 110, devices);
     right (header, 110, plugins);
     right (header, 60, file);
+    if (actions.showPads != nullptr)
+        right (header, 60, pads);
     project.setBounds (header);
 
     auto transport = row (transportHeight);

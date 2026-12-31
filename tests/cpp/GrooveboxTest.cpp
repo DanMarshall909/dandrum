@@ -6,6 +6,7 @@
 #include <iostream>
 #include <stdexcept>
 
+#include "GrooveboxScreen.h"
 #include "GrooveboxView.h"
 #include "MidiSender.h"
 
@@ -601,12 +602,118 @@ void processAllocatesNothing()
     expect (allocations.load() == 0, "the audio callback allocated " + juce::String (allocations.load()) + " times");
 }
 
+// ---- A screen ----
+
+/// Collects what a keyboard state sends, as the devices do for the engine.
+struct HeardKeys final : juce::MidiKeyboardState::Listener
+{
+    juce::MidiKeyboardState keys;
+    juce::MidiBuffer midi;
+    HeardKeys() { keys.addListener (this); }
+    ~HeardKeys() override { keys.removeListener (this); }
+    void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override
+    {
+        midi.addEvent (juce::MidiMessage::noteOn (channel, note, velocity), midi.getNumEvents());
+    }
+    void handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity) override
+    {
+        midi.addEvent (juce::MidiMessage::noteOff (channel, note, velocity), midi.getNumEvents());
+    }
+};
+
+void screenIsToldTheState()
+{
+    Rig rig;
+    const auto read = [&rig] { return juce::JSON::parse (screen::stateMessage (rig.engine.view())); };
+    auto state = read();
+    expect (static_cast<int> (state[screen::versionKey]) == screen::version, "the message should say its version");
+    expect (static_cast<int> (state[screen::trackKey]) == 1, "tracks should count from 1");
+    expect (state[screen::playingKey].isBool() && ! static_cast<bool> (state[screen::playingKey]),
+            "a stopped groovebox should say so");
+    expect (! static_cast<bool> (state[screen::recordingKey]), "record should be off");
+    rig.engine.command (Op::selectTrack, 2);
+    rig.engine.command (Op::toggleRecord);
+    rig.engine.command (Op::play);
+    state = read();
+    expect (static_cast<int> (state[screen::trackKey]) == 3, "the selected track should be named");
+    expect (static_cast<bool> (state[screen::playingKey]) && static_cast<bool> (state[screen::recordingKey]),
+            "playing and recording should be reported");
+    expect (screen::stateMessage (rig.engine.view()) == screen::stateMessage (rig.engine.view()),
+            "the same state should give the same text, so that changes can be told apart");
+}
+
+void screenHearsOfChanges()
+{
+    Rig rig;
+    screen::StateFeed feed;
+    const auto first = feed.next (rig.engine.view());
+    expect (first.has_value() && *first == screen::stateMessage (rig.engine.view()), "a new screen should be told the state");
+    expect (! feed.next (rig.engine.view()).has_value(), "an unchanged state should not be sent again");
+    rig.engine.command (Op::selectTrack, 4);
+    const auto changed = feed.next (rig.engine.view());
+    expect (changed.has_value() && static_cast<int> (juce::JSON::parse (*changed)[screen::trackKey]) == 5,
+            "selecting another track should send a state naming it");
+    rig.engine.command (Op::setTempo, 0, 90.0);
+    expect (! feed.next (rig.engine.view()).has_value(), "a change the screen is not told about should send nothing");
+    feed.resend();
+    expect (feed.next (rig.engine.view()).has_value(), "a screen that asks should be told again");
+}
+
+void screenNotesAreChecked()
+{
+    const auto note = screen::readNote (R"({"note":36,"velocity":100,"on":true})");
+    expect (note.has_value() && note->key == 36 && note->velocity == 100 && note->on, "a note should be read");
+    const auto end = screen::readNote (R"({"note":36,"velocity":0,"on":false})");
+    expect (end.has_value() && ! end->on, "a note's end needs no velocity");
+    for (const auto* nonsense : { "not json", "null", "[]", R"({"note":200,"velocity":100,"on":true})",
+                                  R"({"note":-1,"velocity":100,"on":true})", R"({"note":36,"velocity":0,"on":true})",
+                                  R"({"note":36,"velocity":128,"on":true})", R"({"note":36.5,"velocity":100,"on":true})",
+                                  R"({"note":"36","velocity":100,"on":true})", R"({"note":36,"velocity":100})",
+                                  R"({"note":36,"velocity":100,"on":1})", R"({"velocity":100,"on":true})" })
+        expect (! screen::readNote (nonsense).has_value(), juce::String ("should be refused: ") + nonsense);
+
+    HeardKeys heard;
+    expect (! screen::receive ("not json", heard.keys), "nonsense should be reported as refused");
+    expect (! screen::receive (R"({"note":200,"velocity":100,"on":true})", heard.keys), "key 200 should be refused");
+    expect (heard.midi.isEmpty(), "nothing should sound for a message that makes no sense");
+}
+
+void padsArePlayedAndRecorded()
+{
+    HeardKeys heard;
+    expect (screen::receive (R"({"note":36,"velocity":127,"on":true})", heard.keys), "the hit should be taken");
+    expect (screen::receive (R"({"note":36,"velocity":0,"on":false})", heard.keys), "the release should be taken");
+    expect (heard.midi.getNumEvents() == 2, "a pad should start and end one note");
+
+    Rig rig;
+    rig.engine.command (Op::selectTrack, 1);
+    rig.engine.command (Op::toggleRecord);
+    rig.engine.command (Op::play);
+    rig.run (stepFrames * 4);
+    juce::MidiBuffer hit;
+    for (const auto item : heard.midi)
+        hit.addEvent (item.getMessage(), item.getMessage().isNoteOn() ? 10 : stepFrames / 2);
+    const auto output = rig.run (stepFrames, hit);
+    auto started = 0, ended = 0;
+    for (const auto item : output.midi)
+    {
+        const auto message = item.getMessage();
+        if (message.getNoteNumber() != 36 || message.getChannel() != 2)
+            continue;
+        started += message.isNoteOn() && message.getVelocity() == 127 ? 1 : 0;
+        ended += message.isNoteOff() ? 1 : 0;
+    }
+    expect (started == 1 && ended == 1, "the pad's note should start and end on the selected track's channel");
+    const auto step = rig.engine.view().steps[4];
+    expect (step.notes == 1 && step.key == 36 && step.velocity == 127, "the hit should be stored on the playing step");
+}
+
 // ---- The panel ----
 
 struct PanelRig : Rig
 {
     juce::MidiKeyboardState keys;
-    GrooveboxView view { engine, library, keys, { [] {}, [] {}, [] {}, [] {}, [] {}, [] {} } };
+    GrooveboxView view { engine, library, keys, { [] {}, [] {}, [] {}, [] {}, [] {}, [] {}, {} } };
 
     juce::Button& button (const juce::String& id)
     {
@@ -687,6 +794,28 @@ void showsPages()
     expect (! rig.button (GrooveboxView::stepId (2)).getToggleState(), "the first page should show its own steps");
 }
 
+void offersPadsOnlyWithAScreen()
+{
+    PanelRig without;
+    expect (without.view.findChildWithID (GrooveboxView::padsId) == nullptr,
+            "a build with no screen to show should have no Pads button");
+
+    Rig rig;
+    juce::MidiKeyboardState keys;
+    auto opened = 0;
+    GrooveboxActions actions { [] {}, [] {}, [] {}, [] {}, [] {}, [] {}, {} };
+    actions.showPads = [&opened] { ++opened; };
+    GrooveboxView view (rig.engine, rig.library, keys, std::move (actions));
+    view.setSize (GrooveboxView::minimumWidth, GrooveboxView::minimumHeight);
+    auto* pads = dynamic_cast<juce::Button*> (view.findChildWithID (GrooveboxView::padsId));
+    expect (pads != nullptr, "the panel should have a Pads button when there is a screen to show");
+    expect (view.getLocalBounds().contains (pads->getBounds()) && ! pads->getBounds().isEmpty(),
+            "the Pads button should fit the smallest window");
+    pads->triggerClick();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    expect (opened == 1, "a click on Pads should open the pad screen");
+}
+
 void looksRight()
 {
     PanelRig rig;
@@ -756,8 +885,13 @@ int main (int argc, char** argv)
     run ("a bypassed effect never silences its track", aBypassedEffectNeverSilencesItsTrack);
     run ("a new project releases external synths", aNewProjectReleasesExternalSynths);
     run ("the audio callback allocates nothing", processAllocatesNothing);
+    run ("a screen is told the state", screenIsToldTheState);
+    run ("a screen hears of changes", screenHearsOfChanges);
+    run ("notes from a screen are checked", screenNotesAreChecked);
+    run ("pads are played and recorded", padsArePlayedAndRecorded);
     run ("programs a beat on the panel", programsABeat);
     run ("shows pages of steps", showsPages);
+    run ("offers pads only with a screen", offersPadsOnlyWithAScreen);
     run ("the panel fits its window", looksRight);
     return failures == 0 ? 0 : 1;
 }

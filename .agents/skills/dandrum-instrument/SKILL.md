@@ -51,7 +51,9 @@ Know these before you promise anything:
 
 - How an instrument is played (which pad or knob does what, modes, lights) is fixed inside the groovebox app. You
   cannot yet declare it in a file.
-- There is no screen you can build and attach to a running instrument.
+- A screen can only start and end notes on the selected track and read which track is selected and whether the
+  groovebox plays or records (`web/groovebox/README.md`). The drum pad screen is built this way. A screen cannot yet
+  be added without changing Dandrum, and cannot turn knobs, choose patterns or edit steps.
 - `dandrum-cli validate` is not implemented. Rendering is the check.
 - A groovebox project cannot name a patch file. See `dandrum-make-a-groove` for the manual step.
 - No tool renders a whole project to a sound file. You can hear one patch at a time.

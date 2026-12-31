@@ -30,6 +30,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
 ./demo trigger-v2 -- --port 8324       # Trigger v2 Simple Sampler walking skeleton (browser preview)
+./demo groovebox-pads                 # the groovebox's drum pad screen alone, silent browser preview
 ```
 
 The launcher uses this checkout first, then registered Dandrum Git worktrees in pathname order. It prints the selected checkout, builds only the requested native target, and installs locked npm dependencies when missing or older than the package lock. Demos absent from all those checkouts are listed as unavailable. Native demos need the CMake/Cargo/JUCE prerequisites below; React previews also need a Node version supported by their package and npm.
@@ -38,7 +39,7 @@ Embedded WebView demos also need GTK3 and WebKitGTK development packages on Linu
 
 Native launches preserve the configured CMake build type. With a multi-config generator they choose Release if available, otherwise the first configured type, and run the executable from that configuration.
 
-`react303` and `react-sampler` embed React in JUCE and use the Rust engine. They use an isolated `build/demo-webview/` configuration so an existing native-only build keeps its settings. `react-trigger` embeds the full React sampler shell with real sample playback in `build/trigger-webview/`; supported sample edits prepare through the native engine before publication. `tb303-web` and `sampler-web` are browser panel previews that require the JUCE host bridge for audio. `trigger` uses a silent mock engine; `trigger-v2` is the Simple Sampler walking skeleton browser preview with Web Audio audition; `instruments` is a visual design prototype. Browser demos stay in the foreground and print their URL; open that URL in your browser. Ctrl+C stops the demo. Existing dev servers keep running; pass another `--port` if necessary.
+`react303` and `react-sampler` embed React in JUCE and use the Rust engine. They use an isolated `build/demo-webview/` configuration so an existing native-only build keeps its settings. `react-trigger` embeds the full React sampler shell with real sample playback in `build/trigger-webview/`; supported sample edits prepare through the native engine before publication. `tb303-web` and `sampler-web` are browser panel previews that require the JUCE host bridge for audio. `trigger` uses a silent mock engine; `trigger-v2` is the Simple Sampler walking skeleton browser preview with Web Audio audition; `instruments` is a visual design prototype; `groovebox-pads` is the groovebox's drum pad screen without the groovebox, so it is silent. Browser demos stay in the foreground and print their URL; open that URL in your browser. Ctrl+C stops the demo. Existing dev servers keep running; pass another `--port` if necessary.
 
 Move the full Trigger standalone by dragging its system title bar. Its title follows the current patch, for example `trigger - Advanced Drum Kit`. The Options menu provides audio/MIDI settings and state save, load and reset actions. The sampler's size choices resize the editor inside the window.
 
@@ -451,6 +452,7 @@ The `Dandrum` TB-303 plugin embeds its default patch and Sound Lab fixture, then
 - **Knobs**: right-click a knob to learn a controller or to assign a plugin parameter.
 - **MIDI**: every track sends on its own channel to the "Dandrum Groovebox" port (not on Windows) and to the output chosen in `Audio & MIDI`.
 - **Keys**: space plays and stops, R records, return rests, Escape ends editing, and the letter keys play notes.
+- **Pads**: `Pads` opens 16 drum pads for the selected track. Press lower on a pad for a louder hit; `-` and `+` move the pads 16 notes at a time; the keys `1234`, `qwer`, `asdf` and `zxcv` play the four rows. Hits are recorded as keyboard notes are. A build without a browser (`DANDRUM_NATIVE_ONLY`) has no `Pads` button.
 
 A project is a YAML file. Numbers count from 1, and anything left out has its default, so this is a whole project:
 
@@ -477,6 +479,8 @@ patterns:
         velocity: 90
       knobs: { 1: 110 }
 ```
+
+The pad screen is a React page (`web/groovebox`) that talks to the groovebox only through two JSON messages, so a screen made with something else can do the same: see [the screen messages](web/groovebox/README.md).
 
 Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. The project also remembers the selected track and pattern and the metronome. Comments in a file written by hand are lost when the app saves it. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
 

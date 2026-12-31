@@ -1674,6 +1674,58 @@ AC groovebox :: Send MIDI :: No note is left sounding
   test rust:a_held_key_ends_on_the_channel_it_started_on
   test rust:a_pedal_and_a_bend_are_released_where_they_were_pressed
 
+AC groovebox-pad-screen :: A browser preview of the pads :: Previewing the pads
+  fp b2d5669e302c
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/host.test.mjs
+
+AC groovebox-pad-screen :: Drum pads on screen :: Hitting a pad
+  fp 73d1d6e0ed5d
+  test js:web/groovebox/tests/page.test.mjs
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox-pad-screen :: Drum pads on screen :: Hitting harder
+  fp 376819e5d2bd
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/pads.test.mjs
+
+AC groovebox-pad-screen :: Drum pads on screen :: Recording pads
+  fp 2787d681a8aa
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox-pad-screen :: Pad banks :: The ends of the range
+  fp 045ce9ebe799
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/pads.test.mjs
+
+AC groovebox-pad-screen :: Pad banks :: The next bank
+  fp a93ddc37425e
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/pads.test.mjs
+
+AC groovebox-pad-screen :: Pads from the computer keys :: A held key
+  fp a3d598c62833
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/pads.test.mjs
+
+AC groovebox-pad-screen :: Pads from the computer keys :: A key plays a pad
+  fp 952a1b940e47
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/pads.test.mjs
+
+AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: A build without a browser
+  fp fde81674bc17
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: A message that makes no sense
+  fp 588c6aea4919
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: State reaches the screen
+  fp 67721e6343af
+  test cpp:tests/cpp/GrooveboxTest.cpp
+  test js:web/groovebox/tests/page.test.mjs
+
 AC headless-engine :: Block processing model :: Render uses block scheduler
   fp 504c3c36db02
   todo not yet mapped to a test

@@ -13,6 +13,8 @@ namespace groovebox
 struct GrooveboxActions
 {
     std::function<void()> newProject, open, save, saveAs, showDevices, scanPlugins;
+    /// Opens the drum pad screen. Left empty where there is none, and the panel then has no Pads button.
+    std::function<void()> showPads;
 };
 
 /// The groovebox's panel. It shows the engine's `View` and sends commands. Its
@@ -44,6 +46,7 @@ public:
     static constexpr const char* stopId = "stop";
     static constexpr const char* recordId = "record";
     static constexpr const char* undoId = "undo";
+    static constexpr const char* padsId = "pads";
     static juce::String stepId (int index) { return "step" + juce::String (index); }
     static juce::String pageId (int index) { return "page" + juce::String (index); }
     static juce::String trackId (int index) { return "track" + juce::String (index); }

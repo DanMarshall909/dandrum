@@ -1,6 +1,9 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "GrooveboxDevices.h"
+#if DANDRUM_GROOVEBOX_PADS
+ #include "GrooveboxPadsWindow.h"
+#endif
 #include "GrooveboxView.h"
 
 namespace groovebox
@@ -64,6 +67,9 @@ public:
         actions.saveAs = [this] { saveAs ({}); };
         actions.showDevices = [this] { showDevices(); };
         actions.scanPlugins = [this] { showPlugins(); };
+       #if DANDRUM_GROOVEBOX_PADS
+        actions.showPads = [this] { showPads(); };
+       #endif
         window = std::make_unique<Window> (*this);
         view = new GrooveboxView (*engine, *library, devices->keyboard, std::move (actions));
         window->show (view, settings().getValue (windowKey));
@@ -94,6 +100,9 @@ public:
             settings().setValue (projectKey, engine->projectFile().getFullPathName());
         properties.saveIfNeeded();
         // Windows first, as they show plugins; then the devices, as they play them.
+       #if DANDRUM_GROOVEBOX_PADS
+        padsWindow.reset();
+       #endif
         deviceWindow.reset();
         pluginWindow.reset();
         window.reset();
@@ -240,6 +249,16 @@ private:
         deviceWindow->toFront (true);
     }
 
+   #if DANDRUM_GROOVEBOX_PADS
+    void showPads()
+    {
+        if (padsWindow == nullptr)
+            padsWindow = std::make_unique<GrooveboxPadsWindow> (*engine, devices->keyboard);
+        padsWindow->setVisible (true);
+        padsWindow->toFront (true);
+    }
+   #endif
+
     void showPlugins()
     {
         if (pluginWindow == nullptr)
@@ -262,6 +281,9 @@ private:
     std::unique_ptr<Window> window;
     GrooveboxView* view = nullptr; // owned by the window
     std::unique_ptr<ToolWindow> deviceWindow, pluginWindow;
+   #if DANDRUM_GROOVEBOX_PADS
+    std::unique_ptr<GrooveboxPadsWindow> padsWindow;
+   #endif
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ScopedMessageBox question;
 };
