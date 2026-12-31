@@ -127,7 +127,8 @@ test('the client refuses bad arguments with a stable code and sends nothing', as
     [bindings.setSwing({ amount: Number.NaN }), errorCodes.wrongType],
     [bindings.setSwing({ amount: '0.5' }), errorCodes.wrongType],
     [bindings.setSwing({}), errorCodes.missingArgument],
-    [bindings.setSwing(), errorCodes.notAnObject],
+    [bindings.setSwing(), errorCodes.missingArgument],
+    [bindings.clear(null), errorCodes.notAnObject],
     [bindings.setSwing({ amount: 0.5, extra: 1 }), errorCodes.unknownArgument],
     [bindings.renamePattern({ slot: 1.5, name: 'a', pinned: false }), errorCodes.wrongType],
     [bindings.renamePattern({ slot: 16, name: 'a', pinned: false }), errorCodes.outOfRange],
@@ -162,6 +163,18 @@ test('a refusal or a wrong result from the host reaches the page as an error wit
   assert.equal(await codeOf(answering(undefined).clear({})), errorCodes.badResult);
   for (const odd of [{ ok: false, error: 'boom' }, { ok: false, error: {} }, { ok: false }, { ok: false, error: { code: 7 } }])
     assert.equal(await codeOf(answering(odd).clear({})), errorCodes.badResult, JSON.stringify(odd));
+});
+
+test('a call with no parameters takes no argument, and the host still receives an object', async () => {
+  const { client, silent } = await generated();
+  const seen = [];
+  const bindings = client.createBindings({ getNativeFunction: name => async args => { seen.push([name, args]); return { ok: true, result: {} }; },
+    addEventListener: () => 0, removeEventListener: () => {} });
+  assert.deepEqual(await bindings.clear(), {});
+  assert.deepEqual(await bindings.clear({}), {});
+  assert.deepEqual(seen, [['clear', {}], ['clear', {}]]);
+  assert.deepEqual(await silent.createSilentBindings().clear(), {});
+  assert.equal(await codeOf(bindings.clear({ extra: 1 })), errorCodes.unknownArgument);
 });
 
 test('the bindings can be awaited and returned from an async function', async () => {

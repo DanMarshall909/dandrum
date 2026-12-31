@@ -188,7 +188,8 @@ export ${checkValues.toString()}
  * as declared does not reach its listeners; \`onBadEvent\` is told instead.
  */
 export function createBindings(backend, { onBadEvent = () => {} } = {}) {
-  const call = name => async args => {
+  // A call written with no argument sends no values: \`clear()\` is \`clear({})\`, and the host always receives an object.
+  const call = name => async (args = {}) => {
     checkValues(name, declaration.calls[name].params, args);
     const answer = await backend.getNativeFunction(name)(args);
     if (answer?.ok === false && typeof answer.error?.code === 'string') throw new BindingError(answer.error.code, String(answer.error.message ?? ''));

@@ -33,7 +33,8 @@ test('the public Slint vocabulary covers every guide component and the scrollbar
   }
 });
 
-const authoredLineLimit = 200;
+// Raised from 200 on the owner's decision: formatted files run longer, the largest authored file being 547 lines.
+const authoredLineLimit = 600;
 // A file of nothing but `export { ... } from "...";` is an import surface: it has
 // no component to split, and the formatter gives each exported name its own line.
 const onlyReExports = source => source.replace(/\/\/[^\n]*/g, '').replace(/export\s*\{[^{}]*\}\s*from\s*"[^"]*"\s*;/g, '').trim() === '';

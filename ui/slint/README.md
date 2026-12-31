@@ -63,7 +63,7 @@ same version.
 Import public components from [dandrum.slint](dandrum.slint). Lower-level pieces
 are individually importable from their own files; drawing, input gestures,
 state, and data models are separated so a new control can reuse them. Authored
-Slint files are kept to at most 200 lines. Generated tokens are identified in
+Slint files are kept to at most 600 lines. Generated tokens are identified in
 their file header.
 
 | Guide component | Slint implementation | Main reusable pieces | Catalog |
