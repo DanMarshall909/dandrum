@@ -289,6 +289,38 @@ test('generation writes marked files, and writes none for a declaration that is 
   assert.equal(readFileSync(path.join(elsewhere, generatedFiles.silent), 'utf8'), 'edited', 'a check writes nothing');
 });
 
+test('the C and Rust records are laid out alike, with their sizes and offsets asserted on both sides', async () => {
+  const { folder } = await generated();
+  const text = name => readFileSync(path.join(folder, DEFAULT_OUT, name), 'utf8');
+  const abi = text(generatedFiles.abi), rust = text(generatedFiles.rust), host = text(generatedFiles.host);
+  // renamePattern's parameters: slot, an int at 0; name, a pointer and length at 8; pinned, a bool at 24; 32 in all.
+  for (const line of ['DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_rename_pattern_params) == 32,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_rename_pattern_params, slot) == 0,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_rename_pattern_params, name) == 8,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_rename_pattern_params, pinned) == 24,',
+    'uint32_t dandrum_screen_call_rename_pattern(const dandrum_screen_rename_pattern_params* params, dandrum_screen_rename_pattern_result* result);',
+    'uint32_t dandrum_screen_call_clear(void);'])
+    assert.ok(abi.includes(line), line);
+  for (const line of ['const _: () = assert!(size_of::<RenamePatternParamsAbi>() == 32);',
+    'const _: () = assert!(offset_of!(RenamePatternParamsAbi, name) == 8);',
+    'const _: () = assert!(offset_of!(RenamePatternParamsAbi, pinned) == 24);',
+    '#[path = "../core/src/calls/rename_pattern.rs"]',
+    'pub unsafe extern "C" fn dandrum_screen_call_clear() -> u32 {',
+    "pub struct RenamePatternArgs<'a> {", 'pub struct SetSwingArgs {'])
+    assert.ok(rust.includes(line), line);
+  for (const line of ['inline constexpr const char* renamePattern = "renamePattern";', 'inline constexpr const char* swingChanged = "swingChanged";',
+    `inline constexpr const char* outOfRange = "${errorCodes.outOfRange}";`, '{ "amount", Type::number, 0, 1, 0, "from 0 to 1" },',
+    '{ "name", Type::text, 0, 0, 8, "at most 8 bytes" },'])
+    assert.ok(host.includes(line), line);
+
+  const elsewhere = spawnSync(process.execPath, [generator, path.join(folder, 'bindings.json'), '--rust-calls', '../../rust/calls'], { encoding: 'utf8' });
+  assert.equal(elsewhere.status, 0);
+  assert.ok(text(generatedFiles.rust).includes('#[path = "../../rust/calls/set_swing.rs"]'));
+  const stale = spawnSync(process.execPath, [generator, path.join(folder, 'bindings.json'), '--check'], { encoding: 'utf8' });
+  assert.match(stale.stderr, /bindings\.rs is not what/, 'the folder of the call files is part of what is generated');
+  assert.equal(spawnSync(process.execPath, [generator, path.join(folder, 'bindings.json'), '--rust-calls', '../../rust/calls', '--check']).status, 0);
+});
+
 test('the check names a stale or hand-edited file and the command that regenerates it', async () => {
   const { folder, file } = await generated();
   const check = () => spawnSync(process.execPath, [generator, file, '--check'], { encoding: 'utf8' });

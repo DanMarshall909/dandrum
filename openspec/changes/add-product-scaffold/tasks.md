@@ -23,7 +23,7 @@
 ## 4. Screen bindings
 
 - [x] 4.1 [frontier] Write `scripts/generate-screen-bindings.mjs` with declaration validation and the JavaScript emitters (`bindings.mjs`, `silent-bindings.mjs`); verify Node tests cover each refusal in the `screen-bindings` spec and that the stand-in refuses what the client refuses
-- [ ] 4.2 [frontier] Add the C++ emitter (`Bindings.h`) and the Rust and C emitters (`bindings.rs`, `bindings_abi.h`) with size and offset assertions and one implementation function per call in its own file; verify a round-trip test sends each type from a page-side call to a Rust implementation and back with exact values
+- [x] 4.2 [frontier] Add the C++ emitter (`Bindings.h`) and the Rust and C emitters (`bindings.rs`, `bindings_abi.h`) with size and offset assertions and one implementation function per call in its own file; verify a round-trip test sends each type from a page-side call to a Rust implementation and back with exact values
 - [ ] 4.3 [standard] Add events: the fixed-size queue, the host's drain on its UI timer and the page subscription; verify a test raises an event in Rust and a subscribed page stand-in receives the exact payload, and that nothing in the path runs on the audio thread
 - [ ] 4.4 [standard] Declare Dandrum's own screen calls in `src/juce-web/screen-bindings.json`, generate them, and use them in the starter products; verify notes, the note lease and control values work from a starter page and that redefining a built-in name is refused
 - [ ] 4.5 [mechanical] Document the declaration format in `docs/` and verify its example generates

@@ -146,6 +146,16 @@ declared maximum, so no generated function allocates across the boundary. Events
 Rust and drained by the host's existing UI timer, as the groovebox's change feed is; nothing is called from the audio
 thread.
 
+As built (task 4.2): the page sends one object of named values, and a call written with no argument sends an empty
+one. The host checks in a fixed order (not a plain object, a name that is not declared, a declared name that is
+missing, then each value in the declaration's order, type before limit), so a value with several faults gets the same
+code and message from the host, the page client and the silent stand-in. A generated Rust function returns a status:
+text longer than declared, text that is not UTF-8, or a panic, which it catches; the host turns each into the
+`bad_result` code and goes on answering. The host also checks the result against the declaration before the page sees
+it. Records are laid out for 64-bit targets, with the size and every offset asserted in both the C header and the
+Rust. One limit comes from JUCE: a web view carries numbers as JSON text to 15 decimal places, so a number is exact
+only to that precision.
+
 A product's Rust implementation is one function per call, each in its own hand-owned file,
 `core/src/calls/<call>.rs`; the generated code names every such function, so a missing one fails the build. One file
 per call, not one trait implementation, is what lets `./scaffold add call` (decision 9) create a file without
