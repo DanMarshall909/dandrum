@@ -105,10 +105,20 @@ function checkEntry(label, entry, parts, kind) {
     fail(`${label} needs ${parts.join(' and ')}, each an object of named values`);
 }
 
-/** Throws, naming the entry and the rule, unless the declaration can be generated. */
+const DECLARATION_KEYS = ['schemaVersion', 'calls', 'events'];
+
+/**
+ * Throws, naming the entry and the rule, unless the declaration can be generated. `builtIn`, the declaration of
+ * Dandrum's own calls, is held to the same rules.
+ */
 export function validate(declaration, { builtIn } = {}) {
   if (!isObject(declaration) || declaration.schemaVersion !== 1) fail('schemaVersion must be 1');
   if (!Array.isArray(declaration.calls) || !Array.isArray(declaration.events)) fail('calls and events must each be a list');
+  for (const key of Object.keys(declaration))
+    if (!DECLARATION_KEYS.includes(key)) fail(`'${key}' is not part of a declaration, which holds ${DECLARATION_KEYS.slice(0, -1).join(', ')} and ${DECLARATION_KEYS.at(-1)}`);
+  if (builtIn !== undefined) {
+    try { validate(builtIn); } catch (error) { fail(error instanceof Invalid ? `the built-in declaration: ${error.message}` : error.message); }
+  }
   const builtInCalls = new Set((builtIn?.calls ?? []).map(call => call.name));
   const builtInEvents = new Set((builtIn?.events ?? []).map(event => event.name));
   const calls = new Set();
@@ -1055,7 +1065,11 @@ function read(file) {
   let text, parsed;
   try { text = readFileSync(file, 'utf8'); } catch (error) { fail(`${shown(file)} cannot be read: ${error.message}`); }
   try { parsed = JSON.parse(text); } catch (error) { fail(`${shown(file)} is not valid JSON: ${error.message}`); }
-  const repeated = repeatedName(text);
+  let repeated;
+  try { repeated = repeatedName(text); } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    fail(`${shown(file)} is nested too deeply to be a declaration`);
+  }
   if (repeated !== undefined) fail(`${shown(file)} repeats the name '${repeated}' in one object`);
   return parsed;
 }
@@ -1122,9 +1136,11 @@ function main(args) {
       return 0;
     }
     const problems = generate(file, options);
-    const quoted = target => (/[^A-Za-z0-9_./-]/.test(shown(target)) ? JSON.stringify(shown(target)) : shown(target));
+    // In single quotes a shell takes every character as written; a single quote itself is closed, escaped and reopened.
+    const asWritten = text => (/[^A-Za-z0-9_./-]/.test(text) ? `'${text.replaceAll("'", "'\\''")}'` : text);
+    const quoted = target => asWritten(shown(target));
     const again = [COMMAND, quoted(file), ...(options.builtIn ? ['--built-in', quoted(options.builtIn)] : []),
-      ...(options.out ? ['--out', quoted(options.out)] : []), ...(options.rustCalls ? ['--rust-calls', options.rustCalls] : []),
+      ...(options.out ? ['--out', quoted(options.out)] : []), ...(options.rustCalls ? ['--rust-calls', asWritten(options.rustCalls)] : []),
       ...(options.hostImplemented ? ['--host-implemented'] : [])].join(' ');
     for (const problem of problems) console.error(`${problem}. Run: ${again}`);
     return problems.length ? 1 : 0;

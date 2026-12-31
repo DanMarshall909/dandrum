@@ -70,6 +70,7 @@ test('a declaration that is not valid names the entry and the rule', () => {
     [d => { d.calls[0].results = {}; }, "call 'setSwing': 'results' is not part of a call"],
     [d => { delete d.calls[0].result; }, "call 'setSwing' needs params and result, each an object of named values"],
     [d => { d.schemaVersion = 2; }, 'schemaVersion must be 1'],
+    [d => { d.call = []; }, "'call' is not part of a declaration, which holds schemaVersion, calls and events"],
     [d => d.events.push({ name: 'swingChanged', payload: {} }), "event 'swingChanged' is declared twice"],
     [d => { d.calls[2].name = 'raise'; }, "call 'raise' has the name the silent stand-in uses to raise events"],
     [d => { d.calls[2].name = 'onSwingChanged'; }, "call 'onSwingChanged' has the name of the subscription to event 'swingChanged'"],
@@ -300,7 +301,7 @@ test('generation writes marked files, and writes none for a declaration that is 
   writeFileSync(path.join(elsewhere, generatedFiles.silent), 'edited');
   const moved = spawnSync(process.execPath, [generator, badFile, '--out', elsewhere, '--check'], { encoding: 'utf8' });
   assert.equal(moved.status, 1);
-  assert.match(moved.stderr, /bindings\.json" --out ".*elsewhere"/);
+  assert.match(moved.stderr, /bindings\.json' --out '.*elsewhere'/);
   assert.equal(readFileSync(path.join(elsewhere, generatedFiles.silent), 'utf8'), 'edited', 'a check writes nothing');
 });
 
@@ -493,7 +494,33 @@ test('the check names a stale or hand-edited file and the command that regenerat
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /generated\/silent-bindings\.mjs is missing/);
   assert.equal(existsSync(path.join(folder, DEFAULT_OUT, generatedFiles.silent)), false, 'a check writes nothing');
-  assert.ok(missing.stderr.includes(`Run: ${COMMAND} "`), 'a path with a space is quoted in the command');
+  assert.ok(missing.stderr.includes(`Run: ${COMMAND} '`), 'a path with a space is quoted in the command');
+
+  // A path a shell would change is quoted so that it is taken as written.
+  const odd = path.join(newFolder(), "it's $HOME `here`");
+  mkdirSync(odd);
+  writeFileSync(path.join(odd, 'bindings.json'), JSON.stringify(declaration()));
+  const named = spawnSync(process.execPath, [generator, path.join(odd, 'bindings.json'), '--check'], { encoding: 'utf8' });
+  assert.equal(named.status, 1);
+  const command = named.stderr.split('\n')[0].split('Run: ')[1];
+  const shell = spawnSync('sh', ['-c', `printf '%s\\n' ${command.slice(COMMAND.length)}`], { encoding: 'utf8' });
+  assert.equal(shell.stdout.trim(), path.relative(process.cwd(), path.join(odd, 'bindings.json')), 'a shell reads the path back unchanged');
+});
+
+test('a declaration nested too deeply to read is refused as one, not with the reader\'s own failure', () => {
+  const folder = newFolder();
+  const file = path.join(folder, 'bindings.json');
+  const depth = 200000;
+  writeFileSync(file, `{"schemaVersion":1,"calls":${'['.repeat(depth)}${']'.repeat(depth)},"events":[]}`);
+  const run = spawnSync(process.execPath, [generator, file], { encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /^generate-screen-bindings: .*bindings\.json is nested too deeply to be a declaration\n$/);
+});
+
+test('the built-in declaration is held to the same rules as a product\'s', () => {
+  const broken = { schemaVersion: 1, calls: [{ name: 'Note-On', params: {}, result: {} }], events: [] };
+  assert.throws(() => validate(declaration(), { builtIn: broken }), /the built-in declaration: call 'Note-On': a name is letters and digits/);
+  assert.throws(() => validate(declaration(), { builtIn: { calls: [] } }), /the built-in declaration: schemaVersion must be 1/);
 });
 
 test('a built-in declaration given on the command line is enforced and its calls are generated too', async () => {

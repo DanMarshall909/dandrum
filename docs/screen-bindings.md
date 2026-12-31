@@ -33,7 +33,8 @@ This page is the reference for the declaration. To add a call to a product, edit
 - A **call** has a `name`, `params` and a `result`. The page sends the parameters as one object of named values and
   receives the result as one object of named values. Either may be empty: `{}`.
 - An **event** has a `name` and a `payload`, which may be empty.
-- `calls` and `events` are both required, and either may be an empty list.
+- `calls` and `events` are both required, and either may be an empty list. A declaration holds these three keys
+  and no other.
 
 ### Types and limits
 
