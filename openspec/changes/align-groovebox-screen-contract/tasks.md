@@ -18,4 +18,4 @@
 
 - [x] 4.1 [mechanical] README of `web/groovebox`, the main spec (the instrument skill was read and is still accurate)
 - [x] 4.2 [standard] Check in the running app that a pad still stores its note and the state still shows
-- [ ] 4.3 [standard] Map scenarios, validate, CTest, independent review
+- [x] 4.3 [standard] Map scenarios, validate, CTest, independent review
