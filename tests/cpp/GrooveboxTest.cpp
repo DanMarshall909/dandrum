@@ -663,8 +663,14 @@ void screenNotesAreChecked()
 {
     const auto note = screen::readNote (R"({"note":36,"velocity":100,"on":true})");
     expect (note.has_value() && note->key == 36 && note->velocity == 100 && note->on, "a note should be read");
-    const auto end = screen::readNote (R"({"note":36,"velocity":0,"on":false})");
-    expect (end.has_value() && ! end->on, "a note's end needs no velocity");
+    for (const auto* end : { R"({"note":36,"velocity":0,"on":false})", R"({"note":36,"on":false})",
+                             R"({"note":36,"velocity":900,"on":false})", R"({"note":36,"velocity":"soft","on":false})" })
+    {
+        const auto read = screen::readNote (end);
+        expect (read.has_value() && read->key == 36 && ! read->on,
+                juce::String ("a note's end needs no velocity, and any it has is ignored: ") + end);
+    }
+    expect (! screen::readNote (R"({"note":200,"on":false})").has_value(), "an end still needs a key in range");
     for (const auto* nonsense : { "not json", "null", "[]", R"({"note":200,"velocity":100,"on":true})",
                                   R"({"note":-1,"velocity":100,"on":true})", R"({"note":36,"velocity":0,"on":true})",
                                   R"({"note":36,"velocity":128,"on":true})", R"({"note":36.5,"velocity":100,"on":true})",
@@ -676,6 +682,23 @@ void screenNotesAreChecked()
     expect (! screen::receive ("not json", heard.keys), "nonsense should be reported as refused");
     expect (! screen::receive (R"({"note":200,"velocity":100,"on":true})", heard.keys), "key 200 should be refused");
     expect (heard.midi.isEmpty(), "nothing should sound for a message that makes no sense");
+}
+
+void closingAScreenEndsItsNotes()
+{
+    HeardKeys heard;
+    screen::receive (R"({"note":36,"velocity":100,"on":true})", heard.keys);
+    screen::receive (R"({"note":42,"velocity":100,"on":true})", heard.keys);
+    heard.midi.clear();
+    screen::releaseAll (heard.keys);
+    std::vector<int> ended;
+    for (const auto item : heard.midi)
+        if (item.getMessage().isNoteOff())
+            ended.push_back (item.getMessage().getNoteNumber());
+    expect (ended == std::vector<int> { 36, 42 }, "every note a screen holds should end when it closes");
+    heard.midi.clear();
+    screen::releaseAll (heard.keys);
+    expect (heard.midi.isEmpty(), "and nothing more should be sent once they have");
 }
 
 void padsArePlayedAndRecorded()
@@ -888,6 +911,7 @@ int main (int argc, char** argv)
     run ("a screen is told the state", screenIsToldTheState);
     run ("a screen hears of changes", screenHearsOfChanges);
     run ("notes from a screen are checked", screenNotesAreChecked);
+    run ("closing a screen ends its notes", closingAScreenEndsItsNotes);
     run ("pads are played and recorded", padsArePlayedAndRecorded);
     run ("programs a beat on the panel", programsABeat);
     run ("shows pages of steps", showsPages);

@@ -4,12 +4,13 @@ The drum pads of Dandrum Groovebox: a React page shown in the app's `Pads` windo
 
 ```bash
 npm ci
-npm test          # the pad rules and the messages, without a browser
+npm test          # the pad rules, the messages and the built page, without a browser
 npm run dev       # a silent preview in a browser, also `./demo groovebox-pads`
 npm run build     # writes dist/, which is checked in and built into the app
 ```
 
-After changing the page, run `npm run build` and commit `dist/` with it.
+After changing the page, run `npm run build` and commit `dist/` with it: the app and the page test use `dist/`.
+`ctest` runs these tests without `npm ci` here, taking jsdom from `web/sampler`, which the build already needs.
 
 ## The screen messages
 
@@ -26,7 +27,7 @@ checks every message; `src/pads.mjs` and `src/host.mjs` are this page's side.
 - `groovebox` is the version of the messages. A screen ignores a state with a version it does not know.
 - `track` is the selected track, counted from 1. The state is sent when it changes and when the screen says it is ready.
 - A note plays on the selected track, as a key of the on-screen keyboard does, so it is heard and can be recorded.
-  `note` is 0 to 127. `velocity` is 1 to 127 for a start and is ignored for an end.
+  `note` is 0 to 127. `velocity` is 1 to 127 for a start. For an end it is not looked at and may be left out.
 - The groovebox ignores a message it cannot read or whose values are out of range.
 
 In the page the messages travel as events of `window.__JUCE__.backend`: `addEventListener(name, listener)` to receive

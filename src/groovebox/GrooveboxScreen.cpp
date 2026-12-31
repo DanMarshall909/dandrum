@@ -40,14 +40,16 @@ std::optional<Note> readNote (const juce::String& message)
     juce::var parsed;
     if (juce::JSON::parse (message, parsed).failed() || parsed.getDynamicObject() == nullptr)
         return {};
-    const auto key = wholeNumber (parsed[noteKey]), velocity = wholeNumber (parsed[velocityKey]);
+    const auto key = wholeNumber (parsed[noteKey]);
     const auto& on = parsed[onKey];
-    if (! key.has_value() || ! velocity.has_value() || ! on.isBool())
+    if (! key.has_value() || *key < 0 || ! on.isBool())
         return {};
-    const Note note { *key, *velocity, static_cast<bool> (on) };
-    if (note.key < 0 || note.velocity < (note.on ? 1 : 0))
+    if (! static_cast<bool> (on))
+        return Note { *key, 0, false }; // an end has no use for a velocity
+    const auto velocity = wholeNumber (parsed[velocityKey]);
+    if (! velocity.has_value() || *velocity < 1)
         return {};
-    return note;
+    return Note { *key, *velocity, true };
 }
 
 bool receive (const juce::String& message, juce::MidiKeyboardState& keys)
@@ -60,5 +62,12 @@ bool receive (const juce::String& message, juce::MidiKeyboardState& keys)
     else
         keys.noteOff (keyboardChannel, note->key, 0.0f);
     return true;
+}
+
+void releaseAll (juce::MidiKeyboardState& keys)
+{
+    for (int key = 0; key <= midiMaximum; ++key)
+        if (keys.isNoteOn (keyboardChannel, key))
+            keys.noteOff (keyboardChannel, key, 0.0f);
 }
 } // namespace groovebox::screen

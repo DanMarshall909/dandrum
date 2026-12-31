@@ -45,12 +45,13 @@ if(DANDRUM_BROWSER_ENABLED)
             ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/dist/app.css)
     target_sources(dandrum-groovebox PRIVATE src/groovebox/GrooveboxPadsWindow.cpp)
     target_link_libraries(dandrum-groovebox PRIVATE dandrum-groovebox-react-resources juce::juce_gui_extra)
-    target_compile_definitions(dandrum-groovebox PRIVATE DANDRUM_GROOVEBOX_PADS=1)
+    target_compile_definitions(dandrum-groovebox PRIVATE DANDRUM_GROOVEBOX_PADS=1 JUCE_USE_WIN_WEBVIEW2=1)
     add_test(NAME groovebox-pads-page
         COMMAND ${DANDRUM_NODE_EXECUTABLE} --test
             ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/pads.test.mjs
             ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/host.test.mjs
-            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/page.test.mjs)
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/page.test.mjs
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/contract.test.mjs)
 endif()
 target_compile_definitions(dandrum-groovebox PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:dandrum-groovebox,JUCE_PRODUCT_NAME>"

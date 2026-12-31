@@ -129,7 +129,8 @@ private:
         {
             setContentOwned (content, true);
             setResizable (true, false);
-            setResizeLimits (GrooveboxView::minimumWidth, GrooveboxView::minimumHeight, 4000, 3000);
+            setResizeLimits (GrooveboxView::minimumWidth, GrooveboxView::minimumHeight, GrooveboxView::maximumWidth,
+                             GrooveboxView::maximumHeight);
             if (! restoreWindowStateFromString (saved))
                 centreWithSize (getWidth(), getHeight());
             setVisible (true);

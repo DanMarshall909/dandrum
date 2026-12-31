@@ -2,7 +2,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { JSDOM } from 'jsdom';
+import { createRequire } from 'node:module';
+
+// jsdom comes from this package when it is installed, and otherwise from web/sampler, whose
+// packages the CMake configure step already requires. So `ctest` needs no install of its own here.
+function load(name) {
+  for (const from of ['../package.json', '../../sampler/package.json']) {
+    try { return createRequire(new URL(from, import.meta.url))(name); } catch { /* try the next */ }
+  }
+  throw new Error(`${name} is not installed: run npm ci --prefix web/sampler from the repository root`);
+}
+const { JSDOM } = load('jsdom');
 import { NOTE_EVENT, READY_EVENT, STATE_EVENT } from '../src/pads.mjs';
 
 const script = readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
@@ -29,8 +39,9 @@ async function openPage(withGroovebox) {
     element.dispatchEvent(new window.MouseEvent(type, { bubbles: true, clientY }));
     return settle();
   };
-  const key = (type, name, repeat = false) => {
-    window.dispatchEvent(new window.KeyboardEvent(type, { key: name, bubbles: true, repeat }));
+  /** `code` says which key, as on a keyboard; `typed` is what it types, which Shift changes. */
+  const key = (type, code, { repeat = false, typed = code } = {}) => {
+    window.dispatchEvent(new window.KeyboardEvent(type, { code, key: typed, bubbles: true, repeat }));
     return settle();
   };
   const notes = () => emitted.filter(([name]) => name === NOTE_EVENT).map(([, text]) => JSON.parse(text));
@@ -71,29 +82,55 @@ test('the bank control moves the pads 16 notes and stops at the ends', async () 
   const page = await openPage(true);
   const [lower, higher] = [...page.window.document.querySelectorAll('.pads-bank button')];
   higher.click();
-  await page.key('keyup', 'none');
-  assert.ok(page.padFor(52) && page.padFor(67) && !page.padFor(36), 'the pads now play notes 52 to 67');
+  await page.key('keyup', 'None');
+  assert.ok(page.padFor(52) && page.padFor(67) && !page.padFor(36), 'the pads now show notes 52 to 67');
+  await page.key('keydown', 'KeyZ');
+  await page.key('keyup', 'KeyZ');
+  await page.pointer('pointerdown', page.padFor(67), 150);
+  assert.deepEqual(page.notes().filter((note) => note.on).map((note) => note.note), [52, 67],
+    'and play them, from the keys and from the pads');
+  await page.pointer('pointerup', page.padFor(67), 150);
   for (let presses = 0; presses < 10; presses += 1) lower.click();
-  await page.key('keyup', 'none');
+  await page.key('keyup', 'None');
   assert.ok(page.padFor(4) && page.padFor(19), 'the lowest bank is notes 4 to 19');
   assert.equal(lower.disabled, true, 'and it cannot go lower');
 });
 
 test('the Z key plays the lowest pad once however long it is held', async () => {
   const page = await openPage(true);
-  await page.key('keydown', 'z');
-  await page.key('keydown', 'z', true);
-  await page.key('keydown', 'z', true);
+  await page.key('keydown', 'KeyZ');
+  await page.key('keydown', 'KeyZ', { repeat: true });
+  await page.key('keydown', 'KeyZ', { repeat: true });
   assert.deepEqual(page.notes(), [{ note: 36, velocity: 100, on: true }]);
-  await page.key('keyup', 'z');
+  await page.key('keyup', 'KeyZ');
   assert.deepEqual(page.notes().at(-1), { note: 36, velocity: 0, on: false });
-  await page.key('keydown', '4');
+  await page.key('keydown', 'Digit4');
   assert.equal(page.notes().at(-1).note, 51, 'the top row of keys plays the top row of pads');
+});
+
+test('a key whose Shift changes while it is held still ends its note', async () => {
+  const page = await openPage(true);
+  await page.key('keydown', 'Digit1', { typed: '1' });
+  await page.key('keydown', 'ShiftLeft', { typed: 'Shift' });
+  await page.key('keyup', 'Digit1', { typed: '!' });
+  assert.deepEqual(page.notes(), [{ note: 48, velocity: 100, on: true }, { note: 48, velocity: 0, on: false }]);
+  assert.ok(!page.padFor(48).className.includes('pad-down'));
+});
+
+test('a key held across a bank change plays nothing until it is pressed again', async () => {
+  const page = await openPage(true);
+  await page.key('keydown', 'KeyZ');
+  page.window.document.querySelectorAll('.pads-bank button')[1].click();
+  await page.key('keydown', 'KeyZ', { repeat: true });
+  assert.deepEqual(page.notes(), [{ note: 36, velocity: 100, on: true }, { note: 36, velocity: 0, on: false }]);
+  await page.key('keyup', 'KeyZ');
+  await page.key('keydown', 'KeyZ');
+  assert.deepEqual(page.notes().at(-1), { note: 52, velocity: 100, on: true });
 });
 
 test('a held pad is released when the window loses the keyboard', async () => {
   const page = await openPage(true);
-  await page.key('keydown', 'x');
+  await page.key('keydown', 'KeyX');
   page.window.dispatchEvent(new page.window.Event('blur'));
   assert.deepEqual(page.notes().at(-1), { note: 37, velocity: 0, on: false });
 });

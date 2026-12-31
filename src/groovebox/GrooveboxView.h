@@ -41,6 +41,9 @@ public:
     static constexpr int defaultHeight = 720;
     static constexpr int minimumWidth = 900;
     static constexpr int minimumHeight = 640;
+    /// The largest any window of the app is allowed to grow.
+    static constexpr int maximumWidth = 4000;
+    static constexpr int maximumHeight = 3000;
 
     static constexpr const char* playId = "play";
     static constexpr const char* stopId = "stop";

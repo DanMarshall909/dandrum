@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PAD_COUNT, FIRST_NOTE, BANK_STEP, KEY_VELOCITY, MESSAGE_VERSION,
-  padNotes, padRows, drumName, moveBank, velocityAt, padForKey, noteMessage, readState, createHeldNotes,
+  padNotes, padRows, drumName, moveBank, velocityAt, padForCode, noteMessage, readState, createHeldNotes,
 } from '../src/pads.mjs';
 
 test('the lowest pad starts on note 36 and the pads rise from the bottom left', () => {
@@ -36,16 +36,17 @@ test('lower on a pad is louder, between 1 and 127', () => {
   assert.equal(velocityAt(Number.NaN), KEY_VELOCITY);
 });
 
-test('four rows of keys play the pads from the top row down', () => {
-  assert.equal(padForKey('z'), 0);
-  assert.equal(padForKey('v'), 3);
-  assert.equal(padForKey('a'), 4);
-  assert.equal(padForKey('q'), 8);
-  assert.equal(padForKey('1'), 12);
-  assert.equal(padForKey('4'), 15);
-  assert.equal(padForKey('Z'), 0, 'caps lock does not matter');
-  assert.equal(padForKey('p'), null);
-  assert.equal(padForKey('Shift'), null);
+test('four rows of keys play the pads from the top row down, by where the key is', () => {
+  assert.equal(padForCode('KeyZ'), 0);
+  assert.equal(padForCode('KeyV'), 3);
+  assert.equal(padForCode('KeyA'), 4);
+  assert.equal(padForCode('KeyQ'), 8);
+  assert.equal(padForCode('Digit1'), 12);
+  assert.equal(padForCode('Digit4'), 15);
+  assert.equal(padForCode('KeyP'), null);
+  assert.equal(padForCode('ShiftLeft'), null);
+  assert.equal(padForCode('Numpad1'), null);
+  assert.equal(padForCode(undefined), null);
 });
 
 test('a note message carries key, velocity and whether it starts', () => {

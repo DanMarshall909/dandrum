@@ -845,6 +845,7 @@ juce_add_plugin(dandrum-patch-player-fx
 include(cmake/PatchPlayerTargets.cmake)
 juce_add_gui_app(dandrum-groovebox
     COMPANY_NAME Dandrum
+    NEEDS_WEBVIEW2 ${DANDRUM_BROWSER_ENABLED}
     NEEDS_WEB_BROWSER ${DANDRUM_BROWSER_ENABLED}
     PRODUCT_NAME "Dandrum Groovebox")
 include(cmake/GrooveboxTargets.cmake)

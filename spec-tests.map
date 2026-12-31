@@ -1725,6 +1725,7 @@ AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: 
   fp 67721e6343af
   test cpp:tests/cpp/GrooveboxTest.cpp
   test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/contract.test.mjs
 
 AC headless-engine :: Block processing model :: Render uses block scheduler
   fp 504c3c36db02

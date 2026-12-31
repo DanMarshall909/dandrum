@@ -59,8 +59,13 @@ export function velocityAt(fromTop) {
   return Math.round(QUIETEST + within * (LOUDEST - QUIETEST));
 }
 
-export function padForKey(key) {
-  const letter = typeof key === 'string' && key.length === 1 ? key.toLowerCase() : '';
+/**
+ * The pad of a key, by `KeyboardEvent.code`: which key it is, not what it types. So Shift, caps
+ * lock and the keyboard's language change nothing, and a key's release always matches its press.
+ */
+export function padForCode(code) {
+  const named = typeof code === 'string' ? /^(?:Key|Digit)(.)$/.exec(code) : null;
+  const letter = named ? named[1].toLowerCase() : '';
   for (let row = 0; letter && row < KEY_ROWS.length; row += 1) {
     const column = KEY_ROWS[row].indexOf(letter);
     if (column >= 0) return (KEY_ROWS.length - 1 - row) * PADS_PER_ROW + column;

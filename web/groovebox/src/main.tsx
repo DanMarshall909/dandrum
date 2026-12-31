@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { connect } from './host.mjs';
 import {
-  FIRST_NOTE, KEY_VELOCITY, PAD_COUNT, createHeldNotes, moveBank, padForKey, padRows, velocityAt,
+  FIRST_NOTE, KEY_VELOCITY, PAD_COUNT, createHeldNotes, moveBank, padForCode, padRows, velocityAt,
 } from './pads.mjs';
 import '../../shared/design-tokens.css';
 import './styles.css';
@@ -41,12 +41,14 @@ function Pads() {
       setDown([]);
     };
     const keyDown = (event: KeyboardEvent) => {
-      const pad = event.ctrlKey || event.metaKey || event.altKey ? null : padForKey(event.key);
+      const pad = event.ctrlKey || event.metaKey || event.altKey ? null : padForCode(event.code);
       if (pad === null) return;
       event.preventDefault();
-      press(`key:${event.key.toLowerCase()}`, bank.current + pad, KEY_VELOCITY);
+      // A repeat is the same press: it must not start a note that a bank change or a blur ended.
+      if (event.repeat) return;
+      press(`key:${event.code}`, bank.current + pad, KEY_VELOCITY);
     };
-    const keyUp = (event: KeyboardEvent) => release(`key:${event.key.toLowerCase()}`);
+    const keyUp = (event: KeyboardEvent) => release(`key:${event.code}`);
     const hidden = () => { if (document.visibilityState !== 'visible') releaseAll(); };
     window.addEventListener('keydown', keyDown);
     window.addEventListener('keyup', keyUp);

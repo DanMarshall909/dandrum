@@ -53,9 +53,12 @@ private:
     juce::String sent;
 };
 
-/// Nothing for text that is not a note message or has a value out of range.
+/// Nothing for text that is not a note message or has a value out of range. The
+/// velocity of a note's end is not looked at, and may be left out.
 std::optional<Note> readNote (const juce::String& message);
 /// Plays a note message on `keys`, the state the on-screen keyboard plays, so
 /// that it is heard and recorded the same way. False if it was refused.
 bool receive (const juce::String& message, juce::MidiKeyboardState& keys);
+/// Ends every note a screen holds on `keys`, as when it closes.
+void releaseAll (juce::MidiKeyboardState& keys);
 } // namespace groovebox::screen

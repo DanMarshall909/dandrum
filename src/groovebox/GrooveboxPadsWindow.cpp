@@ -8,12 +8,16 @@
 
 #include "GrooveboxReactBinaryData.h"
 #include "GrooveboxScreen.h"
+#include "GrooveboxView.h"
 
 namespace groovebox
 {
 namespace
 {
 constexpr int statesPerSecond = 30;
+#if JUCE_WINDOWS
+constexpr const char* webViewDataFolder = "dandrum-groovebox-webview2";
+#endif
 
 /// The built page in `web/groovebox/dist`, by the path the browser asks for.
 std::optional<juce::WebBrowserComponent::Resource> pageResource (const juce::String& path)
@@ -43,11 +47,18 @@ std::optional<juce::WebBrowserComponent::Resource> pageResource (const juce::Str
     return std::nullopt;
 }
 
-void releaseAll (juce::MidiKeyboardState& keys)
+juce::WebBrowserComponent::Options pageOptions()
 {
-    for (int key = 0; key <= midiMaximum; ++key)
-        if (keys.isNoteOn (screen::keyboardChannel, key))
-            keys.noteOff (screen::keyboardChannel, key, 0.0f);
+    using Options = juce::WebBrowserComponent::Options;
+    auto options = Options {}.withNativeIntegrationEnabled().withResourceProvider (
+        [] (const juce::String& path) { return pageResource (path); });
+   #if JUCE_WINDOWS
+    // The default browser on Windows cannot carry the messages; WebView2 can.
+    options = options.withBackend (Options::Backend::webview2)
+                  .withWinWebView2Options (Options::WinWebView2 {}.withUserDataFolder (
+                      juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (webViewDataFolder)));
+   #endif
+    return options;
 }
 } // namespace
 
@@ -59,9 +70,7 @@ public:
     Page (const GrooveboxEngine& engineToUse, juce::MidiKeyboardState& keysToUse)
         : engine (engineToUse),
           keys (keysToUse),
-          browser (juce::WebBrowserComponent::Options {}
-                       .withNativeIntegrationEnabled()
-                       .withResourceProvider ([] (const juce::String& path) { return pageResource (path); })
+          browser (pageOptions()
                        .withEventListener (screen::noteEvent,
                                            [this] (const juce::var& message) { screen::receive (message.toString(), keys); })
                        .withEventListener (screen::readyEvent, [this] (const juce::var&) { feed.resend(); }))
@@ -76,7 +85,7 @@ public:
 private:
     void timerCallback() override
     {
-        // A hidden page is told nothing, and asks again when it is next shown.
+        // A hidden page is told nothing. The feed keeps what it has not sent until the page shows.
         if (! isShowing())
             return;
         if (const auto state = feed.next (engine.view()))
@@ -95,7 +104,7 @@ GrooveboxPadsWindow::GrooveboxPadsWindow (const GrooveboxEngine& engine, juce::M
 {
     setUsingNativeTitleBar (true);
     setResizable (true, false);
-    setResizeLimits (minimumWidth, minimumHeight, 4000, 3000);
+    setResizeLimits (minimumWidth, minimumHeight, GrooveboxView::maximumWidth, GrooveboxView::maximumHeight);
     auto* page = new Page (engine, keys);
     page->setSize (defaultWidth, defaultHeight);
     setContentOwned (page, true);
@@ -105,13 +114,13 @@ GrooveboxPadsWindow::GrooveboxPadsWindow (const GrooveboxEngine& engine, juce::M
 
 GrooveboxPadsWindow::~GrooveboxPadsWindow()
 {
-    releaseAll (keys);
+    screen::releaseAll (keys);
 }
 
 /// A pad held as the window closes must not sound on.
 void GrooveboxPadsWindow::closeButtonPressed()
 {
-    releaseAll (keys);
+    screen::releaseAll (keys);
     setVisible (false);
 }
 } // namespace groovebox
