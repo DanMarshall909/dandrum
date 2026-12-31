@@ -142,7 +142,6 @@ test('the client refuses bad arguments with a stable code and sends nothing', as
     [bindings.renamePattern({ slot: 1, name: 'a', pinned: 1 }), errorCodes.wrongType],
     [bindings.renamePattern({ slot: 1, name: '\ud800', pinned: true }), errorCodes.wrongType],
     [bindings.renamePattern({ slot: 1, name: 'a\u0000b', pinned: true }), errorCodes.wrongType],
-    // Of several undeclared names the first in sorted order is named, on both sides.
     [bindings.clear({ b: 1, 1: 2 }), errorCodes.unknownArgument],
     [bindings.renamePattern({ slot: 2 ** 40, name: 'a', pinned: true }), errorCodes.outOfRange],
     [bindings.setSwing({ amount: Infinity }), errorCodes.wrongType],
@@ -158,6 +157,13 @@ test('the client refuses bad arguments with a stable code and sends nothing', as
     [bindings.renamePattern({ slot: 99, name: 'far too long a name', pinned: 0 }), errorCodes.outOfRange],
   ];
   for (const [call, code] of cases) assert.equal(await codeOf(call), code);
+  // Of several undeclared names the first by code point is named, whatever order they were written in: a page
+  // lists whole-number names first and sorts by UTF-16 unit, which puts U+1F3B9 before U+FFFD.
+  const named = async values => { try { await bindings.clear(values); } catch (error) { return error.message; } return 'accepted'; };
+  assert.equal(await named({ b: 1, a: 2 }), "clear: 'a' is not declared");
+  assert.equal(await named({ a: 1, 2: 2 }), "clear: '2' is not declared");
+  assert.equal(await named({ ab: 1, a: 2 }), "clear: 'a' is not declared");
+  assert.equal(await named({ '\u{1F3B9}': 1, '\uFFFD': 2 }), "clear: '\uFFFD' is not declared");
   assert.equal(sent, 0);
   assert.equal(client.errorCodes.outOfRange, errorCodes.outOfRange);
 });
@@ -259,6 +265,7 @@ test('the stand-in refuses what the host refuses, and answers a valid call', asy
   assert.deepEqual(await bindings.setSwing({ amount: 0.5 }), { amount: 0.25 });
   assert.deepEqual(await bindings.renamePattern({ slot: 0, name: 'a', pinned: false }), { name: '' }, 'a call with no implementation answers the least value of each field');
   assert.deepEqual(await bindings.clear({}), {});
+  assert.deepEqual(await silent.createSilentBackend().getNativeFunction('clear')(), { ok: true, result: {} }, 'no values is an empty object, as for the host');
 });
 
 test('generation writes marked files, and writes none for a declaration that is not valid', async () => {
@@ -303,9 +310,9 @@ test('the C and Rust records are laid out alike, with their sizes and offsets as
   const abi = text(generatedFiles.abi), rust = text(generatedFiles.rust), host = text(generatedFiles.host);
   // renamePattern's parameters: slot, an int at 0; name, a pointer and length at 8; pinned, a bool at 24; 32 in all.
   for (const line of ['DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_rename_pattern) == 32,',
-    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, slot) == 0,',
-    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, name) == 8,',
-    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, pinned) == 24,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, v_slot) == 0,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, v_name) == 8,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, v_pinned) == 24,',
     'uint32_t dandrum_screen_call_rename_pattern(const dandrum_screen_params_rename_pattern* params, dandrum_screen_result_rename_pattern* result);',
     'uint32_t dandrum_screen_call_clear(void);'])
     assert.ok(abi.includes(line), line);
@@ -317,7 +324,7 @@ test('the C and Rust records are laid out alike, with their sizes and offsets as
     "pub struct RenamePatternArgs<'a> {", 'pub struct SetSwingArgs {',
     "let implementation: for<'a> fn(RenamePatternArgs<'a>) -> RenamePatternReply = call_rename_pattern::rename_pattern;"])
     assert.ok(rust.includes(line), line);
-  for (const line of ['inline constexpr const char* renamePattern = "renamePattern";', 'inline constexpr const char* swingChanged = "swingChanged";',
+  for (const line of ['inline constexpr const char* call_renamePattern = "renamePattern";', 'inline constexpr const char* event_swingChanged = "swingChanged";',
     `inline constexpr const char* outOfRange = "${errorCodes.outOfRange}";`, '{ "amount", Type::number, 0e+0, 1e+0, 0, "from 0 to 1" },',
     '{ "name", Type::text, 0e+0, 0e+0, 8, "at most 8 bytes" },'])
     assert.ok(host.includes(line), line);

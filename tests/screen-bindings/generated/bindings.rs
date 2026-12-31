@@ -2,7 +2,7 @@
 // The Rust side of the screen bindings. Each call is one function in a file of its own, written by hand:
 // `../core/src/calls/<call>.rs` holds `pub fn <call>(args: <Call>Args) -> <Call>Reply`. A call with no such file does
 // not build.
-#![allow(dead_code, clippy::missing_safety_doc)]
+#![allow(dead_code, unused_imports, clippy::missing_safety_doc)]
 
 use std::mem::{offset_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -175,6 +175,50 @@ pub unsafe extern "C" fn dandrum_screen_call_ping() -> u32 {
     catch_unwind(AssertUnwindSafe(|| {
         let implementation: fn() = call_ping::ping;
         implementation();
+        STATUS_OK
+    }))
+    .unwrap_or(STATUS_FAILED)
+}
+
+// ---- linux ----
+
+#[path = "../core/src/calls/linux.rs"]
+mod call_linux;
+
+/// What `linux` is called with. The host has checked every value against the declaration.
+pub struct LinuxArgs {
+    pub unix: bool,
+}
+
+/// What `linux` answers. The host refuses a value outside the declared limits.
+pub struct LinuxReply {
+    pub restrict: bool,
+}
+
+#[repr(C)]
+pub struct LinuxParamsAbi {
+    unix: bool,
+}
+const _: () = assert!(size_of::<LinuxParamsAbi>() == 1);
+const _: () = assert!(offset_of!(LinuxParamsAbi, unix) == 0);
+
+#[repr(C)]
+pub struct LinuxResultAbi {
+    restrict: bool,
+}
+const _: () = assert!(size_of::<LinuxResultAbi>() == 1);
+const _: () = assert!(offset_of!(LinuxResultAbi, restrict) == 0);
+
+/// # Safety
+/// Each pointer is to a record of its type that lives for the call, with text as bindings_abi.h describes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dandrum_screen_call_linux(params: *const LinuxParamsAbi, result: *mut LinuxResultAbi) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let params = unsafe { &*params };
+        let implementation: fn(LinuxArgs) -> LinuxReply = call_linux::linux;
+        let reply = implementation(LinuxArgs { unix: params.unix });
+        let result = unsafe { &mut *result };
+        result.restrict = reply.restrict;
         STATUS_OK
     }))
     .unwrap_or(STATUS_FAILED)

@@ -250,7 +250,7 @@ export function createSilentBackend(implementations = {}) {
   const listeners = new Map();
   let nextToken = 1;
   return {
-    getNativeFunction: name => async args => {
+    getNativeFunction: name => async (args = {}) => {
       try {
         if (!Object.hasOwn(declaration.calls, name)) throw new BindingError(errorCodes.unknownCall, \`'\${name}' is not a declared call\`);
         checkValues(name, declaration.calls[name].params, args);
@@ -286,6 +286,9 @@ export function createSilentBindings(implementations = {}) {
 
 // ---- The host and Rust sides. Only a product's own calls reach Rust; the host implements the built-in ones. ----
 
+// A declared name never stands alone as a C or C++ identifier: a compiler may predefine any plain word as a macro
+// (`linux`, `unix`), and a library may too. With a prefix and an underscore it cannot be one.
+const member = name => `v_${snake(name)}`;
 const pascal = name => name[0].toUpperCase() + name.slice(1);
 const cString = text => JSON.stringify(text);
 
@@ -323,10 +326,10 @@ function records(declaration) {
 
 function emitAbi(declaration) {
   const struct = record => `typedef struct ${record.c} {
-${record.fields.map(field => `    ${field.c} ${snake(field.name)};`).join('\n')}
+${record.fields.map(field => `    ${field.c} ${member(field.name)};`).join('\n')}
 } ${record.c};
 DANDRUM_SCREEN_ASSERT(sizeof(${record.c}) == ${record.size}, "${record.c} has another size in Rust");
-${record.fields.map(field => `DANDRUM_SCREEN_ASSERT(offsetof(${record.c}, ${snake(field.name)}) == ${field.offset}, "${record.c}.${snake(field.name)} is elsewhere in Rust");`).join('\n')}
+${record.fields.map(field => `DANDRUM_SCREEN_ASSERT(offsetof(${record.c}, ${member(field.name)}) == ${field.offset}, "${record.c}.${member(field.name)} is elsewhere in Rust");`).join('\n')}
 `;
   const calls = records(declaration).map(call => `${[call.params, call.result].filter(Boolean).map(struct).join('\n')}
 /* The call \`${call.name}\`. Returns one of the DANDRUM_SCREEN_ statuses. */
@@ -429,7 +432,7 @@ ${lines.join('\n')}
 // The Rust side of the screen bindings. Each call is one function in a file of its own, written by hand:
 // \`${rustCalls}/<call>.rs\` holds \`pub fn <call>(args: <Call>Args) -> <Call>Reply\`. A call with no such file does
 // not build.
-#![allow(dead_code, clippy::missing_safety_doc)]
+#![allow(dead_code, unused_imports, clippy::missing_safety_doc)]
 
 use std::mem::{offset_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -482,32 +485,32 @@ function emitHost(declaration) {
     return `inline const std::array<Field, ${fields.length}> ${name} {${fields.length ? ` {\n${fields.join('\n')}\n} ` : ''}};`;
   };
   const calls = records(declaration).map(call => {
-    const lines = [`    if (auto refused = detail::check (calls::${call.name}, detail::${call.name}Params, values))`, '        return *refused;'];
+    const lines = [`    if (auto refused = detail::check (calls::call_${call.name}, detail::params_${call.name}, values))`, '        return *refused;'];
     if (call.params) {
       for (const field of call.params.fields.filter(field => field.spec.type === 'text'))
-        lines.push(`    const auto ${field.name}Text = values[${cString(field.name)}].toString();`);
+        lines.push(`    const auto text_${field.name} = values[${cString(field.name)}].toString();`);
       lines.push(`    ${call.params.c} params {};`);
       for (const field of call.params.fields)
         lines.push(field.spec.type === 'text'
-          ? `    params.${snake(field.name)} = { reinterpret_cast<const uint8_t*> (${field.name}Text.toRawUTF8()), static_cast<uint32_t> (${field.name}Text.getNumBytesAsUTF8()) };`
-          : `    params.${snake(field.name)} = static_cast<${field.c}> (${field.spec.type === 'integer' ? `static_cast<juce::int64> (values[${cString(field.name)}])` : `values[${cString(field.name)}]`});`);
+          ? `    params.${member(field.name)} = { reinterpret_cast<const uint8_t*> (text_${field.name}.toRawUTF8()), static_cast<uint32_t> (text_${field.name}.getNumBytesAsUTF8()) };`
+          : `    params.${member(field.name)} = static_cast<${field.c}> (${field.spec.type === 'integer' ? `static_cast<juce::int64> (values[${cString(field.name)}])` : `values[${cString(field.name)}]`});`);
     }
     if (call.result) {
       lines.push(`    ${call.result.c} result {};`);
       for (const field of call.result.fields.filter(field => field.spec.type === 'text')) {
-        lines.push(`    std::array<uint8_t, ${field.spec.maxLength}> ${field.name}Room {};`);
-        lines.push(`    result.${snake(field.name)} = { ${field.name}Room.data(), ${field.spec.maxLength}, 0 };`);
+        lines.push(`    std::array<uint8_t, ${field.spec.maxLength}> room_${field.name} {};`);
+        lines.push(`    result.${member(field.name)} = { room_${field.name}.data(), ${field.spec.maxLength}, 0 };`);
       }
     }
     lines.push(`    if (const auto status = ${call.symbol} (${[call.params && '&params', call.result && '&result'].filter(Boolean).join(', ')}); status != DANDRUM_SCREEN_OK)`);
-    lines.push(`        return detail::failed (calls::${call.name}, status);`);
+    lines.push(`        return detail::failed (calls::call_${call.name}, status);`);
     lines.push('    auto* reply = new juce::DynamicObject();');
     for (const field of call.result?.fields ?? [])
       lines.push(field.spec.type === 'text'
-        ? `    reply->setProperty (${cString(field.name)}, juce::String::fromUTF8 (reinterpret_cast<const char*> (${field.name}Room.data()), static_cast<int> (result.${snake(field.name)}.len)));`
-        : `    reply->setProperty (${cString(field.name)}, result.${snake(field.name)});`);
+        ? `    reply->setProperty (${cString(field.name)}, juce::String::fromUTF8 (reinterpret_cast<const char*> (room_${field.name}.data()), static_cast<int> (result.${member(field.name)}.len)));`
+        : `    reply->setProperty (${cString(field.name)}, result.${member(field.name)});`);
     lines.push('    const juce::var answer (reply);');
-    lines.push(`    if (auto refused = detail::check (calls::${call.name}, detail::${call.name}Result, answer))`);
+    lines.push(`    if (auto refused = detail::check (calls::call_${call.name}, detail::result_${call.name}, answer))`);
     lines.push(`        return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));`);
     lines.push('    return detail::accepted (answer);');
     return `/** The call \`${call.name}\`: checks \`values\`, calls Rust and answers as the page expects. */
@@ -537,12 +540,12 @@ namespace dandrum::screen_bindings
 {
 namespace calls
 {
-${names.map(name => `inline constexpr const char* ${name} = ${cString(name)};`).join('\n')}
+${names.map(name => `inline constexpr const char* call_${name} = ${cString(name)};`).join('\n')}
 } // namespace calls
 
 namespace events
 {
-${declaration.events.map(event => `inline constexpr const char* ${event.name} = ${cString(event.name)};`).join('\n')}
+${declaration.events.map(event => `inline constexpr const char* event_${event.name} = ${cString(event.name)};`).join('\n')}
 } // namespace events
 
 namespace codes
@@ -639,14 +642,14 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
     return std::nullopt;
 }
 
-${declaration.calls.map(call => `${table(`${call.name}Params`, call.params)}\n${table(`${call.name}Result`, call.result)}`).join('\n')}
+${declaration.calls.map(call => `${table(`params_${call.name}`, call.params)}\n${table(`result_${call.name}`, call.result)}`).join('\n')}
 } // namespace detail
 
 ${calls.join('\n')}
 /** Answers a call by name. A name that is not declared is refused and reaches nothing. */
 inline juce::var dispatch (const juce::String& call, const juce::var& values)
 {
-${names.map(name => `    if (call == calls::${name})\n        return call_${name} (values);`).join('\n')}
+${names.length ? names.map(name => `    if (call == calls::call_${name})\n        return call_${name} (values);`).join('\n') : '    juce::ignoreUnused (values);'}
     return detail::refusal (codes::unknownCall, "'" + call + "' is not a declared call");
 }
 
@@ -657,7 +660,7 @@ ${names.map(name => `    if (call == calls::${name})\n        return call_${name
 template <typename Options>
 [[nodiscard]] Options withCalls (Options options)
 {
-    for (const auto* name : std::initializer_list<const char*> { ${names.map(name => `calls::${name}`).join(', ')} })
+    for (const auto* name : std::initializer_list<const char*> { ${names.map(name => `calls::call_${name}`).join(', ')} })
         options = options.withNativeFunction (name, [name] (const juce::Array<juce::var>& values, auto complete)
         {
             complete (dispatch (name, values.isEmpty() ? juce::var (new juce::DynamicObject()) : values[0]));

@@ -10,7 +10,7 @@ export function createSilentBackend(implementations = {}) {
   const listeners = new Map();
   let nextToken = 1;
   return {
-    getNativeFunction: name => async args => {
+    getNativeFunction: name => async (args = {}) => {
       try {
         if (!Object.hasOwn(declaration.calls, name)) throw new BindingError(errorCodes.unknownCall, `'${name}' is not a declared call`);
         checkValues(name, declaration.calls[name].params, args);

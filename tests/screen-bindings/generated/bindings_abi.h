@@ -28,47 +28,47 @@ enum {
 };
 
 typedef struct dandrum_screen_params_echo {
-    bool flag;
-    int32_t count;
-    double ratio;
-    dandrum_screen_text label;
+    bool v_flag;
+    int32_t v_count;
+    double v_ratio;
+    dandrum_screen_text v_label;
 } dandrum_screen_params_echo;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_echo) == 32, "dandrum_screen_params_echo has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, flag) == 0, "dandrum_screen_params_echo.flag is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, count) == 4, "dandrum_screen_params_echo.count is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, ratio) == 8, "dandrum_screen_params_echo.ratio is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, label) == 16, "dandrum_screen_params_echo.label is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, v_flag) == 0, "dandrum_screen_params_echo.v_flag is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, v_count) == 4, "dandrum_screen_params_echo.v_count is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, v_ratio) == 8, "dandrum_screen_params_echo.v_ratio is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_echo, v_label) == 16, "dandrum_screen_params_echo.v_label is elsewhere in Rust");
 
 typedef struct dandrum_screen_result_echo {
-    bool flag;
-    int32_t count;
-    double ratio;
-    dandrum_screen_text_out label;
+    bool v_flag;
+    int32_t v_count;
+    double v_ratio;
+    dandrum_screen_text_out v_label;
 } dandrum_screen_result_echo;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_echo) == 32, "dandrum_screen_result_echo has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, flag) == 0, "dandrum_screen_result_echo.flag is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, count) == 4, "dandrum_screen_result_echo.count is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, ratio) == 8, "dandrum_screen_result_echo.ratio is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, label) == 16, "dandrum_screen_result_echo.label is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, v_flag) == 0, "dandrum_screen_result_echo.v_flag is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, v_count) == 4, "dandrum_screen_result_echo.v_count is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, v_ratio) == 8, "dandrum_screen_result_echo.v_ratio is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_echo, v_label) == 16, "dandrum_screen_result_echo.v_label is elsewhere in Rust");
 
 /* The call `echo`. Returns one of the DANDRUM_SCREEN_ statuses. */
 uint32_t dandrum_screen_call_echo(const dandrum_screen_params_echo* params, dandrum_screen_result_echo* result);
 
 typedef struct dandrum_screen_params_shout_twice {
-    dandrum_screen_text word;
-    int32_t times;
+    dandrum_screen_text v_word;
+    int32_t v_times;
 } dandrum_screen_params_shout_twice;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_shout_twice) == 24, "dandrum_screen_params_shout_twice has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_shout_twice, word) == 0, "dandrum_screen_params_shout_twice.word is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_shout_twice, times) == 16, "dandrum_screen_params_shout_twice.times is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_shout_twice, v_word) == 0, "dandrum_screen_params_shout_twice.v_word is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_shout_twice, v_times) == 16, "dandrum_screen_params_shout_twice.v_times is elsewhere in Rust");
 
 typedef struct dandrum_screen_result_shout_twice {
-    dandrum_screen_text_out shout;
-    int32_t doubled;
+    dandrum_screen_text_out v_shout;
+    int32_t v_doubled;
 } dandrum_screen_result_shout_twice;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_shout_twice) == 24, "dandrum_screen_result_shout_twice has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_shout_twice, shout) == 0, "dandrum_screen_result_shout_twice.shout is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_shout_twice, doubled) == 16, "dandrum_screen_result_shout_twice.doubled is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_shout_twice, v_shout) == 0, "dandrum_screen_result_shout_twice.v_shout is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_shout_twice, v_doubled) == 16, "dandrum_screen_result_shout_twice.v_doubled is elsewhere in Rust");
 
 /* The call `shoutTwice`. Returns one of the DANDRUM_SCREEN_ statuses. */
 uint32_t dandrum_screen_call_shout_twice(const dandrum_screen_params_shout_twice* params, dandrum_screen_result_shout_twice* result);
@@ -77,28 +77,43 @@ uint32_t dandrum_screen_call_shout_twice(const dandrum_screen_params_shout_twice
 /* The call `ping`. Returns one of the DANDRUM_SCREEN_ statuses. */
 uint32_t dandrum_screen_call_ping(void);
 
+typedef struct dandrum_screen_params_linux {
+    bool v_unix;
+} dandrum_screen_params_linux;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_linux) == 1, "dandrum_screen_params_linux has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_linux, v_unix) == 0, "dandrum_screen_params_linux.v_unix is elsewhere in Rust");
+
+typedef struct dandrum_screen_result_linux {
+    bool v_restrict;
+} dandrum_screen_result_linux;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_linux) == 1, "dandrum_screen_result_linux has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_linux, v_restrict) == 0, "dandrum_screen_result_linux.v_restrict is elsewhere in Rust");
+
+/* The call `linux`. Returns one of the DANDRUM_SCREEN_ statuses. */
+uint32_t dandrum_screen_call_linux(const dandrum_screen_params_linux* params, dandrum_screen_result_linux* result);
+
 typedef struct dandrum_screen_result_calls_so_far {
-    int32_t count;
+    int32_t v_count;
 } dandrum_screen_result_calls_so_far;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_calls_so_far) == 4, "dandrum_screen_result_calls_so_far has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_calls_so_far, count) == 0, "dandrum_screen_result_calls_so_far.count is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_calls_so_far, v_count) == 0, "dandrum_screen_result_calls_so_far.v_count is elsewhere in Rust");
 
 /* The call `callsSoFar`. Returns one of the DANDRUM_SCREEN_ statuses. */
 uint32_t dandrum_screen_call_calls_so_far(dandrum_screen_result_calls_so_far* result);
 
 typedef struct dandrum_screen_params_misbehave {
-    int32_t how;
+    int32_t v_how;
 } dandrum_screen_params_misbehave;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_misbehave) == 4, "dandrum_screen_params_misbehave has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_misbehave, how) == 0, "dandrum_screen_params_misbehave.how is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_misbehave, v_how) == 0, "dandrum_screen_params_misbehave.v_how is elsewhere in Rust");
 
 typedef struct dandrum_screen_result_misbehave {
-    double level;
-    dandrum_screen_text_out name;
+    double v_level;
+    dandrum_screen_text_out v_name;
 } dandrum_screen_result_misbehave;
 DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_misbehave) == 24, "dandrum_screen_result_misbehave has another size in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_misbehave, level) == 0, "dandrum_screen_result_misbehave.level is elsewhere in Rust");
-DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_misbehave, name) == 8, "dandrum_screen_result_misbehave.name is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_misbehave, v_level) == 0, "dandrum_screen_result_misbehave.v_level is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_misbehave, v_name) == 8, "dandrum_screen_result_misbehave.v_name is elsewhere in Rust");
 
 /* The call `misbehave`. Returns one of the DANDRUM_SCREEN_ statuses. */
 uint32_t dandrum_screen_call_misbehave(const dandrum_screen_params_misbehave* params, dandrum_screen_result_misbehave* result);

@@ -92,6 +92,18 @@ export const declaration = {
       "params": {},
       "result": {}
     },
+    "linux": {
+      "params": {
+        "unix": {
+          "type": "boolean"
+        }
+      },
+      "result": {
+        "restrict": {
+          "type": "boolean"
+        }
+      }
+    },
     "callsSoFar": {
       "params": {},
       "result": {
@@ -201,6 +213,7 @@ export function createBindings(backend, { onBadEvent = () => {} } = {}) {
     echo: call('echo'),
     shoutTwice: call('shoutTwice'),
     ping: call('ping'),
+    linux: call('linux'),
     callsSoFar: call('callsSoFar'),
     misbehave: call('misbehave'),
     onLevelChanged: on('levelChanged'),

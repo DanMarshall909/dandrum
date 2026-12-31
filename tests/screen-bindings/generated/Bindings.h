@@ -17,16 +17,17 @@ namespace dandrum::screen_bindings
 {
 namespace calls
 {
-inline constexpr const char* echo = "echo";
-inline constexpr const char* shoutTwice = "shoutTwice";
-inline constexpr const char* ping = "ping";
-inline constexpr const char* callsSoFar = "callsSoFar";
-inline constexpr const char* misbehave = "misbehave";
+inline constexpr const char* call_echo = "echo";
+inline constexpr const char* call_shoutTwice = "shoutTwice";
+inline constexpr const char* call_ping = "ping";
+inline constexpr const char* call_linux = "linux";
+inline constexpr const char* call_callsSoFar = "callsSoFar";
+inline constexpr const char* call_misbehave = "misbehave";
 } // namespace calls
 
 namespace events
 {
-inline constexpr const char* levelChanged = "levelChanged";
+inline constexpr const char* event_levelChanged = "levelChanged";
 } // namespace events
 
 namespace codes
@@ -132,36 +133,42 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
     return std::nullopt;
 }
 
-inline const std::array<Field, 4> echoParams { {
+inline const std::array<Field, 4> params_echo { {
     { "flag", Type::boolean, 0e+0, 0e+0, 0, "" },
     { "count", Type::integer, -2.147483648e+9, 2.147483647e+9, 0, "from -2147483648 to 2147483647" },
     { "ratio", Type::number, -1e+9, 1e+9, 0, "from -1000000000 to 1000000000" },
     { "label", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
 } };
-inline const std::array<Field, 4> echoResult { {
+inline const std::array<Field, 4> result_echo { {
     { "flag", Type::boolean, 0e+0, 0e+0, 0, "" },
     { "count", Type::integer, -2.147483648e+9, 2.147483647e+9, 0, "from -2147483648 to 2147483647" },
     { "ratio", Type::number, -1e+9, 1e+9, 0, "from -1000000000 to 1000000000" },
     { "label", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
 } };
-inline const std::array<Field, 2> shoutTwiceParams { {
+inline const std::array<Field, 2> params_shoutTwice { {
     { "word", Type::text, 0e+0, 0e+0, 8, "at most 8 bytes" },
     { "times", Type::integer, 0e+0, 1e+2, 0, "from 0 to 100" },
 } };
-inline const std::array<Field, 2> shoutTwiceResult { {
+inline const std::array<Field, 2> result_shoutTwice { {
     { "shout", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
     { "doubled", Type::integer, 0e+0, 2e+2, 0, "from 0 to 200" },
 } };
-inline const std::array<Field, 0> pingParams {};
-inline const std::array<Field, 0> pingResult {};
-inline const std::array<Field, 0> callsSoFarParams {};
-inline const std::array<Field, 1> callsSoFarResult { {
+inline const std::array<Field, 0> params_ping {};
+inline const std::array<Field, 0> result_ping {};
+inline const std::array<Field, 1> params_linux { {
+    { "unix", Type::boolean, 0e+0, 0e+0, 0, "" },
+} };
+inline const std::array<Field, 1> result_linux { {
+    { "restrict", Type::boolean, 0e+0, 0e+0, 0, "" },
+} };
+inline const std::array<Field, 0> params_callsSoFar {};
+inline const std::array<Field, 1> result_callsSoFar { {
     { "count", Type::integer, 0e+0, 1e+6, 0, "from 0 to 1000000" },
 } };
-inline const std::array<Field, 1> misbehaveParams { {
+inline const std::array<Field, 1> params_misbehave { {
     { "how", Type::integer, 0e+0, 3e+0, 0, "from 0 to 3" },
 } };
-inline const std::array<Field, 2> misbehaveResult { {
+inline const std::array<Field, 2> result_misbehave { {
     { "level", Type::number, 0e+0, 1e+0, 0, "from 0 to 1" },
     { "name", Type::text, 0e+0, 0e+0, 4, "at most 4 bytes" },
 } };
@@ -170,26 +177,26 @@ inline const std::array<Field, 2> misbehaveResult { {
 /** The call `echo`: checks `values`, calls Rust and answers as the page expects. */
 inline juce::var call_echo (const juce::var& values)
 {
-    if (auto refused = detail::check (calls::echo, detail::echoParams, values))
+    if (auto refused = detail::check (calls::call_echo, detail::params_echo, values))
         return *refused;
-    const auto labelText = values["label"].toString();
+    const auto text_label = values["label"].toString();
     dandrum_screen_params_echo params {};
-    params.flag = static_cast<bool> (values["flag"]);
-    params.count = static_cast<int32_t> (static_cast<juce::int64> (values["count"]));
-    params.ratio = static_cast<double> (values["ratio"]);
-    params.label = { reinterpret_cast<const uint8_t*> (labelText.toRawUTF8()), static_cast<uint32_t> (labelText.getNumBytesAsUTF8()) };
+    params.v_flag = static_cast<bool> (values["flag"]);
+    params.v_count = static_cast<int32_t> (static_cast<juce::int64> (values["count"]));
+    params.v_ratio = static_cast<double> (values["ratio"]);
+    params.v_label = { reinterpret_cast<const uint8_t*> (text_label.toRawUTF8()), static_cast<uint32_t> (text_label.getNumBytesAsUTF8()) };
     dandrum_screen_result_echo result {};
-    std::array<uint8_t, 16> labelRoom {};
-    result.label = { labelRoom.data(), 16, 0 };
+    std::array<uint8_t, 16> room_label {};
+    result.v_label = { room_label.data(), 16, 0 };
     if (const auto status = dandrum_screen_call_echo (&params, &result); status != DANDRUM_SCREEN_OK)
-        return detail::failed (calls::echo, status);
+        return detail::failed (calls::call_echo, status);
     auto* reply = new juce::DynamicObject();
-    reply->setProperty ("flag", result.flag);
-    reply->setProperty ("count", result.count);
-    reply->setProperty ("ratio", result.ratio);
-    reply->setProperty ("label", juce::String::fromUTF8 (reinterpret_cast<const char*> (labelRoom.data()), static_cast<int> (result.label.len)));
+    reply->setProperty ("flag", result.v_flag);
+    reply->setProperty ("count", result.v_count);
+    reply->setProperty ("ratio", result.v_ratio);
+    reply->setProperty ("label", juce::String::fromUTF8 (reinterpret_cast<const char*> (room_label.data()), static_cast<int> (result.v_label.len)));
     const juce::var answer (reply);
-    if (auto refused = detail::check (calls::echo, detail::echoResult, answer))
+    if (auto refused = detail::check (calls::call_echo, detail::result_echo, answer))
         return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
     return detail::accepted (answer);
 }
@@ -197,22 +204,22 @@ inline juce::var call_echo (const juce::var& values)
 /** The call `shoutTwice`: checks `values`, calls Rust and answers as the page expects. */
 inline juce::var call_shoutTwice (const juce::var& values)
 {
-    if (auto refused = detail::check (calls::shoutTwice, detail::shoutTwiceParams, values))
+    if (auto refused = detail::check (calls::call_shoutTwice, detail::params_shoutTwice, values))
         return *refused;
-    const auto wordText = values["word"].toString();
+    const auto text_word = values["word"].toString();
     dandrum_screen_params_shout_twice params {};
-    params.word = { reinterpret_cast<const uint8_t*> (wordText.toRawUTF8()), static_cast<uint32_t> (wordText.getNumBytesAsUTF8()) };
-    params.times = static_cast<int32_t> (static_cast<juce::int64> (values["times"]));
+    params.v_word = { reinterpret_cast<const uint8_t*> (text_word.toRawUTF8()), static_cast<uint32_t> (text_word.getNumBytesAsUTF8()) };
+    params.v_times = static_cast<int32_t> (static_cast<juce::int64> (values["times"]));
     dandrum_screen_result_shout_twice result {};
-    std::array<uint8_t, 16> shoutRoom {};
-    result.shout = { shoutRoom.data(), 16, 0 };
+    std::array<uint8_t, 16> room_shout {};
+    result.v_shout = { room_shout.data(), 16, 0 };
     if (const auto status = dandrum_screen_call_shout_twice (&params, &result); status != DANDRUM_SCREEN_OK)
-        return detail::failed (calls::shoutTwice, status);
+        return detail::failed (calls::call_shoutTwice, status);
     auto* reply = new juce::DynamicObject();
-    reply->setProperty ("shout", juce::String::fromUTF8 (reinterpret_cast<const char*> (shoutRoom.data()), static_cast<int> (result.shout.len)));
-    reply->setProperty ("doubled", result.doubled);
+    reply->setProperty ("shout", juce::String::fromUTF8 (reinterpret_cast<const char*> (room_shout.data()), static_cast<int> (result.v_shout.len)));
+    reply->setProperty ("doubled", result.v_doubled);
     const juce::var answer (reply);
-    if (auto refused = detail::check (calls::shoutTwice, detail::shoutTwiceResult, answer))
+    if (auto refused = detail::check (calls::call_shoutTwice, detail::result_shoutTwice, answer))
         return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
     return detail::accepted (answer);
 }
@@ -220,13 +227,31 @@ inline juce::var call_shoutTwice (const juce::var& values)
 /** The call `ping`: checks `values`, calls Rust and answers as the page expects. */
 inline juce::var call_ping (const juce::var& values)
 {
-    if (auto refused = detail::check (calls::ping, detail::pingParams, values))
+    if (auto refused = detail::check (calls::call_ping, detail::params_ping, values))
         return *refused;
     if (const auto status = dandrum_screen_call_ping (); status != DANDRUM_SCREEN_OK)
-        return detail::failed (calls::ping, status);
+        return detail::failed (calls::call_ping, status);
     auto* reply = new juce::DynamicObject();
     const juce::var answer (reply);
-    if (auto refused = detail::check (calls::ping, detail::pingResult, answer))
+    if (auto refused = detail::check (calls::call_ping, detail::result_ping, answer))
+        return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
+    return detail::accepted (answer);
+}
+
+/** The call `linux`: checks `values`, calls Rust and answers as the page expects. */
+inline juce::var call_linux (const juce::var& values)
+{
+    if (auto refused = detail::check (calls::call_linux, detail::params_linux, values))
+        return *refused;
+    dandrum_screen_params_linux params {};
+    params.v_unix = static_cast<bool> (values["unix"]);
+    dandrum_screen_result_linux result {};
+    if (const auto status = dandrum_screen_call_linux (&params, &result); status != DANDRUM_SCREEN_OK)
+        return detail::failed (calls::call_linux, status);
+    auto* reply = new juce::DynamicObject();
+    reply->setProperty ("restrict", result.v_restrict);
+    const juce::var answer (reply);
+    if (auto refused = detail::check (calls::call_linux, detail::result_linux, answer))
         return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
     return detail::accepted (answer);
 }
@@ -234,15 +259,15 @@ inline juce::var call_ping (const juce::var& values)
 /** The call `callsSoFar`: checks `values`, calls Rust and answers as the page expects. */
 inline juce::var call_callsSoFar (const juce::var& values)
 {
-    if (auto refused = detail::check (calls::callsSoFar, detail::callsSoFarParams, values))
+    if (auto refused = detail::check (calls::call_callsSoFar, detail::params_callsSoFar, values))
         return *refused;
     dandrum_screen_result_calls_so_far result {};
     if (const auto status = dandrum_screen_call_calls_so_far (&result); status != DANDRUM_SCREEN_OK)
-        return detail::failed (calls::callsSoFar, status);
+        return detail::failed (calls::call_callsSoFar, status);
     auto* reply = new juce::DynamicObject();
-    reply->setProperty ("count", result.count);
+    reply->setProperty ("count", result.v_count);
     const juce::var answer (reply);
-    if (auto refused = detail::check (calls::callsSoFar, detail::callsSoFarResult, answer))
+    if (auto refused = detail::check (calls::call_callsSoFar, detail::result_callsSoFar, answer))
         return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
     return detail::accepted (answer);
 }
@@ -250,20 +275,20 @@ inline juce::var call_callsSoFar (const juce::var& values)
 /** The call `misbehave`: checks `values`, calls Rust and answers as the page expects. */
 inline juce::var call_misbehave (const juce::var& values)
 {
-    if (auto refused = detail::check (calls::misbehave, detail::misbehaveParams, values))
+    if (auto refused = detail::check (calls::call_misbehave, detail::params_misbehave, values))
         return *refused;
     dandrum_screen_params_misbehave params {};
-    params.how = static_cast<int32_t> (static_cast<juce::int64> (values["how"]));
+    params.v_how = static_cast<int32_t> (static_cast<juce::int64> (values["how"]));
     dandrum_screen_result_misbehave result {};
-    std::array<uint8_t, 4> nameRoom {};
-    result.name = { nameRoom.data(), 4, 0 };
+    std::array<uint8_t, 4> room_name {};
+    result.v_name = { room_name.data(), 4, 0 };
     if (const auto status = dandrum_screen_call_misbehave (&params, &result); status != DANDRUM_SCREEN_OK)
-        return detail::failed (calls::misbehave, status);
+        return detail::failed (calls::call_misbehave, status);
     auto* reply = new juce::DynamicObject();
-    reply->setProperty ("level", result.level);
-    reply->setProperty ("name", juce::String::fromUTF8 (reinterpret_cast<const char*> (nameRoom.data()), static_cast<int> (result.name.len)));
+    reply->setProperty ("level", result.v_level);
+    reply->setProperty ("name", juce::String::fromUTF8 (reinterpret_cast<const char*> (room_name.data()), static_cast<int> (result.v_name.len)));
     const juce::var answer (reply);
-    if (auto refused = detail::check (calls::misbehave, detail::misbehaveResult, answer))
+    if (auto refused = detail::check (calls::call_misbehave, detail::result_misbehave, answer))
         return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
     return detail::accepted (answer);
 }
@@ -271,15 +296,17 @@ inline juce::var call_misbehave (const juce::var& values)
 /** Answers a call by name. A name that is not declared is refused and reaches nothing. */
 inline juce::var dispatch (const juce::String& call, const juce::var& values)
 {
-    if (call == calls::echo)
+    if (call == calls::call_echo)
         return call_echo (values);
-    if (call == calls::shoutTwice)
+    if (call == calls::call_shoutTwice)
         return call_shoutTwice (values);
-    if (call == calls::ping)
+    if (call == calls::call_ping)
         return call_ping (values);
-    if (call == calls::callsSoFar)
+    if (call == calls::call_linux)
+        return call_linux (values);
+    if (call == calls::call_callsSoFar)
         return call_callsSoFar (values);
-    if (call == calls::misbehave)
+    if (call == calls::call_misbehave)
         return call_misbehave (values);
     return detail::refusal (codes::unknownCall, "'" + call + "' is not a declared call");
 }
@@ -291,7 +318,7 @@ inline juce::var dispatch (const juce::String& call, const juce::var& values)
 template <typename Options>
 [[nodiscard]] Options withCalls (Options options)
 {
-    for (const auto* name : std::initializer_list<const char*> { calls::echo, calls::shoutTwice, calls::ping, calls::callsSoFar, calls::misbehave })
+    for (const auto* name : std::initializer_list<const char*> { calls::call_echo, calls::call_shoutTwice, calls::call_ping, calls::call_linux, calls::call_callsSoFar, calls::call_misbehave })
         options = options.withNativeFunction (name, [name] (const juce::Array<juce::var>& values, auto complete)
         {
             complete (dispatch (name, values.isEmpty() ? juce::var (new juce::DynamicObject()) : values[0]));

@@ -78,7 +78,10 @@ test('a call the host refuses does not reach Rust, and the page is told why with
     ['shoutTwice', { word: 'far too long a word', times: 999 }, errorCodes.tooLong],
     ['shoutTwice', { word: 7, times: 999 }, errorCodes.wrongType],
     ['ping', { extra: true }, errorCodes.unknownArgument],
-    ['ping', { b: 1, 1: 2, a: 3 }, errorCodes.unknownArgument],
+    ['ping', { b: 1, a: 3 }, errorCodes.unknownArgument],
+    ['ping', { ab: 1, a: 3 }, errorCodes.unknownArgument],
+    ['ping', { a: 1, 2: 2 }, errorCodes.unknownArgument],
+    ['ping', { '\u{1F3B9}': 1, '\uFFFD': 2 }, errorCodes.unknownArgument],
     ['notDeclared', {}, errorCodes.unknownCall],
     ['toString', {}, errorCodes.unknownCall],
   ];
@@ -88,6 +91,8 @@ test('a call the host refuses does not reach Rust, and the page is told why with
     assert.equal(fromHost.error.code, code, `${call} ${JSON.stringify(values)}`);
     assert.deepEqual(fromHost, await silent.getNativeFunction(call)(values), 'the stand-in refuses with the same code and message');
   }
+  assert.equal((await send('ping', { b: 1, a: 3 })).error.message, "ping: 'a' is not declared");
+  assert.equal((await send('ping', { '\u{1F3B9}': 1, '\uFFFD': 2 })).error.message, "ping: '\uFFFD' is not declared");
   assert.equal(await reached(), before, 'no refused call reached an implementation');
   await bindings.ping();
   assert.equal(await reached(), before + 1);
