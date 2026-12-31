@@ -7,6 +7,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <optional>
+#include <string>
 
 #include <juce_core/juce_core.h>
 
@@ -70,7 +71,7 @@ inline juce::String messageOf (const juce::var& refused) { return refused["error
 
 inline juce::var failed (const char* call, uint32_t status)
 {
-    const auto reason = status == DANDRUM_SCREEN_BAD_RESULT ? "its implementation answered text longer than declared"
+    const auto reason = status == DANDRUM_SCREEN_BAD_RESULT ? "its implementation answered text longer than declared or holding a zero byte"
                       : status == DANDRUM_SCREEN_BAD_TEXT ? "its text is not UTF-8"
                                                           : "its implementation failed";
     return refusal (codes::badResult, juce::String (call) + ": " + reason);
@@ -88,14 +89,17 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
     auto* object = values.isArray() ? nullptr : values.getDynamicObject();
     if (object == nullptr)
         return refuse (codes::notAnObject, "its values must be one object of named values");
+    std::optional<std::string> undeclared; // the first by code point, which is the order of UTF-8 bytes
     for (const auto& property : object->getProperties())
     {
         auto declared = false;
         for (const auto& field : shape)
             declared = declared || property.name.toString() == field.name;
-        if (! declared)
-            return refuse (codes::unknownArgument, quoted (property.name.toString()) + " is not declared");
+        if (const auto name = property.name.toString().toStdString(); ! declared && (! undeclared || name < *undeclared))
+            undeclared = name;
     }
+    if (undeclared)
+        return refuse (codes::unknownArgument, quoted (juce::String::fromUTF8 (undeclared->c_str())) + " is not declared");
     for (const auto& field : shape)
         if (! object->hasProperty (field.name))
             return refuse (codes::missingArgument, quoted (field.name) + " is missing");
@@ -119,7 +123,7 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
             const auto whole = field.type == Type::integer;
             const auto numeric = value.isInt() || value.isInt64() || value.isDouble();
             const auto number = numeric ? static_cast<double> (value) : 0.0;
-            if (! numeric || ! std::isfinite (number) || (whole && number != std::floor (number)))
+            if (! numeric || ! std::isfinite (number) || (whole && number - std::floor (number) > 0.0))
                 return refuse (codes::wrongType, quoted (field.name) + " must be " + (whole ? "a whole number" : "a number"));
             if (number < field.min || number > field.max)
                 return refuse (codes::outOfRange, quoted (field.name) + " must be " + field.limit);
@@ -129,37 +133,37 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
 }
 
 inline const std::array<Field, 4> echoParams { {
-    { "flag", Type::boolean, 0, 0, 0, "" },
-    { "count", Type::integer, -2147483648, 2147483647, 0, "from -2147483648 to 2147483647" },
-    { "ratio", Type::number, -1000000000, 1000000000, 0, "from -1000000000 to 1000000000" },
-    { "label", Type::text, 0, 0, 16, "at most 16 bytes" },
+    { "flag", Type::boolean, 0e+0, 0e+0, 0, "" },
+    { "count", Type::integer, -2.147483648e+9, 2.147483647e+9, 0, "from -2147483648 to 2147483647" },
+    { "ratio", Type::number, -1e+9, 1e+9, 0, "from -1000000000 to 1000000000" },
+    { "label", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
 } };
 inline const std::array<Field, 4> echoResult { {
-    { "flag", Type::boolean, 0, 0, 0, "" },
-    { "count", Type::integer, -2147483648, 2147483647, 0, "from -2147483648 to 2147483647" },
-    { "ratio", Type::number, -1000000000, 1000000000, 0, "from -1000000000 to 1000000000" },
-    { "label", Type::text, 0, 0, 16, "at most 16 bytes" },
+    { "flag", Type::boolean, 0e+0, 0e+0, 0, "" },
+    { "count", Type::integer, -2.147483648e+9, 2.147483647e+9, 0, "from -2147483648 to 2147483647" },
+    { "ratio", Type::number, -1e+9, 1e+9, 0, "from -1000000000 to 1000000000" },
+    { "label", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
 } };
 inline const std::array<Field, 2> shoutTwiceParams { {
-    { "word", Type::text, 0, 0, 8, "at most 8 bytes" },
-    { "times", Type::integer, 0, 100, 0, "from 0 to 100" },
+    { "word", Type::text, 0e+0, 0e+0, 8, "at most 8 bytes" },
+    { "times", Type::integer, 0e+0, 1e+2, 0, "from 0 to 100" },
 } };
 inline const std::array<Field, 2> shoutTwiceResult { {
-    { "shout", Type::text, 0, 0, 16, "at most 16 bytes" },
-    { "doubled", Type::integer, 0, 200, 0, "from 0 to 200" },
+    { "shout", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
+    { "doubled", Type::integer, 0e+0, 2e+2, 0, "from 0 to 200" },
 } };
 inline const std::array<Field, 0> pingParams {};
 inline const std::array<Field, 0> pingResult {};
 inline const std::array<Field, 0> callsSoFarParams {};
 inline const std::array<Field, 1> callsSoFarResult { {
-    { "count", Type::integer, 0, 1000000, 0, "from 0 to 1000000" },
+    { "count", Type::integer, 0e+0, 1e+6, 0, "from 0 to 1000000" },
 } };
 inline const std::array<Field, 1> misbehaveParams { {
-    { "how", Type::integer, 0, 2, 0, "from 0 to 2" },
+    { "how", Type::integer, 0e+0, 3e+0, 0, "from 0 to 3" },
 } };
 inline const std::array<Field, 2> misbehaveResult { {
-    { "level", Type::number, 0, 1, 0, "from 0 to 1" },
-    { "name", Type::text, 0, 0, 4, "at most 4 bytes" },
+    { "level", Type::number, 0e+0, 1e+0, 0, "from 0 to 1" },
+    { "name", Type::text, 0e+0, 0e+0, 4, "at most 4 bytes" },
 } };
 } // namespace detail
 
@@ -169,12 +173,12 @@ inline juce::var call_echo (const juce::var& values)
     if (auto refused = detail::check (calls::echo, detail::echoParams, values))
         return *refused;
     const auto labelText = values["label"].toString();
-    dandrum_screen_echo_params params {};
+    dandrum_screen_params_echo params {};
     params.flag = static_cast<bool> (values["flag"]);
     params.count = static_cast<int32_t> (static_cast<juce::int64> (values["count"]));
     params.ratio = static_cast<double> (values["ratio"]);
     params.label = { reinterpret_cast<const uint8_t*> (labelText.toRawUTF8()), static_cast<uint32_t> (labelText.getNumBytesAsUTF8()) };
-    dandrum_screen_echo_result result {};
+    dandrum_screen_result_echo result {};
     std::array<uint8_t, 16> labelRoom {};
     result.label = { labelRoom.data(), 16, 0 };
     if (const auto status = dandrum_screen_call_echo (&params, &result); status != DANDRUM_SCREEN_OK)
@@ -196,10 +200,10 @@ inline juce::var call_shoutTwice (const juce::var& values)
     if (auto refused = detail::check (calls::shoutTwice, detail::shoutTwiceParams, values))
         return *refused;
     const auto wordText = values["word"].toString();
-    dandrum_screen_shout_twice_params params {};
+    dandrum_screen_params_shout_twice params {};
     params.word = { reinterpret_cast<const uint8_t*> (wordText.toRawUTF8()), static_cast<uint32_t> (wordText.getNumBytesAsUTF8()) };
     params.times = static_cast<int32_t> (static_cast<juce::int64> (values["times"]));
-    dandrum_screen_shout_twice_result result {};
+    dandrum_screen_result_shout_twice result {};
     std::array<uint8_t, 16> shoutRoom {};
     result.shout = { shoutRoom.data(), 16, 0 };
     if (const auto status = dandrum_screen_call_shout_twice (&params, &result); status != DANDRUM_SCREEN_OK)
@@ -232,7 +236,7 @@ inline juce::var call_callsSoFar (const juce::var& values)
 {
     if (auto refused = detail::check (calls::callsSoFar, detail::callsSoFarParams, values))
         return *refused;
-    dandrum_screen_calls_so_far_result result {};
+    dandrum_screen_result_calls_so_far result {};
     if (const auto status = dandrum_screen_call_calls_so_far (&result); status != DANDRUM_SCREEN_OK)
         return detail::failed (calls::callsSoFar, status);
     auto* reply = new juce::DynamicObject();
@@ -248,9 +252,9 @@ inline juce::var call_misbehave (const juce::var& values)
 {
     if (auto refused = detail::check (calls::misbehave, detail::misbehaveParams, values))
         return *refused;
-    dandrum_screen_misbehave_params params {};
+    dandrum_screen_params_misbehave params {};
     params.how = static_cast<int32_t> (static_cast<juce::int64> (values["how"]));
-    dandrum_screen_misbehave_result result {};
+    dandrum_screen_result_misbehave result {};
     std::array<uint8_t, 4> nameRoom {};
     result.name = { nameRoom.data(), 4, 0 };
     if (const auto status = dandrum_screen_call_misbehave (&params, &result); status != DANDRUM_SCREEN_OK)

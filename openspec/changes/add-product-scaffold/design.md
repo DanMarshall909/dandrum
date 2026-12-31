@@ -153,8 +153,12 @@ code and message from the host, the page client and the silent stand-in. A gener
 text longer than declared, text that is not UTF-8, or a panic, which it catches; the host turns each into the
 `bad_result` code and goes on answering. The host also checks the result against the declaration before the page sees
 it. Records are laid out for 64-bit targets, with the size and every offset asserted in both the C header and the
-Rust. One limit comes from JUCE: a web view carries numbers as JSON text to 15 decimal places, so a number is exact
-only to that precision.
+Rust. Two limits come from JUCE. A web view carries numbers as JSON text to 15 decimal places, so a number is exact
+only to that precision. And JUCE reads a whole number too long for 64 bits wrongly, before the host can check it, so
+a number's declared limits stay within 2^53 either side of zero: the page client then refuses any such value, and one
+sent past the client reaches Rust only as some value inside the declared limits. Text may not hold a zero character
+in either direction. An implementation is lent its text for the length of the call: the generated code names its
+type for every lifetime, so one that asks to keep the text does not build.
 
 A product's Rust implementation is one function per call, each in its own hand-owned file,
 `core/src/calls/<call>.rs`; the generated code names every such function, so a missing one fails the build. One file

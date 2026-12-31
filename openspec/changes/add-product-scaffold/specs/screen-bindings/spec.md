@@ -25,7 +25,8 @@ value the implementation returns SHALL be the value the page receives.
 #### Scenario: A call from page to Rust and back
 - **WHEN** a page calls a declared call with valid arguments
 - **THEN** the Rust implementation receives exactly those arguments
-- **AND** the page receives exactly the result the implementation returned
+- **AND** the page receives the result the implementation returned: booleans, integers and text exactly, and numbers
+  to the 15 significant digits a web view carries
 
 #### Scenario: An event from Rust to the page
 - **WHEN** the Rust side raises a declared event with a payload

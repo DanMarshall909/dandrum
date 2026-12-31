@@ -107,7 +107,7 @@ export const declaration = {
         "how": {
           "type": "integer",
           "min": 0,
-          "max": 2
+          "max": 3
         }
       },
       "result": {
@@ -139,7 +139,12 @@ export function checkValues(owner, shape, values) {
   const refuse = (code, message) => { throw new BindingError(code, `${owner}: ${message}`); };
   const plain = typeof values === 'object' && values !== null && [Object.prototype, null].includes(Object.getPrototypeOf(values));
   if (!plain) refuse(errorCodes.notAnObject, 'its values must be one object of named values');
-  for (const name of Object.keys(values))
+  const byCodePoint = (a, b) => {
+    const x = Array.from(a, letter => letter.codePointAt(0)), y = Array.from(b, letter => letter.codePointAt(0));
+    const at = x.findIndex((point, index) => point !== y[index]);
+    return at < 0 ? x.length - y.length : y[at] === undefined ? 1 : x[at] - y[at];
+  };
+  for (const name of Object.keys(values).sort(byCodePoint))
     if (!Object.hasOwn(shape, name)) refuse(errorCodes.unknownArgument, `'${name}' is not declared`);
   for (const name of Object.keys(shape))
     if (!Object.hasOwn(values, name)) refuse(errorCodes.missingArgument, `'${name}' is missing`);
@@ -150,6 +155,7 @@ export function checkValues(owner, shape, values) {
     } else if (spec.type === 'text') {
       if (typeof value !== 'string') refuse(errorCodes.wrongType, `'${name}' must be text`);
       try { encodeURIComponent(value); } catch { refuse(errorCodes.wrongType, `'${name}' must be well-formed text`); }
+      if (value.includes('\0')) refuse(errorCodes.wrongType, `'${name}' must not hold a zero character`);
       if (new TextEncoder().encode(value).length > spec.maxLength) refuse(errorCodes.tooLong, `'${name}' must be at most ${spec.maxLength} bytes`);
     } else {
       const whole = spec.type === 'integer';

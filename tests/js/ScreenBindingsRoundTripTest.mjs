@@ -45,6 +45,12 @@ test('each type travels from the page to Rust and back with exactly its value', 
   for (const values of cases) assert.deepEqual(await bindings.echo(values), values);
 });
 
+test('a number comes back to 15 significant digits, the precision a web view carries', async () => {
+  const sent = { flag: true, count: 1, label: '' };
+  assert.equal((await bindings.echo({ ...sent, ratio: 0.30000000000000004 })).ratio, 0.3);
+  assert.equal((await bindings.echo({ ...sent, ratio: 123456.789012345 })).ratio, 123456.789012345);
+});
+
 test('an answer only Rust could have worked out comes back', async () => {
   assert.deepEqual(await bindings.shoutTwice({ word: 'straße', times: 21 }), { shout: 'STRASSESTRASSE', doubled: 42 });
   assert.deepEqual(await bindings.ping(), {});
@@ -72,6 +78,7 @@ test('a call the host refuses does not reach Rust, and the page is told why with
     ['shoutTwice', { word: 'far too long a word', times: 999 }, errorCodes.tooLong],
     ['shoutTwice', { word: 7, times: 999 }, errorCodes.wrongType],
     ['ping', { extra: true }, errorCodes.unknownArgument],
+    ['ping', { b: 1, 1: 2, a: 3 }, errorCodes.unknownArgument],
     ['notDeclared', {}, errorCodes.unknownCall],
     ['toString', {}, errorCodes.unknownCall],
   ];
@@ -92,7 +99,7 @@ test('a call sent with no values is answered as one sent an empty object', async
 });
 
 test('an implementation that breaks its declaration is reported, not passed on', async () => {
-  for (const how of [0, 1, 2]) {
+  for (const how of [0, 1, 2, 3]) {
     const answer = await send('misbehave', { how });
     assert.equal(answer.ok, false, `how ${how}`);
     assert.equal(answer.error.code, errorCodes.badResult, `how ${how}`);
@@ -101,6 +108,7 @@ test('an implementation that breaks its declaration is reported, not passed on',
   assert.match((await send('misbehave', { how: 0 })).error.message, /'level' must be from 0 to 1/);
   assert.match((await send('misbehave', { how: 1 })).error.message, /text longer than declared/);
   assert.match((await send('misbehave', { how: 2 })).error.message, /its implementation failed/);
+  assert.match((await send('misbehave', { how: 3 })).error.message, /text longer than declared or holding a zero byte/);
   assert.deepEqual(await bindings.ping(), {}, 'the host goes on answering after an implementation panics');
 });
 
@@ -132,4 +140,25 @@ test('a call added to the declaration does not build until its one Rust file exi
   assert.equal(built.status, 0, built.stderr);
   assert.equal(readFileSync(path.join(hand, 'lib.rs'), 'utf8'), before, 'no other hand-written file changed');
   assert.ok(readFileSync(path.join(copy, DEFAULT_OUT, generatedFiles.abi), 'utf8').includes('dandrum_screen_call_halve_level'));
+});
+
+test('an implementation cannot keep the text it is lent beyond the call', { timeout: 300000 }, context => {
+  const cargo = process.env.DANDRUM_CARGO ?? path.join(homedir(), '.cargo/bin/cargo');
+  if (!existsSync(cargo)) return context.skip(`no cargo at ${cargo}: a kept text was not checked`);
+  const fixture = fileURLToPath(new URL('../screen-bindings/', import.meta.url));
+  const copy = mkdtempSync(path.join(tmpdir(), 'dandrum bindings core '));
+  context.after(() => rmSync(copy, { recursive: true, force: true }));
+  for (const part of [DEFAULT_OUT, 'core']) cpSync(path.join(fixture, part), path.join(copy, part), { recursive: true });
+  // The host frees the text when the call returns, so an implementation asking to keep it for ever must not build.
+  writeFileSync(path.join(copy, 'core/src/calls/echo.rs'), `use crate::bindings::{EchoArgs, EchoReply};
+static KEPT: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
+pub fn echo(args: EchoArgs<'static>) -> EchoReply {
+    *KEPT.lock().unwrap() = args.label;
+    EchoReply { flag: args.flag, count: args.count, ratio: args.ratio, label: String::new() }
+}
+`);
+  const check = spawnSync(cargo, ['check', '--offline', '--manifest-path', path.join(copy, 'core/Cargo.toml')],
+    { encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: path.join(copy, 'target') } });
+  assert.notEqual(check.status, 0, 'keeping the text does not build');
+  assert.match(check.stderr, /mismatched types|lifetime/);
 });

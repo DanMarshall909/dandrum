@@ -23,6 +23,8 @@ export const DEFAULT_OUT = 'generated';
 export const COMMAND = 'node scripts/generate-screen-bindings.mjs';
 const MAX_TEXT = 4096;
 const INT_MIN = -(2 ** 31), INT_MAX = 2 ** 31 - 1;
+// Beyond this a page no longer holds whole numbers exactly, and JUCE reads a longer whole number wrongly.
+const NUMBER_LIMIT = 2 ** 53;
 
 // What a page is told when a call or an event is refused. The host sends the same codes.
 export const errorCodes = {
@@ -46,7 +48,8 @@ instanceof int interface let long loop macro match mod move mut mutable namespac
 operator or or_eq override package priv private protected pub public ref register reinterpret_cast requires return
 self short signed sizeof static static_assert static_cast struct super switch template this thread_local throw trait
 true try type typedef typeid typename typeof union unsafe unsigned unsized use using var virtual void volatile wchar_t
-where while with xor xor_eq yield`.split(/\s+/));
+where while with xor xor_eq yield
+errno assert stdin stdout stderr`.split(/\s+/));
 
 // Names every JavaScript object answers to. A call or value so named would be mistaken for the inherited member,
 // and `then` would make the bindings themselves look like a promise.
@@ -55,12 +58,13 @@ const inherited = new Set(['then', ...Object.getOwnPropertyNames(Object.prototyp
 class Invalid extends Error {}
 const fail = message => { throw new Invalid(message); };
 const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+const snake = name => name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
 const subscription = event => `on${event[0].toUpperCase()}${event.slice(1)}`;
 
 function checkName(label, name) {
   if (typeof name !== 'string' || !/^[a-z][A-Za-z0-9]*$/.test(name))
     fail(`${label}: a name is letters and digits starting with a lower-case letter`);
-  if (reserved.has(name)) fail(`${label} is a reserved word in JavaScript, C++ or Rust`);
+  if (reserved.has(name) || reserved.has(snake(name))) fail(`${label} is a reserved word in JavaScript, C++ or Rust`);
   if (inherited.has(name)) fail(`${label} is a name every JavaScript object already has`);
 }
 
@@ -74,6 +78,8 @@ function checkShape(owner, kind, shape) {
     if (extra) fail(`${label}: '${extra}' is not part of ${type.article}`);
     if (spec.type === 'number' && !(Number.isFinite(spec.min) && Number.isFinite(spec.max)))
       fail(`${label}: a number needs min and max`);
+    if (spec.type === 'number' && (Math.abs(spec.min) > NUMBER_LIMIT || Math.abs(spec.max) > NUMBER_LIMIT))
+      fail(`${label}: a number's limits are within ${NUMBER_LIMIT} either side of zero`);
     if (spec.type === 'integer' && !(Number.isInteger(spec.min) && Number.isInteger(spec.max) && spec.min >= INT_MIN && spec.max <= INT_MAX))
       fail(`${label}: an integer needs whole-number min and max within 32 bits`);
     if (type.keys.includes('min') && spec.min > spec.max) fail(`${label}: min is above max`);
@@ -131,13 +137,18 @@ export function validate(declaration, { builtIn } = {}) {
 // The one check of values against a declared shape. Its source is written into the page client, where the client
 // and the silent stand-in both use it, so the two cannot refuse differently. The order of its checks decides which
 // code a value with several faults gets, and the host follows the same order: not a plain object, then a name that
-// is not declared, then a declared name that is missing, then each value in the declaration's order (type, then
+// is not declared (the first by code point), then a declared name that is missing, then each value in the declaration's order (type, then
 // limit).
 function checkValues(owner, shape, values) {
   const refuse = (code, message) => { throw new BindingError(code, `${owner}: ${message}`); };
   const plain = typeof values === 'object' && values !== null && [Object.prototype, null].includes(Object.getPrototypeOf(values));
   if (!plain) refuse(errorCodes.notAnObject, 'its values must be one object of named values');
-  for (const name of Object.keys(values))
+  const byCodePoint = (a, b) => {
+    const x = Array.from(a, letter => letter.codePointAt(0)), y = Array.from(b, letter => letter.codePointAt(0));
+    const at = x.findIndex((point, index) => point !== y[index]);
+    return at < 0 ? x.length - y.length : y[at] === undefined ? 1 : x[at] - y[at];
+  };
+  for (const name of Object.keys(values).sort(byCodePoint))
     if (!Object.hasOwn(shape, name)) refuse(errorCodes.unknownArgument, `'${name}' is not declared`);
   for (const name of Object.keys(shape))
     if (!Object.hasOwn(values, name)) refuse(errorCodes.missingArgument, `'${name}' is missing`);
@@ -148,6 +159,7 @@ function checkValues(owner, shape, values) {
     } else if (spec.type === 'text') {
       if (typeof value !== 'string') refuse(errorCodes.wrongType, `'${name}' must be text`);
       try { encodeURIComponent(value); } catch { refuse(errorCodes.wrongType, `'${name}' must be well-formed text`); }
+      if (value.includes('\0')) refuse(errorCodes.wrongType, `'${name}' must not hold a zero character`);
       if (new TextEncoder().encode(value).length > spec.maxLength) refuse(errorCodes.tooLong, `'${name}' must be at most ${spec.maxLength} bytes`);
     } else {
       const whole = spec.type === 'integer';
@@ -274,7 +286,6 @@ export function createSilentBindings(implementations = {}) {
 
 // ---- The host and Rust sides. Only a product's own calls reach Rust; the host implements the built-in ones. ----
 
-const snake = name => name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
 const pascal = name => name[0].toUpperCase() + name.slice(1);
 const cString = text => JSON.stringify(text);
 
@@ -304,7 +315,7 @@ function layout(shape, out) {
 function records(declaration) {
   return declaration.calls.map(call => {
     const record = (shape, out, suffix) => (Object.keys(shape).length === 0 ? null
-      : { ...layout(shape, out), c: `${SYMBOL}_${snake(call.name)}_${suffix}`, rust: `${pascal(call.name)}${pascal(suffix)}Abi` });
+      : { ...layout(shape, out), c: `${SYMBOL}_${suffix}_${snake(call.name)}`, rust: `${pascal(call.name)}${pascal(suffix)}Abi` });
     return { name: call.name, snake: snake(call.name), pascal: pascal(call.name), symbol: `${SYMBOL}_call_${snake(call.name)}`,
       paramShape: call.params, resultShape: call.result, params: record(call.params, false, 'params'), result: record(call.result, true, 'result') };
   });
@@ -345,7 +356,7 @@ typedef struct ${SYMBOL}_text_out { uint8_t* ptr; uint32_t capacity; uint32_t le
 
 enum {
     DANDRUM_SCREEN_OK = ${status.ok},
-    DANDRUM_SCREEN_BAD_RESULT = ${status.badResult}, /* text longer than declared */
+    DANDRUM_SCREEN_BAD_RESULT = ${status.badResult}, /* text longer than declared, or holding a zero byte */
     DANDRUM_SCREEN_FAILED = ${status.failed},     /* the implementation panicked */
     DANDRUM_SCREEN_BAD_TEXT = ${status.badText}    /* text that is not UTF-8 */
 };
@@ -375,7 +386,10 @@ ${record.fields.map(field => `const _: () = assert!(offset_of!(${record.rust}, $
         lines.push(`        let Some(text_${snake(field.name)}) = (unsafe { text(&params.${snake(field.name)}) }) else { return STATUS_BAD_TEXT };`);
     }
     const given = call.params ? `${args} { ${call.params.fields.map(field => `${snake(field.name)}: ${field.spec.type === 'text' ? `text_${snake(field.name)}` : `params.${snake(field.name)}`}`).join(', ')} }` : '';
-    lines.push(`        ${call.result ? 'let reply = ' : ''}call_${call.snake}::${call.snake}(${given});`);
+    // Naming the function's type for every lifetime refuses an implementation that asks to keep the text it is lent.
+    const kind = `${hasText ? "for<'a> " : ''}fn(${call.params ? `${args}${hasText ? "<'a>" : ''}` : ''})${call.result ? ` -> ${reply}` : ''}`;
+    lines.push(`        let implementation: ${kind} = call_${call.snake}::${call.snake};`);
+    lines.push(`        ${call.result ? 'let reply = ' : ''}implementation(${given});`);
     if (call.result) {
       lines.push('        let result = unsafe { &mut *result };');
       for (const field of call.result.fields)
@@ -449,7 +463,7 @@ unsafe fn text<'a>(given: &TextIn) -> Option<&'a str> {
 }
 
 unsafe fn write_text(room: &mut TextOut, value: &str) -> bool {
-    if value.len() > room.capacity as usize {
+    if value.len() > room.capacity as usize || value.contains('\\0') {
         return false;
     }
     unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), room.ptr, value.len()) };
@@ -464,7 +478,7 @@ function emitHost(declaration) {
   const range = spec => (spec.type === 'text' ? `at most ${spec.maxLength} bytes` : spec.type === 'boolean' ? '' : `from ${spec.min} to ${spec.max}`);
   const table = (name, shape) => {
     const fields = Object.entries(shape).map(([field, spec]) =>
-      `    { ${cString(field)}, Type::${spec.type}, ${spec.min ?? 0}, ${spec.max ?? 0}, ${spec.maxLength ?? 0}, ${cString(range(spec))} },`);
+      `    { ${cString(field)}, Type::${spec.type}, ${(spec.min ?? 0).toExponential()}, ${(spec.max ?? 0).toExponential()}, ${spec.maxLength ?? 0}, ${cString(range(spec))} },`);
     return `inline const std::array<Field, ${fields.length}> ${name} {${fields.length ? ` {\n${fields.join('\n')}\n} ` : ''}};`;
   };
   const calls = records(declaration).map(call => {
@@ -513,6 +527,7 @@ ${lines.join('\n')}
 #include <cmath>
 #include <initializer_list>
 #include <optional>
+#include <string>
 
 #include <juce_core/juce_core.h>
 
@@ -563,7 +578,7 @@ inline juce::String messageOf (const juce::var& refused) { return refused["error
 
 inline juce::var failed (const char* call, uint32_t status)
 {
-    const auto reason = status == DANDRUM_SCREEN_BAD_RESULT ? "its implementation answered text longer than declared"
+    const auto reason = status == DANDRUM_SCREEN_BAD_RESULT ? "its implementation answered text longer than declared or holding a zero byte"
                       : status == DANDRUM_SCREEN_BAD_TEXT ? "its text is not UTF-8"
                                                           : "its implementation failed";
     return refusal (codes::badResult, juce::String (call) + ": " + reason);
@@ -581,14 +596,17 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
     auto* object = values.isArray() ? nullptr : values.getDynamicObject();
     if (object == nullptr)
         return refuse (codes::notAnObject, "its values must be one object of named values");
+    std::optional<std::string> undeclared; // the first by code point, which is the order of UTF-8 bytes
     for (const auto& property : object->getProperties())
     {
         auto declared = false;
         for (const auto& field : shape)
             declared = declared || property.name.toString() == field.name;
-        if (! declared)
-            return refuse (codes::unknownArgument, quoted (property.name.toString()) + " is not declared");
+        if (const auto name = property.name.toString().toStdString(); ! declared && (! undeclared || name < *undeclared))
+            undeclared = name;
     }
+    if (undeclared)
+        return refuse (codes::unknownArgument, quoted (juce::String::fromUTF8 (undeclared->c_str())) + " is not declared");
     for (const auto& field : shape)
         if (! object->hasProperty (field.name))
             return refuse (codes::missingArgument, quoted (field.name) + " is missing");
@@ -612,7 +630,7 @@ std::optional<juce::var> check (const char* owner, const std::array<Field, Count
             const auto whole = field.type == Type::integer;
             const auto numeric = value.isInt() || value.isInt64() || value.isDouble();
             const auto number = numeric ? static_cast<double> (value) : 0.0;
-            if (! numeric || ! std::isfinite (number) || (whole && number != std::floor (number)))
+            if (! numeric || ! std::isfinite (number) || (whole && number - std::floor (number) > 0.0))
                 return refuse (codes::wrongType, quoted (field.name) + " must be " + (whole ? "a whole number" : "a number"));
             if (number < field.min || number > field.max)
                 return refuse (codes::outOfRange, quoted (field.name) + " must be " + field.limit);

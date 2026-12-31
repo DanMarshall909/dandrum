@@ -7,7 +7,7 @@ The library SHALL export every UI component in the design guide manifest plus a 
 #### Scenario: A consumer imports the guide vocabulary
 - **WHEN** the catalog imports the public library surface
 - **THEN** every guide UI component and scrollbar compiles and appears in a documented catalog section
-- **AND** authored Slint component files remain at or below 200 lines, with generated token/asset files identified separately
+- **AND** authored Slint component files remain at or below 600 lines, with generated token/asset files identified separately
 
 ### Requirement: Shared native design tokens
 

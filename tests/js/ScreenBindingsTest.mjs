@@ -81,6 +81,11 @@ test('a declaration that is not valid names the entry and the rule', () => {
       [d => { d.calls[2].name = name; }, `call '${name}' is a name every JavaScript object already has`]),
     [d => { d.calls[0].params = { then: unit }; }, "call 'setSwing', parameter 'then' is a name every JavaScript object already has"],
     [d => { d.calls = [null]; }, "call 'undefined' must be an object"],
+    [d => { d.calls[0].params = { notEq: unit }; }, "call 'setSwing', parameter 'notEq' is a reserved word in JavaScript, C++ or Rust"],
+    [d => { d.calls[2].name = 'andEq'; }, "call 'andEq' is a reserved word in JavaScript, C++ or Rust"],
+    ...['errno', 'assert', 'stdin', 'stdout', 'stderr'].map(name =>
+      [d => { d.calls[2].name = name; }, `call '${name}' is a reserved word in JavaScript, C++ or Rust`]),
+    [d => { d.calls[0].params.amount = { type: 'number', min: 0, max: 1e20 }; }, "call 'setSwing', parameter 'amount': a number's limits are within 9007199254740992 either side of zero"],
     [d => { d.calls[0].params = []; }, "call 'setSwing' needs params and result"],
     [d => { d.events = [{}]; }, "event 'undefined' needs payload"],
     [d => { d.calls = {}; }, 'calls and events must each be a list'],
@@ -136,6 +141,9 @@ test('the client refuses bad arguments with a stable code and sends nothing', as
     [bindings.renamePattern({ slot: 1, name: 'éééé\u00e9', pinned: false }), errorCodes.tooLong],
     [bindings.renamePattern({ slot: 1, name: 'a', pinned: 1 }), errorCodes.wrongType],
     [bindings.renamePattern({ slot: 1, name: '\ud800', pinned: true }), errorCodes.wrongType],
+    [bindings.renamePattern({ slot: 1, name: 'a\u0000b', pinned: true }), errorCodes.wrongType],
+    // Of several undeclared names the first in sorted order is named, on both sides.
+    [bindings.clear({ b: 1, 1: 2 }), errorCodes.unknownArgument],
     [bindings.renamePattern({ slot: 2 ** 40, name: 'a', pinned: true }), errorCodes.outOfRange],
     [bindings.setSwing({ amount: Infinity }), errorCodes.wrongType],
     [bindings.setSwing(null), errorCodes.notAnObject],
@@ -294,11 +302,11 @@ test('the C and Rust records are laid out alike, with their sizes and offsets as
   const text = name => readFileSync(path.join(folder, DEFAULT_OUT, name), 'utf8');
   const abi = text(generatedFiles.abi), rust = text(generatedFiles.rust), host = text(generatedFiles.host);
   // renamePattern's parameters: slot, an int at 0; name, a pointer and length at 8; pinned, a bool at 24; 32 in all.
-  for (const line of ['DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_rename_pattern_params) == 32,',
-    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_rename_pattern_params, slot) == 0,',
-    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_rename_pattern_params, name) == 8,',
-    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_rename_pattern_params, pinned) == 24,',
-    'uint32_t dandrum_screen_call_rename_pattern(const dandrum_screen_rename_pattern_params* params, dandrum_screen_rename_pattern_result* result);',
+  for (const line of ['DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_rename_pattern) == 32,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, slot) == 0,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, name) == 8,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_rename_pattern, pinned) == 24,',
+    'uint32_t dandrum_screen_call_rename_pattern(const dandrum_screen_params_rename_pattern* params, dandrum_screen_result_rename_pattern* result);',
     'uint32_t dandrum_screen_call_clear(void);'])
     assert.ok(abi.includes(line), line);
   for (const line of ['const _: () = assert!(size_of::<RenamePatternParamsAbi>() == 32);',
@@ -306,11 +314,12 @@ test('the C and Rust records are laid out alike, with their sizes and offsets as
     'const _: () = assert!(offset_of!(RenamePatternParamsAbi, pinned) == 24);',
     '#[path = "../core/src/calls/rename_pattern.rs"]',
     'pub unsafe extern "C" fn dandrum_screen_call_clear() -> u32 {',
-    "pub struct RenamePatternArgs<'a> {", 'pub struct SetSwingArgs {'])
+    "pub struct RenamePatternArgs<'a> {", 'pub struct SetSwingArgs {',
+    "let implementation: for<'a> fn(RenamePatternArgs<'a>) -> RenamePatternReply = call_rename_pattern::rename_pattern;"])
     assert.ok(rust.includes(line), line);
   for (const line of ['inline constexpr const char* renamePattern = "renamePattern";', 'inline constexpr const char* swingChanged = "swingChanged";',
-    `inline constexpr const char* outOfRange = "${errorCodes.outOfRange}";`, '{ "amount", Type::number, 0, 1, 0, "from 0 to 1" },',
-    '{ "name", Type::text, 0, 0, 8, "at most 8 bytes" },'])
+    `inline constexpr const char* outOfRange = "${errorCodes.outOfRange}";`, '{ "amount", Type::number, 0e+0, 1e+0, 0, "from 0 to 1" },',
+    '{ "name", Type::text, 0e+0, 0e+0, 8, "at most 8 bytes" },'])
     assert.ok(host.includes(line), line);
 
   const elsewhere = spawnSync(process.execPath, [generator, path.join(folder, 'bindings.json'), '--rust-calls', '../../rust/calls'], { encoding: 'utf8' });

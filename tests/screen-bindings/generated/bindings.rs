@@ -36,7 +36,7 @@ unsafe fn text<'a>(given: &TextIn) -> Option<&'a str> {
 }
 
 unsafe fn write_text(room: &mut TextOut, value: &str) -> bool {
-    if value.len() > room.capacity as usize {
+    if value.len() > room.capacity as usize || value.contains('\0') {
         return false;
     }
     unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), room.ptr, value.len()) };
@@ -98,7 +98,8 @@ pub unsafe extern "C" fn dandrum_screen_call_echo(params: *const EchoParamsAbi, 
     catch_unwind(AssertUnwindSafe(|| {
         let params = unsafe { &*params };
         let Some(text_label) = (unsafe { text(&params.label) }) else { return STATUS_BAD_TEXT };
-        let reply = call_echo::echo(EchoArgs { flag: params.flag, count: params.count, ratio: params.ratio, label: text_label });
+        let implementation: for<'a> fn(EchoArgs<'a>) -> EchoReply = call_echo::echo;
+        let reply = implementation(EchoArgs { flag: params.flag, count: params.count, ratio: params.ratio, label: text_label });
         let result = unsafe { &mut *result };
         result.flag = reply.flag;
         result.count = reply.count;
@@ -151,7 +152,8 @@ pub unsafe extern "C" fn dandrum_screen_call_shout_twice(params: *const ShoutTwi
     catch_unwind(AssertUnwindSafe(|| {
         let params = unsafe { &*params };
         let Some(text_word) = (unsafe { text(&params.word) }) else { return STATUS_BAD_TEXT };
-        let reply = call_shout_twice::shout_twice(ShoutTwiceArgs { word: text_word, times: params.times });
+        let implementation: for<'a> fn(ShoutTwiceArgs<'a>) -> ShoutTwiceReply = call_shout_twice::shout_twice;
+        let reply = implementation(ShoutTwiceArgs { word: text_word, times: params.times });
         let result = unsafe { &mut *result };
         if !unsafe { write_text(&mut result.shout, &reply.shout) } { return STATUS_BAD_RESULT; }
         result.doubled = reply.doubled;
@@ -171,7 +173,8 @@ mod call_ping;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dandrum_screen_call_ping() -> u32 {
     catch_unwind(AssertUnwindSafe(|| {
-        call_ping::ping();
+        let implementation: fn() = call_ping::ping;
+        implementation();
         STATUS_OK
     }))
     .unwrap_or(STATUS_FAILED)
@@ -199,7 +202,8 @@ const _: () = assert!(offset_of!(CallsSoFarResultAbi, count) == 0);
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dandrum_screen_call_calls_so_far(result: *mut CallsSoFarResultAbi) -> u32 {
     catch_unwind(AssertUnwindSafe(|| {
-        let reply = call_calls_so_far::calls_so_far();
+        let implementation: fn() -> CallsSoFarReply = call_calls_so_far::calls_so_far;
+        let reply = implementation();
         let result = unsafe { &mut *result };
         result.count = reply.count;
         STATUS_OK
@@ -245,7 +249,8 @@ const _: () = assert!(offset_of!(MisbehaveResultAbi, name) == 8);
 pub unsafe extern "C" fn dandrum_screen_call_misbehave(params: *const MisbehaveParamsAbi, result: *mut MisbehaveResultAbi) -> u32 {
     catch_unwind(AssertUnwindSafe(|| {
         let params = unsafe { &*params };
-        let reply = call_misbehave::misbehave(MisbehaveArgs { how: params.how });
+        let implementation: fn(MisbehaveArgs) -> MisbehaveReply = call_misbehave::misbehave;
+        let reply = implementation(MisbehaveArgs { how: params.how });
         let result = unsafe { &mut *result };
         result.level = reply.level;
         if !unsafe { write_text(&mut result.name, &reply.name) } { return STATUS_BAD_RESULT; }
