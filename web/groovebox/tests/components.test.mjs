@@ -4,18 +4,23 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const IMPORT = /\bfrom\s+['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g;
-/** The imports of `source` that a component may not make. */
+const IMPORT = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g;
+const HOST_GLOBAL = /__JUCE__|__DANDRUM__/g;
+/** What a component may not do: import the engine side, or reach for the host itself. */
 export function forbiddenImports(source) {
-  return [...source.matchAll(IMPORT)].map((found) => found[1] ?? found[2])
+  const imports = [...source.matchAll(IMPORT)].map((found) => found[1] ?? found[2])
     .filter((path) => /(^|\/)engine\//.test(path) || /native-transport|note-audition/.test(path));
+  return [...imports, ...new Set(source.match(HOST_GLOBAL) ?? [])];
 }
 
 test('the check names an import of the engine side', () => {
   assert.deepEqual(forbiddenImports("import { selectEngine } from '../engine/select.mjs';"), ['../engine/select.mjs']);
   assert.deepEqual(forbiddenImports("const x = await import('../../trigger/engine/native-transport.mjs');"),
     ['../../trigger/engine/native-transport.mjs']);
-  assert.deepEqual(forbiddenImports("import { padRows } from '../pads.mjs';\nimport React from 'react';"), []);
+  assert.deepEqual(forbiddenImports("import '../engine/select.mjs';"), ['../engine/select.mjs']);
+  assert.deepEqual(forbiddenImports("import {x} from'../engine/contract.mjs';"), ['../engine/contract.mjs']);
+  assert.deepEqual(forbiddenImports('const backend = window.__JUCE__.backend;'), ['__JUCE__']);
+  assert.deepEqual(forbiddenImports("import { padRows } from '../pads.mjs';\nimport React from 'react';\nimport './pads.css';"), []);
 });
 
 test('no component imports the engine side', () => {

@@ -30,8 +30,10 @@ React. `src/groovebox/GrooveboxScreen.h` is the groovebox's side and checks ever
   ignores a state with a version it does not know. `track` is the selected track, counted from 1. A screen calls for
   the state when it loads and is sent the event whenever it changes.
 - A note plays on the selected track, as a key of the on-screen keyboard does, so it is heard and can be recorded.
-- A refused call is answered with a string saying what was wrong, and nothing sounds. A third argument to `noteOn`
-  is refused: Trigger's hosts take a generation there, and the groovebox has none.
+- A refused call is answered with a string saying what was wrong, and nothing sounds. An extra argument to `noteOn`
+  or `noteOff` is refused: Trigger's hosts take a generation there, and the groovebox has none.
+- `noteOn` is refused while something else, such as the on-screen keyboard, holds that note. The groovebox knows only
+  that a note is down, not who holds it, so a screen may not take one over.
 - The groovebox ends every note a screen holds when it has heard no note call and no heartbeat from it for 2 seconds,
   and when the screen closes. A screen holding a note sends `noteHeartbeat` each second.
 

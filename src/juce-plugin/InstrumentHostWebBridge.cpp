@@ -1,6 +1,7 @@
 #include "InstrumentHostWebBridge.h"
 
 #include "../juce-web/NativeFunctionBootstrap.h"
+#include "../juce-web/ScreenNotes.h"
 
 #include "SharedInstrumentUi.h"
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -1617,9 +1618,8 @@ void InstrumentHostWebBridge::unsubscribeLiveAnalysisFromWeb (
 
 bool InstrumentHostWebBridge::expireNoteSession (double nowMilliseconds) noexcept
 {
-    constexpr double timeoutMilliseconds = 2000.0;
     if (! noteSessionActive
-        || nowMilliseconds - lastNoteHeartbeatMilliseconds < timeoutMilliseconds)
+        || nowMilliseconds - lastNoteHeartbeatMilliseconds < dandrum::web::noteLeaseMilliseconds)
         return false;
     processor.closeEditorNoteSession (sessionId);
     noteSessionActive = false;

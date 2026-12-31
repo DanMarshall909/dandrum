@@ -8,7 +8,8 @@ import './styles.css';
 
 // A refused call is the host's to explain and the developer's to read; a pad has nowhere to show it.
 const engine = selectEngine(window, { onError: (error: unknown) => console.warn('Groovebox refused a call:', error) });
-window.addEventListener('pagehide', () => engine.close());
+// The engine lives as long as the page: a browser may hide a page and show it again, and the pads
+// release their own notes when it is hidden.
 
 function Screen() {
   const [state, setState] = useState<PadsState | null>(null);

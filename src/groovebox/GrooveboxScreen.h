@@ -6,6 +6,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "GrooveboxBindings.h"
+#include "../juce-web/ScreenNotes.h"
 
 /// What a screen and the groovebox say to each other: named calls, each
 /// answered, and named events. The names, arguments and answers are the ones
@@ -14,7 +15,8 @@
 /// holds the same names, and a test keeps the two equal.
 ///
 /// Calls from the screen:
-///   noteOn (note, velocity)   note 0 to 127, velocity above 0 and up to 1
+///   noteOn (note, velocity)   note 0 to 127, velocity above 0 and up to 1;
+///                             refused while something else holds that note
 ///   noteOff (note)
 ///   noteHeartbeat ()          keeps held notes sounding; see noteLeaseMilliseconds
 ///   getGrooveboxState ()      answered with the state
@@ -38,8 +40,8 @@ constexpr const char* noteHeartbeatCall = "noteHeartbeat";
 constexpr const char* stateCall = "getGrooveboxState";
 constexpr const char* stateChangedEvent = "grooveboxStateChanged";
 /// A screen's notes end when it has sent no note call and no heartbeat for
-/// this long: the plugins' value.
-constexpr double noteLeaseMilliseconds = 2000.0;
+/// this long: the value every Dandrum host keeps.
+using dandrum::web::noteLeaseMilliseconds;
 /// Notes from a screen arrive as the on-screen keyboard's do.
 constexpr int keyboardChannel = 1;
 
@@ -58,7 +60,10 @@ private:
 };
 
 /// The notes one screen holds. They play on `keys`, the state the on-screen
-/// keyboard plays, so they are heard and recorded the same way. Times are in
+/// keyboard plays, so they are heard and recorded the same way. `keys` knows
+/// only whether a note is down, not who holds it, so a note that something
+/// else holds is refused here, as Trigger's hosts refuse a note another
+/// editor holds. Times are in
 /// milliseconds from any fixed start.
 class NoteSession final
 {

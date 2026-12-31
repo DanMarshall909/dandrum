@@ -731,6 +731,18 @@ void closingAScreenEndsItsNotes()
     }
     expect (endedNotes (heard.midi) == std::vector<int> { 38 }, "a screen that goes away should end what it held");
     expect (heard.keys.isNoteOn (screen::keyboardChannel, 60), "a note the screen does not hold should still sound");
+
+    // The same pitch as the held key: the screen cannot take it over, so it cannot end it either.
+    heard.midi.clear();
+    {
+        screen::NoteSession session (heard.keys);
+        const auto answer = session.noteOn (args ({ 60, 0.8 }), 0.0);
+        expect (answer.isString() && answer.toString().isNotEmpty(), "a note something else holds should be refused, with the reason");
+        expect (session.noteOff (args ({ 60 }), 0.0).isVoid(), "its end is answered");
+        expect (! session.expire (screen::noteLeaseMilliseconds * 2.0), "and there is nothing of the screen's to expire");
+    }
+    expect (heard.midi.isEmpty() && heard.keys.isNoteOn (screen::keyboardChannel, 60),
+            "the key's note should be neither struck again nor ended by the screen");
 }
 
 void padsArePlayedAndRecorded()

@@ -7,10 +7,11 @@ import {
   readState,
 } from '../src/engine/contract.mjs';
 
-const header = readFileSync(new URL('../../../src/groovebox/GrooveboxScreen.h', import.meta.url), 'utf8');
+const header = ['groovebox/GrooveboxScreen.h', 'juce-web/ScreenNotes.h']
+  .map((path) => readFileSync(new URL(`../../../src/${path}`, import.meta.url), 'utf8')).join('\n');
 function constant(name) {
   const found = header.match(new RegExp(`constexpr [a-z* ]+\\b${name} = "?([^";]+)"?;`));
-  assert.ok(found, `GrooveboxScreen.h should define ${name}`);
+  assert.ok(found, `GrooveboxScreen.h or ScreenNotes.h should define ${name}`);
   return found[1];
 }
 

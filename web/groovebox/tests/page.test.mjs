@@ -158,6 +158,18 @@ test('a held pad is released when the window loses the keyboard', async () => {
   assert.deepEqual(page.notes().at(-1), { note: 37, on: false });
 });
 
+test('a page the browser hides and shows again still plays', async () => {
+  const page = await openPage('juce');
+  await page.key('keydown', 'KeyZ');
+  page.window.dispatchEvent(new page.window.Event('pagehide'));
+  await page.settle();
+  assert.deepEqual(page.notes().at(-1), { note: 36, on: false }, 'hiding the page ends what was held');
+  page.window.dispatchEvent(new page.window.Event('pageshow'));
+  await page.key('keyup', 'KeyZ');
+  await page.key('keydown', 'KeyX');
+  assert.deepEqual(page.notes().at(-1), { note: 37, velocity: 100 / 127, on: true });
+});
+
 test('the page asks for the state and shows the selected track', async () => {
   const page = await openPage('juce');
   assert.deepEqual(page.calls[0], [STATE_CALL], 'a page that has just loaded calls for the state');

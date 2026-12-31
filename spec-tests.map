@@ -1693,6 +1693,10 @@ AC groovebox-pad-screen :: Drum pads on screen :: Recording pads
   fp 2787d681a8aa
   test cpp:tests/cpp/GrooveboxTest.cpp
 
+AC groovebox-pad-screen :: Notes of a quiet screen end :: A note something else holds
+  fp 22d655916bfc
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
 AC groovebox-pad-screen :: Notes of a quiet screen end :: A screen that keeps a note held
   fp f6f8f150a9e6
   test cpp:tests/cpp/GrooveboxTest.cpp

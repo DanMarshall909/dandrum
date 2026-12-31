@@ -56,6 +56,8 @@ juce::var NoteSession::noteOn (const juce::Array<juce::var>& arguments, double n
     const auto velocity = isNumber (arguments[1]) ? static_cast<double> (arguments[1]) : 0.0;
     if (! key.has_value() || ! (velocity > 0.0 && velocity <= 1.0))
         return "noteOn requires a note from 0 to 127 and a velocity above 0 and up to 1";
+    if (keys.isNoteOn (keyboardChannel, *key) && ! held.test (static_cast<std::size_t> (*key)))
+        return "This note is held by something else";
     keys.noteOn (keyboardChannel, *key, static_cast<float> (velocity));
     held.set (static_cast<std::size_t> (*key));
     lastHeard = now;

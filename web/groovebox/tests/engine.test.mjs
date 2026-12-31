@@ -73,25 +73,41 @@ test('a call the host refuses is reported with the host\'s reason', async () => 
   engine.close();
 });
 
-test('while a note is held the engine sends a heartbeat each second, and none otherwise', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
+/** A clock a test moves by hand, so the heartbeat needs no waiting and no particular Node version. */
+function handClock() {
+  const running = new Map();
+  let now = 0, next = 0;
+  return {
+    setInterval(run, every) { running.set(next += 1, { run, every, due: now + every }); return next; },
+    clearInterval(id) { running.delete(id); },
+    tick(ms) {
+      for (const end = now + ms; now < end;) {
+        now += 1;
+        for (const timer of [...running.values()]) if (timer.due === now) { timer.due += timer.every; timer.run(); }
+      }
+    },
+  };
+}
+
+test('while a note is held the engine sends a heartbeat each second, and none otherwise', async () => {
+  const clock = handClock();
   const backend = fakeBackend();
-  const engine = createNativeEngine(backend);
+  const engine = createNativeEngine(backend, { timers: clock });
   const heartbeats = () => backend.calls.filter(([name]) => name === NOTE_HEARTBEAT_CALL).length;
-  t.mock.timers.tick(HEARTBEAT_MS * 3);
+  clock.tick(HEARTBEAT_MS * 3);
   assert.equal(heartbeats(), 0, 'with nothing held there is nothing to keep alive');
   engine.noteOn(36, 100);
   await settle();
-  t.mock.timers.tick(HEARTBEAT_MS);
+  clock.tick(HEARTBEAT_MS);
   await settle();
-  t.mock.timers.tick(HEARTBEAT_MS);
+  clock.tick(HEARTBEAT_MS);
   await settle();
   assert.equal(heartbeats(), 2);
   engine.close();
   await settle();
   assert.deepEqual(backend.calls.at(-1), [NOTE_OFF_CALL, 36], 'closing ends what was held');
   const after = backend.calls.length;
-  t.mock.timers.tick(HEARTBEAT_MS * 3);
+  clock.tick(HEARTBEAT_MS * 3);
   assert.equal(backend.calls.length, after, 'and stops the heartbeat');
   assert.equal(backend.listeners.has(STATE_CHANGED_EVENT), false, 'and stops listening');
 });

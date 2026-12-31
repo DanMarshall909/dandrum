@@ -11,7 +11,6 @@ export const STATE_CHANGED_EVENT = 'grooveboxStateChanged';
 export const STATE_VERSION = 1;
 /** The host ends a page's notes after 2000 ms of silence; a heartbeat each second keeps them. */
 export const HEARTBEAT_MS = 1000;
-export const LOUDEST_VELOCITY = 127;
 
 /** The groovebox's state, or null for anything this page does not understand. */
 export function readState(value) {

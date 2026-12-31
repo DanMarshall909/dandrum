@@ -3,14 +3,16 @@
 // host's answer, and `addEventListener(event, listener)` delivers its events.
 import { createNoteAudition } from '../../../tb303/src/note-audition.mjs';
 import {
-  HEARTBEAT_MS, LOUDEST_VELOCITY, STATE_CALL, STATE_CHANGED_EVENT, readState,
+  HEARTBEAT_MS, STATE_CALL, STATE_CHANGED_EVENT, readState,
 } from './contract.mjs';
+import { LOUDEST } from '../pads.mjs';
 
 /**
- * `onError` hears of every call the host refuses or that fails.
+ * `onError` hears of every call the host refuses or that fails. `timers` is the clock the
+ * heartbeat runs on, which a test replaces.
  * Velocities are MIDI's 1 to 127 here, as in Trigger's engine; the host takes them above 0 and up to 1.
  */
-export function createNativeEngine(backend, { heartbeatMs = HEARTBEAT_MS, onError = () => {} } = {}) {
+export function createNativeEngine(backend, { heartbeatMs = HEARTBEAT_MS, onError = () => {}, timers = globalThis } = {}) {
   const listeners = new Set();
   let closed = false;
   let state = null;
@@ -31,11 +33,11 @@ export function createNativeEngine(backend, { heartbeatMs = HEARTBEAT_MS, onErro
   };
   const subscription = backend.addEventListener(STATE_CHANGED_EVENT, receive);
   invoke(STATE_CALL).then(receive, onError);
-  const heartbeat = heartbeatMs > 0 ? setInterval(() => void notes.keepAlive(), heartbeatMs) : null;
+  const heartbeat = heartbeatMs > 0 ? timers.setInterval(() => void notes.keepAlive(), heartbeatMs) : null;
 
   return {
     silent: false,
-    noteOn(note, velocity) { if (!closed) void notes.press(note, velocity / LOUDEST_VELOCITY); },
+    noteOn(note, velocity) { if (!closed) void notes.press(note, velocity / LOUDEST); },
     noteOff(note) { void notes.release(note); },
     releaseAll() { return notes.releaseAll(); },
     /** Tells `listener` the state now, if it is known, and whenever it changes. Returns how to stop. */
@@ -47,7 +49,7 @@ export function createNativeEngine(backend, { heartbeatMs = HEARTBEAT_MS, onErro
     close() {
       if (closed) return;
       closed = true;
-      if (heartbeat !== null) clearInterval(heartbeat);
+      if (heartbeat !== null) timers.clearInterval(heartbeat);
       backend.removeEventListener?.(subscription);
       listeners.clear();
       void notes.releaseAll();

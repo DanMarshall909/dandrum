@@ -24,7 +24,7 @@ A screen SHALL see and command the groovebox only through named calls and events
 
 ### Requirement: Notes of a quiet screen end
 
-The groovebox SHALL end every note a screen holds when that screen has sent no note call and no heartbeat for 2 seconds, and when the screen closes. It SHALL leave notes held by anything else sounding.
+The groovebox SHALL end every note a screen holds when that screen has sent no note call and no heartbeat for 2 seconds, and when the screen closes. It SHALL leave notes held by anything else sounding, and SHALL refuse to start a note that something else holds.
 
 #### Scenario: A screen that stops answering
 - **WHEN** a screen starts a note and then sends nothing for 2 seconds
@@ -37,3 +37,7 @@ The groovebox SHALL end every note a screen holds when that screen has sent no n
 #### Scenario: Notes the screen does not hold
 - **WHEN** a key of the on-screen keyboard is held and the pad screen closes
 - **THEN** the key's note still sounds
+
+#### Scenario: A note something else holds
+- **WHEN** a key of the on-screen keyboard is held and a screen calls for the same note, then for its end
+- **THEN** the start is refused with the reason, and the key's note is neither struck again nor ended
