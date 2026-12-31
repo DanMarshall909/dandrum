@@ -676,6 +676,108 @@ void aProductRestoresItsControlsOnItsOwnPatch()
     require (host.processor.errorText().isEmpty(), "and is no error");
 }
 
+// `levelPatch` with a second control, `trim`, declared before `level`. It drives a module nothing listens to.
+juce::String grownLevelPatch()
+{
+    return levelPatch
+        .replace ("  - { name: level,",
+                  "  - { name: trim, direction: input, signal: control, channels: 1, default: 1, min: 0, max: 2, maps_to: spare.offset }\n"
+                  "  - { name: level,")
+        .replace ("  - { id: watch, type: curve_mapper }", "  - { id: watch, type: curve_mapper }\n  - { id: spare, type: curve_mapper }");
+}
+
+std::size_t indexOf (const PatchPlayerProcessor& processor, const juce::String& name)
+{
+    const auto ports = processor.surface().controlInputs;
+    for (std::size_t index = 0; index < ports.size(); ++index)
+        if (ports[index].name == name)
+            return index;
+    throw std::runtime_error ("no control input " + name.toStdString());
+}
+
+void aControlAddedToAProductTakesAFreeKnob()
+{
+    juce::MemoryBlock saved;
+    {
+        Host before (Kind::effect, PatchPlayerProcessor::Product { "Level", levelPatch });
+        require (sourceOf (before.processor, "level") == ControlSource::knob (0), "the only control takes the first knob");
+        static_cast<juce::AudioProcessorParameter&> (before.processor.knob (0)).setValue (0.75f);
+        before.processor.getStateInformation (saved);
+    }
+    Host host (Kind::effect, PatchPlayerProcessor::Product { "Level", grownLevelPatch() });
+    require (host.processor.errorText().isEmpty(), host.processor.errorText());
+    require (sourceOf (host.processor, "trim") == ControlSource::knob (0)
+                 && sourceOf (host.processor, "level") == ControlSource::knob (1),
+             "with no project, knobs go to controls in the order the patch declares them");
+
+    host.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    require (sourceOf (host.processor, "level") == ControlSource::knob (0), "a control the project saved keeps its knob");
+    require (sourceOf (host.processor, "trim") == ControlSource::knob (1),
+             "a control the project never saw takes the next free knob, not one in use");
+    requireNear (host.settled (0.5f), 0.75f, "the saved level of 1.5 still multiplies the input");
+    requireNear (host.processor.controlInputValue (indexOf (host.processor, "trim")), 1.0f,
+                 "the new control starts at its port's default");
+}
+
+void controlsBeyondTheKnobsStayAtTheirDefaults()
+{
+    juce::String ports, modules;
+    for (int index = 0; index <= knobCount; ++index)
+    {
+        const auto number = juce::String (index);
+        ports << "  - { name: extra" << number << ", direction: input, signal: control, channels: 1, default: 0.25, "
+              << "min: 0, max: 1, maps_to: spare" << number << ".offset }\n";
+        modules << "  - { id: spare" << number << ", type: curve_mapper }\n";
+    }
+    // `level` is declared after one control more than there are knobs.
+    const auto patch = levelPatch.replace ("  - { name: level,", ports + "  - { name: level,")
+                           .replace ("  - { id: watch, type: curve_mapper }\n", "  - { id: watch, type: curve_mapper }\n" + modules);
+    Host host (Kind::effect, PatchPlayerProcessor::Product { "Many", patch });
+    require (host.processor.errorText().isEmpty(), host.processor.errorText());
+    const auto lastKnob = knobCount - 1;
+    require (sourceOf (host.processor, "extra" + juce::String (lastKnob)) == ControlSource::knob (lastKnob),
+             "the last knob goes to the control declared in its place");
+    require (host.processor.knob (lastKnob).getName (100) == "extra" + juce::String (lastKnob), "and is named for it");
+    for (const auto& unbound : { "extra" + juce::String (knobCount), juce::String ("level") })
+        require (sourceOf (host.processor, unbound).kind == ControlSource::Kind::portDefault,
+                 unbound + " has no knob left to take");
+    requireNear (host.settled (0.5f), 0.25f, "a control with no knob plays its port's default: 0.5 of the input");
+}
+
+void aProductWhosePatchCannotLoadIsSilentAndSaysWhy()
+{
+    Host host (Kind::effect, PatchPlayerProcessor::Product { "Broken", "ports: [" });
+    require (host.processor.errorText().isNotEmpty(), "a product whose patch does not load says why");
+    const auto surface = host.processor.surface();
+    require (surface.patchName.isEmpty() && surface.controlInputs.empty() && surface.audioOutputs.empty(),
+             "it shows no ports");
+    host.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+    auto& played = host.play (0.5f);
+    requireNear (played.getMagnitude (0, blockSize), 0.0f, "and it is silent, input included");
+    require (host.midiOut.isEmpty(), "and sends no MIDI");
+    host.processor.bindControlInput ("level", ControlSource::knob (3));
+    require (host.processor.surface().controlInputs.empty(), "binding a control it does not have changes nothing");
+    juce::MemoryBlock saved;
+    host.processor.getStateInformation (saved);
+    require (saved.getSize() > 0, "its state can still be saved");
+
+    const auto inputOnly = juce::String ("ports:\n  - { name: in, direction: input, signal: audio, channels: 2, maps_to: amp.audio_in }\n"
+                                         "modules:\n  - { id: amp, type: gain, static: { channels: 2 } }\nconnections: []\n");
+    Host mute (Kind::effect, PatchPlayerProcessor::Product { "Mute", inputOnly });
+    require (mute.processor.errorText().contains ("kernel.document.no_output"),
+             "a patch with nothing to hear or send is refused by the engine's own rule, got: " + mute.processor.errorText());
+}
+
+void aHostIsToldTheNameAndAnUnknownTail()
+{
+    Host player (Kind::effect), synth (Kind::instrument), product (Kind::effect, filterProduct());
+    require (player.processor.getName() == PatchPlayerProcessor::effectName, "the effect player has its own name");
+    require (synth.processor.getName() == PatchPlayerProcessor::instrumentName, "and the instrument player its own");
+    for (auto* processor : { &player.processor, &synth.processor, &product.processor })
+        require (std::isinf (processor->getTailLengthSeconds()),
+                 "a patch may hold any delay or reverb, so a host is told the tail has no known end");
+}
+
 void aProductEditorOffersNoFile()
 {
     Host host (Kind::effect, filterProduct());
@@ -782,6 +884,10 @@ int main (int argc, char** argv)
         { "a product plays its own patch", aProductPlaysItsOwnPatch },
         { "a product keeps its patch", aProductKeepsItsPatch },
         { "a product restores its controls on its own patch", aProductRestoresItsControlsOnItsOwnPatch },
+        { "a control added to a product takes a free knob", aControlAddedToAProductTakesAFreeKnob },
+        { "controls beyond the knobs stay at their defaults", controlsBeyondTheKnobsStayAtTheirDefaults },
+        { "a product whose patch cannot load is silent and says why", aProductWhosePatchCannotLoadIsSilentAndSaysWhy },
+        { "a host is told the name and an unknown tail", aHostIsToldTheNameAndAnUnknownTail },
         { "a product's editor offers no file", aProductEditorOffersNoFile },
         { "the TB-303 plays", [] { theTb303Plays (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches/tb303.yaml")); } },
         { "the examples open", [] { theExamplesOpen (juce::File (DANDRUM_SOURCE_ROOT "/examples/patches")); } },

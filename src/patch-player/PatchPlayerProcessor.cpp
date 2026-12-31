@@ -463,11 +463,13 @@ void PatchPlayerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
         const std::scoped_lock lock (mutex);
         // From the text that plays now: the file on disk may be half edited. The
         // host is not told of a change, as it could answer by preparing again.
-        const auto yaml = patchYaml;
+        // A product whose patch has not loaded has no text that plays: its own patch is tried again, so that
+        // the error it shows is that patch's.
+        const auto yaml = patch == nullptr && isProduct() ? product->patchYaml : patchYaml;
         const auto error = lastError;
         if (exchangePatch (yaml, patchFile, { currentBindings(), {} }))
             lastError = error; // the file is still as it was
-        latency = patch->latencySamples();
+        latency = patch == nullptr ? 0 : patch->latencySamples();
     }
     setLatencySamples (latency);
 }

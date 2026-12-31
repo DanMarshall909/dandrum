@@ -2,7 +2,7 @@
 
 ## 1. Characterise what the build function will reuse
 
-- [ ] 1.1 [standard] Confirm with the coverage report that `src/patch-player` and `src/juce-web` behaviour used by products (patch load from memory, knob binding, state save, note lease) is covered; add characterising tests for any gap and verify `ctest -R 'patch-player|groovebox'` passes
+- [x] 1.1 [standard] Confirm with the coverage report that `src/patch-player` and `src/juce-web` behaviour used by products (patch load from memory, knob binding, state save, note lease) is covered; add characterising tests for any gap and verify `ctest -R 'patch-player|groovebox'` passes
 - [x] 1.2 [standard] Add a way for the Patch Player processor to start from an embedded patch with no file chooser, behind a test in `tests/cpp/PatchPlayerTest.cpp` that asserts a known rendered waveform; verify the existing Patch Player tests still pass unchanged
 
 ## 2. The build function and the plugin kinds
