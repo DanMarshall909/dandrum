@@ -25,6 +25,8 @@ const MAX_TEXT = 4096;
 const INT_MIN = -(2 ** 31), INT_MAX = 2 ** 31 - 1;
 // Beyond this a page no longer holds whole numbers exactly, and JUCE reads a longer whole number wrongly.
 const NUMBER_LIMIT = 2 ** 53;
+// How many events Rust may raise before the host takes any. A raise beyond it is refused, and its caller told.
+export const EVENT_QUEUE_CAPACITY = 256;
 
 // What a page is told when a call or an event is refused. The host sends the same codes.
 export const errorCodes = {
@@ -312,7 +314,28 @@ function layout(shape, out) {
     align = Math.max(align, type.align);
     return field;
   });
-  return { fields, size: Math.ceil(offset / align) * align };
+  return { fields, align, size: Math.ceil(offset / align) * align };
+}
+
+/**
+ * The events as they cross the C boundary. Rust keeps them in one queue; the host takes one at a time into a
+ * record with room for the payload of any of them, and is told which it was by a number counted from 1.
+ */
+function eventRecords(declaration) {
+  let offset = 0, align = 1;
+  const events = declaration.events.map((event, index) => {
+    const name = snake(event.name);
+    const base = { name: event.name, snake: name, pascal: pascal(event.name), kind: index + 1, shape: event.payload,
+      constant: `DANDRUM_SCREEN_EVENT_${name.toUpperCase()}`, rustConstant: `EVENT_${name.toUpperCase()}` };
+    if (Object.keys(event.payload).length === 0) return { ...base, payload: null };
+    const payload = { ...layout(event.payload, true), c: `${SYMBOL}_payload_${name}`, rust: `${base.pascal}PayloadAbi` };
+    offset = Math.ceil(offset / payload.align) * payload.align;
+    const placed = { ...base, payload, offset };
+    offset += payload.size;
+    align = Math.max(align, payload.align);
+    return placed;
+  });
+  return { events, withPayload: events.filter(event => event.payload), size: Math.ceil(offset / align) * align };
 }
 
 function records(declaration) {
@@ -364,10 +387,35 @@ enum {
     DANDRUM_SCREEN_BAD_TEXT = ${status.badText}    /* text that is not UTF-8 */
 };
 
-${calls.join('\n')}
+${calls.join('\n')}${emitAbiEvents(declaration, struct)}
 #ifdef __cplusplus
 }
 #endif
+`;
+}
+
+function emitAbiEvents(declaration, struct) {
+  const { events, withPayload, size } = eventRecords(declaration);
+  if (events.length === 0) return '';
+  const room = withPayload.length === 0 ? '' : `
+/* Room for one event: the payload of whichever event was taken is filled in, and the rest is left as it was. */
+typedef struct ${SYMBOL}_event {
+${withPayload.map(event => `    ${event.payload.c} event_${event.snake};`).join('\n')}
+} ${SYMBOL}_event;
+DANDRUM_SCREEN_ASSERT(sizeof(${SYMBOL}_event) == ${size}, "${SYMBOL}_event has another size in Rust");
+${withPayload.map(event => `DANDRUM_SCREEN_ASSERT(offsetof(${SYMBOL}_event, event_${event.snake}) == ${event.offset}, "${SYMBOL}_event.event_${event.snake} is elsewhere in Rust");`).join('\n')}
+`;
+  return `
+/* ---- Events. Rust queues them; the host takes them on its UI timer, never in the audio callback. ---- */
+
+/* How many events Rust holds before the host takes any. A raise beyond it is refused. */
+enum { DANDRUM_SCREEN_EVENT_QUEUE_CAPACITY = ${EVENT_QUEUE_CAPACITY} };
+/* Which event was taken. */
+enum { DANDRUM_SCREEN_EVENT_NONE = 0, ${events.map(event => `${event.constant} = ${event.kind}`).join(', ')} };
+
+${withPayload.map(event => struct(event.payload)).join('\n')}${room}
+/* Takes the oldest event Rust has raised${withPayload.length ? ' into `room`' : ''}. Returns which it was, or DANDRUM_SCREEN_EVENT_NONE when none waits. */
+uint32_t ${SYMBOL}_take_event(${withPayload.length ? `${SYMBOL}_event* room` : 'void'});
 `;
 }
 
@@ -431,11 +479,13 @@ ${lines.join('\n')}
   return `// ${GENERATED_NOTICE}
 // The Rust side of the screen bindings. Each call is one function in a file of its own, written by hand:
 // \`${rustCalls}/<call>.rs\` holds \`pub fn <call>(args: <Call>Args) -> <Call>Reply\`. A call with no such file does
-// not build.
+// not build. Each event is raised with its own \`raise_<event>\` function.
 #![allow(dead_code, unused_imports, clippy::missing_safety_doc)]
 
+use std::collections::VecDeque;
 use std::mem::{offset_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Mutex, PoisonError};
 
 pub const STATUS_OK: u32 = ${status.ok};
 pub const STATUS_BAD_RESULT: u32 = ${status.badResult};
@@ -474,7 +524,119 @@ unsafe fn write_text(room: &mut TextOut, value: &str) -> bool {
     true
 }
 
-${calls.join('\n')}`;
+${calls.join('\n')}${emitRustEvents(declaration)}`;
+}
+
+function emitRustEvents(declaration) {
+  const { events, withPayload, size } = eventRecords(declaration);
+  if (events.length === 0) return '';
+  const float = value => `${value}_f64`;
+  const declared = (field, value) => (field.spec.type === 'boolean' ? []
+    : field.spec.type === 'text' ? [`${value}.len() <= ${field.spec.maxLength}`, `!${value}.contains('\\0')`]
+    : field.spec.type === 'integer' ? [`(${field.spec.min}..=${field.spec.max}).contains(&${value})`]
+    : [`(${float(field.spec.min)}..=${float(field.spec.max)}).contains(&${value})`]);
+  const hasText = withPayload.some(event => event.payload.fields.some(field => field.spec.type === 'text'));
+  const raises = events.map(event => {
+    if (!event.payload) return `/// Queues \`${event.name}\` for the page. See \`RaiseError\` for when it is refused.
+pub fn raise_${event.snake}() -> Result<(), RaiseError> {
+    queue(Queued::${event.pascal})
+}
+`;
+    const checks = event.payload.fields.flatMap(field => declared(field, `event.${snake(field.name)}`));
+    return `/// The payload of \`${event.name}\`.
+pub struct ${event.pascal}Event {
+${event.payload.fields.map(field => `    pub ${snake(field.name)}: ${field.spec.type === 'text' ? 'String' : field.rust},`).join('\n')}
+}
+
+/// Queues \`${event.name}\` for the page. See \`RaiseError\` for when it is refused.
+pub fn raise_${event.snake}(event: ${event.pascal}Event) -> Result<(), RaiseError> {
+${checks.length ? `    let declared = ${checks.join('\n        && ')};
+    if !declared {
+        return Err(RaiseError::NotAsDeclared);
+    }
+` : ''}    queue(Queued::${event.pascal}(event))
+}
+
+#[repr(C)]
+pub struct ${event.payload.rust} {
+${event.payload.fields.map(field => `    ${snake(field.name)}: ${field.rust},`).join('\n')}
+}
+const _: () = assert!(size_of::<${event.payload.rust}>() == ${event.payload.size});
+${event.payload.fields.map(field => `const _: () = assert!(offset_of!(${event.payload.rust}, ${snake(field.name)}) == ${field.offset});`).join('\n')}
+`;
+  });
+  const give = hasText ? 'return ' : '';
+  const arms = events.map(event => {
+    if (!event.payload) return `            Queued::${event.pascal} => ${give}${event.rustConstant},`;
+    const lines = event.payload.fields.map(field => (field.spec.type === 'text'
+      // The host gives room of the declared length, so this fails only for a host that is not the generated one.
+      ? `                if !unsafe { write_text(&mut room.${event.snake}.${snake(field.name)}, &event.${snake(field.name)}) } {\n                    continue;\n                }`
+      : `                room.${event.snake}.${snake(field.name)} = event.${snake(field.name)};`));
+    return `            Queued::${event.pascal}(event) => {\n${lines.join('\n')}\n                ${give}${event.rustConstant}${hasText ? ';' : ''}\n            }`;
+  });
+  const take = `        let Some(event) = EVENTS.lock().unwrap_or_else(PoisonError::into_inner).pop_front() else {
+            return EVENT_NONE;
+        };${withPayload.length ? '\n        let room = unsafe { &mut *room };' : ''}
+        match event {
+${arms.join('\n')}
+        }`;
+  return `
+// ---- Events ----
+
+/// How many events wait for the host at most.
+pub const EVENT_QUEUE_CAPACITY: usize = ${EVENT_QUEUE_CAPACITY};
+
+/// Why an event was not queued for the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RaiseError {
+    /// The queue holds \`EVENT_QUEUE_CAPACITY\` events the host has not taken yet. The host takes them on its UI
+    /// timer, so this means events are raised faster than a screen is drawn.
+    QueueFull,
+    /// A value is outside the limits the declaration gives it, or text is longer than declared or holds a zero
+    /// character. Nothing was queued.
+    NotAsDeclared,
+}
+
+enum Queued {
+${events.map(event => `    ${event.pascal}${event.payload ? `(${event.pascal}Event)` : ''},`).join('\n')}
+}
+
+static EVENTS: Mutex<VecDeque<Queued>> = Mutex::new(VecDeque::new());
+
+/// Raising takes a lock and may allocate, so an event is never raised from the audio callback.
+fn queue(event: Queued) -> Result<(), RaiseError> {
+    let mut events = EVENTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if events.len() >= EVENT_QUEUE_CAPACITY {
+        return Err(RaiseError::QueueFull);
+    }
+    if events.capacity() == 0 {
+        events.reserve_exact(EVENT_QUEUE_CAPACITY);
+    }
+    events.push_back(event);
+    Ok(())
+}
+
+${raises.join('\n')}
+pub const EVENT_NONE: u32 = 0;
+${events.map(event => `pub const ${event.rustConstant}: u32 = ${event.kind};`).join('\n')}
+${withPayload.length ? `
+/// Room for one event, as the host gives it.
+#[repr(C)]
+pub struct EventAbi {
+${withPayload.map(event => `    ${event.snake}: ${event.payload.rust},`).join('\n')}
+}
+const _: () = assert!(size_of::<EventAbi>() == ${size});
+${withPayload.map(event => `const _: () = assert!(offset_of!(EventAbi, ${event.snake}) == ${event.offset});`).join('\n')}
+` : ''}
+/// Takes the oldest event into the host's room and says which it was.
+///
+/// # Safety
+/// \`room\` is a record as bindings_abi.h describes, with room for each text of its declared length.
+#[unsafe(no_mangle)]
+pub ${withPayload.length ? 'unsafe ' : ''}extern "C" fn ${SYMBOL}_take_event(${withPayload.length ? 'room: *mut EventAbi' : ''}) -> u32 {
+${hasText ? `    loop {\n${take}\n    }` : take.replace(/^ {4}/gm, '')}
+}
+`;
 }
 
 function emitHost(declaration) {
@@ -653,6 +815,7 @@ ${names.length ? names.map(name => `    if (call == calls::call_${name})\n      
     return detail::refusal (codes::unknownCall, "'" + call + "' is not a declared call");
 }
 
+${emitHostEvents(declaration)}
 /**
  * Registers every call with a web view's options (juce::WebBrowserComponent::Options). The page's client sends
  * one object of named values; a call sent with none is given an empty object.
@@ -668,6 +831,50 @@ template <typename Options>
     return options;
 }
 } // namespace dandrum::screen_bindings
+`;
+}
+
+function emitHostEvents(declaration) {
+  const { events, withPayload } = eventRecords(declaration);
+  const comment = `/**
+ * Takes the events Rust has raised, oldest first, and gives each to \`emit (name, payload)\`: a web view's
+ * \`emitEventIfBrowserIsVisible\`. Call it from the UI timer and never from the audio callback: it takes a lock.
+ * One call takes no more than the queue holds, so a core that keeps raising cannot keep the UI thread here.
+ */
+template <typename Emit>
+void drainEvents (Emit&& emit)
+{`;
+  if (events.length === 0) return `${comment}
+    juce::ignoreUnused (emit); // this declaration has no events
+}
+`;
+  const texts = withPayload.flatMap(event => event.payload.fields.filter(field => field.spec.type === 'text').map(field => ({ event, field })));
+  const cases = events.map(event => `        case ${event.constant}:
+            name = events::event_${event.name};
+${(event.payload?.fields ?? []).map(field => (field.spec.type === 'text'
+    ? `            payload->setProperty (${cString(field.name)}, juce::String::fromUTF8 (reinterpret_cast<const char*> (room_${event.name}_${field.name}.data()), static_cast<int> (room.event_${event.snake}.${member(field.name)}.len)));`
+    : `            payload->setProperty (${cString(field.name)}, room.event_${event.snake}.${member(field.name)});`)).join('\n')}${event.payload ? '\n' : ''}            break;`);
+  return `${comment}
+    for (int taken = 0; taken < DANDRUM_SCREEN_EVENT_QUEUE_CAPACITY; ++taken)
+    {
+${withPayload.length ? `        ${SYMBOL}_event room {};\n` : ''}${texts.map(({ event, field }) => `        std::array<uint8_t, ${field.spec.maxLength}> room_${event.name}_${field.name} {};
+        room.event_${event.snake}.${member(field.name)} = { room_${event.name}_${field.name}.data(), ${field.spec.maxLength}, 0 };
+`).join('')}        const auto kind = ${SYMBOL}_take_event (${withPayload.length ? '&room' : ''});
+        if (kind == DANDRUM_SCREEN_EVENT_NONE)
+            return;
+        auto* payload = new juce::DynamicObject();
+        const juce::var held (payload);
+        const char* name = nullptr;
+        switch (kind)
+        {
+${cases.join('\n')}
+        default:
+            break;
+        }
+        if (name != nullptr)
+            emit (name, held);
+    }
+}
 `;
 }
 

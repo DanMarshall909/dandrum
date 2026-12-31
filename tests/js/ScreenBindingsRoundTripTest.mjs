@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_OUT, errorCodes, generate, generatedFiles } from '../../scripts/generate-screen-bindings.mjs';
+import { DEFAULT_OUT, EVENT_QUEUE_CAPACITY, errorCodes, generate, generatedFiles } from '../../scripts/generate-screen-bindings.mjs';
 import { createBindings } from '../screen-bindings/generated/bindings.mjs';
 import { createSilentBackend } from '../screen-bindings/generated/silent-bindings.mjs';
 
@@ -29,8 +29,30 @@ async function send(call, ...args) {
   return JSON.parse(value);
 }
 
-const backend = { getNativeFunction: name => (...args) => send(name, ...args), addEventListener: () => 0, removeEventListener: () => {} };
-const bindings = createBindings(backend);
+// The page's listeners, kept as a web view keeps them: by event name, each removed by the token it was given.
+const listeners = new Map();
+let nextToken = 1;
+const backend = {
+  getNativeFunction: name => (...args) => send(name, ...args),
+  addEventListener: (name, listener) => { listeners.set(nextToken, { name, listener }); return nextToken++; },
+  removeEventListener: token => { listeners.delete(token); },
+};
+const badEvents = [];
+const bindings = createBindings(backend, { onBadEvent: fault => badEvents.push(fault) });
+
+/**
+ * Has the host take the events Rust has raised, as its UI timer does, and gives each to the page's listeners as
+ * a web view does. Answers the events the host sent, oldest first.
+ */
+async function drain() {
+  host.stdin.write(`${JSON.stringify({ drain: true })}\n`);
+  const { value, done } = await answers.next();
+  assert.equal(done, false, 'the host answered');
+  const events = JSON.parse(value);
+  for (const { event, payload } of events)
+    for (const entry of [...listeners.values()]) if (entry.name === event) entry.listener(payload);
+  return events;
+}
 const codeOf = async promise => { try { await promise; } catch (error) { return error.code; } return 'no error'; };
 const reached = async () => (await bindings.callsSoFar()).count;
 
@@ -45,7 +67,7 @@ test('each type travels from the page to Rust and back with exactly its value', 
   for (const values of cases) assert.deepEqual(await bindings.echo(values), values);
 });
 
-test('a number comes back to 15 significant digits, the precision a web view carries', async () => {
+test('a number comes back to 15 decimal places, the precision a web view carries', async () => {
   const sent = { flag: true, count: 1, label: '' };
   assert.equal((await bindings.echo({ ...sent, ratio: 0.30000000000000004 })).ratio, 0.3);
   assert.equal((await bindings.echo({ ...sent, ratio: 123456.789012345 })).ratio, 123456.789012345);
@@ -115,6 +137,56 @@ test('an implementation that breaks its declaration is reported, not passed on',
   assert.match((await send('misbehave', { how: 2 })).error.message, /its implementation failed/);
   assert.match((await send('misbehave', { how: 3 })).error.message, /text longer than declared or holding a zero byte/);
   assert.deepEqual(await bindings.ping(), {}, 'the host goes on answering after an implementation panics');
+});
+
+test('an event raised in Rust reaches a subscribed page with exactly its payload, in the order raised', async () => {
+  assert.deepEqual(await drain(), [], 'nothing waits before anything is raised');
+  const received = [];
+  const stops = [
+    bindings.onTicked(payload => received.push(['ticked', payload])),
+    bindings.onEverythingHappened(payload => received.push(['everythingHappened', payload])),
+    bindings.onLevelChanged(payload => received.push(['levelChanged', payload])),
+  ];
+  const cases = [
+    { flag: true, count: 2147483647, ratio: 0.1, label: 'sixteen bytes ok' },
+    { flag: false, count: -2147483648, ratio: -123456.789, label: '' },
+    { flag: true, count: -1, ratio: 1000000000, label: 'hé 🎹 "q" \\' },
+  ];
+  for (const values of cases) {
+    received.length = 0;
+    await bindings.announce(values);
+    assert.deepEqual(received, [], 'an event waits for the host to take it; it is not sent from inside the call');
+    const sent = await drain();
+    assert.deepEqual(sent.map(({ event }) => event), ['ticked', 'everythingHappened', 'levelChanged']);
+    assert.deepEqual(received, [['ticked', {}], ['everythingHappened', values], ['levelChanged', { level: 0.25 }]]);
+    assert.deepEqual(await drain(), [], 'an event is sent once');
+  }
+
+  stops[1]();
+  received.length = 0;
+  await bindings.announce(cases[0]);
+  await drain();
+  assert.deepEqual(received, [['ticked', {}], ['levelChanged', { level: 0.25 }]], 'a page that unsubscribed is told nothing more');
+  for (const stop of stops) stop();
+  assert.deepEqual(badEvents, [], 'every event the host sent was as declared');
+});
+
+test('a full queue refuses a raise, tells the implementation, and keeps what it already holds', async () => {
+  const levels = [];
+  const stop = bindings.onLevelChanged(({ level }) => levels.push(level));
+  const extra = 10;
+  assert.deepEqual(await bindings.flood({ times: EVENT_QUEUE_CAPACITY + extra }), { queued: EVENT_QUEUE_CAPACITY, refused: extra });
+  // One drain takes no more than the queue holds, so the queue is empty after it.
+  assert.equal((await drain()).length, EVENT_QUEUE_CAPACITY);
+  assert.deepEqual(levels, Array.from({ length: EVENT_QUEUE_CAPACITY }, (_, index) => (index % 1000) / 1000), 'the oldest events, in order');
+  assert.deepEqual(await bindings.flood({ times: 2 }), { queued: 2, refused: 0 }, 'a drained queue takes events again');
+  assert.equal((await drain()).length, 2);
+  stop();
+});
+
+test('an event that breaks its declaration is refused where it is raised and never reaches the page', async () => {
+  for (const how of [0, 1, 2, 3, 4, 5]) assert.deepEqual(await bindings.raiseBadly({ how }), { refused: true }, `how ${how}`);
+  assert.deepEqual(await drain(), []);
 });
 
 test('a call added to the declaration does not build until its one Rust file exists', { timeout: 300000 }, context => {

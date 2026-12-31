@@ -153,12 +153,23 @@ code and message from the host, the page client and the silent stand-in. A gener
 text longer than declared, text that is not UTF-8, or a panic, which it catches; the host turns each into the
 `bad_result` code and goes on answering. The host also checks the result against the declaration before the page sees
 it. Records are laid out for 64-bit targets, with the size and every offset asserted in both the C header and the
-Rust. Two limits come from JUCE. A web view carries numbers as JSON text to 15 significant digits, so a number is
-exact only to that precision, and one too near zero for a normal double comes back as zero. And JUCE reads a whole number too long for 64 bits wrongly, before the host can check it, so
+Rust. Two limits come from JUCE. A web view carries numbers as JSON text to 15 decimal places, so a number is
+exact only to that many places, and one too near zero for a normal double comes back as zero. And JUCE reads a whole number too long for 64 bits wrongly, before the host can check it, so
 a number's declared limits stay within 2^53 either side of zero: the page client then refuses any such value, and one
 sent past the client reaches Rust only as some value inside the declared limits. Text may not hold a zero character
 in either direction. An implementation is lent its text for the length of the call: the generated code names its
 type for every lifetime, so one that asks to keep the text does not build.
+
+As built (task 4.3): each event has a generated `raise_<event>` function in Rust. It checks the payload against the
+declaration and puts the event in one queue of 256, in the order raised. A raise is refused, and its caller told
+which, when the queue is full (`QueueFull`) or the payload is not as declared (`NotAsDeclared`); nothing is dropped
+silently and nothing already queued is lost. The host takes events with the generated `drainEvents`, called by
+`dandrum::web::ScreenEventPump` (`src/juce-web/ScreenEventPump.h`), a JUCE timer at 30 Hz, and so on the message
+thread. One drain takes no more than the queue holds. Raising takes a lock and may allocate, so a core does not
+raise from the audio callback; a core that must report from there keeps its own realtime-safe value and raises from
+a call or a timer. A web view sends an event only while it is visible, as JUCE's `emitEventIfBrowserIsVisible`
+does, so an event taken while the page is hidden is not seen: a page reads the state it needs when it is shown.
+The page client checks each payload again and reports one that is not as declared with the code `bad_event`.
 
 A product's Rust implementation is one function per call, each in its own hand-owned file,
 `core/src/calls/<call>.rs`; the generated code names every such function, so a missing one fails the build. One file

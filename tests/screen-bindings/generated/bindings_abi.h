@@ -118,6 +118,90 @@ DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_misbehave, v_name) == 8, "d
 /* The call `misbehave`. Returns one of the DANDRUM_SCREEN_ statuses. */
 uint32_t dandrum_screen_call_misbehave(const dandrum_screen_params_misbehave* params, dandrum_screen_result_misbehave* result);
 
+typedef struct dandrum_screen_params_announce {
+    bool v_flag;
+    int32_t v_count;
+    double v_ratio;
+    dandrum_screen_text v_label;
+} dandrum_screen_params_announce;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_announce) == 32, "dandrum_screen_params_announce has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_announce, v_flag) == 0, "dandrum_screen_params_announce.v_flag is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_announce, v_count) == 4, "dandrum_screen_params_announce.v_count is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_announce, v_ratio) == 8, "dandrum_screen_params_announce.v_ratio is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_announce, v_label) == 16, "dandrum_screen_params_announce.v_label is elsewhere in Rust");
+
+/* The call `announce`. Returns one of the DANDRUM_SCREEN_ statuses. */
+uint32_t dandrum_screen_call_announce(const dandrum_screen_params_announce* params);
+
+typedef struct dandrum_screen_params_flood {
+    int32_t v_times;
+} dandrum_screen_params_flood;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_flood) == 4, "dandrum_screen_params_flood has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_flood, v_times) == 0, "dandrum_screen_params_flood.v_times is elsewhere in Rust");
+
+typedef struct dandrum_screen_result_flood {
+    int32_t v_queued;
+    int32_t v_refused;
+} dandrum_screen_result_flood;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_flood) == 8, "dandrum_screen_result_flood has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_flood, v_queued) == 0, "dandrum_screen_result_flood.v_queued is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_flood, v_refused) == 4, "dandrum_screen_result_flood.v_refused is elsewhere in Rust");
+
+/* The call `flood`. Returns one of the DANDRUM_SCREEN_ statuses. */
+uint32_t dandrum_screen_call_flood(const dandrum_screen_params_flood* params, dandrum_screen_result_flood* result);
+
+typedef struct dandrum_screen_params_raise_badly {
+    int32_t v_how;
+} dandrum_screen_params_raise_badly;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_params_raise_badly) == 4, "dandrum_screen_params_raise_badly has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_params_raise_badly, v_how) == 0, "dandrum_screen_params_raise_badly.v_how is elsewhere in Rust");
+
+typedef struct dandrum_screen_result_raise_badly {
+    bool v_refused;
+} dandrum_screen_result_raise_badly;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_result_raise_badly) == 1, "dandrum_screen_result_raise_badly has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_result_raise_badly, v_refused) == 0, "dandrum_screen_result_raise_badly.v_refused is elsewhere in Rust");
+
+/* The call `raiseBadly`. Returns one of the DANDRUM_SCREEN_ statuses. */
+uint32_t dandrum_screen_call_raise_badly(const dandrum_screen_params_raise_badly* params, dandrum_screen_result_raise_badly* result);
+
+/* ---- Events. Rust queues them; the host takes them on its UI timer, never in the audio callback. ---- */
+
+/* How many events Rust holds before the host takes any. A raise beyond it is refused. */
+enum { DANDRUM_SCREEN_EVENT_QUEUE_CAPACITY = 256 };
+/* Which event was taken. */
+enum { DANDRUM_SCREEN_EVENT_NONE = 0, DANDRUM_SCREEN_EVENT_LEVEL_CHANGED = 1, DANDRUM_SCREEN_EVENT_TICKED = 2, DANDRUM_SCREEN_EVENT_EVERYTHING_HAPPENED = 3 };
+
+typedef struct dandrum_screen_payload_level_changed {
+    double v_level;
+} dandrum_screen_payload_level_changed;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_payload_level_changed) == 8, "dandrum_screen_payload_level_changed has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_level_changed, v_level) == 0, "dandrum_screen_payload_level_changed.v_level is elsewhere in Rust");
+
+typedef struct dandrum_screen_payload_everything_happened {
+    bool v_flag;
+    int32_t v_count;
+    double v_ratio;
+    dandrum_screen_text_out v_label;
+} dandrum_screen_payload_everything_happened;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_payload_everything_happened) == 32, "dandrum_screen_payload_everything_happened has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_everything_happened, v_flag) == 0, "dandrum_screen_payload_everything_happened.v_flag is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_everything_happened, v_count) == 4, "dandrum_screen_payload_everything_happened.v_count is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_everything_happened, v_ratio) == 8, "dandrum_screen_payload_everything_happened.v_ratio is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_everything_happened, v_label) == 16, "dandrum_screen_payload_everything_happened.v_label is elsewhere in Rust");
+
+/* Room for one event: the payload of whichever event was taken is filled in, and the rest is left as it was. */
+typedef struct dandrum_screen_event {
+    dandrum_screen_payload_level_changed event_level_changed;
+    dandrum_screen_payload_everything_happened event_everything_happened;
+} dandrum_screen_event;
+DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_event) == 40, "dandrum_screen_event has another size in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_event, event_level_changed) == 0, "dandrum_screen_event.event_level_changed is elsewhere in Rust");
+DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_event, event_everything_happened) == 8, "dandrum_screen_event.event_everything_happened is elsewhere in Rust");
+
+/* Takes the oldest event Rust has raised into `room`. Returns which it was, or DANDRUM_SCREEN_EVENT_NONE when none waits. */
+uint32_t dandrum_screen_take_event(dandrum_screen_event* room);
+
 #ifdef __cplusplus
 }
 #endif

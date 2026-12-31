@@ -23,11 +23,16 @@ inline constexpr const char* call_ping = "ping";
 inline constexpr const char* call_linux = "linux";
 inline constexpr const char* call_callsSoFar = "callsSoFar";
 inline constexpr const char* call_misbehave = "misbehave";
+inline constexpr const char* call_announce = "announce";
+inline constexpr const char* call_flood = "flood";
+inline constexpr const char* call_raiseBadly = "raiseBadly";
 } // namespace calls
 
 namespace events
 {
 inline constexpr const char* event_levelChanged = "levelChanged";
+inline constexpr const char* event_ticked = "ticked";
+inline constexpr const char* event_everythingHappened = "everythingHappened";
 } // namespace events
 
 namespace codes
@@ -172,6 +177,26 @@ inline const std::array<Field, 2> result_misbehave { {
     { "level", Type::number, 0e+0, 1e+0, 0, "from 0 to 1" },
     { "name", Type::text, 0e+0, 0e+0, 4, "at most 4 bytes" },
 } };
+inline const std::array<Field, 4> params_announce { {
+    { "flag", Type::boolean, 0e+0, 0e+0, 0, "" },
+    { "count", Type::integer, -2.147483648e+9, 2.147483647e+9, 0, "from -2147483648 to 2147483647" },
+    { "ratio", Type::number, -1e+9, 1e+9, 0, "from -1000000000 to 1000000000" },
+    { "label", Type::text, 0e+0, 0e+0, 16, "at most 16 bytes" },
+} };
+inline const std::array<Field, 0> result_announce {};
+inline const std::array<Field, 1> params_flood { {
+    { "times", Type::integer, 0e+0, 1e+5, 0, "from 0 to 100000" },
+} };
+inline const std::array<Field, 2> result_flood { {
+    { "queued", Type::integer, 0e+0, 1e+5, 0, "from 0 to 100000" },
+    { "refused", Type::integer, 0e+0, 1e+5, 0, "from 0 to 100000" },
+} };
+inline const std::array<Field, 1> params_raiseBadly { {
+    { "how", Type::integer, 0e+0, 5e+0, 0, "from 0 to 5" },
+} };
+inline const std::array<Field, 1> result_raiseBadly { {
+    { "refused", Type::boolean, 0e+0, 0e+0, 0, "" },
+} };
 } // namespace detail
 
 /** The call `echo`: checks `values`, calls Rust and answers as the page expects. */
@@ -293,6 +318,63 @@ inline juce::var call_misbehave (const juce::var& values)
     return detail::accepted (answer);
 }
 
+/** The call `announce`: checks `values`, calls Rust and answers as the page expects. */
+inline juce::var call_announce (const juce::var& values)
+{
+    if (auto refused = detail::check (calls::call_announce, detail::params_announce, values))
+        return *refused;
+    const auto text_label = values["label"].toString();
+    dandrum_screen_params_announce params {};
+    params.v_flag = static_cast<bool> (values["flag"]);
+    params.v_count = static_cast<int32_t> (static_cast<juce::int64> (values["count"]));
+    params.v_ratio = static_cast<double> (values["ratio"]);
+    params.v_label = { reinterpret_cast<const uint8_t*> (text_label.toRawUTF8()), static_cast<uint32_t> (text_label.getNumBytesAsUTF8()) };
+    if (const auto status = dandrum_screen_call_announce (&params); status != DANDRUM_SCREEN_OK)
+        return detail::failed (calls::call_announce, status);
+    auto* reply = new juce::DynamicObject();
+    const juce::var answer (reply);
+    if (auto refused = detail::check (calls::call_announce, detail::result_announce, answer))
+        return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
+    return detail::accepted (answer);
+}
+
+/** The call `flood`: checks `values`, calls Rust and answers as the page expects. */
+inline juce::var call_flood (const juce::var& values)
+{
+    if (auto refused = detail::check (calls::call_flood, detail::params_flood, values))
+        return *refused;
+    dandrum_screen_params_flood params {};
+    params.v_times = static_cast<int32_t> (static_cast<juce::int64> (values["times"]));
+    dandrum_screen_result_flood result {};
+    if (const auto status = dandrum_screen_call_flood (&params, &result); status != DANDRUM_SCREEN_OK)
+        return detail::failed (calls::call_flood, status);
+    auto* reply = new juce::DynamicObject();
+    reply->setProperty ("queued", result.v_queued);
+    reply->setProperty ("refused", result.v_refused);
+    const juce::var answer (reply);
+    if (auto refused = detail::check (calls::call_flood, detail::result_flood, answer))
+        return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
+    return detail::accepted (answer);
+}
+
+/** The call `raiseBadly`: checks `values`, calls Rust and answers as the page expects. */
+inline juce::var call_raiseBadly (const juce::var& values)
+{
+    if (auto refused = detail::check (calls::call_raiseBadly, detail::params_raiseBadly, values))
+        return *refused;
+    dandrum_screen_params_raise_badly params {};
+    params.v_how = static_cast<int32_t> (static_cast<juce::int64> (values["how"]));
+    dandrum_screen_result_raise_badly result {};
+    if (const auto status = dandrum_screen_call_raise_badly (&params, &result); status != DANDRUM_SCREEN_OK)
+        return detail::failed (calls::call_raiseBadly, status);
+    auto* reply = new juce::DynamicObject();
+    reply->setProperty ("refused", result.v_refused);
+    const juce::var answer (reply);
+    if (auto refused = detail::check (calls::call_raiseBadly, detail::result_raiseBadly, answer))
+        return detail::refusal (codes::badResult, "the implementation's result is not as declared: " + detail::messageOf (*refused));
+    return detail::accepted (answer);
+}
+
 /** Answers a call by name. A name that is not declared is refused and reaches nothing. */
 inline juce::var dispatch (const juce::String& call, const juce::var& values)
 {
@@ -308,7 +390,56 @@ inline juce::var dispatch (const juce::String& call, const juce::var& values)
         return call_callsSoFar (values);
     if (call == calls::call_misbehave)
         return call_misbehave (values);
+    if (call == calls::call_announce)
+        return call_announce (values);
+    if (call == calls::call_flood)
+        return call_flood (values);
+    if (call == calls::call_raiseBadly)
+        return call_raiseBadly (values);
     return detail::refusal (codes::unknownCall, "'" + call + "' is not a declared call");
+}
+
+/**
+ * Takes the events Rust has raised, oldest first, and gives each to `emit (name, payload)`: a web view's
+ * `emitEventIfBrowserIsVisible`. Call it from the UI timer and never from the audio callback: it takes a lock.
+ * One call takes no more than the queue holds, so a core that keeps raising cannot keep the UI thread here.
+ */
+template <typename Emit>
+void drainEvents (Emit&& emit)
+{
+    for (int taken = 0; taken < DANDRUM_SCREEN_EVENT_QUEUE_CAPACITY; ++taken)
+    {
+        dandrum_screen_event room {};
+        std::array<uint8_t, 16> room_everythingHappened_label {};
+        room.event_everything_happened.v_label = { room_everythingHappened_label.data(), 16, 0 };
+        const auto kind = dandrum_screen_take_event (&room);
+        if (kind == DANDRUM_SCREEN_EVENT_NONE)
+            return;
+        auto* payload = new juce::DynamicObject();
+        const juce::var held (payload);
+        const char* name = nullptr;
+        switch (kind)
+        {
+        case DANDRUM_SCREEN_EVENT_LEVEL_CHANGED:
+            name = events::event_levelChanged;
+            payload->setProperty ("level", room.event_level_changed.v_level);
+            break;
+        case DANDRUM_SCREEN_EVENT_TICKED:
+            name = events::event_ticked;
+            break;
+        case DANDRUM_SCREEN_EVENT_EVERYTHING_HAPPENED:
+            name = events::event_everythingHappened;
+            payload->setProperty ("flag", room.event_everything_happened.v_flag);
+            payload->setProperty ("count", room.event_everything_happened.v_count);
+            payload->setProperty ("ratio", room.event_everything_happened.v_ratio);
+            payload->setProperty ("label", juce::String::fromUTF8 (reinterpret_cast<const char*> (room_everythingHappened_label.data()), static_cast<int> (room.event_everything_happened.v_label.len)));
+            break;
+        default:
+            break;
+        }
+        if (name != nullptr)
+            emit (name, held);
+    }
 }
 
 /**
@@ -318,7 +449,7 @@ inline juce::var dispatch (const juce::String& call, const juce::var& values)
 template <typename Options>
 [[nodiscard]] Options withCalls (Options options)
 {
-    for (const auto* name : std::initializer_list<const char*> { calls::call_echo, calls::call_shoutTwice, calls::call_ping, calls::call_linux, calls::call_callsSoFar, calls::call_misbehave })
+    for (const auto* name : std::initializer_list<const char*> { calls::call_echo, calls::call_shoutTwice, calls::call_ping, calls::call_linux, calls::call_callsSoFar, calls::call_misbehave, calls::call_announce, calls::call_flood, calls::call_raiseBadly })
         options = options.withNativeFunction (name, [name] (const juce::Array<juce::var>& values, auto complete)
         {
             complete (dispatch (name, values.isEmpty() ? juce::var (new juce::DynamicObject()) : values[0]));

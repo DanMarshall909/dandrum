@@ -8,7 +8,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { COMMAND, DEFAULT_OUT, errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
+import { COMMAND, DEFAULT_OUT, EVENT_QUEUE_CAPACITY, errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
 
 const generator = fileURLToPath(new URL('../../scripts/generate-screen-bindings.mjs', import.meta.url));
 const unit = { type: 'number', min: 0, max: 1 };
@@ -335,6 +335,55 @@ test('the C and Rust records are laid out alike, with their sizes and offsets as
   const stale = spawnSync(process.execPath, [generator, path.join(folder, 'bindings.json'), '--check'], { encoding: 'utf8' });
   assert.match(stale.stderr, /bindings\.rs is not what/, 'the folder of the call files is part of what is generated');
   assert.equal(spawnSync(process.execPath, [generator, path.join(folder, 'bindings.json'), '--rust-calls', '../../rust/calls', '--check']).status, 0);
+});
+
+test('events cross to the host as records laid out alike on both sides, through one queue of a fixed size', async () => {
+  const source = declaration();
+  source.events.push({ name: 'patternRenamed', payload: { pinned: { type: 'boolean' }, name: { type: 'text', maxLength: 8 }, slot: { type: 'integer', min: 0, max: 15 } } },
+    { name: 'cleared', payload: {} });
+  const { folder } = await generated(source);
+  const text = name => readFileSync(path.join(folder, DEFAULT_OUT, name), 'utf8');
+  const abi = text(generatedFiles.abi), rust = text(generatedFiles.rust), host = text(generatedFiles.host);
+  // The room for one event: swingChanged's number at 0; patternRenamed's record at 8, holding a bool at 0, room
+  // for text at 8 and an int at 24, 32 in all; so 40 in all. An event with no payload needs no room.
+  for (const line of [`enum { DANDRUM_SCREEN_EVENT_QUEUE_CAPACITY = ${EVENT_QUEUE_CAPACITY} };`,
+    'enum { DANDRUM_SCREEN_EVENT_NONE = 0, DANDRUM_SCREEN_EVENT_SWING_CHANGED = 1, DANDRUM_SCREEN_EVENT_PATTERN_RENAMED = 2, DANDRUM_SCREEN_EVENT_CLEARED = 3 };',
+    'DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_payload_pattern_renamed) == 32,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_pattern_renamed, v_name) == 8,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_payload_pattern_renamed, v_slot) == 24,',
+    'DANDRUM_SCREEN_ASSERT(sizeof(dandrum_screen_event) == 40,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_event, event_swing_changed) == 0,',
+    'DANDRUM_SCREEN_ASSERT(offsetof(dandrum_screen_event, event_pattern_renamed) == 8,',
+    'uint32_t dandrum_screen_take_event(dandrum_screen_event* room);'])
+    assert.ok(abi.includes(line), line);
+  assert.doesNotMatch(abi, /payload_cleared|event_cleared/);
+  for (const line of [`pub const EVENT_QUEUE_CAPACITY: usize = ${EVENT_QUEUE_CAPACITY};`,
+    'const _: () = assert!(size_of::<PatternRenamedPayloadAbi>() == 32);',
+    'const _: () = assert!(offset_of!(PatternRenamedPayloadAbi, slot) == 24);',
+    'const _: () = assert!(size_of::<EventAbi>() == 40);',
+    'const _: () = assert!(offset_of!(EventAbi, pattern_renamed) == 8);',
+    'pub fn raise_swing_changed(event: SwingChangedEvent) -> Result<(), RaiseError> {',
+    'pub fn raise_pattern_renamed(event: PatternRenamedEvent) -> Result<(), RaiseError> {',
+    'pub fn raise_cleared() -> Result<(), RaiseError> {',
+    'pub unsafe extern "C" fn dandrum_screen_take_event(room: *mut EventAbi) -> u32 {'])
+    assert.ok(rust.includes(line), line);
+  for (const line of ['void drainEvents (Emit&& emit)', 'case DANDRUM_SCREEN_EVENT_PATTERN_RENAMED:', 'name = events::event_cleared;'])
+    assert.ok(host.includes(line), line);
+
+  // A declaration with no events has no queue, and its host's drain does nothing.
+  const none = declaration();
+  none.events = [];
+  const without = await generated(none);
+  const read = name => readFileSync(path.join(without.folder, DEFAULT_OUT, name), 'utf8');
+  assert.doesNotMatch(read(generatedFiles.abi), /take_event/);
+  assert.doesNotMatch(read(generatedFiles.rust), /take_event|RaiseError/);
+  assert.match(read(generatedFiles.host), /void drainEvents \(Emit&& emit\)/);
+  assert.doesNotMatch(read(generatedFiles.host), /take_event/);
+
+  // Events that all have no payload are taken with no room at all.
+  none.events = [{ name: 'cleared', payload: {} }];
+  const bare = await generated(none);
+  assert.ok(readFileSync(path.join(bare.folder, DEFAULT_OUT, generatedFiles.abi), 'utf8').includes('uint32_t dandrum_screen_take_event(void);'));
 });
 
 test('the check names a stale or hand-edited file and the command that regenerates it', async () => {

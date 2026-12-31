@@ -1,5 +1,6 @@
 // Stands where a product's web view stands in the screen-bindings round-trip test. Each line read is a call as
 // a page sends it, `{"call": name, "args": [values]}`; each line written is the answer the page would receive.
+// The line `{"drain": true}` stands for a tick of the host's UI timer, and is answered with the events sent.
 // The calls are registered and answered by the generated Bindings.h, and implemented by the Rust core beside it.
 #include <functional>
 #include <iostream>
@@ -27,6 +28,8 @@ struct Registered
 
     std::map<juce::String, Function> functions;
 };
+
+constexpr const char* drainKey = "drain";
 } // namespace
 
 int main()
@@ -35,6 +38,20 @@ int main()
     for (std::string line; std::getline (std::cin, line);)
     {
         const auto message = juce::JSON::parse (juce::String::fromUTF8 (line.c_str()));
+        if (message.hasProperty (drainKey))
+        {
+            // What a host's UI timer does: take the events Rust has raised and send each to the page.
+            juce::Array<juce::var> sent;
+            dandrum::screen_bindings::drainEvents ([&sent] (const char* event, const juce::var& payload)
+            {
+                auto* entry = new juce::DynamicObject();
+                entry->setProperty ("event", event);
+                entry->setProperty ("payload", payload);
+                sent.add (juce::var (entry));
+            });
+            std::cout << juce::JSON::toString (juce::var (sent), true) << std::endl;
+            continue;
+        }
         const auto call = message["call"].toString();
         juce::Array<juce::var> values;
         if (const auto* given = message["args"].getArray())

@@ -26,7 +26,7 @@ value the implementation returns SHALL be the value the page receives.
 - **WHEN** a page calls a declared call with valid arguments
 - **THEN** the Rust implementation receives exactly those arguments
 - **AND** the page receives the result the implementation returned: booleans, integers and text exactly, and numbers
-  to the 15 significant digits a web view carries
+  to the 15 decimal places a web view carries
 
 #### Scenario: An event from Rust to the page
 - **WHEN** the Rust side raises a declared event with a payload

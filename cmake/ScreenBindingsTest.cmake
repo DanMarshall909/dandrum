@@ -23,6 +23,17 @@ target_link_libraries(dandrum-screen-bindings-host
     PRIVATE dandrum_screen_bindings_fixture_core juce::juce_core
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+# The host's side of an event: the timer every Dandrum host uses takes it from Rust on the message thread.
+add_executable(dandrum-screen-event-pump-test tests/cpp/ScreenEventPumpTest.cpp)
+target_include_directories(dandrum-screen-event-pump-test PRIVATE ${SCREEN_BINDINGS_FIXTURE}/generated src/juce-web)
+target_compile_definitions(dandrum-screen-event-pump-test PRIVATE
+    JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(dandrum-screen-event-pump-test
+    PRIVATE dandrum_screen_bindings_fixture_core juce::juce_events
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_test(NAME screen-event-pump COMMAND dandrum-screen-event-pump-test)
+set_tests_properties(screen-event-pump PROPERTIES TIMEOUT 60)
+
 if(DANDRUM_NODE_EXECUTABLE)
     add_test(NAME screen-bindings-round-trip
         COMMAND ${DANDRUM_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/js/ScreenBindingsRoundTripTest.mjs)
