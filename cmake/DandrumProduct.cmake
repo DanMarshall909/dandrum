@@ -136,3 +136,20 @@ function(dandrum_add_products_told_apart_test)
     add_test(NAME products-told-apart COMMAND dandrum-products-told-apart-test ${bundles})
     set_tests_properties(products-told-apart PROPERTIES TIMEOUT 120)
 endfunction()
+
+# Registers the CTest check product-screen-calls: the starter instrument's generated page client plays its own
+# patch through the generated dispatch, with tests/cpp/ProductScreenHost.cpp standing where the web view stands.
+function(dandrum_add_product_screen_calls_test)
+    if(NOT DANDRUM_NODE_EXECUTABLE)
+        return()
+    endif()
+    set(product ${CMAKE_CURRENT_SOURCE_DIR}/products/starter-instrument)
+    add_executable(dandrum-product-screen-host ${DANDRUM_PRODUCT_HOST_CHECKS}/ProductScreenHost.cpp)
+    dandrum_configure_patch_player(dandrum-product-screen-host)
+    target_include_directories(dandrum-product-screen-host PRIVATE ${product}/generated)
+    get_property(title GLOBAL PROPERTY DANDRUM_PRODUCT_TITLE_starter-instrument)
+    add_test(NAME product-screen-calls
+        COMMAND ${DANDRUM_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/js/ProductScreenTest.mjs)
+    set_tests_properties(product-screen-calls PROPERTIES TIMEOUT 120 ENVIRONMENT
+        "DANDRUM_PRODUCT_SCREEN_HOST=$<TARGET_FILE:dandrum-product-screen-host>;DANDRUM_PRODUCT_TITLE=${title};DANDRUM_PRODUCT_PATCH=${product}/patch.yaml")
+endfunction()

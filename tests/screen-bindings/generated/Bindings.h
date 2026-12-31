@@ -47,6 +47,7 @@ inline constexpr const char* outOfRange = "out_of_range";
 inline constexpr const char* tooLong = "too_long";
 inline constexpr const char* badResult = "bad_result";
 inline constexpr const char* badEvent = "bad_event";
+inline constexpr const char* refused = "refused";
 } // namespace codes
 
 namespace detail

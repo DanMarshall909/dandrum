@@ -2,13 +2,13 @@
 // silent stand-in it writes agree on every call, event and refusal.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { COMMAND, DEFAULT_OUT, EVENT_QUEUE_CAPACITY, errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
+import { COMMAND, DEFAULT_OUT, EVENT_QUEUE_CAPACITY, HOST_IMPLEMENTED_FILE, errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
 
 const generator = fileURLToPath(new URL('../../scripts/generate-screen-bindings.mjs', import.meta.url));
 const unit = { type: 'number', min: 0, max: 1 };
@@ -384,6 +384,62 @@ test('events cross to the host as records laid out alike on both sides, through 
   none.events = [{ name: 'cleared', payload: {} }];
   const bare = await generated(none);
   assert.ok(readFileSync(path.join(bare.folder, DEFAULT_OUT, generatedFiles.abi), 'utf8').includes('uint32_t dandrum_screen_take_event(void);'));
+});
+
+test('calls the host answers itself are generated as one C++ header, and nothing else is written', async () => {
+  const folder = newFolder();
+  const file = path.join(folder, 'screen-bindings.json');
+  writeFileSync(file, JSON.stringify(declaration()));
+  const run = (...options) => spawnSync(process.execPath, [generator, file, '--host-implemented', ...options], { encoding: 'utf8' });
+  assert.equal(run().status, 0);
+  assert.deepEqual(readdirSync(path.join(folder, DEFAULT_OUT)), [HOST_IMPLEMENTED_FILE]);
+  const header = readFileSync(path.join(folder, DEFAULT_OUT, HOST_IMPLEMENTED_FILE), 'utf8');
+  assert.ok(header.startsWith(`// ${GENERATED_NOTICE}`));
+  for (const line of ['namespace dandrum::screen_calls', 'struct RenamePatternArgs', '    juce::String v_name;', '    bool v_pinned {};',
+    'struct ClearArgs {};', '    virtual Outcome<RenamePatternReply> call_renamePattern (const RenamePatternArgs& args) = 0;',
+    'inline juce::var dispatch (Handler& handler, const juce::String& call, const juce::var& values)',
+    `inline constexpr const char* refused = "${errorCodes.refused}";`,
+    'return detail::refusal (codes::refused, juce::String (calls::call_setSwing) + ": " + refused->message);',
+    'struct SwingChangedEvent', 'inline std::optional<juce::var> payloadOf (const SwingChangedEvent& event)',
+    '[[nodiscard]] Options withCalls (Options options, Handler& handler)'])
+    assert.ok(header.includes(line), line);
+  assert.doesNotMatch(header, /bindings_abi|dandrum_screen_call_/, 'nothing in it reaches Rust');
+
+  assert.equal(run('--check').status, 0);
+  writeFileSync(path.join(folder, DEFAULT_OUT, HOST_IMPLEMENTED_FILE), `${header}// edited\n`);
+  const edited = run('--check');
+  assert.equal(edited.status, 1);
+  assert.match(edited.stderr, /ScreenCalls\.h is not what .*screen-bindings\.json generates/);
+  assert.ok(edited.stderr.includes('--host-implemented'), 'the command to run again names the mode');
+
+  const printed = run('--print');
+  assert.equal(printed.status, 0);
+  assert.deepEqual(Object.keys(JSON.parse(printed.stdout)), [HOST_IMPLEMENTED_FILE]);
+  assert.equal(JSON.parse(printed.stdout)[HOST_IMPLEMENTED_FILE], header, 'printing gives the text and leaves the edited file alone');
+  assert.ok(readFileSync(path.join(folder, DEFAULT_OUT, HOST_IMPLEMENTED_FILE), 'utf8').endsWith('// edited\n'));
+});
+
+test('Dandrum\'s own screen calls may not be redefined by a product, and each is named in the refusal', () => {
+  const builtInFile = fileURLToPath(new URL('../../src/juce-web/screen-bindings.json', import.meta.url));
+  const ownCalls = JSON.parse(readFileSync(builtInFile, 'utf8'));
+  assert.deepEqual(ownCalls.calls.map(call => call.name), ['noteOn', 'noteOff', 'noteHeartbeat', 'getState', 'getControl', 'setControl']);
+  const folder = newFolder();
+  const file = path.join(folder, 'bindings.json');
+  for (const call of ownCalls.calls) {
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, calls: [{ name: call.name, params: {}, result: {} }], events: [] }));
+    const run = spawnSync(process.execPath, [generator, file, '--built-in', builtInFile], { encoding: 'utf8' });
+    assert.equal(run.status, 1, call.name);
+    assert.ok(run.stderr.includes(`call '${call.name}' redefines a built-in call`), run.stderr);
+    assert.equal(existsSync(path.join(folder, DEFAULT_OUT)), false, 'nothing is written');
+  }
+  for (const event of ownCalls.events) {
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, calls: [], events: [{ name: event.name, payload: {} }] }));
+    const run = spawnSync(process.execPath, [generator, file, '--built-in', builtInFile], { encoding: 'utf8' });
+    assert.equal(run.status, 1, event.name);
+    assert.ok(run.stderr.includes(`event '${event.name}' redefines a built-in event`), run.stderr);
+  }
+  const current = spawnSync(process.execPath, [generator, builtInFile, '--host-implemented', '--check'], { encoding: 'utf8' });
+  assert.equal(current.status, 0, current.stderr);
 });
 
 test('the check names a stale or hand-edited file and the command that regenerates it', async () => {

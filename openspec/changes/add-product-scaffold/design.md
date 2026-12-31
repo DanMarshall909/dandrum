@@ -180,6 +180,34 @@ Dandrum's own calls (notes, lease heartbeat, state, control values) are declared
 `src/juce-web/screen-bindings.json` and generated the same way, with the host implementing them. A product's
 declaration adds to these and may not redefine them.
 
+As built (task 4.4): the built-in calls are `noteOn`, `noteOff`, `noteHeartbeat`, `getState`, `getControl` and
+`setControl`, and the event `controlChanged`. The generator's `--host-implemented` mode writes
+`src/juce-web/generated/ScreenCalls.h`: a `Handler` with one method per call, taking and answering typed records,
+behind the same argument checks as a Rust-backed call. `patch_player::ProductScreen` implements it for the Patch
+Player processor. Decisions taken here:
+
+- A control is a control input of the patch that a knob drives, named for its port. It is read and set as the
+  knob's normalised place from 0 to 1, as hosts hold parameters, and answered with the port's own value and the text
+  a host shows.
+- `setControl` moves the knob through the host parameter as one whole gesture (begin, set, end) for each value, so
+  the host hears of it and can record it. *Departure from convention, for the owner to confirm:* a plugin editor
+  normally keeps one gesture open for the length of a drag, which touch and latch automation rely on. One gesture
+  per value needs no call to end a drag that a page could fail to make; a pair of gesture calls can be added later.
+- A host's own change to a control (automation, its generic editor) reaches the page as `controlChanged`. The page
+  is told of every control once at first, then only of changes.
+- A page's notes reach the audio callback without a lock or a queue: the message thread records what it wants of
+  each of the 128 notes and the callback plays the difference at the start of its next block, on MIDI channel 1.
+  A note the host also holds over MIDI is the same key, and either may end it.
+- `noteOn` takes a velocity from 0.01 to 1, so that no accepted velocity is too small for MIDI; a note is ended with
+  `noteOff`.
+- A host may refuse a call whose values were as declared, with the code `refused` and a message, as `getControl`
+  does for a control the product does not have. A Rust-backed call has no way to refuse yet.
+- `noteLeaseMilliseconds` and the lease itself (`dandrum::web::NoteLease`) are in `src/juce-web/ScreenNotes.h`. The
+  groovebox keeps its own note session, which also knows its on-screen keyboard.
+- Every product has a `bindings.json` and its five generated files, with or without a screen or a core, so that
+  there is one shape of product. The scaffold version is 2 from here; regenerating a version 1 product gives it
+  the declaration and the files.
+
 *Alternatives considered:* typed Rust enums with serde that export TypeScript (`ts-rs`, `specta`). Better when no C++
 host is involved, and the likely emitter for the CLAP path later, but a product's host here is C++ and a new crate
 dependency would be needed. A TypeScript contract as the source: `web/trigger/engine/contract.ts` describes the UI

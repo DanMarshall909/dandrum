@@ -113,6 +113,7 @@ PatchPlayerProcessor::PatchPlayerProcessor (Kind kindToUse, std::optional<Produc
         addParameter (parameter.release());
     }
     midiOut.ensureSize (LivePatch::midiOutBytes);
+    screenMidi.ensureSize (screenMidiBytes);
     for (auto& watcher : watchers)
         watcher.onReload ([this] (const juce::File& file) { openFile (file); });
     replacePatch (product.has_value() ? product->patchYaml : starterYaml (pluginKind), {}, {});
@@ -519,9 +520,47 @@ void PatchPlayerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         values[index] = knobs[index]->get();
 
     midiOut.clear();
-    patch->render (host, buffer.getNumSamples(), midi, midiOut, values, midiState);
+    patch->render (host, buffer.getNumSamples(), withScreenNotes (midi), midiOut, values, midiState);
     midi.clear();
     midi.addEvents (midiOut, 0, -1, 0);
+}
+
+void PatchPlayerProcessor::playScreenNote (int note, float velocity) noexcept
+{
+    if (note < 0 || note >= noteCount)
+        return;
+    auto& wanted = screenNotes[static_cast<std::size_t> (note)];
+    // A velocity too small for a MIDI byte still starts the note, at the least velocity MIDI has.
+    const auto midiVelocity = velocity > 0.0f ? juce::jmax (juce::uint8 { 1 }, juce::MidiMessage::floatValueToMidiByte (velocity))
+                                              : juce::uint8 { 0 };
+    wanted = (((wanted.load() >> 8) + 1) << 8) | midiVelocity;
+    ++screenChanges; // after the note, so that a callback that sees this count also sees the note
+}
+
+/// The host's MIDI, with what the screen has changed since the last block put at the block's start. It allocates
+/// only for a block of host MIDI larger than `screenMidiBytes`.
+const juce::MidiBuffer& PatchPlayerProcessor::withScreenNotes (const juce::MidiBuffer& hostMidi) noexcept
+{
+    const auto changes = screenChanges.load();
+    if (changes == screenChangesPlayed)
+        return hostMidi;
+    screenChangesPlayed = changes;
+    screenMidi.clear();
+    for (int note = 0; note < noteCount; ++note)
+    {
+        const auto index = static_cast<std::size_t> (note);
+        const auto wanted = screenNotes[index].load();
+        auto& played = screenNotesPlayed[index];
+        if (wanted == played)
+            continue;
+        if ((played & velocityMask) != 0)
+            screenMidi.addEvent (juce::MidiMessage::noteOff (screenChannel, note), 0);
+        if (const auto velocity = static_cast<juce::uint8> (wanted & velocityMask); velocity != 0)
+            screenMidi.addEvent (juce::MidiMessage::noteOn (screenChannel, note, velocity), 0);
+        played = wanted;
+    }
+    screenMidi.addEvents (hostMidi, 0, -1, 0);
+    return screenMidi;
 }
 
 juce::AudioProcessorEditor* PatchPlayerProcessor::createEditor()

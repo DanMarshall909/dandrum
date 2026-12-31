@@ -330,6 +330,58 @@ void notesPlayTheStarter()
     require (host.peak (10) <= 0.0f, "a host reset cuts it too");
 }
 
+/// The blocks of `host` as one run of the left channel's samples.
+std::vector<float> rendered (Host& host, int blocks)
+{
+    std::vector<float> samples;
+    for (int block = 0; block < blocks; ++block)
+    {
+        const auto& buffer = host.play();
+        samples.insert (samples.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + blockSize);
+    }
+    return samples;
+}
+
+void aScreenNotePlaysAsAMidiNoteDoes()
+{
+    Host screen (Kind::instrument), midi (Kind::instrument);
+    const auto bothPlay = [&] (int blocks, const juce::String& when)
+    {
+        const auto fromScreen = rendered (screen, blocks);
+        const auto fromMidi = rendered (midi, blocks);
+        require (fromScreen == fromMidi, when + ": a note from a screen sounds sample for sample as the same MIDI note");
+        return juce::FloatVectorOperations::findMinAndMax (fromScreen.data(), fromScreen.size());
+    };
+    const auto loudest = [] (juce::Range<float> range) { return juce::jmax (-range.getStart(), range.getEnd()); };
+
+    screen.processor.playScreenNote (60, 0.8f);
+    midi.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+    require (loudest (bothPlay (20, "held")) > 0.02f, "the note sounds");
+
+    screen.processor.playScreenNote (60, 0.0f);
+    midi.send (juce::MidiMessage::noteOff (1, 60));
+    bothPlay (400, "released");
+    require (loudest (bothPlay (10, "after the release")) < 1.0e-4f, "a velocity of 0 ends the note");
+
+    // Ended and struck again between two blocks: the audio callback sees one change and plays both.
+    screen.processor.playScreenNote (64, 0.5f);
+    midi.send (juce::MidiMessage::noteOn (1, 64, 0.5f));
+    bothPlay (10, "second note");
+    screen.processor.playScreenNote (64, 0.0f);
+    screen.processor.playScreenNote (64, 1.0f);
+    midi.send (juce::MidiMessage::noteOff (1, 64));
+    midi.send (juce::MidiMessage::noteOn (1, 64, 1.0f));
+    require (loudest (bothPlay (20, "struck again")) > 0.02f, "a note struck again between two blocks starts again");
+
+    // A screen's note and the host's MIDI in one block: both are heard, in the order MIDI then screen would give.
+    Host mixed (Kind::instrument), both (Kind::instrument);
+    mixed.processor.playScreenNote (60, 0.8f);
+    mixed.send (juce::MidiMessage::noteOn (1, 67, 0.8f), 5);
+    both.send (juce::MidiMessage::noteOn (1, 60, 0.8f));
+    both.send (juce::MidiMessage::noteOn (1, 67, 0.8f), 5);
+    require (rendered (mixed, 20) == rendered (both, 20), "a screen's note starts its block, and the host's MIDI keeps its place");
+}
+
 void effectStarterFiltersItsInput()
 {
     Host host (Kind::effect);
@@ -546,6 +598,7 @@ void theCallbackDoesNotAllocate()
         host.midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, 90), 9);
         const juce::uint8 sysex[] { 0xf0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0xf7 };
         host.midi.addEvent (sysex, sizeof (sysex), 12);
+        host.processor.playScreenNote (64, 0.5f);
         allocations = 0;
         countAllocations = true;
         host.processor.processBlock (host.buffer, host.midi);
@@ -871,6 +924,7 @@ int main (int argc, char** argv)
         { "a control output sends MIDI", controlOutputSendsMidi },
         { "audio ports reach host buses", audioPortsReachHostBuses },
         { "notes play the starter synth", notesPlayTheStarter },
+        { "a screen note plays as a MIDI note does", aScreenNotePlaysAsAMidiNoteDoes },
         { "the starter effect filters its input", effectStarterFiltersItsInput },
         { "edits reload and keep bindings", editsReloadAndKeepBindings },
         { "a file that fails to open loads once corrected", aFileThatFailsToOpenLoadsOnceCorrected },

@@ -11,7 +11,8 @@ export const errorCodes = {
   "outOfRange": "out_of_range",
   "tooLong": "too_long",
   "badResult": "bad_result",
-  "badEvent": "bad_event"
+  "badEvent": "bad_event",
+  "refused": "refused"
 };
 
 export class BindingError extends Error {

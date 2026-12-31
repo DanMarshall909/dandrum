@@ -545,10 +545,18 @@ a name or plugin code already in use, and a failure part of the way through leav
 | `patch.yaml` | you | The sound. Each control input is a knob in the plugin and a parameter in a host. |
 | `tests/HostTest.cpp` | you | Loads the built VST3 as a host does. It is the check `product-<name>-vst3`. |
 | `README.md` | you | What the product is. |
+| `bindings.json` | you | The calls and events of your own that the product's screen has. A new product has none. |
 | `product.cmake` | `./scaffold` | Generated from `product.json`. |
+| `generated/` | `./scaffold` | The screen bindings for the page, the host and Rust, generated from `bindings.json`. |
+
+Every screen also has Dandrum's own calls, declared in `src/juce-web/screen-bindings.json`: `noteOn`, `noteOff`,
+`noteHeartbeat`, `getState`, `getControl` and `setControl`, and the event `controlChanged`. A product may not
+redefine them. Generating the bindings needs Node.js.
 
 The product's lines in `products/products.cmake`, `scripts/demos.json` and the demo list above are generated too.
-After changing `product.json`, run `./scaffold regenerate <name>` (or `--all`). It rewrites the generated files only.
+After changing `product.json` or `bindings.json`, run `./scaffold regenerate <name>` (or `--all`). It rewrites the
+generated files only, records the scaffold version in `product.json`, and gives a product made by an older scaffold
+the files it lacks.
 `./scaffold check` fails and names the file when a generated file is out of date or was edited by hand; the `scaffold`
 check in CTest runs it.
 

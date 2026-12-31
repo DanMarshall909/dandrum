@@ -5,5 +5,5 @@
   "description": "Filter effect product — high-pass, bell and low-pass from one patch, real Rust audio",
   "pluginCode": "Dflt",
   "patch": "patch.yaml",
-  "scaffoldVersion": 1
+  "scaffoldVersion": 2
 }

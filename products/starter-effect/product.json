@@ -5,5 +5,5 @@
   "description": "Starter effect product — a level control from one patch, real Rust audio",
   "pluginCode": "Dste",
   "patch": "patch.yaml",
-  "scaffoldVersion": 1
+  "scaffoldVersion": 2
 }

@@ -127,6 +127,12 @@ public:
     };
     ControllerEvent lastController() const noexcept;
 
+    /// Starts a note for a screen with a velocity above 0 and up to 1, or ends it with 0, as a MIDI note on
+    /// `screenChannel` would. Call it from one thread at a time and never from the audio callback. It waits for
+    /// nothing and takes effect at the start of the next block.
+    void playScreenNote (int note, float velocity) noexcept;
+    static constexpr int screenChannel = 1;
+
     Kind kind() const noexcept { return pluginKind; }
     bool isProduct() const noexcept { return product.has_value(); }
 
@@ -189,6 +195,7 @@ private:
     void follow (const juce::File& file);
     void setError (const juce::String& message);
     void describeKnobs();
+    const juce::MidiBuffer& withScreenNotes (const juce::MidiBuffer& hostMidi) noexcept;
     void announceChange();
     template <typename Ports, typename Field>
     void setBinding (Ports LivePatch::* ports, const juce::String& name, Field field, int value);
@@ -213,6 +220,16 @@ private:
     std::atomic<bool> resetRequested { false };
     MidiState midiState;                              // audio callback only
     juce::MidiBuffer midiOut;
+    // What a screen wants of each note: its MIDI velocity in the low byte, 0 for ended, and above it a count of
+    // the times it was set, so that a note ended and struck again between two blocks is seen to have changed.
+    static constexpr int noteCount = 128;
+    static constexpr std::uint32_t velocityMask = 0xff;
+    std::array<std::atomic<std::uint32_t>, noteCount> screenNotes {};
+    std::atomic<std::uint32_t> screenChanges { 0 };
+    std::array<std::uint32_t, noteCount> screenNotesPlayed {}; // audio callback only, as the two below
+    std::uint32_t screenChangesPlayed = 0;
+    juce::MidiBuffer screenMidi;
+    static constexpr int screenMidiBytes = 8192; // every note ended and struck again, and a block of host MIDI
     // One follows the file that plays, the other a file that was asked for and is
     // loading or failed to. They change roles when that file loads, so that no
     // save in between is missed. Last, so that their timers stop first.

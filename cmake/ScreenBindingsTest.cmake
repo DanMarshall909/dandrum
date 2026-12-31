@@ -43,4 +43,9 @@ if(DANDRUM_NODE_EXECUTABLE)
         COMMAND ${DANDRUM_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate-screen-bindings.mjs
                 ${SCREEN_BINDINGS_FIXTURE}/bindings.json --check
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    # Dandrum's own screen calls: the C++ dispatch every host of a product's screen answers them through.
+    add_test(NAME screen-built-in-calls-current
+        COMMAND ${DANDRUM_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate-screen-bindings.mjs
+                ${CMAKE_CURRENT_SOURCE_DIR}/src/juce-web/screen-bindings.json --host-implemented --check
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

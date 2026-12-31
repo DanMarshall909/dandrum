@@ -11,11 +11,13 @@ set(PATCH_PLAYER_SOURCES
     src/patch-player/PatchBindings.cpp
     src/patch-player/PatchPlayerEditor.cpp
     src/patch-player/PatchPlayerProcessor.cpp
+    src/patch-player/ProductScreen.cpp
     src/juce-plugin/InstrumentFileWatcher.cpp)
 
 function(dandrum_configure_patch_player target)
     target_sources(${target} PRIVATE ${PATCH_PLAYER_SOURCES})
-    target_include_directories(${target} PRIVATE src/patch-player src/juce-plugin src/juce-wrapper)
+    target_include_directories(${target} PRIVATE src/patch-player src/juce-plugin src/juce-wrapper src/juce-web
+        src/juce-web/generated)
     target_compile_definitions(${target} PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     target_link_libraries(${target}
         PRIVATE dandrum_engine dandrum-patch-player-starters juce::juce_audio_utils
@@ -33,6 +35,13 @@ target_compile_definitions(dandrum-patch-player-test PRIVATE DANDRUM_SOURCE_ROOT
     JUCE_MODAL_LOOPS_PERMITTED=1)
 add_test(NAME patch-player COMMAND dandrum-patch-player-test)
 set_tests_properties(patch-player PROPERTIES TIMEOUT 120)
+
+# The calls every product's screen has, answered for the starter instrument's patch.
+add_executable(dandrum-product-screen-test tests/cpp/ProductScreenTest.cpp)
+dandrum_configure_patch_player(dandrum-product-screen-test)
+target_compile_definitions(dandrum-product-screen-test PRIVATE DANDRUM_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME product-screen COMMAND dandrum-product-screen-test)
+set_tests_properties(product-screen PROPERTIES TIMEOUT 120)
 
 add_executable(dandrum-patch-player-host-test tests/cpp/PatchPlayerHostTest.cpp)
 target_compile_definitions(dandrum-patch-player-host-test PRIVATE

@@ -1198,6 +1198,10 @@ add_test(NAME scaffold
     COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
             -p test_scaffold.py)
+if(DANDRUM_NODE_EXECUTABLE)
+    # The scaffold generates each product's screen bindings with Node. Without it the tests skip and say so.
+    set_tests_properties(scaffold PROPERTIES ENVIRONMENT "DANDRUM_NODE=${DANDRUM_NODE_EXECUTABLE}")
+endif()
 add_test(NAME product-declaration
     COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
