@@ -33,10 +33,32 @@ test('the public Slint vocabulary covers every guide component and the scrollbar
   }
 });
 
+const authoredLineLimit = 200;
+// A file of nothing but `export { ... } from "...";` is an import surface: it has
+// no component to split, and the formatter gives each exported name its own line.
+const onlyReExports = source => source.replace(/\/\/[^\n]*/g, '').replace(/export\s*\{[^{}]*\}\s*from\s*"[^"]*"\s*;/g, '').trim() === '';
+const needsDecomposition = source => !source.startsWith('// Generated') && !onlyReExports(source)
+  && source.trimEnd().split('\n').length > authoredLineLimit;
+
+test('the size limit applies to files that hold components, not to import surfaces', () => {
+  const names = Array.from({length: authoredLineLimit + 10}, (_, index) => `    Name${index},`).join('\n');
+  const surface = `// Stable import surface.\nexport {\n${names}\n} from "parts.slint";\n`;
+  assert.equal(needsDecomposition(surface), false, 'a long file of re-exports has nothing to split');
+  assert.equal(needsDecomposition(`${surface}export component Extra inherits Rectangle { }\n`), true,
+    'one component in a long file makes it an authored file again');
+  assert.equal(needsDecomposition(`${surface}import { Tokens } from "theme.slint";\n`), true, 'so does an import');
+  const component = `export component Long inherits Rectangle {\n${'    Rectangle { }\n'.repeat(authoredLineLimit)}}\n`;
+  assert.equal(needsDecomposition(component), true, 'a long component still needs decomposition');
+  assert.equal(needsDecomposition(`// Generated\n${component}`), false, 'generated files are exempt as before');
+  assert.equal(needsDecomposition('export component Short inherits Rectangle { }\n'), false);
+});
+
 test('authored Slint files stay small and text respects the guide minimum', () => {
-  for (const file of files('ui/slint').filter(name => name.endsWith('.slint'))) {
+  const slint = files('ui/slint').filter(name => name.endsWith('.slint'));
+  // All of them at once: the first one named used to hide the rest.
+  assert.deepEqual(slint.filter(file => needsDecomposition(read(file))), [], `these files need decomposition (over ${authoredLineLimit} lines)`);
+  for (const file of slint) {
     const source = read(file);
-    if (!source.startsWith('// Generated')) assert.ok(source.trimEnd().split('\n').length <= 200, `${file} needs decomposition`);
     for (const match of source.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) {
       assert.ok(Number(match[1]) >= 11, `${file}: ${match[0]} is below the guide minimum`);
     }

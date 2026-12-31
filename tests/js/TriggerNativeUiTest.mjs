@@ -18,10 +18,13 @@ test('native source metadata does not display an invented zero-bit format',async
 test('native sample choice preserves decoded file metadata through the mapping dialog',async()=>{
   const file={name:'key_C4.wav',uri:'/samples/key_C4.wav',duration:2,sampleRate:48000,bits:24,channels:2};
   let imported;
-  const presenter={state:{},props:{store:{engine:{chooseSamples:async()=>[file]}}},
+  // A store as the import path reads it: an engine that is not the JUCE-free one, and a patch to place samples in.
+  const store={engine:{chooseSamples:async()=>[file]},getSnapshot:()=>({patch:{nodes:[],rules:[]}})};
+  const presenter={state:{},props:{store},
     setState(delta){Object.assign(this.state,delta);},
     importFiles(files,options){imported={files,options};},queueImport:importActions.queueImport};
   await selectNativeSamples(presenter,{replace:'region'});
+  assert.equal(presenter.state.lastImportError,null,'the choice is imported without an error');
   assert.deepEqual(imported,{files:[file],options:{policy:'stack',replace:'region'}});
 });
 
