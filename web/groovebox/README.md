@@ -34,4 +34,5 @@ In the page the messages travel as events of `window.__JUCE__.backend`: `addEven
 and `emitEvent(name, text)` to send.
 
 Which notes the pads play, the banks, the loudness of a hit and the computer keys are this page's own business, in
-`src/pads.mjs`. The groovebox does not know there are 16 pads.
+`src/pads.mjs`. Keys are told apart by position (`KeyboardEvent.code`), so the letters on the pads are those of a US
+keyboard. The groovebox does not know there are 16 pads.

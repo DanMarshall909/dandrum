@@ -452,7 +452,7 @@ The `Dandrum` TB-303 plugin embeds its default patch and Sound Lab fixture, then
 - **Knobs**: right-click a knob to learn a controller or to assign a plugin parameter.
 - **MIDI**: every track sends on its own channel to the "Dandrum Groovebox" port (not on Windows) and to the output chosen in `Audio & MIDI`.
 - **Keys**: space plays and stops, R records, return rests, Escape ends editing, and the letter keys play notes.
-- **Pads**: `Pads` opens 16 drum pads for the selected track. Press lower on a pad for a louder hit; `-` and `+` move the pads 16 notes at a time; the keys `1234`, `qwer`, `asdf` and `zxcv` play the four rows. Hits are recorded as keyboard notes are. A build without a browser (`DANDRUM_NATIVE_ONLY`) has no `Pads` button.
+- **Pads**: `Pads` opens 16 drum pads for the selected track. Press lower on a pad for a louder hit; `-` and `+` move the pads 16 notes at a time; the keys `1234`, `qwer`, `asdf` and `zxcv` play the four rows, by their position on a US keyboard, so on another layout the letters differ. Hits are recorded as keyboard notes are. A build without a browser (`DANDRUM_NATIVE_ONLY`) has no `Pads` button.
 
 A project is a YAML file. Numbers count from 1, and anything left out has its default, so this is a whole project:
 

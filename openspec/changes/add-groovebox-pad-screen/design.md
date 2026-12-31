@@ -31,4 +31,4 @@ The owner wants the platform's screen edge open: "i don't realy want to tie it t
 
 - The app gains JUCE's browser helper on Linux, as the plugins have. → It is created only when the Pads window first opens.
 - Latency of a click through a browser is higher than a controller pad. → Stated as a non-goal; controller pads are the plan for tight timing.
-- The page cannot be exercised inside the real window by an automated test here. → The contract and the page logic are tested separately; one manual check confirms a pad is heard in the running app.
+- The page cannot be exercised inside the real window by an automated test here. → The contract and the built page are tested separately; one manual check confirmed that the window shows the page, receives the state and stores a pad's note on a step. Nobody listened to it.

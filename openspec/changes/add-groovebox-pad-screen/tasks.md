@@ -20,5 +20,5 @@
 
 - [x] 4.1 [mechanical] `./demo groovebox-pads` browser preview in `scripts/demos.json`, launcher tests and README
 - [x] 4.2 [mechanical] Document the messages in `README.md` and the `dandrum-instrument` skill's list of what is possible
-- [x] 4.3 [standard] Check in the running app that a pad is heard and recorded; record the evidence
-- [ ] 4.4 [standard] Map scenarios in `spec-tests.map`, validate, full relevant CTest, independent review
+- [x] 4.3 [standard] Check in the running app that the Pads window shows the page, receives the state and stores a pad's note on a step; record the evidence (issue #63). Sound was not listened to: the automated test covers the note reaching the selected track
+- [x] 4.4 [standard] Map scenarios in `spec-tests.map`, validate, full relevant CTest, independent review
