@@ -8,7 +8,7 @@
 
 namespace groovebox
 {
-/// The drum pad screen: a web page that plays `keys` through the messages in
+/// The drum pad screen: a web page that plays `keys` through the calls in
 /// `GrooveboxScreen.h`. Only in builds with a browser.
 class GrooveboxPadsWindow final : public juce::DocumentWindow
 {
@@ -25,6 +25,7 @@ public:
 
 private:
     class Page;
-    juce::MidiKeyboardState& keys;
+    /// Owned by the window as its content.
+    Page* page = nullptr;
 };
 } // namespace groovebox

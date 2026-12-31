@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  PAD_COUNT, FIRST_NOTE, BANK_STEP, KEY_VELOCITY, MESSAGE_VERSION,
-  padNotes, padRows, drumName, moveBank, velocityAt, padForCode, noteMessage, readState, createHeldNotes,
+  PAD_COUNT, FIRST_NOTE, BANK_STEP, KEY_VELOCITY,
+  padNotes, padRows, drumName, moveBank, velocityAt, padForCode, createHeldNotes,
 } from '../src/pads.mjs';
 
 test('the lowest pad starts on note 36 and the pads rise from the bottom left', () => {
@@ -49,48 +49,39 @@ test('four rows of keys play the pads from the top row down, by where the key is
   assert.equal(padForCode(undefined), null);
 });
 
-test('a note message carries key, velocity and whether it starts', () => {
-  assert.equal(noteMessage(36, 100, true), '{"note":36,"velocity":100,"on":true}');
-  assert.equal(noteMessage(36, 0, false), '{"note":36,"velocity":0,"on":false}');
-});
-
-test('a state message is read, and anything else is refused', () => {
-  const state = readState(`{"groovebox":${MESSAGE_VERSION},"track":3,"playing":true,"recording":false}`);
-  assert.deepEqual(state, { track: 3, playing: true, recording: false });
-  assert.equal(readState('{"groovebox":99,"track":3,"playing":true,"recording":false}'), null, 'another version');
-  assert.equal(readState('not json'), null);
-  assert.equal(readState('{"groovebox":1,"track":"x","playing":true,"recording":false}'), null);
-  assert.equal(readState('{"groovebox":1,"track":0,"playing":true,"recording":false}'), null);
-  assert.equal(readState('null'), null);
-});
+/** Collects what held notes send out, as the engine would receive it. */
+function collector() {
+  const sent = [];
+  return { sent, noteOn: (note, velocity) => sent.push({ note, velocity, on: true }), noteOff: (note) => sent.push({ note, on: false }) };
+}
 
 test('a held pad plays once and every held note can be released', () => {
-  const sent = [];
-  const held = createHeldNotes((text) => sent.push(JSON.parse(text)));
+  const out = collector(), { sent } = out;
+  const held = createHeldNotes(out);
   held.press('key:z', 36, 100);
   held.press('key:z', 36, 100);
   assert.equal(sent.length, 1, 'a repeating key starts its note once');
   held.press('pointer:1', 38, 90);
   assert.deepEqual(held.notes(), [36, 38]);
   held.release('key:z');
-  assert.deepEqual(sent.at(-1), { note: 36, velocity: 0, on: false });
+  assert.deepEqual(sent.at(-1), { note: 36, on: false });
   held.release('key:z');
   assert.equal(sent.length, 3, 'releasing twice ends the note once');
   held.releaseAll();
-  assert.deepEqual(sent.at(-1), { note: 38, velocity: 0, on: false });
+  assert.deepEqual(sent.at(-1), { note: 38, on: false });
   assert.deepEqual(held.notes(), []);
 });
 
 test('two sources on one pad keep its note until the last lets go', () => {
-  const sent = [];
-  const held = createHeldNotes((text) => sent.push(JSON.parse(text)));
+  const out = collector(), { sent } = out;
+  const held = createHeldNotes(out);
   held.press('key:z', 36, 100);
   held.press('pointer:1', 36, 70);
   assert.equal(sent.length, 1);
   held.release('key:z');
   assert.equal(sent.length, 1, 'the pointer still holds it');
   held.release('pointer:1');
-  assert.deepEqual(sent.at(-1), { note: 36, velocity: 0, on: false });
+  assert.deepEqual(sent.at(-1), { note: 36, on: false });
 });
 
 test('pads carry General MIDI drum names as a hint, and none where there is no name', () => {

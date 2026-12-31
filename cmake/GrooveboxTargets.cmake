@@ -49,7 +49,8 @@ if(DANDRUM_BROWSER_ENABLED)
     add_test(NAME groovebox-pads-page
         COMMAND ${DANDRUM_NODE_EXECUTABLE} --test
             ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/pads.test.mjs
-            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/host.test.mjs
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/engine.test.mjs
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/components.test.mjs
             ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/page.test.mjs
             ${CMAKE_CURRENT_SOURCE_DIR}/web/groovebox/tests/contract.test.mjs)
 endif()

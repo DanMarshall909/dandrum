@@ -1677,7 +1677,7 @@ AC groovebox :: Send MIDI :: No note is left sounding
 AC groovebox-pad-screen :: A browser preview of the pads :: Previewing the pads
   fp b2d5669e302c
   test js:web/groovebox/tests/page.test.mjs
-  test js:web/groovebox/tests/host.test.mjs
+  test js:web/groovebox/tests/engine.test.mjs
 
 AC groovebox-pad-screen :: Drum pads on screen :: Hitting a pad
   fp 73d1d6e0ed5d
@@ -1691,6 +1691,19 @@ AC groovebox-pad-screen :: Drum pads on screen :: Hitting harder
 
 AC groovebox-pad-screen :: Drum pads on screen :: Recording pads
   fp 2787d681a8aa
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox-pad-screen :: Notes of a quiet screen end :: A screen that keeps a note held
+  fp f6f8f150a9e6
+  test cpp:tests/cpp/GrooveboxTest.cpp
+  test js:web/groovebox/tests/engine.test.mjs
+
+AC groovebox-pad-screen :: Notes of a quiet screen end :: A screen that stops answering
+  fp aebce0e56630
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox-pad-screen :: Notes of a quiet screen end :: Notes the screen does not hold
+  fp f93c36395aad
   test cpp:tests/cpp/GrooveboxTest.cpp
 
 AC groovebox-pad-screen :: Pad banks :: The ends of the range
@@ -1718,11 +1731,17 @@ AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: 
   test cpp:tests/cpp/GrooveboxTest.cpp
 
 AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: A message that makes no sense
-  fp 588c6aea4919
+  fp 8491b93bb8a5
   test cpp:tests/cpp/GrooveboxTest.cpp
 
+AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: A screen asks for the state
+  fp ea667ea6dc61
+  test cpp:tests/cpp/GrooveboxTest.cpp
+  test js:web/groovebox/tests/page.test.mjs
+  test js:web/groovebox/tests/engine.test.mjs
+
 AC groovebox-pad-screen :: Plain messages between a screen and the groovebox :: State reaches the screen
-  fp 67721e6343af
+  fp 708818b86961
   test cpp:tests/cpp/GrooveboxTest.cpp
   test js:web/groovebox/tests/page.test.mjs
   test js:web/groovebox/tests/contract.test.mjs

@@ -1,5 +1,7 @@
 #include "InstrumentHostWebBridge.h"
 
+#include "../juce-web/NativeFunctionBootstrap.h"
+
 #include "SharedInstrumentUi.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -27,28 +29,18 @@ std::vector<std::byte> toBytes (const char* value)
     return bytes;
 }
 
-constexpr auto nativeFunctionBootstrap = R"JS(
+/// Added to the shared call script: a delivered parameter state is
+/// acknowledged, whether it came as an event or as the answer to a call.
+constexpr auto parameterStateAcknowledgement = R"JS(
 (() => {
   const backend = window.__JUCE__.backend;
-  let nextPromiseId = 0;
-  const pending = new Map();
+  const call = backend.getNativeFunction;
   const acknowledgeState = state => {
     if (typeof state?.publication === 'string' && Number.isInteger(state.generation))
-      void backend.getNativeFunction('ackParameterState')(state.publication, state.generation);
+      void call('ackParameterState')(state.publication, state.generation);
   };
-  backend.addEventListener('__juce__complete', ({ promiseId, result }) => {
-    const entry = pending.get(promiseId);
-    if (!entry) return;
-    pending.delete(promiseId);
-    if (entry.name === 'getParameterState') acknowledgeState(result);
-    entry.resolve(result);
-  });
-  backend.getNativeFunction = name => (...params) => {
-    const resultId = nextPromiseId++;
-    const promise = new Promise((resolve, reject) => pending.set(resultId, { resolve, reject, name }));
-    backend.emitEvent('__juce__invoke', { name, params, resultId });
-    return promise;
-  };
+  backend.getNativeFunction = name => name !== 'getParameterState' ? call(name)
+    : (...params) => call(name)(...params).then(state => { acknowledgeState(state); return state; });
   backend.addEventListener('parameterStateChanged', acknowledgeState);
 })();
 )JS";
@@ -557,9 +549,9 @@ InstrumentHostWebBridge::~InstrumentHostWebBridge()
             instrumentConnection->instanceId, instrumentConnection->attachmentId);
 }
 
-const char* InstrumentHostWebBridge::bootstrapScript() noexcept
+juce::String InstrumentHostWebBridge::bootstrapScript()
 {
-    return nativeFunctionBootstrap;
+    return juce::String (dandrum::web::nativeFunctionBootstrap) + parameterStateAcknowledgement;
 }
 
 std::array<InstrumentHostWebBridge::NativeFunctionEntry, 38>

@@ -480,7 +480,7 @@ patterns:
       knobs: { 1: 110 }
 ```
 
-The pad screen is a React page (`web/groovebox`) that talks to the groovebox only through two JSON messages, so a screen made with something else can do the same: see [the screen messages](web/groovebox/README.md).
+The pad screen is a React page (`web/groovebox`) that talks to the groovebox only through the named calls Trigger's screens make to their host, so a screen made with something else can do the same: see [the screen contract](web/groovebox/README.md).
 
 Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. The project also remembers the selected track and pattern and the metronome. Comments in a file written by hand are lost when the app saves it. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
 

@@ -4,7 +4,7 @@ The drum pads of Dandrum Groovebox: a React page shown in the app's `Pads` windo
 
 ```bash
 npm ci
-npm test          # the pad rules, the messages and the built page, without a browser
+npm test          # the pad rules, the engine side, the contract and the built page, without a browser
 npm run dev       # a silent preview in a browser, also `./demo groovebox-pads`
 npm run build     # writes dist/, which is checked in and built into the app
 ```
@@ -12,26 +12,42 @@ npm run build     # writes dist/, which is checked in and built into the app
 After changing the page, run `npm run build` and commit `dist/` with it: the app and the page test use `dist/`.
 `ctest` runs these tests without `npm ci` here, taking jsdom from `web/sampler`, which the build already needs.
 
-## The screen messages
+## The screen contract
 
-A screen sees and commands the groovebox only through these messages. Each is JSON text. Nothing here is particular
-to React: any page shown by the groovebox can use them. `src/groovebox/GrooveboxScreen.h` is the groovebox's side and
-checks every message; `src/pads.mjs` and `src/host.mjs` are this page's side.
+A screen sees and commands the groovebox only through named calls, each answered, and one named event. They are the
+calls Trigger's screens make to a JUCE host, so one page-side contract serves both. Nothing here is particular to
+React. `src/groovebox/GrooveboxScreen.h` is the groovebox's side and checks every call; `src/engine/` is this page's.
 
-| Name | Direction | Text |
-| --- | --- | --- |
-| `grooveboxReady` | screen to groovebox | empty; asks for the state |
-| `grooveboxState` | groovebox to screen | `{"groovebox":1,"track":1,"playing":false,"recording":false}` |
-| `grooveboxNote` | screen to groovebox | `{"note":36,"velocity":100,"on":true}` |
+| Name | Kind | Arguments or value | Answer |
+| --- | --- | --- | --- |
+| `noteOn` | call | `note` 0 to 127, `velocity` above 0 and up to 1 | nothing |
+| `noteOff` | call | `note` | nothing |
+| `noteHeartbeat` | call | none | nothing |
+| `getGrooveboxState` | call | none | the state |
+| `grooveboxStateChanged` | event | the state | |
 
-- `groovebox` is the version of the messages. A screen ignores a state with a version it does not know.
-- `track` is the selected track, counted from 1. The state is sent when it changes and when the screen says it is ready.
+- The state is `{"groovebox":1,"track":1,"playing":false,"recording":false}`. `groovebox` is the version; a screen
+  ignores a state with a version it does not know. `track` is the selected track, counted from 1. A screen calls for
+  the state when it loads and is sent the event whenever it changes.
 - A note plays on the selected track, as a key of the on-screen keyboard does, so it is heard and can be recorded.
-  `note` is 0 to 127. `velocity` is 1 to 127 for a start. For an end it is not looked at and may be left out.
-- The groovebox ignores a message it cannot read or whose values are out of range.
+- A refused call is answered with a string saying what was wrong, and nothing sounds. A third argument to `noteOn`
+  is refused: Trigger's hosts take a generation there, and the groovebox has none.
+- The groovebox ends every note a screen holds when it has heard no note call and no heartbeat from it for 2 seconds,
+  and when the screen closes. A screen holding a note sends `noteHeartbeat` each second.
 
-In the page the messages travel as events of `window.__JUCE__.backend`: `addEventListener(name, listener)` to receive
-and `emitEvent(name, text)` to send.
+A page finds its host with `selectNativeTransport` from `web/trigger/engine/native-transport.mjs`: `window.__DANDRUM__`
+(the host without JUCE), else `window.__JUCE__.backend`, else none, which is the silent preview. Either gives a
+`backend` with `getNativeFunction(name)(...args)`, a promise of the answer, and `addEventListener(event, listener)`.
+In the app the groovebox adds `getNativeFunction` with the script in `src/juce-web/NativeFunctionBootstrap.h`, which the
+plugins use too. Notes go out through `createNoteAudition` from `web/tb303/src/note-audition.mjs`, as Trigger's do.
+
+## The page
+
+- `src/engine/`: the contract's names, the host selection, the engine that speaks to a host, and a silent one of the
+  same shape for the browser preview.
+- `src/components/`: React. A component receives values and callbacks and never imports from `engine/`;
+  `tests/components.test.mjs` fails if one does.
+- `src/main.tsx` joins the two. `src/pads.mjs` holds the pad rules.
 
 Which notes the pads play, the banks, the loudness of a hit and the computer keys are this page's own business, in
 `src/pads.mjs`. Keys are told apart by position (`KeyboardEvent.code`), so the letters on the pads are those of a US

@@ -1,5 +1,5 @@
 // The pad screen's rules, free of React and of the browser so that they can be tested alone.
-// The groovebox knows none of this: it only receives note messages (see README.md).
+// The groovebox knows none of this: it only receives note calls (see README.md).
 
 export const PAD_COUNT = 16;
 export const PADS_PER_ROW = 4;
@@ -11,13 +11,6 @@ export const QUIETEST = 1;
 export const LOUDEST = 127;
 /** Used by the computer keys, which cannot say how hard they were hit. */
 export const KEY_VELOCITY = 100;
-/** The `groovebox` number of a state message this screen understands. */
-export const MESSAGE_VERSION = 1;
-/** The event names shared with `GrooveboxScreen.h`. */
-export const STATE_EVENT = 'grooveboxState';
-export const NOTE_EVENT = 'grooveboxNote';
-export const READY_EVENT = 'grooveboxReady';
-
 /** Top row first, as on a keyboard; the bottom row holds the lowest pads. */
 const KEY_ROWS = ['1234', 'qwer', 'asdf', 'zxcv'];
 
@@ -77,40 +70,25 @@ function keyForPad(pad) {
   return KEY_ROWS[KEY_ROWS.length - 1 - Math.floor(pad / PADS_PER_ROW)][pad % PADS_PER_ROW];
 }
 
-export function noteMessage(note, velocity, on) {
-  return JSON.stringify({ note, velocity, on });
-}
-
-/** The groovebox's state, or null for anything this screen does not understand. */
-export function readState(text) {
-  let message;
-  try { message = JSON.parse(text); } catch { return null; }
-  if (message === null || typeof message !== 'object' || message.groovebox !== MESSAGE_VERSION) return null;
-  const { track, playing, recording } = message;
-  if (!Number.isInteger(track) || track < 1 || typeof playing !== 'boolean' || typeof recording !== 'boolean')
-    return null;
-  return { track, playing, recording };
-}
-
 /**
  * Tracks which source (a key, a pointer) holds which note, so that a repeating key plays once,
  * a note lasts until its last holder lets go, and everything can be released at once.
  */
-export function createHeldNotes(send) {
+export function createHeldNotes({ noteOn, noteOff }) {
   const bySource = new Map();
   const holders = (note) => [...bySource.values()].filter((held) => held === note).length;
   const release = (source) => {
     if (!bySource.has(source)) return;
     const note = bySource.get(source);
     bySource.delete(source);
-    if (holders(note) === 0) send(noteMessage(note, 0, false));
+    if (holders(note) === 0) noteOff(note);
   };
   return {
     press(source, note, velocity) {
       if (bySource.has(source)) return;
       const sounding = holders(note) > 0;
       bySource.set(source, note);
-      if (!sounding) send(noteMessage(note, velocity, true));
+      if (!sounding) noteOn(note, velocity);
     },
     release,
     releaseAll() { for (const source of [...bySource.keys()]) release(source); },

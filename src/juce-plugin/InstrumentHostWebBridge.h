@@ -18,7 +18,8 @@ public:
     explicit InstrumentHostWebBridge (DandrumAudioProcessor& processorToUse);
     ~InstrumentHostWebBridge();
 
-    static const char* bootstrapScript() noexcept;
+    /// The shared call script with this bridge's parameter-state acknowledgement.
+    static juce::String bootstrapScript();
     std::array<NativeFunctionEntry, 38> nativeFunctions();
     juce::WebBrowserComponent::Options addNativeFunctions (
         juce::WebBrowserComponent::Options options);

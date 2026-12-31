@@ -10,5 +10,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["src/main.tsx", "src/*.mjs"]
+  "include": ["src/**/*.tsx", "src/**/*.mjs"]
 }

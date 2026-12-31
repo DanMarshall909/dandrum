@@ -2,9 +2,29 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const source = fs.readFileSync(new URL('../../src/juce-plugin/InstrumentHostWebBridge.cpp', import.meta.url), 'utf8');
-const bootstrap = source.match(/R"JS\(([\s\S]*?)\)JS"/)?.[1];
-assert.ok(bootstrap, 'native function bootstrap was not embedded in the host bridge');
+// The page-side script is the shared call script followed by the plugin bridge's addition,
+// in the order `InstrumentHostWebBridge::bootstrapScript` joins them.
+const embedded = (path, what) => {
+  const script = fs.readFileSync(new URL(path, import.meta.url), 'utf8').match(/R"JS\(([\s\S]*?)\)JS"/)?.[1];
+  assert.ok(script, `${what} was not embedded in ${path}`);
+  return script;
+};
+const shared = embedded('../../src/juce-web/NativeFunctionBootstrap.h', 'the shared call script');
+const bootstrap = shared
+  + embedded('../../src/juce-plugin/InstrumentHostWebBridge.cpp', 'the parameter-state acknowledgement');
+
+// Alone, the shared script answers calls and acknowledges nothing: other hosts use it as it is.
+{
+  const heard = {}, sent = [];
+  const plain = {addEventListener: (name, callback) => { heard[name] = callback; }, emitEvent: (name, payload) => sent.push([name, payload])};
+  vm.runInNewContext(shared, {window: {__JUCE__: {backend: plain}}}, {filename:'dandrum-shared-call-script.js'});
+  const answer = plain.getNativeFunction('getGrooveboxState')();
+  assert.deepEqual([sent[0][0], sent[0][1].name, sent[0][1].resultId], ['__juce__invoke', 'getGrooveboxState', 0]);
+  heard.__juce__complete({promiseId: 0, result: {track: 2}});
+  assert.deepEqual(await answer, {track: 2});
+  assert.equal(heard.parameterStateChanged, undefined, 'the shared script should know nothing of parameter states');
+  assert.equal(sent.length, 1);
+}
 
 const listeners = {};
 const emitted = [];

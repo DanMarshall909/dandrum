@@ -621,12 +621,26 @@ struct HeardKeys final : juce::MidiKeyboardState::Listener
     }
 };
 
+/// The arguments of a call, as the browser hands them over.
+juce::Array<juce::var> args (std::initializer_list<juce::var> values)
+{
+    return juce::Array<juce::var> (values.begin(), static_cast<int> (values.size()));
+}
+
+std::vector<int> endedNotes (const juce::MidiBuffer& midi)
+{
+    std::vector<int> ended;
+    for (const auto item : midi)
+        if (item.getMessage().isNoteOff())
+            ended.push_back (item.getMessage().getNoteNumber());
+    return ended;
+}
+
 void screenIsToldTheState()
 {
     Rig rig;
-    const auto read = [&rig] { return juce::JSON::parse (screen::stateMessage (rig.engine.view())); };
-    auto state = read();
-    expect (static_cast<int> (state[screen::versionKey]) == screen::version, "the message should say its version");
+    auto state = screen::state (rig.engine.view());
+    expect (static_cast<int> (state[screen::versionKey]) == screen::version, "the state should say its version");
     expect (static_cast<int> (state[screen::trackKey]) == 1, "tracks should count from 1");
     expect (state[screen::playingKey].isBool() && ! static_cast<bool> (state[screen::playingKey]),
             "a stopped groovebox should say so");
@@ -634,12 +648,10 @@ void screenIsToldTheState()
     rig.engine.command (Op::selectTrack, 2);
     rig.engine.command (Op::toggleRecord);
     rig.engine.command (Op::play);
-    state = read();
-    expect (static_cast<int> (state[screen::trackKey]) == 3, "the selected track should be named");
+    state = screen::state (rig.engine.view());
+    expect (static_cast<int> (state[screen::trackKey]) == 3, "a screen that asks should be told the selected track");
     expect (static_cast<bool> (state[screen::playingKey]) && static_cast<bool> (state[screen::recordingKey]),
             "playing and recording should be reported");
-    expect (screen::stateMessage (rig.engine.view()) == screen::stateMessage (rig.engine.view()),
-            "the same state should give the same text, so that changes can be told apart");
 }
 
 void screenHearsOfChanges()
@@ -647,65 +659,86 @@ void screenHearsOfChanges()
     Rig rig;
     screen::StateFeed feed;
     const auto first = feed.next (rig.engine.view());
-    expect (first.has_value() && *first == screen::stateMessage (rig.engine.view()), "a new screen should be told the state");
+    expect (first.has_value() && static_cast<int> ((*first)[screen::trackKey]) == 1, "a new screen should be told the state");
     expect (! feed.next (rig.engine.view()).has_value(), "an unchanged state should not be sent again");
     rig.engine.command (Op::selectTrack, 4);
     const auto changed = feed.next (rig.engine.view());
-    expect (changed.has_value() && static_cast<int> (juce::JSON::parse (*changed)[screen::trackKey]) == 5,
+    expect (changed.has_value() && static_cast<int> ((*changed)[screen::trackKey]) == 5,
             "selecting another track should send a state naming it");
     rig.engine.command (Op::setTempo, 0, 90.0);
     expect (! feed.next (rig.engine.view()).has_value(), "a change the screen is not told about should send nothing");
-    feed.resend();
-    expect (feed.next (rig.engine.view()).has_value(), "a screen that asks should be told again");
 }
 
-void screenNotesAreChecked()
+void screenCallsAreChecked()
 {
-    const auto note = screen::readNote (R"({"note":36,"velocity":100,"on":true})");
-    expect (note.has_value() && note->key == 36 && note->velocity == 100 && note->on, "a note should be read");
-    for (const auto* end : { R"({"note":36,"velocity":0,"on":false})", R"({"note":36,"on":false})",
-                             R"({"note":36,"velocity":900,"on":false})", R"({"note":36,"velocity":"soft","on":false})" })
-    {
-        const auto read = screen::readNote (end);
-        expect (read.has_value() && read->key == 36 && ! read->on,
-                juce::String ("a note's end needs no velocity, and any it has is ignored: ") + end);
-    }
-    expect (! screen::readNote (R"({"note":200,"on":false})").has_value(), "an end still needs a key in range");
-    for (const auto* nonsense : { "not json", "null", "[]", R"({"note":200,"velocity":100,"on":true})",
-                                  R"({"note":-1,"velocity":100,"on":true})", R"({"note":36,"velocity":0,"on":true})",
-                                  R"({"note":36,"velocity":128,"on":true})", R"({"note":36.5,"velocity":100,"on":true})",
-                                  R"({"note":"36","velocity":100,"on":true})", R"({"note":36,"velocity":100})",
-                                  R"({"note":36,"velocity":100,"on":1})", R"({"velocity":100,"on":true})" })
-        expect (! screen::readNote (nonsense).has_value(), juce::String ("should be refused: ") + nonsense);
-
     HeardKeys heard;
-    expect (! screen::receive ("not json", heard.keys), "nonsense should be reported as refused");
-    expect (! screen::receive (R"({"note":200,"velocity":100,"on":true})", heard.keys), "key 200 should be refused");
-    expect (heard.midi.isEmpty(), "nothing should sound for a message that makes no sense");
+    screen::NoteSession session (heard.keys);
+    for (const auto& wrong : { args ({}), args ({36}), args ({200, 0.8}), args ({-1, 0.8}), args ({36.5, 0.8}),
+                               args ({"36", 0.8}), args ({36, 0.0}), args ({36, 1.5}), args ({36, -0.2}),
+                               args ({36, "loud"}), args ({36, 0.8, 7}) })
+    {
+        const auto answer = session.noteOn (wrong, 0.0);
+        expect (answer.isString() && answer.toString().isNotEmpty(),
+                "a wrong noteOn should be answered with what was wrong: " + juce::JSON::toString (juce::var (wrong), true));
+    }
+    for (const auto& wrong : { args ({}), args ({200}), args ({36.5}), args ({"36"}), args ({36, 7}) })
+        expect (session.noteOff (wrong, 0.0).isString(),
+                "a wrong noteOff should be answered with what was wrong: " + juce::JSON::toString (juce::var (wrong), true));
+    expect (heard.midi.isEmpty(), "nothing should sound for a call that makes no sense");
+
+    expect (session.noteOn (args ({ 36, 0.5 }), 0.0).isVoid(), "a taken call should be answered with nothing, as Trigger's host does");
+    expect (session.noteOff (args ({ 36 }), 0.0).isVoid(), "and so should its end");
+    expect (session.noteOff (args ({ 36 }), 0.0).isVoid(), "ending a note twice should not be an error");
+    expect (heard.midi.getNumEvents() == 2, "one note should have started and ended once");
+    const auto started = (*heard.midi.begin()).getMessage();
+    expect (started.isNoteOn() && started.getNoteNumber() == 36 && started.getChannel() == screen::keyboardChannel
+                && started.getVelocity() == 64,
+            "velocity 0.5 on the on-screen keyboard's channel should be MIDI velocity 64, got "
+                + juce::String (started.getVelocity()));
+}
+
+void quietScreensNotesEnd()
+{
+    HeardKeys heard;
+    screen::NoteSession session (heard.keys);
+    session.noteOn (args ({ 36, 0.8 }), 0.0);
+    session.noteOn (args ({ 42, 0.8 }), 500.0);
+    expect (! session.expire (500.0 + screen::noteLeaseMilliseconds - 1.0), "a screen heard from lately should keep its notes");
+    expect (session.heartbeat (args ({}), 2400.0).isVoid(), "a heartbeat should be answered");
+    expect (! session.expire (4300.0), "a heartbeat should keep the notes for another lease");
+    heard.midi.clear();
+    expect (session.expire (2400.0 + screen::noteLeaseMilliseconds), "a quiet screen's notes should end");
+    expect (endedNotes (heard.midi) == std::vector<int> { 36, 42 }, "both held notes should end");
+    heard.midi.clear();
+    expect (! session.expire (99999.0) && heard.midi.isEmpty(), "and they should end once");
+    session.heartbeat (args ({}), 100000.0);
+    expect (! session.expire (200000.0), "a heartbeat with no note held should leave nothing to end");
 }
 
 void closingAScreenEndsItsNotes()
 {
     HeardKeys heard;
-    screen::receive (R"({"note":36,"velocity":100,"on":true})", heard.keys);
-    screen::receive (R"({"note":42,"velocity":100,"on":true})", heard.keys);
-    heard.midi.clear();
-    screen::releaseAll (heard.keys);
-    std::vector<int> ended;
-    for (const auto item : heard.midi)
-        if (item.getMessage().isNoteOff())
-            ended.push_back (item.getMessage().getNoteNumber());
-    expect (ended == std::vector<int> { 36, 42 }, "every note a screen holds should end when it closes");
-    heard.midi.clear();
-    screen::releaseAll (heard.keys);
-    expect (heard.midi.isEmpty(), "and nothing more should be sent once they have");
+    heard.keys.noteOn (screen::keyboardChannel, 60, 0.8f); // a key of the on-screen keyboard
+    {
+        screen::NoteSession session (heard.keys);
+        session.noteOn (args ({ 36, 0.8 }), 0.0);
+        session.noteOn (args ({ 42, 0.8 }), 0.0);
+        heard.midi.clear();
+        session.releaseAll();
+        expect (endedNotes (heard.midi) == std::vector<int> { 36, 42 }, "every note a screen holds should end when it closes");
+        heard.midi.clear();
+        session.noteOn (args ({ 38, 0.8 }), 0.0);
+    }
+    expect (endedNotes (heard.midi) == std::vector<int> { 38 }, "a screen that goes away should end what it held");
+    expect (heard.keys.isNoteOn (screen::keyboardChannel, 60), "a note the screen does not hold should still sound");
 }
 
 void padsArePlayedAndRecorded()
 {
     HeardKeys heard;
-    expect (screen::receive (R"({"note":36,"velocity":127,"on":true})", heard.keys), "the hit should be taken");
-    expect (screen::receive (R"({"note":36,"velocity":0,"on":false})", heard.keys), "the release should be taken");
+    screen::NoteSession session (heard.keys);
+    expect (session.noteOn (args ({ 36, 1.0 }), 0.0).isVoid(), "the hit should be taken");
+    expect (session.noteOff (args ({ 36 }), 0.0).isVoid(), "the release should be taken");
     expect (heard.midi.getNumEvents() == 2, "a pad should start and end one note");
 
     Rig rig;
@@ -910,7 +943,8 @@ int main (int argc, char** argv)
     run ("the audio callback allocates nothing", processAllocatesNothing);
     run ("a screen is told the state", screenIsToldTheState);
     run ("a screen hears of changes", screenHearsOfChanges);
-    run ("notes from a screen are checked", screenNotesAreChecked);
+    run ("calls from a screen are checked", screenCallsAreChecked);
+    run ("a quiet screen's notes end", quietScreensNotesEnd);
     run ("closing a screen ends its notes", closingAScreenEndsItsNotes);
     run ("pads are played and recorded", padsArePlayedAndRecorded);
     run ("programs a beat on the panel", programsABeat);
