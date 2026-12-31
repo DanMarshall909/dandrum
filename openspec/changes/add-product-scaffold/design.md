@@ -1,0 +1,214 @@
+# Design
+
+## Context
+
+See `proposal.md` for the motivation. What exists today, and shapes the approach:
+
+- A plugin is declared with `juce_add_plugin` in the root `CMakeLists.txt` and configured by a function such as
+  `dandrum_configure_patch_player` (`cmake/PatchPlayerTargets.cmake`). The Patch Player processor already plays any
+  patch, exposes 32 automatable knobs bound by port name, and saves its state.
+- A page reaches the host through JUCE native functions. The page-side call script is
+  `src/juce-web/NativeFunctionBootstrap.h`, the page finds the host with `web/trigger/engine/native-transport.mjs`, and
+  a held note is kept by a 2 s lease (`src/juce-web/ScreenNotes.h`). The groovebox pad screen is the smallest user
+  (`cmake/GrooveboxTargets.cmake:37-56`, `src/groovebox/GrooveboxScreen.h`, `web/groovebox`).
+- Adding one call today means hand edits in up to eight places per host: the page's engine, its silent engine, a C++
+  method and its registration, a C header, a Rust `extern "C"` function, a README table and a name test. Trigger's
+  call names are not checked for equality across JavaScript, C++ and Rust, and no C header is checked against its Rust
+  side.
+- There are three wire forms: JUCE native functions with positional arguments, the JUCE-free CLAP editor's versioned
+  envelopes with error codes (`src/trigger-host/src/protocol.rs`), and Trigger v2's named parameters
+  (`protocol_v3.rs`). No file is a complete source of truth for any of them.
+- `scripts/generate-sampler-commands.mjs` is the house pattern for generation: one JSON file in, files for two
+  languages out, and a `--check` mode run by CTest.
+- Built page files are checked in (`web/groovebox/dist`) and CMake does not run the page build. Nothing fails when
+  they are stale.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- A product is data: a patch, a page, a binding declaration, an optional Rust core and a short declaration.
+- One call or event is added by editing the declaration and writing its Rust implementation, and nothing else.
+- A mistake in a template or a binding is caught by a normal `ctest` run, with a message that names the broken rule.
+
+**Non-Goals:**
+
+- Moving the Patch Player, the groovebox, Trigger or their pages onto the build function or the binding generator.
+- Generating bindings for the JUCE-free CLAP editor path or for Trigger v2. The declaration is shaped so that an
+  emitter for them can be added later.
+- A sequencer inside a scaffolded app. The groovebox's sequencing lives in `src/groovebox-core` and
+  `src/groovebox/GrooveboxEngine.cpp` and is not packaged for a second app; that is a separate change.
+- Removing or renaming a product by command, and products outside this repository.
+- New engine modules, plugin formats or page technologies. The starter page is React because the owner asked for the
+  React wiring; the contract underneath stays plain calls and events, as `docs/vision.md` requires.
+
+## Decisions
+
+### 1. Products live in `products/<name>/`, one folder each, split into hand-owned and generated files
+
+```
+products/<name>/
+  product.json        hand-owned: title, kind, plugin code, patch, screen, core
+  patch.yaml          hand-owned: the sound
+  bindings.json       hand-owned: the product's own calls and events (may list none)
+  screen/src/         hand-owned: the React page and its tests
+  core/src/           hand-owned: the Rust implementation, present for `app` and with --core
+  README.md           hand-owned
+  CMakeLists.txt      generated: one call to dandrum_add_product(...)
+  generated/          generated: bindings for the page, the host and Rust
+  screen/             generated around src/: entry page, build configuration, product details
+  screen/dist/        built: checked by the stale-page guard
+```
+
+`products/CMakeLists.txt` lists the product folders between marker comments and is the only build file the scaffold
+edits. Pages for products live inside the product, not in `web/`, so a product is one folder plus registration lines.
+
+*Alternative considered:* follow today's layout (`src/<name>`, `web/<name>`, a block in the root `CMakeLists.txt`). It
+spreads a product over four places and makes the root file, already 1,304 lines, the thing every scaffold edits.
+
+### 2. One build function, `dandrum_add_product`, in `cmake/DandrumProduct.cmake`
+
+```cmake
+dandrum_add_product(NAME bright-keys KIND instrument TITLE "Bright Keys"
+    PLUGIN_CODE Dbrk PATCH patch.yaml SCREEN screen BINDINGS bindings.json)
+```
+
+- `instrument` and `effect` call `juce_add_plugin` (VST3, AU, Standalone) and reuse the Patch Player processor with the
+  product's patch embedded as binary data and no file chooser. The 32 knobs, state saving and realtime rules are the
+  Patch Player's, already specified and tested.
+- `app` calls `juce_add_gui_app` with a Dandrum-owned main that opens the devices, runs the same processor and shows
+  the page as its window.
+- With a `SCREEN`, the editor is a WebView showing the embedded `screen/dist`. Without one, or without browser
+  support, it is the Patch Player's generic editor.
+- One shared C++ file serves embedded page files with their MIME types, replacing the per-host copies in
+  `GrooveboxPadsWindow.cpp` and `PluginEditor.cpp` for products only.
+
+*Alternative considered:* generate C++ per product. Rejected by the owner's choice of a thin project, and because
+each copy would show plugin-format code and age separately.
+
+### 3. The scaffold is a Python script with templates beside it
+
+`./scaffold` at the root, like `./demo`, calling `scripts/scaffold.py` with templates in `scripts/scaffold-templates/`.
+Python matches `scripts/demo_launcher.py`, which owns `scripts/demos.json`. Templates use plain `{{name}}`
+substitution only: no logic in templates, so a template is readable as the file it becomes.
+
+The script writes the product into a temporary folder, validates it, moves it into place, and edits the shared files
+(`products/CMakeLists.txt`, `scripts/demos.json`, `README.md`) last, each between marker comments. On any failure it
+removes what it added. It never runs a build or `npm install`; the page's built files come from the template, whose
+only product-specific text is read from a small generated `product.js`, so one prebuilt page serves every new
+product.
+
+The plugin code is derived from the name and checked against every code in the build; a collision is a refusal that
+asks for `--plugin-code`.
+
+### 4. Three reference products guard the templates
+
+`products/starter-instrument`, `starter-effect` and `starter-app` are scaffolded, checked in, built and tested with
+everything else. A CTest check scaffolds each again into a temporary folder and compares it byte for byte, hand-owned
+starter files included; `./scaffold check` (decision 8) covers the generated files of every other product. Templates
+are therefore always the source of products that build, play and pass.
+
+*Alternative considered:* build a freshly scaffolded product in a temporary tree during CTest. That is a second JUCE
+build on every run. *Cost of the choice:* three more plugin or app targets in the default build.
+
+### 5. Bindings: one JSON declaration, generated JavaScript, C++ and Rust
+
+`bindings.json` uses named parameters and error codes, taking Trigger v2's `protocol_v3.rs` as the model:
+
+```json
+{ "schemaVersion": 1,
+  "calls": [{ "name": "setSwing", "params": { "amount": { "type": "number", "min": 0, "max": 1 } },
+              "result": { "amount": { "type": "number", "min": 0, "max": 1 } } }],
+  "events": [{ "name": "swingChanged", "payload": { "amount": { "type": "number", "min": 0, "max": 1 } } }] }
+```
+
+`scripts/generate-screen-bindings.mjs` writes, into `generated/`:
+
+| File | Holds |
+|---|---|
+| `bindings.mjs` | the page client: one function per call, subscriptions per event, the same checks as the host |
+| `silent-bindings.mjs` | the stand-in for the browser preview and page tests |
+| `Bindings.h` | call and event names as constants, argument parsing and checking, registration with the WebView |
+| `bindings.rs` | a trait with one method per call, `extern "C"` functions that call it, and a `repr(C)` record per shape |
+| `bindings_abi.h` | the C declarations of those functions and records, with size assertions matching the Rust side |
+
+The wire stays the JUCE native-function form already in use; only its arguments become one named object. Types are
+boolean, integer, number and text. Text crosses the C boundary as pointer and length into a caller-owned buffer of the
+declared maximum, so no generated function allocates across the boundary. Events are a fixed-size queue filled by
+Rust and drained by the host's existing UI timer, as the groovebox's change feed is; nothing is called from the audio
+thread.
+
+Dandrum's own calls (notes, lease heartbeat, state, control values) are declared in
+`src/juce-web/screen-bindings.json` and generated the same way, with the host implementing them. A product's
+declaration adds to these and may not redefine them.
+
+*Alternatives considered:* typed Rust enums with serde that export TypeScript (`ts-rs`, `specta`). Better when no C++
+host is involved, and the likely emitter for the CLAP path later, but a product's host here is C++ and a new crate
+dependency would be needed. A TypeScript contract as the source: `web/trigger/engine/contract.ts` describes the UI
+adapter, not the wire, and nothing can generate C++ and Rust from it today.
+
+### 6. A stale-page guard by content hash
+
+A page build writes `dist/.source-hash`, the hash of the page's sources, lock file and build configuration. A CTest
+check recomputes it for every product page and for `web/groovebox`. Hashes, not file times, because Git does not
+keep times. This closes the gap recorded on issue #63.
+
+### 7. Skill and rules
+
+A `dandrum-new-product` skill covers running the scaffold, what to edit and what to check. `dandrum-instrument` keeps
+telling an agent working for a musician to leave the repository alone, and says that a product of the musician's own
+is a change to Dandrum, made by someone maintaining it. `AGENTS.md` gains the rule that a product is added with the
+scaffold and never by hand.
+
+### 8. Everything that should not change by hand is regenerated from the declarations
+
+The owner asked that the parts which should not be edited by hand be regeneratable. The rule is: a file is generated
+exactly when a person has no reason to edit it, and then `product.json` and `bindings.json` are its only inputs.
+
+- `./scaffold regenerate <name>` and `./scaffold regenerate --all` rewrite a product's generated files and its marked
+  registration lines in `products/CMakeLists.txt`, `scripts/demos.json` and `README.md`. This runs the binding
+  generator too, so there is one command to remember. `./scaffold check` does the same comparison without writing and
+  is the CTest entry; it replaces a separate check per generator.
+- Creating a product is writing its hand-owned starter files once and then running the same regeneration. There is
+  one code path for generated files, so a new product and a regenerated one cannot differ.
+- Every generated file begins with a line naming the command and its inputs, in the form
+  `scripts/generate-sampler-commands.mjs` uses. Regeneration overwrites a path only when the file there carries that
+  line or is absent; anything else is a refusal. A file format that cannot hold a comment, such as `package.json`,
+  is hand-owned.
+- Generated files stay checked in. A reader, a review and a build without Node all see them, and the check keeps
+  them honest.
+- A change to a template reaches every product with `./scaffold regenerate --all`. With the build function this
+  makes two routes for a Dandrum change to reach products, and neither needs a hand edit.
+- The name and the kind are a product's identity. Changing either is not regeneration and is refused with that
+  explanation.
+
+*Alternative considered:* generate at build time into the build folder and check nothing in. It removes the stale
+state entirely, but the pages are built outside CMake and need the generated client on disk, and the repository
+already checks in generated files with a `--check`.
+
+## Risks / Trade-offs
+
+- [Products inside the repository cut against "an agent builds without changing Dandrum"] → Recorded in the proposal
+  as the owner's choice. A product is one folder plus marked registration lines, so moving products outside later
+  changes where the folder is, not what is in it.
+- [Three reference products lengthen the default build] → They share the Patch Player's objects through one static
+  library; measure the added build time in task 2.5 and report it before the group is closed.
+- [The Patch Player's 32 fixed knobs become every product's parameter list] → Accepted for the first version; it is
+  the host convention the Patch Player already follows, and parameter names come from the patch's ports.
+- [A C record that disagrees with its Rust side corrupts memory silently] → Both are generated from one declaration,
+  and the generated header asserts each record's size and field offsets against constants the Rust side exports.
+- [A second binding form beside Trigger's three] → The wire is the existing native-function form, not a new one.
+  Trigger is left alone here; migrating it is its own change once products have proved the generator.
+- [A prebuilt page in the templates can itself go stale] → The stale-page guard covers the template page too.
+- [A person edits a generated file and loses the edit on regeneration] → The first line says not to, the check
+  fails on the next `ctest`, and the fix it prints is the regenerate command. A need to edit a generated file is a
+  sign that the declaration is missing a field.
+- [The scaffold edits `README.md` and `scripts/demos.json`] → Only between marker comments, with a check that the
+  markers are present before anything is written.
+
+## Open Questions
+
+- Whether `app` should later gain the groovebox's sequencer as a block. It does not change this plan: it needs the
+  sequencer packaged first.
+- Which of AU and CLAP a product builds beyond VST3 and Standalone on each platform. The build function takes the
+  format list from one place, so this is a one-line change.

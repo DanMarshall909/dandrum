@@ -1,0 +1,154 @@
+# Spec Delta
+
+## Purpose
+
+Create a new instrument, effect or app product inside the Dandrum repository from a name and a kind, so that it builds,
+launches and passes its checks before anyone edits it by hand.
+
+## ADDED Requirements
+
+### Requirement: Scaffolding a product
+The repository SHALL provide a command that creates a product from a kind and a name. The kinds SHALL be `instrument`,
+`effect` and `app`. The command SHALL print every file it created and every file it changed, and the one command that
+launches the product.
+
+#### Scenario: A new instrument
+- **WHEN** the command is run with kind `instrument` and a name that is not in use
+- **THEN** a folder for that product exists holding a patch, a screen page, a product declaration and a README
+- **AND** the output lists each created and changed file and the `./demo` command for the product
+
+#### Scenario: Listing without writing
+- **WHEN** the command is run with the dry-run option
+- **THEN** it prints the files it would create and change
+- **AND** no file in the repository is created or changed
+
+### Requirement: Refusing a product it cannot create safely
+The command SHALL refuse, and change nothing, when the name is not lower-case words joined by hyphens, when a product,
+build target, demo or plugin code of that name already exists, or when the kind is unknown. The refusal SHALL say which
+rule was broken and what to pass instead.
+
+#### Scenario: A name already in use
+- **WHEN** the command is run with the name of an existing product or demo
+- **THEN** it exits with a failure that names the existing product
+- **AND** no file is created or changed
+
+#### Scenario: A name that is not a domain-style identifier
+- **WHEN** the command is run with a name containing upper-case letters, spaces or underscores
+- **THEN** it exits with a failure that states the allowed form
+- **AND** no file is created or changed
+
+#### Scenario: A failure part of the way through
+- **WHEN** the command fails after it has started writing
+- **THEN** the product folder and every registration it had added are removed
+- **AND** the repository is as it was before the command ran
+
+### Requirement: A product holds no host code
+A scaffolded product SHALL consist of a patch, an optional screen page, an optional binding declaration, an optional
+Rust core and a product declaration. It SHALL NOT contain plugin-format, window, audio-device or MIDI-device code.
+Those SHALL come from Dandrum through the product declaration.
+
+#### Scenario: What a generated instrument contains
+- **WHEN** an instrument is scaffolded
+- **THEN** its folder contains no hand-owned C++ source and no reference to a plugin format
+- **AND** its product declaration names its title, its kind, its plugin code, its patch and its screen
+
+#### Scenario: Dandrum changes underneath a product
+- **WHEN** Dandrum's plugin or window code changes and the repository is rebuilt
+- **THEN** every scaffolded product is built with the changed code without regenerating it
+
+### Requirement: Generated parts are regenerated, not edited
+Each file of a product SHALL be either hand-owned or generated. A generated file SHALL say so in its first lines and
+SHALL be reproducible from the product's declarations alone. The command SHALL regenerate the generated files of one
+product or of all products, including the product's registrations, and SHALL NOT change a hand-owned file.
+
+#### Scenario: Changing a product's title
+- **WHEN** the title in a product's declaration is edited and the product is regenerated
+- **THEN** its build file, its page's product details, its demo entry and its README row show the new title
+- **AND** its patch, its page sources and its Rust implementation are unchanged
+
+#### Scenario: Dandrum changes what it generates
+- **WHEN** a template for a generated file changes and all products are regenerated
+- **THEN** every product's copy of that file matches the new template
+- **AND** no hand-owned file of any product is changed
+
+#### Scenario: A generated file is edited by hand
+- **WHEN** a generated file of a product differs from what its declarations generate
+- **THEN** the repository's checks fail, name the file, and state the command that regenerates it
+
+#### Scenario: Regenerating twice
+- **WHEN** a product is regenerated and then regenerated again
+- **THEN** the second run changes no file
+
+#### Scenario: A hand-owned file in the way
+- **WHEN** regeneration would write to a path that holds a file not marked as generated
+- **THEN** it refuses, names the file, and changes nothing
+
+### Requirement: An instrument or effect is a plugin of its own
+A scaffolded `instrument` SHALL build as an instrument plugin and a scaffolded `effect` as an audio effect plugin, each
+with a standalone form. Each SHALL appear to a host under the product's own title and plugin code, take its sound from
+the product's patch, and save and restore its control values with the host's project.
+
+#### Scenario: The starter instrument makes sound
+- **WHEN** the scaffolded instrument is loaded in a host and sent a note
+- **THEN** its output matches the known rendered waveform of its starter patch
+
+#### Scenario: The starter effect changes sound
+- **WHEN** the scaffolded effect is loaded in a host and given a known input signal
+- **THEN** its output matches the known rendered waveform of its starter patch for that input
+
+#### Scenario: A product is told apart in a host
+- **WHEN** two scaffolded instruments are scanned by a host
+- **THEN** each is listed under its own title and neither replaces the other
+
+### Requirement: An app is a window of its own
+A scaffolded `app` SHALL build as a standalone program that opens the audio and MIDI devices, plays the product's
+patch, and shows the product's screen as its window. It SHALL start and stop without a host.
+
+#### Scenario: The starter app plays a note from its screen
+- **WHEN** the scaffolded app is running and its screen starts a note
+- **THEN** the app's patch sounds that note
+- **AND** the note ends when the screen ends it or stops answering
+
+### Requirement: A starter screen that plays
+A scaffolded product SHALL include a screen page that shows the product's title, plays a note through the product and
+shows whether the product is connected. The page SHALL also open in a browser without the product, where it SHALL be
+silent and say so.
+
+#### Scenario: Previewing the screen in a browser
+- **WHEN** the product's page is opened in a browser without the product
+- **THEN** the page loads, states that it is a silent preview, and its controls do not fail
+
+#### Scenario: A build without a browser
+- **WHEN** the repository is configured without browser support
+- **THEN** a scaffolded instrument or effect still builds and plays, with Dandrum's generic controls in place of its
+  screen
+
+### Requirement: A product is registered everywhere it must be
+The command SHALL register a product in the build, in the `./demo` catalog and in the README's demo list. The
+repository SHALL fail its checks when a product folder is not registered, or a registration names a product folder
+that does not exist.
+
+#### Scenario: Launching a new product
+- **WHEN** a product has been scaffolded and `./demo <name>` is run
+- **THEN** the launcher prepares and starts that product
+
+#### Scenario: A product folder that is not registered
+- **WHEN** a product folder exists that the build or the demo catalog does not name
+- **THEN** the inventory check fails and names the folder and the missing registration
+
+### Requirement: The templates cannot drift from tested products
+The repository SHALL keep one scaffolded reference product of each kind, built and tested with everything else.
+Scaffolding again under a reference product's name SHALL reproduce its files exactly, and the checks SHALL fail when
+it does not.
+
+#### Scenario: A template is edited without its reference product
+- **WHEN** a template changes and the reference product is not regenerated
+- **THEN** the template check fails and names the first file that differs
+
+### Requirement: A page's built files are current
+The repository SHALL fail its checks when the built files of a product's page, or of the groovebox page, were made
+from sources other than the ones present.
+
+#### Scenario: A page source changes without a build
+- **WHEN** a page's source file is changed and its built files are not rebuilt
+- **THEN** the check fails, names the page, and states the command that rebuilds it
