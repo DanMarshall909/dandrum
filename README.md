@@ -29,6 +29,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo filter                         # Filter effect product — high-pass, bell and low-pass from one patch, real Rust audio
 ./demo starter-instrument             # Starter instrument product — a sine wave with an envelope from one patch, real Rust audio
 ./demo starter-effect                 # Starter effect product — a level control from one patch, real Rust audio
+./demo starter-app                    # Starter app product — a sine wave with an envelope in a window of its own, real Rust audio
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -526,11 +527,13 @@ Both starter patches have `bass` and `dirt` knobs that adjust the inside of thei
 
 ## Products
 
-A product is a plugin of its own built from a patch. It has a title and a plugin code of its own in a host, and holds
-no plugin, window or audio-device code: the processor, the editor and the saved state are the Patch Player's.
+A product is a plugin or an app of its own built from a patch. An `instrument` or an `effect` is a plugin with a title
+and a plugin code of its own in a host; an `app` is a program of its own that opens the audio and MIDI devices and
+shows its page as its window. A product holds no plugin, window, main or audio-device code: the processor, the
+editor and the saved state are the Patch Player's, and an app's main is `src/product-app`.
 
 ```bash
-./scaffold new instrument bright-keys     # or: ./scaffold new effect warm-tape
+./scaffold new instrument bright-keys     # or: ./scaffold new effect warm-tape, ./scaffold new app solo-box
 ./demo bright-keys
 ctest --test-dir build -R 'product'
 ```
@@ -542,7 +545,8 @@ a name or plugin code already in use, and a failure part of the way through leav
 - The name is lower-case words joined by hyphens, such as `bright-keys`.
 - The title is what a host shows. It holds letters, digits, spaces, `.` and `-`, and starts and ends with a letter or
   digit, because it is also a file name and part of the build.
-- The plugin code is four letters or digits starting with an upper-case letter, unlike every other plugin's.
+- The plugin code is four letters or digits starting with an upper-case letter, unlike every other plugin's. An app
+  has none.
 - The description is one line without a double quote.
 - The patch is a file in the product's own folder, named with letters, digits, `.`, `_` and `-`.
 
@@ -550,7 +554,9 @@ a name or plugin code already in use, and a failure part of the way through leav
 |---|---|---|
 | `product.json` | you | The name, kind, title, description, plugin code and patch file. |
 | `patch.yaml` | you | The sound. Each control input is a knob in the plugin and a parameter in a host. |
-| `tests/HostTest.cpp` | you | Loads the built VST3 as a host does. It is the check `product-<name>-vst3`. |
+| `tests/HostTest.cpp` | you | A plugin's test: loads the built VST3 as a host does. It is the check `product-<name>-vst3`. |
+| `tests/AppTest.cpp` | you | An app's test: starts the app on a test device, plays a note from its screen and from a MIDI port, and stops it. It is the check `product-<name>-app`. |
+| `core/` | you | The product's own Rust, which answers the calls of `bindings.json`. An app starts with one. Its tests are the check `product-<name>-core`. |
 | `README.md` | you | What the product is. |
 | `bindings.json` | you | The calls and events of your own that the product's screen has. A new product has none. |
 | `product.cmake` | `./scaffold` | Generated from `product.json`. |
@@ -570,6 +576,26 @@ Every screen also has Dandrum's own calls, declared in `src/juce-web/screen-bind
 redefine them. Generating the bindings needs Node.js. `docs/screen-bindings.md` is the reference for the
 declaration, the generated files and the Rust side.
 
+`./scaffold add` adds to a product by changing its declarations and generating again. It creates a hand-owned file
+where there is none and never edits one that exists.
+
+```bash
+./scaffold add call bright-keys setSwing amount:number:0..1 --returns amount:number:0..1
+./scaffold add event bright-keys swingChanged amount:number:0..1
+./scaffold add control bright-keys level     # a control input of the patch, drawn on the page
+./scaffold add screen bright-keys            # for a product created with --no-screen
+./scaffold add core bright-keys              # the product's own Rust
+```
+
+- A value is `name:boolean`, `name:integer:MIN..MAX`, `name:number:MIN..MAX` or `name:text:MAXLENGTH`.
+- A call is answered, and an event raised, in the product's Rust, so the first of either gives the product its
+  `core/`. Each new call has a file `core/src/calls/<call>.rs` holding the function to write and a test that fails
+  until it is written; the product builds meanwhile, and the check `product-<name>-core` is red.
+- `controls` in `product.json` lists the patch's control inputs that the page draws. A host is given every control
+  input of the patch as a parameter whether it is listed or not.
+- A name already used, a port the patch does not have (the refusal lists those it has) and a malformed value are
+  refused, and nothing is changed.
+
 The product's lines in `products/products.cmake`, `scripts/demos.json` and the demo list above are generated too.
 After changing `product.json` or `bindings.json`, run `./scaffold regenerate <name>` (or `--all`). It rewrites the
 generated files only, records the scaffold version in `product.json`, and gives a product made by an older scaffold
@@ -577,11 +603,13 @@ the files it lacks.
 `./scaffold check` fails and names the file when a generated file is out of date or was edited by hand; the `scaffold`
 check in CTest runs it.
 
-Three products are kept in the repository. `products/starter-instrument` (a sine wave with an envelope) and
-`products/starter-effect` (a level control) are exactly what `./scaffold new` creates: the templates in
+Four products are kept in the repository. `products/starter-instrument` (a sine wave with an envelope),
+`products/starter-effect` (a level control) and `products/starter-app` (the same sine wave as a program of its own)
+are exactly what `./scaffold new` creates: the templates in
 `scripts/scaffold-templates/` are tested through them, and `./scaffold check` fails when a template and its product
 differ. `products/filter` rebuilds the stereo filter of `spikes/filter-ui` from the same patch, and its host test
-asserts the output values that spike's own test asserts.
+asserts the output values that spike's own test asserts. It was made with `./scaffold new effect filter` and seven
+`./scaffold add control` commands, which a test repeats and compares with the folder.
 
 The generated `product.cmake` calls the build function of `cmake/DandrumProduct.cmake`:
 
@@ -594,12 +622,15 @@ dandrum_add_product_host_test(NAME filter)
 | Argument | Meaning |
 |---|---|
 | `NAME` | Lower-case words joined by hyphens. It is the folder name and the build target `dandrum-product-<name>`. |
-| `KIND` | `instrument` or `effect`. |
-| `TITLE` | The name a host shows. |
-| `PLUGIN_CODE` | Four letters or digits starting with an upper-case letter, used by no other plugin. |
+| `KIND` | `instrument` or `effect`, each a plugin with a standalone form, or `app`, a program of its own. |
+| `TITLE` | The name a host shows, or the title of an app's window. |
+| `PLUGIN_CODE` | Four letters or digits starting with an upper-case letter, used by no other plugin. An app takes none. |
 | `PATCH` | The patch file, of any name, relative to the product's folder. |
+| `SCREEN` | Optional. The folder of the product's page, whose built files are embedded and shown in a web view. |
+| `CORE` | Optional. The folder of the product's own Rust crate, built and linked with the product. |
 
-`tests/cpp/ProductHostChecks.h` holds what every product's host test checks the same way. One more check,
+`tests/cpp/ProductHostChecks.h` holds what every plugin product's host test checks the same way, and
+`tests/cpp/ProductAppChecks.h` the test device an app's test plays through. One more check,
 `products-told-apart`, fails when a host could not tell two products apart by name or plugin code.
 
 ## Realtime Callback Contract

@@ -36,16 +36,16 @@
 
 ## 6. The app kind
 
-- [ ] 6.1 [frontier] Add the `app` kind: a Dandrum-owned main that opens devices, plays the patch and shows the page; verify a headless test starts it, plays a note and stops it
-- [ ] 6.2 [standard] Add `./scaffold new app <name>` and `products/starter-app` as its reference product; verify the template check covers it
+- [x] 6.1 [frontier] Add the `app` kind: a Dandrum-owned main that opens devices, plays the patch and shows the page; verify a headless test starts it, plays a note and stops it
+- [x] 6.2 [standard] Add `./scaffold new app <name>` and `products/starter-app` as its reference product; verify the template check covers it
 
 ## 7. Regenerating and adding
 
-- [ ] 7.1 [standard] Add `./scaffold regenerate <name>|--all` and `./scaffold check`, make creation use the same path for generated files, and add `scaffold check` to CTest; verify tests cover a title change reaching every generated file and registration, a second run changing nothing, a hand-owned file in the way being refused, and an injected hand edit naming the file and the regenerate command
-- [ ] 7.2 [standard] Refuse a product recorded with a newer `scaffoldVersion`; verify tests cover an older product being regenerated to the current version and a newer one being refused with both versions stated
-- [ ] 7.3 [standard] Add `./scaffold add call` and `add event`, with one implementation file and one failing test per call; verify tests cover the declaration and generated files changing, an existing implementation file staying byte-for-byte unchanged, and a repeated name being refused
-- [ ] 7.4 [standard] Add `./scaffold add control`, `add screen` and `add core`, and draw the starter page's controls from the generated product details; verify tests cover a control reaching the host as a parameter and the page without a source change, an unknown port being refused with the patch's ports listed, and a screen added to a product created without one
-- [ ] 7.5 [standard] Rebuild the filter with the scaffold: `./scaffold new effect filter` and `add control` for its seven controls into a temporary tree; verify the generated files equal those of `products/filter` byte for byte and record the commands
+- [x] 7.1 [standard] Add `./scaffold regenerate <name>|--all` and `./scaffold check`, make creation use the same path for generated files, and add `scaffold check` to CTest; verify tests cover a title change reaching every generated file and registration, a second run changing nothing, a hand-owned file in the way being refused, and an injected hand edit naming the file and the regenerate command
+- [x] 7.2 [standard] Refuse a product recorded with a newer `scaffoldVersion`; verify tests cover an older product being regenerated to the current version and a newer one being refused with both versions stated
+- [x] 7.3 [standard] Add `./scaffold add call` and `add event`, with one implementation file and one failing test per call; verify tests cover the declaration and generated files changing, an existing implementation file staying byte-for-byte unchanged, and a repeated name being refused
+- [x] 7.4 [standard] Add `./scaffold add control`, `add screen` and `add core`, and draw the starter page's controls from the generated product details; verify tests cover a control reaching the host as a parameter and the page without a source change, an unknown port being refused with the patch's ports listed, and a screen added to a product created without one
+- [x] 7.5 [standard] Rebuild the filter with the scaffold: `./scaffold new effect filter` and `add control` for its seven controls into a temporary tree; verify the generated files equal those of `products/filter` byte for byte and record the commands
 - [ ] 7.6 [mechanical] Measure the default build time before and after the reference products in one run and record both figures in the change's notes
 
 ## 8. Skill, rules and spec coverage

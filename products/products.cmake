@@ -7,6 +7,7 @@ set(DANDRUM_PRODUCTS
     filter
     starter-instrument
     starter-effect
+    starter-app
     # products:end
 )
 foreach(product ${DANDRUM_PRODUCTS})

@@ -210,6 +210,15 @@ void aPageReadsTheStateAndTheControls()
     const auto silent = calls::dispatch (screen, calls::calls::call_getState, values())["result"];
     require (silent["kind"].toString() == ProductScreen::effectKind && ! silent["ready"] && silent["error"].toString().isNotEmpty(),
              "a product whose patch did not load says so and why: " + juce::JSON::toString (silent, true));
+
+    // An app plays as an instrument does and says that it is an app, so that its page can tell.
+    PatchPlayerProcessor::Product alone { "Alone", juce::File (DANDRUM_SOURCE_ROOT "/products/starter-instrument/patch.yaml").loadFileAsString() };
+    alone.standsAlone = true;
+    PatchPlayerProcessor app (PatchPlayerProcessor::Kind::instrument, std::move (alone));
+    ProductScreen appScreen (app);
+    require (app.standsAlone() && ! product.processor.standsAlone(), "an app is told apart from a plugin");
+    require (calls::dispatch (appScreen, calls::calls::call_getState, values())["result"]["kind"].toString() == ProductScreen::appKind,
+             "an app's state names its kind as app");
 }
 
 /// Counts what a host is told of a parameter.

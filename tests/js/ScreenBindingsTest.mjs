@@ -8,7 +8,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { COMMAND, DEFAULT_OUT, EVENT_QUEUE_CAPACITY, HOST_IMPLEMENTED_FILE, errorCodes, generatedFiles, generate, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
+import { COMMAND, DEFAULT_OUT, EVENT_QUEUE_CAPACITY, HOST_IMPLEMENTED_FILE, errorCodes, generatedFiles, generate, starters, validate, GENERATED_NOTICE } from '../../scripts/generate-screen-bindings.mjs';
 
 const generator = fileURLToPath(new URL('../../scripts/generate-screen-bindings.mjs', import.meta.url));
 const unit = { type: 'number', min: 0, max: 1 };
@@ -550,4 +550,60 @@ test('a built-in declaration given on the command line is enforced and its calls
     assert.equal(faulty.status, 1);
     assert.match(faulty.stderr, reason);
   }
+});
+
+test('each call has a starter for its Rust file: the function to write, and a test that fails until it is written', () => {
+  const folder = newFolder();
+  const file = path.join(folder, 'bindings.json');
+  const source = declaration();
+  source.calls.push({ name: 'describeAll', params: { on: { type: 'boolean' }, slot: { type: 'integer', min: -2, max: 3 }, amount: { type: 'number', min: 0.5, max: 1 }, label: { type: 'text', maxLength: 8 } }, result: {} });
+  writeFileSync(file, JSON.stringify(source));
+  const files = starters(file);
+  assert.deepEqual(Object.keys(files), ['set_swing.rs', 'rename_pattern.rs', 'clear.rs', 'describe_all.rs'], 'one file for each call, named as the generated Rust names it');
+
+  assert.equal(files['set_swing.rs'], `use crate::bindings::{SetSwingArgs, SetSwingReply};
+
+/// Answers \`setSwing\` from the product's screen. Write what it does: the test below fails until then.
+pub fn set_swing(args: SetSwingArgs) -> SetSwingReply {
+    let _ = args;
+    todo!("write what setSwing answers")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_swing_answers_what_the_screen_needs() {
+        // Give the call the values a screen would send, and assert on what it answers.
+        let _reply = set_swing(SetSwingArgs { amount: 0.0 });
+    }
+}
+`);
+  assert.equal(files['clear.rs'], `/// Answers \`clear\` from the product's screen. Write what it does: the test below fails until then.
+pub fn clear() {
+    todo!("write what clear does")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_does_what_the_screen_needs() {
+        // Assert on what the call changes.
+        clear();
+    }
+}
+`);
+  assert.match(files['describe_all.rs'], /^use crate::bindings::DescribeAllArgs;\n/, 'a call that answers nothing names no reply');
+  assert.match(files['describe_all.rs'], /pub fn describe_all\(args: DescribeAllArgs\) \{/);
+  assert.ok(files['describe_all.rs'].includes('describe_all(DescribeAllArgs { on: false, slot: -2, amount: 0.5, label: "" });'),
+    'the test gives each value at the low end of its declared range');
+  assert.ok(files['rename_pattern.rs'].includes('let _reply = rename_pattern(RenamePatternArgs {'));
+
+  const printed = spawnSync(process.execPath, [generator, file, '--starters'], { encoding: 'utf8' });
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.deepEqual(JSON.parse(printed.stdout), files, 'the command prints the same starters');
+  assert.equal(existsSync(path.join(folder, DEFAULT_OUT)), false, 'and writes nothing');
 });

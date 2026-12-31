@@ -17,6 +17,9 @@ STAND_INS = """
 function(juce_add_plugin target)
     message(STATUS "plugin ${target}: ${ARGN}")
 endfunction()
+function(juce_add_gui_app target)
+    message(STATUS "app ${target}: ${ARGN}")
+endfunction()
 function(juce_add_binary_data target)
     cmake_parse_arguments(DATA "" "" "SOURCES" ${ARGN})
     foreach(source ${DATA_SOURCES})
@@ -57,12 +60,21 @@ PAGE_FILES = {"dist/index.html": "<!doctype html>", "dist/app.js": "page();", "d
               "public/product.js": "window.product = 1;"}
 
 
-def configure(arguments, patch_name="patch.yaml", page_files=(), settings=""):
+APP = {"NAME": "bright-keys", "KIND": "app", "TITLE": '"Bright Keys"', "PATCH": "patch.yaml"}
+CORE_FILES = {"core/Cargo.toml": "[package]", "core/Cargo.lock": "version = 4", "core/src/lib.rs": "",
+              "core/src/calls/shout.rs": "", "generated/bindings.rs": ""}
+
+
+def configure(arguments, patch_name="patch.yaml", page_files=(), settings="", other_files=()):
     """Configures a project holding only this declaration and returns CMake's output. `page_files` are the files
-    its page has under screen/, and `settings` are CMake lines that stand for how Dandrum was configured."""
+    its page has under screen/, `other_files` are further files of the product, and `settings` are CMake lines
+    that stand for how Dandrum was configured."""
     with tempfile.TemporaryDirectory(prefix="dandrum product ") as temporary:
         project = Path(temporary)
         (project / patch_name).write_text("metadata: {name: Marked Patch}")
+        for file in other_files:
+            (project / file).parent.mkdir(parents=True, exist_ok=True)
+            (project / file).write_text(CORE_FILES[file])
         for file in page_files:
             (project / "screen" / file).parent.mkdir(parents=True, exist_ok=True)
             (project / "screen" / file).write_text(PAGE_FILES[file])
@@ -107,7 +119,81 @@ class ProductDeclarationTest(unittest.TestCase):
         self.assert_refused({"NAME": "Bright_Keys"}, "NAME 'Bright_Keys' must be lower-case words joined by hyphens")
 
     def test_an_unknown_kind_is_refused_with_the_kinds_allowed(self):
-        self.assert_refused({"KIND": "synth"}, "KIND 'synth' must be one of: instrument;effect")
+        self.assert_refused({"KIND": "synth"}, "KIND 'synth' must be one of: instrument;effect;app")
+
+    def test_an_app_is_a_program_of_its_own_with_dandrums_main_and_no_plugin(self):
+        output = configure(APP, settings=NODE)
+        self.assertIn("app dandrum-product-bright-keys: COMPANY_NAME;Dandrum;PRODUCT_NAME;Bright Keys", output)
+        self.assertNotIn("plugin dandrum-product-bright-keys", output)
+        self.assertIn("sources of dandrum-product-bright-keys: PRIVATE;", output)
+        sources = output.split("sources of dandrum-product-bright-keys: PRIVATE;")
+        self.assertTrue(any("src/product-app/Main.cpp" in part.split(" ")[0] for part in sources[1:]), "the app's main is Dandrum's")
+        self.assertIn("DANDRUM_PRODUCT_TITLE=\"Bright Keys\"", output)
+        self.assertIn("DANDRUM_PRODUCT_IS_APP=1", output)
+        self.assertIn("DANDRUM_PRODUCT_IS_PLUGIN=0", output)
+        self.assertIn("embedded patch.yaml: metadata: {name: Marked Patch}", output)
+
+    def test_a_products_code_is_dandrums_own_compiled_with_it_on_every_build(self):
+        """A product has no copy of the plugin or window code, so a change to Dandrum's reaches it at the next build."""
+        for arguments, sources in [(GOOD, ["src/patch-player/ProductEntry.cpp"]),
+                                   ({**GOOD, "SCREEN": "screen"}, ["src/patch-player/ProductEntry.cpp", "src/patch-player/ProductScreenEditor.cpp"]),
+                                   (APP, ["src/patch-player/ProductEntry.cpp", "src/product-app/ProductApp.cpp", "src/product-app/Main.cpp"])]:
+            output = configure(arguments, page_files=PAGE_FILES, settings=BROWSER)
+            listed = [part.split(" ")[0] for part in output.split("sources of dandrum-product-bright-keys: PRIVATE;")[1:]]
+            for source in sources:
+                with self.subTest(kind=arguments["KIND"], source=source):
+                    named = [path for group in listed for path in group.split(";") if path.endswith(source)]
+                    self.assertEqual(len(named), 1, listed)
+                    self.assertTrue(Path(named[0]).resolve().is_relative_to(ROOT), "the source is in Dandrum's tree, not the product's")
+                    self.assertTrue(Path(named[0]).is_file())
+
+    def test_a_plugin_is_told_that_it_is_one(self):
+        output = configure(GOOD)
+        self.assertIn("DANDRUM_PRODUCT_IS_APP=0", output)
+        self.assertIn("DANDRUM_PRODUCT_IS_PLUGIN=1", output)
+        self.assertIn("DANDRUM_PRODUCT_IS_EFFECT=1", output)
+        self.assertIn("DANDRUM_PRODUCT_IS_EFFECT=0", configure({**GOOD, "KIND": "instrument"}))
+
+    def test_an_app_has_no_plugin_code_and_a_plugin_needs_one(self):
+        self.assertIn("dandrum_add_product(bright-keys): an app is not a plugin and takes no PLUGIN_CODE",
+                      configure({**APP, "PLUGIN_CODE": "Dbrk"}))
+        arguments = {key: value for key, value in GOOD.items() if key != "PLUGIN_CODE"}
+        self.assertIn("PLUGIN_CODE is required", configure(arguments))
+
+    def test_an_apps_test_starts_it_without_a_page_or_a_display(self):
+        with tempfile.TemporaryDirectory(prefix="dandrum product ") as temporary:
+            project = Path(temporary)
+            (project / "patch.yaml").write_text("modules: []")
+            (project / "tests").mkdir()
+            (project / "tests/AppTest.cpp").write_text("int main() {}")
+            for file, text in PAGE_FILES.items():
+                (project / "screen" / file).parent.mkdir(parents=True, exist_ok=True)
+                (project / "screen" / file).write_text(text)
+            (project / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.22)\nproject(declaration NONE)\n" + STAND_INS + BROWSER
+                + f'include("{ROOT.as_posix()}/cmake/DandrumProduct.cmake")\n'
+                + 'dandrum_add_product(NAME solo KIND app TITLE "Solo" PATCH patch.yaml SCREEN screen)\n'
+                + "dandrum_add_product_app_test(NAME solo)\ndandrum_add_product_app_test(NAME other)\n")
+            done = subprocess.run([CMAKE, "-S", str(project), "-B", str(project / "build")], capture_output=True, text=True)
+            output = " ".join((done.stdout + done.stderr).split())
+        self.assertIn("app dandrum-product-solo: COMPANY_NAME;Dandrum;PRODUCT_NAME;Solo;NEEDS_WEB_BROWSER;TRUE", output)
+        self.assertIn("patch player dandrum-product-solo: BROWSER", output)
+        self.assertIn("program dandrum-product-solo-app-test: ", output)
+        self.assertIn("patch player dandrum-product-solo-app-test: ", output)
+        self.assertNotIn("patch player dandrum-product-solo-app-test: BROWSER", output, "the test needs no web view")
+        self.assertIn("test: NAME;product-solo-app;COMMAND;dandrum-product-solo-app-test", output)
+        self.assertIn("program dandrum-product-solo-webview-test: ", output, "and its page is tried in a real web view")
+        self.assertIn("patch player dandrum-product-solo-webview-test: BROWSER", output)
+        self.assertIn("dandrum_add_product_app_test(other): needs the app other and its tests/AppTest.cpp", output)
+
+    def test_a_product_with_a_core_builds_and_tests_its_rust(self):
+        output = configure({**GOOD, "SCREEN": "screen", "CORE": "core"}, page_files=PAGE_FILES, settings=BROWSER + NODE,
+                           other_files=CORE_FILES)
+        self.assertIn("test: NAME;product-bright-keys-core;", output)
+        self.assertIn("test;--locked;--manifest-path;", output)
+        self.assertIn("/core/Cargo.toml", output)
+        self.assertIn("dandrum_add_product(bright-keys): CORE core has no Cargo.toml. Run: ./scaffold add core bright-keys",
+                      configure({**GOOD, "CORE": "core"}))
 
     def test_a_plugin_code_another_plugin_uses_is_refused(self):
         for code in ("Dnpp", "Dnsm", "FlSl", "Dndm"):

@@ -4,8 +4,10 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +20,8 @@ sys.path.insert(0, str(ROOT / "tests/python"))
 import scaffold
 from test_demo_inventory import inventory_errors
 
+FILTER_CONTROLS = ["hp_frequency", "hp_q", "bell_frequency", "bell_q", "bell_gain", "lp_frequency", "lp_q"]
+CARGO = Path.home() / ".cargo/bin/cargo"
 COPIED = ["CMakeLists.txt", scaffold.README, "cmake", "products", scaffold.CATALOG, scaffold.TEMPLATES]
 SCREEN_FILES = ["index.html", "vite.config.mjs", "package.json", "package-lock.json", "tsconfig.json", ".gitignore",
                 "src/main.tsx", "src/Screen.tsx", "src/product-screen.mjs", "src/styles.css",
@@ -96,6 +100,14 @@ class ScaffoldTest(unittest.TestCase):
         self.assertTrue(build.startswith(scaffold.GENERATED_MARK))
         self.assertIn('dandrum_add_product(NAME bright-keys KIND instrument\n    TITLE "Dandrum Bright Keys" PLUGIN_CODE Dbke PATCH patch.yaml SCREEN screen)', build)
         self.assertIn("dandrum_add_product_host_test(NAME bright-keys)", build)
+        # The product holds no plugin, window or device code: its only C++ is the test of the built plugin.
+        self.assertEqual([path.relative_to(product).as_posix() for path in sorted(product.rglob("*"))
+                          if path.suffix in (".cpp", ".h", ".hpp", ".mm", ".cmake") and scaffold.GENERATED_FOLDER not in path.parts],
+                         ["product.cmake", "tests/HostTest.cpp"])
+        hand_written = "".join(path.read_text() for path in product.rglob("*")
+                               if path.is_file() and "dist" not in path.parts and scaffold.GENERATED_FOLDER not in path.parts)
+        for host_code in ["AudioProcessor ", "createPluginFilter", "DocumentWindow", "AudioDeviceManager", "MidiInput", "juce_add_plugin"]:
+            self.assertNotIn(host_code, hand_written)
         self.assertNotIn("{{", "".join(path.read_text() for path in product.rglob("*") if path.is_file()))
         for changed in [scaffold.LISTING, scaffold.CATALOG, "README.md"]:
             self.assertIn(changed, output)
@@ -105,6 +117,44 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(demos["bright-keys"]["artifact"], "dandrum-product-bright-keys_artefacts/Standalone/Dandrum Bright Keys")
         self.assertIn("./demo bright-keys", (self.root / scaffold.README).read_text())
         self.assertEqual(self.run_scaffold("check")[0], 0)
+
+    def test_a_new_app_is_a_program_of_its_own_with_its_own_rust(self):
+        code, output, error = self.run_scaffold("new", "app", "solo-box")
+        self.assertEqual(code, 0, error)
+        product = self.root / "products/solo-box"
+        for file in ["product.json", "product.cmake", "patch.yaml", "README.md", "tests/AppTest.cpp", "bindings.json",
+                     "core/Cargo.toml", "core/Cargo.lock", "core/src/lib.rs", *(f"screen/{file}" for file in SCREEN_FILES)]:
+            self.assertTrue((product / file).is_file(), file)
+            self.assertIn(f"products/solo-box/{file}", output)
+        self.assertFalse((product / "tests/HostTest.cpp").exists(), "an app is not loaded by a host")
+        self.assertEqual(self.declaration("solo-box"), {
+            "name": "solo-box", "kind": "app", "title": "Dandrum Solo Box",
+            "description": "Dandrum Solo Box — a new app product, real Rust audio",
+            "patch": "patch.yaml", "screen": "screen", "core": "core", "scaffoldVersion": scaffold.SCAFFOLD_VERSION})
+        build = (product / "product.cmake").read_text()
+        self.assertIn('dandrum_add_product(NAME solo-box KIND app\n    TITLE "Dandrum Solo Box" PATCH patch.yaml SCREEN screen CORE core)\n', build)
+        self.assertIn("dandrum_add_product_app_test(NAME solo-box)", build)
+        self.assertNotIn("PLUGIN_CODE", build)
+        self.assertNotIn("host_test", build)
+        for file in ("core/Cargo.toml", "core/Cargo.lock"):
+            self.assertIn(f'name = "{scaffold.CRATE_PREFIX}solo_box"', (product / file).read_text(), "the crate is named after the product")
+        self.assertIn('"kind":"app"', (product / "screen/public/product.js").read_text())
+        self.assertNotIn("{{", "".join(path.read_text() for path in product.rglob("*") if path.is_file()))
+        demos = {demo["name"]: demo for demo in json.loads((self.root / scaffold.CATALOG).read_text())}
+        self.assertEqual(demos["solo-box"]["target"], "dandrum-product-solo-box", "an app is its own program, not a plugin's standalone form")
+        self.assertEqual(demos["solo-box"]["artifact"], "dandrum-product-solo-box_artefacts/Dandrum Solo Box")
+        self.assertEqual(inventory_errors(self.root), [], "the catalog guard accepts the new app")
+        self.assertEqual(self.run_scaffold("check")[0], 0)
+        self.assertEqual(self.run_scaffold("regenerate", "--all")[1], "Nothing to change: every generated file is current.\n")
+
+    def test_an_app_has_no_plugin_code(self):
+        self.assert_refused(["new", "app", "solo-box", "--plugin-code", "Dsol"], "an app is not a plugin and has no plugin code")
+        self.assertEqual(self.run_scaffold("new", "app", "solo-box")[0], 0)
+        declaration = self.root / "products/solo-box/product.json"
+        declaration.write_text(declaration.read_text().replace('"kind": "app",', '"kind": "app",\n  "pluginCode": "Dsol",'))
+        self.assert_refused(["regenerate", "solo-box"], "products/solo-box/product.json: an app is not a plugin and has no plugin code")
+        declaration.write_text(declaration.read_text().replace('"kind": "app"', '"kind": "effect"').replace('  "pluginCode": "Dsol",\n', ""))
+        self.assert_refused(["regenerate", "solo-box"], "products/solo-box/product.json has no 'pluginCode'")
 
     def test_a_new_effect_starts_from_the_effect_templates(self):
         code, output, error = self.run_scaffold("new", "effect", "warm-tape", "--title", "Warm Tape", "--plugin-code", "Wtap",
@@ -118,20 +168,30 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(inventory_errors(self.root), [])
 
     def test_scaffolding_the_filter_again_reproduces_its_declaration_and_generated_files(self):
+        """The commands that rebuild products/filter: a new effect, the filter's own patch, and its seven controls."""
         original = self.declaration("filter")
-        kept = {file: (self.root / "products/filter" / file).read_bytes()
-                for file in ["product.json", "product.cmake", "bindings.json", *(f"generated/{file}" for file in BINDING_FILES)]}
-        shutil.rmtree(self.root / "products/filter")
+        product = self.root / "products/filter"
+        generated = ["product.cmake", "screen/index.html", "screen/vite.config.mjs", "screen/public/product.js",
+                     *(f"generated/{file}" for file in BINDING_FILES)]
+        kept = {file: (product / file).read_bytes() for file in ["product.json", "bindings.json", *generated,
+                                                                 *(f"screen/{file}" for file in SCREEN_FILES)]}
+        patch = (product / "patch.yaml").read_bytes()
+        shutil.rmtree(product)
         for shared, mark in [(scaffold.LISTING, "    filter"), (scaffold.CATALOG, '"name":"filter"'), ("README.md", "./demo filter ")]:
             path = self.root / shared
             path.write_text("\n".join(line for line in path.read_text().split("\n") if not line.startswith(mark) and mark not in line[:20]))
         code, _, error = self.run_scaffold("new", "effect", "filter", "--title", original["title"],
-                                           "--plugin-code", original["pluginCode"], "--description", original["description"], "--no-screen")
+                                           "--plugin-code", original["pluginCode"], "--description", original["description"])
         self.assertEqual(code, 0, error)
+        (product / "patch.yaml").write_bytes(patch)  # the sound is the filter's own, written by hand
+        for control in FILTER_CONTROLS:
+            self.add("control", "filter", control)
         for file, content in kept.items():
-            self.assertEqual((self.root / "products/filter" / file).read_bytes(), content, file)
+            self.assertEqual((product / file).read_bytes(), content, file)
+        self.assertEqual(self.declaration("filter")["controls"], FILTER_CONTROLS)
         entry = lambda root: next(demo for demo in json.loads((root / scaffold.CATALOG).read_text()) if demo["name"] == "filter")
         self.assertEqual(entry(self.root), entry(ROOT))
+        self.assertEqual(self.run_scaffold("check")[0], 0)
 
     def test_a_dry_run_lists_the_files_and_writes_nothing(self):
         before = tree(self.root)
@@ -310,7 +370,9 @@ class ScaffoldTest(unittest.TestCase):
         self.assertIn("./scaffold regenerate filter", error)
 
     def test_a_call_added_to_the_declaration_reaches_the_generated_files_on_regeneration(self):
-        product = self.root / "products/filter"
+        # An app has a core, which a product with a call of its own needs.
+        self.assertEqual(self.run_scaffold("new", "app", "solo-box")[0], 0)
+        product = self.root / "products/solo-box"
         declaration = json.loads((product / "bindings.json").read_text())
         declaration["calls"].append(A_CALL)
         (product / "bindings.json").write_text(json.dumps(declaration, indent=2) + "\n")
@@ -319,11 +381,11 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(code, 1)
         for file in BINDING_FILES:
             if file != "silent-bindings.mjs":  # the stand-in reads the client's declaration and does not change
-                self.assertIn(f"products/filter/generated/{file} is not what products/filter/bindings.json generates. "
-                              "Run: ./scaffold regenerate filter", error)
-        code, output, error = self.run_scaffold("regenerate", "filter")
+                self.assertIn(f"products/solo-box/generated/{file} is not what products/solo-box/bindings.json generates. "
+                              "Run: ./scaffold regenerate solo-box", error)
+        code, output, error = self.run_scaffold("regenerate", "solo-box")
         self.assertEqual(code, 0, error)
-        self.assertIn("products/filter/generated/bindings.mjs", output)
+        self.assertIn("products/solo-box/generated/bindings.mjs", output)
         self.assertIn("    setSwing: call('setSwing'),", (product / "generated/bindings.mjs").read_text())
         self.assertIn("dandrum_screen_call_set_swing", (product / "generated/bindings_abi.h").read_text())
         self.assertIn('#[path = "../core/src/calls/set_swing.rs"]', (product / "generated/bindings.rs").read_text())
@@ -465,8 +527,206 @@ class ScaffoldTest(unittest.TestCase):
         declaration.write_text(declaration.read_text().replace('"patch": "sound.yaml"', '"patch": "SCREEN"'))
         self.assert_refused(["regenerate", "filter"], "patch 'SCREEN' is the name of an argument of dandrum_add_product")
 
+    def add(self, *args):
+        code, output, error = self.run_scaffold("add", *args)
+        self.assertEqual(code, 0, error)
+        return output
+
+    def test_adding_a_call_declares_it_generates_it_and_starts_its_rust(self):
+        self.assertEqual(self.run_scaffold("new", "instrument", "bright-keys")[0], 0)
+        product = self.root / "products/bright-keys"
+        output = self.add("call", "bright-keys", "setSwing", "amount:number:0..1", "--returns", "amount:number:0..1")
+        self.assertEqual(json.loads((product / "bindings.json").read_text())["calls"], [A_CALL])
+        self.assertIn("    setSwing: call('setSwing'),", (product / "generated/bindings.mjs").read_text(), "the page is offered the call")
+        self.assertIn("pub struct SetSwingArgs", (product / "generated/bindings.rs").read_text())
+        # A product's own call is answered in Rust, so the product is given a place for its Rust.
+        self.assertEqual(self.declaration("bright-keys")["core"], scaffold.CORE_FOLDER)
+        self.assertIn("SCREEN screen CORE core)", (product / "product.cmake").read_text())
+        starter = (product / "core/src/calls/set_swing.rs").read_text()
+        self.assertIn("pub fn set_swing(args: SetSwingArgs) -> SetSwingReply {", starter)
+        created, changed = output.split("Changed:")
+        for file in ["core/Cargo.toml", "core/Cargo.lock", "core/src/lib.rs", "core/src/calls/set_swing.rs"]:
+            self.assertTrue((product / file).is_file(), file)
+            self.assertIn(f"products/bright-keys/{file}", created)
+        for file in ["bindings.json", "product.json", "product.cmake", "generated/bindings.rs", "generated/Bindings.h", "generated/bindings.mjs"]:
+            self.assertIn(f"products/bright-keys/{file}", changed)
+        self.assertIn("Write products/bright-keys/core/src/calls/set_swing.rs: its test set_swing_answers_what_the_screen_needs fails until "
+                      "then.\nCheck it with: ctest --test-dir build -R product-bright-keys-core", output)
+        self.assertEqual(self.run_scaffold("check")[0], 0, "what add writes is what regenerating writes")
+
+        # A second call leaves the first one's hand-written file exactly as it was.
+        written = starter.replace('todo!("write what setSwing answers")', "SetSwingReply { amount: args.amount }")
+        (product / "core/src/calls/set_swing.rs").write_text(written)
+        hand_owned = {path: path.read_bytes() for path in [product / "core/src/calls/set_swing.rs", product / "core/src/lib.rs",
+                                                             product / "core/Cargo.toml", product / "patch.yaml", product / "README.md"]}
+        output = self.add("call", "bright-keys", "clear")
+        self.assertEqual({path: path.read_bytes() for path in hand_owned}, hand_owned, "no hand-owned file is edited")
+        self.assertIn("pub fn clear() {", (product / "core/src/calls/clear.rs").read_text())
+        self.assertNotIn("set_swing.rs", output)
+        self.assertEqual([call["name"] for call in json.loads((product / "bindings.json").read_text())["calls"]], ["setSwing", "clear"])
+
+    def test_adding_under_a_name_already_used_or_not_allowed_is_refused(self):
+        self.assertEqual(self.run_scaffold("new", "instrument", "bright-keys")[0], 0)
+        self.add("call", "bright-keys", "setSwing", "amount:number:0..1")
+        self.add("event", "bright-keys", "swingChanged", "amount:number:0..1")
+        self.add("control", "bright-keys", "level")
+        taken = "products/bright-keys/bindings.json already has "
+        for args, reason in [
+            (["call", "bright-keys", "setSwing"], taken + "the call 'setSwing'"),
+            (["event", "bright-keys", "setSwing"], taken + "the call 'setSwing'"),
+            (["event", "bright-keys", "swingChanged"], taken + "the event 'swingChanged'"),
+            (["call", "bright-keys", "swingChanged"], taken + "the event 'swingChanged'"),
+            (["control", "bright-keys", "level"], "products/bright-keys/product.json already has the control 'level'"),
+            (["call", "bright-keys", "noteOn"], "products/bright-keys/bindings.json: call 'noteOn' redefines a built-in call"),
+            (["call", "bright-keys", "Set-Swing"], "call 'Set-Swing': a name is letters and digits starting with a lower-case letter"),
+            (["call", "bright-keys", "tilt", "amount:decimal:0..1"], "'amount:decimal:0..1': the type 'decimal' is not one of boolean, integer, number, text"),
+            (["call", "bright-keys", "tilt", "amount:number"], "'amount:number': a number is written name:number:MIN..MAX, such as amount:number:0..1"),
+            (["call", "bright-keys", "tilt", "amount:number:low..high"], "'amount:number:low..high': a number is written name:number:MIN..MAX"),
+            (["call", "bright-keys", "tilt", "slot:integer:0.5..3"], "'slot:integer:0.5..3': an integer is written name:integer:MIN..MAX with whole numbers"),
+            (["call", "bright-keys", "tilt", "label:text"], "'label:text': text is written name:text:MAXLENGTH, such as label:text:32"),
+            (["call", "bright-keys", "tilt", "on:boolean:1"], "'on:boolean:1': a boolean is written name:boolean"),
+            (["call", "bright-keys", "tilt", "amount:number:0..1", "amount:number:0..1"], "'amount' is given twice"),
+            (["call", "unknown-product", "tilt"], "products/unknown-product has no product.json"),
+            (["screen", "bright-keys"], "products/bright-keys already has a screen"),
+            (["core", "bright-keys"], "products/bright-keys already has a core"),
+        ]:
+            with self.subTest(args=args):
+                self.assert_refused(["add", *args], reason)
+
+    def test_adding_an_event_declares_it_and_generates_its_two_sides(self):
+        self.assertEqual(self.run_scaffold("new", "effect", "warm-tape")[0], 0)
+        product = self.root / "products/warm-tape"
+        output = self.add("event", "warm-tape", "meterMoved", "peak:number:0..1", "clipped:boolean", "label:text:16", "slot:integer:-1..7")
+        self.assertEqual(json.loads((product / "bindings.json").read_text())["events"], [{"name": "meterMoved", "payload": {
+            "peak": {"type": "number", "min": 0, "max": 1}, "clipped": {"type": "boolean"},
+            "label": {"type": "text", "maxLength": 16}, "slot": {"type": "integer", "min": -1, "max": 7}}}])
+        self.assertIn("    onMeterMoved: on('meterMoved'),", (product / "generated/bindings.mjs").read_text())
+        self.assertIn("pub fn raise_meter_moved(", (product / "generated/bindings.rs").read_text())
+        self.assertEqual(self.declaration("warm-tape")["core"], scaffold.CORE_FOLDER, "Rust raises an event, so the product has a core")
+        self.assertIn("products/warm-tape/core/src/lib.rs", output)
+        self.assertEqual(self.run_scaffold("check")[0], 0)
+
+    def test_a_call_or_event_declared_by_hand_needs_a_core_and_regenerating_starts_its_file(self):
+        self.assertEqual(self.run_scaffold("new", "instrument", "bright-keys")[0], 0)
+        product = self.root / "products/bright-keys"
+        (product / "bindings.json").write_text(json.dumps({"schemaVersion": 1, "calls": [A_CALL], "events": []}))
+        self.assert_refused(["regenerate", "bright-keys"], "products/bright-keys/bindings.json declares calls or events, which are answered "
+                            "in Rust, and the product has no core. Run: ./scaffold add core bright-keys")
+        self.add("core", "bright-keys")
+        self.assertTrue((product / "core/src/calls/set_swing.rs").is_file(), "adding the core starts the file of each call declared")
+        (product / "core/src/calls/set_swing.rs").unlink()
+        code, _, error = self.run_scaffold("check")
+        self.assertEqual(code, 1)
+        self.assertIn("products/bright-keys/core/src/calls/set_swing.rs is missing. Run: ./scaffold regenerate bright-keys", error)
+        self.assertEqual(self.run_scaffold("regenerate", "bright-keys")[0], 0)
+        self.assertTrue((product / "core/src/calls/set_swing.rs").is_file())
+
+    @unittest.skipUnless(CARGO.is_file(), f"{CARGO} is not installed, so a new call's Rust was not built or tested")
+    def test_a_new_calls_rust_builds_and_its_test_fails_until_it_is_written(self):
+        self.assertEqual(self.run_scaffold("new", "instrument", "bright-keys")[0], 0)
+        self.add("call", "bright-keys", "setSwing", "amount:number:0..1", "--returns", "amount:number:0..1")
+        self.add("event", "bright-keys", "swingChanged", "amount:number:0..1")
+        core = self.root / "products/bright-keys/core"
+
+        def cargo(command):
+            return subprocess.run([str(CARGO), command, "--locked", "--offline", "--manifest-path", str(core / "Cargo.toml")],
+                                  capture_output=True, text=True, env={**os.environ, "CARGO_TARGET_DIR": str(self.root / "target")})
+
+        self.assertEqual(cargo("build").returncode, 0, "the product builds before the call is written")
+        red = cargo("test")
+        self.assertNotEqual(red.returncode, 0)
+        self.assertIn("set_swing_answers_what_the_screen_needs ... FAILED", red.stdout)
+        call = core / "src/calls/set_swing.rs"
+        call.write_text(call.read_text().replace('    let _ = args;\n    todo!("write what setSwing answers")', "    SetSwingReply { amount: args.amount }")
+                        .replace("let _reply = set_swing(SetSwingArgs { amount: 0.0 });",
+                                 "assert_eq!(set_swing(SetSwingArgs { amount: 0.5 }).amount, 0.5);"))
+        green = cargo("test")
+        self.assertEqual(green.returncode, 0, green.stdout + green.stderr)
+        self.assertIn("set_swing_answers_what_the_screen_needs ... ok", green.stdout)
+
+    def test_adding_a_control_puts_it_on_the_page_without_touching_the_pages_sources(self):
+        self.assertEqual(self.run_scaffold("new", "instrument", "bright-keys")[0], 0)
+        product = self.root / "products/bright-keys"
+        sources = {path: path.read_bytes() for path in sorted((product / "screen").rglob("*")) if path.is_file() and path.name != "product.js"}
+        output = self.add("control", "bright-keys", "level")
+        self.add("control", "bright-keys", "attack_ms")
+        self.assertEqual(self.declaration("bright-keys")["controls"], ["level", "attack_ms"])
+        self.assertIn('"controls":["level","attack_ms"]}', (product / "screen/public/product.js").read_text(), "the page is told of the control")
+        self.assertEqual({path: path.read_bytes() for path in sources}, sources, "the page's sources and built files are as they were")
+        self.assertIn("products/bright-keys/product.json", output)
+        self.assertIn("products/bright-keys/screen/public/product.js", output)
+        self.assertEqual(self.run_scaffold("check")[0], 0)
+        self.assert_refused(["add", "control", "bright-keys", "cutoff"], "'cutoff' is not a control input of products/bright-keys/patch.yaml; "
+                            "its control inputs are: attack_ms, decay_ms, sustain, release_ms, level")
+
+        # A control whose port leaves the patch is named by the check.
+        patch = product / "patch.yaml"
+        patch.write_text("\n".join(line for line in patch.read_text().split("\n") if "name: level," not in line))
+        code, _, error = self.run_scaffold("check")
+        self.assertEqual(code, 1)
+        self.assertIn("products/bright-keys/product.json lists the control 'level', which is not a control input of "
+                      "products/bright-keys/patch.yaml; its control inputs are: attack_ms, decay_ms, sustain, release_ms", error)
+
+    def test_the_control_inputs_of_a_patch_are_read_in_either_way_of_writing_them(self):
+        self.assertEqual(scaffold.control_inputs((ROOT / "products/starter-instrument/patch.yaml").read_text()),
+                         ["attack_ms", "decay_ms", "sustain", "release_ms", "level"], "the order a host lists the parameters in")
+        self.assertEqual(scaffold.control_inputs((ROOT / "products/filter/patch.yaml").read_text()), FILTER_CONTROLS)
+        written_out = """ports:
+  - name: "cutoff"
+    direction: input
+    signal: control
+  - {name: audio_in, direction: input, signal: audio}
+  - {name: level, direction: output, signal: control}
+  - {name: 'drive', signal: control, direction: input}
+module_definitions:
+  - type: inner
+    ports:
+      - {name: hidden, direction: input, signal: control}
+"""
+        self.assertEqual(scaffold.control_inputs(written_out), ["cutoff", "drive"], "only the patch's own inputs of control signal")
+        self.assertEqual(scaffold.control_inputs("modules: []\n"), [])
+        with self.assertRaisesRegex(scaffold.Refusal, "is not YAML a patch can be read from"):
+            scaffold.control_inputs("ports: [")
+
+    def test_adding_a_screen_or_a_core_later_gives_the_product_its_starter(self):
+        self.assertEqual(self.run_scaffold("new", "effect", "warm-tape", "--no-screen")[0], 0)
+        product = self.root / "products/warm-tape"
+        output = self.add("screen", "warm-tape")
+        self.assertEqual(self.declaration("warm-tape")["screen"], scaffold.SCREEN_FOLDER)
+        for file in SCREEN_FILES:
+            self.assertTrue((product / "screen" / file).is_file(), file)
+            self.assertIn(f"products/warm-tape/screen/{file}", output)
+        self.assertIn("PATCH patch.yaml SCREEN screen)", (product / "product.cmake").read_text())
+        output = self.add("core", "warm-tape")
+        for file in ["core/Cargo.toml", "core/Cargo.lock", "core/src/lib.rs"]:
+            self.assertIn(f"products/warm-tape/{file}", output)
+        self.assertIn(f'name = "{scaffold.CRATE_PREFIX}warm_tape"', (product / "core/Cargo.toml").read_text())
+        self.assertIn("SCREEN screen CORE core)", (product / "product.cmake").read_text())
+        self.assertEqual(self.run_scaffold("check")[0], 0)
+
+        # A hand-written file already where a starter would go is kept as it is.
+        self.assertEqual(self.run_scaffold("new", "effect", "plain-tape", "--no-screen")[0], 0)
+        own = self.root / "products/plain-tape/screen/src/Screen.tsx"
+        own.parent.mkdir(parents=True)
+        own.write_text("export const Screen = () => null;\n")
+        output = self.add("screen", "plain-tape")
+        self.assertEqual(own.read_text(), "export const Screen = () => null;\n")
+        self.assertNotIn("products/plain-tape/screen/src/Screen.tsx", output)
+        self.assertIn("products/plain-tape/screen/src/main.tsx", output)
+
+    def test_adding_to_a_product_from_a_newer_scaffold_is_refused(self):
+        self.assertEqual(self.run_scaffold("new", "effect", "warm-tape")[0], 0)
+        declaration = self.root / "products/warm-tape/product.json"
+        newer = scaffold.SCAFFOLD_VERSION + 1
+        declaration.write_text(declaration.read_text().replace(f'"scaffoldVersion": {scaffold.SCAFFOLD_VERSION}', f'"scaffoldVersion": {newer}'))
+        for args in (["call", "warm-tape", "tilt"], ["control", "warm-tape", "level"], ["core", "warm-tape"]):
+            self.assert_refused(["add", *args], f"products/warm-tape was generated by scaffold version {newer}; this is version {scaffold.SCAFFOLD_VERSION}")
+
     def test_the_name_and_plugin_code_rules_are_the_build_functions(self):
         build = (ROOT / "cmake/DandrumProduct.cmake").read_text()
+        self.assertIn(f"set(DANDRUM_PRODUCT_CRATE_PREFIX {scaffold.CRATE_PREFIX})", build)
+        self.assertIn(f"set(DANDRUM_PRODUCT_KINDS {' '.join(scaffold.KINDS)})", build)
+        self.assertIn(f"set(DANDRUM_PRODUCT_APP_KIND {scaffold.APP_KIND})", build)
         arguments = re.search(r'cmake_parse_arguments\(PRODUCT "" "([A-Z_;]+)" ""', build).group(1).split(";")
         self.assertEqual(sorted(scaffold.BUILD_ARGUMENTS), sorted(arguments), "the argument names the scaffold keeps values apart from")
         self.assertIn(f'"^{scaffold.NAME_RULE}$"', build)
@@ -483,7 +743,7 @@ class ScaffoldTest(unittest.TestCase):
         for args in [(), ("--help",), ("rename", "a", "b")]:
             with self.subTest(args=args):
                 code, output, error = self.run_scaffold(*args)
-                self.assertIn("./scaffold new <instrument|effect> <name>", output + error)
+                self.assertIn("./scaffold new <instrument|effect|app> <name>", output + error)
         self.assertEqual(self.run_scaffold()[0], 0)
         self.assertEqual(self.run_scaffold("rename", "a", "b")[0], 2)
 

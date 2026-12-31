@@ -17,6 +17,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include "PatchPlayerProcessor.h"
+#include "ProductEntry.h"
 #include "ScreenCalls.h"
 
 namespace
@@ -67,8 +68,7 @@ public:
             if (const auto at = arguments.indexOf ("--event"); at >= 0 && at + 1 < arguments.size() && ownCall)
                 ownCall->event = arguments[at + 1];
 
-            processor.reset (dynamic_cast<patch_player::PatchPlayerProcessor*> (createPluginFilter()));
-            require (processor != nullptr, "the product is the Patch Player's processor");
+            processor = patch_player::createProduct();
             processor->enableAllBuses();
             processor->setRateAndBufferSizeDetails (sampleRate, blockSize);
             processor->prepareToPlay (sampleRate, blockSize);

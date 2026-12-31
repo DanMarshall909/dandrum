@@ -96,8 +96,10 @@ calls::Outcome<calls::NoteHeartbeatReply> ProductScreen::call_noteHeartbeat (con
 calls::Outcome<calls::GetStateReply> ProductScreen::call_getState (const calls::GetStateArgs&)
 {
     const auto error = processor.errorText();
+    const auto* kind = processor.standsAlone() ? appKind
+                     : processor.kind() == PatchPlayerProcessor::Kind::instrument ? instrumentKind : effectKind;
     return calls::GetStateReply { fitting (processor.getName(), calls::limits::result_getState_title),
-                                  processor.kind() == PatchPlayerProcessor::Kind::instrument ? instrumentKind : effectKind,
+                                  kind,
                                   error.isEmpty(),
                                   fitting (error, calls::limits::result_getState_error) };
 }

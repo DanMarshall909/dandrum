@@ -1,0 +1,8 @@
+[package]
+name = "dandrum_product_starter_app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]

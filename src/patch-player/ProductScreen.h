@@ -34,6 +34,7 @@ public:
 
     static constexpr const char* instrumentKind = "instrument";
     static constexpr const char* effectKind = "effect";
+    static constexpr const char* appKind = "app";
 
     dandrum::screen_calls::Outcome<dandrum::screen_calls::NoteOnReply> call_noteOn (const dandrum::screen_calls::NoteOnArgs& args) override;
     dandrum::screen_calls::Outcome<dandrum::screen_calls::NoteOffReply> call_noteOff (const dandrum::screen_calls::NoteOffArgs& args) override;

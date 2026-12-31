@@ -113,7 +113,9 @@ event to the page as the host would.
 ## The Rust side
 
 Each call is one function in a file of its own, `core/src/calls/<call_in_snake_case>.rs`. The generated code names
-every such function, so a call with no file does not build.
+every such function, so a call with no file does not build. `./scaffold add call` writes a starting point for the
+file: the function with the signature the bindings expect and a test, both stopping at `todo!`, so that the product
+builds and the test fails until the function is written. `--starters` prints the same starting points as JSON.
 
 ```rust
 use crate::bindings::{SetSwingArgs, SetSwingReply, SwingChangedEvent, raise_swing_changed};

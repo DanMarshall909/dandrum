@@ -22,6 +22,7 @@ def checkouts(root):
 
 PRODUCT_TARGET_PREFIX = "dandrum-product-"
 PRODUCT_COMMAND = "dandrum_add_product"
+PRODUCT_APP_KIND = "app"  # a product that is a program of its own, not a plugin
 PRODUCT_LISTING_BEGIN = "# products:begin"
 PRODUCT_LISTING_END = "# products:end"
 

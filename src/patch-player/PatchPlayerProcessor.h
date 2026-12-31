@@ -58,6 +58,9 @@ public:
         /// Makes the editor that shows the product's page. Without one, as in a build with no web view, the
         /// product shows the Patch Player's knobs.
         std::function<juce::AudioProcessorEditor* (PatchPlayerProcessor&)> screen = {};
+        /// True for an app: a program of its own that opens the audio and MIDI devices, where a plugin is
+        /// given them by a host.
+        bool standsAlone = false;
     };
 
     explicit PatchPlayerProcessor (Kind kindToUse, std::optional<Product> productToPlay = std::nullopt);
@@ -139,6 +142,8 @@ public:
 
     Kind kind() const noexcept { return pluginKind; }
     bool isProduct() const noexcept { return product.has_value(); }
+    /// Whether this is a product that is a program of its own instead of a plugin.
+    bool standsAlone() const noexcept { return product.has_value() && product->standsAlone; }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}

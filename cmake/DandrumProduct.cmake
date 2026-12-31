@@ -1,24 +1,31 @@
-# Turns a short declaration into a plugin of its own. A product is a patch and a
-# title: the processor, the editor, the plugin formats and the state saved with a
-# host's project are the Patch Player's (cmake/PatchPlayerTargets.cmake).
+# Turns a short declaration into a plugin or an app of its own. A product is a patch and a
+# title: the processor, the editor, the plugin formats, the app's main and the state saved with a
+# host's project are Dandrum's (cmake/PatchPlayerTargets.cmake, src/product-app).
 #
 #   dandrum_add_product(NAME filter KIND effect
-#       TITLE "Dandrum Filter" PLUGIN_CODE Dflt PATCH patch.yaml SCREEN screen)
+#       TITLE "Dandrum Filter" PLUGIN_CODE Dflt PATCH patch.yaml SCREEN screen CORE core)
 #
 # NAME         lower-case words joined by hyphens; the folder under products/
-# KIND         instrument or effect
-# TITLE        the name a host shows
-# PLUGIN_CODE  four characters, the first upper case, unlike every other plugin's
+# KIND         instrument or effect, each a plugin with a standalone form, or app, a program of its own
+# TITLE        the name a host shows, or the app's window
+# PLUGIN_CODE  four characters, the first upper case, unlike every other plugin's. An app has none.
 # PATCH        the patch file, relative to the product's folder
 # SCREEN       optional: the folder of the product's page, relative to the product's folder. Its built files
 #              (dist/) and product details (public/product.js) are embedded and shown in a web view. A build
 #              without browser support (DANDRUM_NATIVE_ONLY) shows the Patch Player's knobs in its place.
+# CORE         optional: the folder of the product's own Rust, relative to the product's folder: a crate that
+#              answers the calls of the product's bindings.json. Its tests are the check product-<NAME>-core.
 set(DANDRUM_PRODUCT_TARGET_PREFIX dandrum-product-)
-set(DANDRUM_PRODUCT_KINDS instrument effect)
+set(DANDRUM_PRODUCT_KINDS instrument effect app)
+set(DANDRUM_PRODUCT_APP_KIND app)
 set(DANDRUM_PRODUCT_ENTRY ${CMAKE_CURRENT_LIST_DIR}/../src/patch-player/ProductEntry.cpp)
+set(DANDRUM_PRODUCT_APP_FOLDER ${CMAKE_CURRENT_LIST_DIR}/../src/product-app)
+set(DANDRUM_PRODUCT_APP_SOURCES ${DANDRUM_PRODUCT_APP_FOLDER}/ProductApp.cpp)
+set(DANDRUM_PRODUCT_APP_MAIN ${DANDRUM_PRODUCT_APP_FOLDER}/Main.cpp)
 set(DANDRUM_PRODUCT_HOST_CHECKS ${CMAKE_CURRENT_LIST_DIR}/../tests/cpp)
 set(DANDRUM_PRODUCT_PATCH_FILE patch.yaml) # ProductEntry.cpp reads the symbol JUCE makes of this name
 set(DANDRUM_PRODUCT_SCREEN_EDITOR ${CMAKE_CURRENT_LIST_DIR}/../src/patch-player/ProductScreenEditor.cpp)
+set(DANDRUM_PRODUCT_CRATE_PREFIX dandrum_product_) # the scaffold names a product's crate with the same prefix
 # What a web view is given of a page: its built files, and the details the scaffold generates for the product.
 set(DANDRUM_PRODUCT_PAGE_FILES dist/index.html dist/app.js dist/app.css public/product.js)
 set(DANDRUM_PRODUCT_PAGE_TESTS tests/product-screen.test.mjs tests/page.test.mjs)
@@ -34,9 +41,62 @@ foreach(build_file ${dandrum_build_files})
 endforeach()
 set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_CODES ${dandrum_declared_codes})
 
+# Gives `code_target` the code of the product being declared: the Patch Player's processor under the product's
+# title and kind, its embedded patch and, where `page` is true, its page and the Rust that answers the page's
+# own calls. A plugin has one such target. An app has one for the program and one for each of its tests, since
+# a program cannot be linked into another.
+function(_dandrum_product_code code_target page)
+    set(product_target ${DANDRUM_PRODUCT_TARGET_PREFIX}${PRODUCT_NAME})
+    if(page)
+        dandrum_configure_patch_player(${code_target} BROWSER)
+        target_sources(${code_target} PRIVATE ${DANDRUM_PRODUCT_SCREEN_EDITOR})
+        # The product's own generated bindings, which the editor passes its page's calls through.
+        target_include_directories(${code_target} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/generated")
+        target_compile_definitions(${code_target} PRIVATE DANDRUM_PRODUCT_SCREEN=1 JUCE_USE_WIN_WEBVIEW2=1)
+        target_link_libraries(${code_target} PRIVATE ${product_target}-screen juce::juce_gui_extra)
+        if(TARGET ${product_target}-core)
+            target_link_libraries(${code_target} PRIVATE ${product_target}-core)
+        endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET dandrum-plugin)
+            # Every target with a web view makes the same browser helper in one folder. Each waits for the
+            # first, so that a parallel build cannot write it twice at once.
+            add_dependencies(${code_target} dandrum-plugin)
+        endif()
+    else()
+        dandrum_configure_patch_player(${code_target})
+    endif()
+    set(is_app 0)
+    set(is_effect 0)
+    if(PRODUCT_KIND STREQUAL DANDRUM_PRODUCT_APP_KIND)
+        set(is_app 1)
+        target_sources(${code_target} PRIVATE ${DANDRUM_PRODUCT_APP_SOURCES})
+        target_include_directories(${code_target} PRIVATE ${DANDRUM_PRODUCT_APP_FOLDER})
+    elseif(PRODUCT_KIND STREQUAL "effect")
+        set(is_effect 1)
+    endif()
+    set(is_plugin 0)
+    if(code_target STREQUAL product_target AND NOT is_app)
+        set(is_plugin 1)
+    endif()
+    target_sources(${code_target} PRIVATE ${DANDRUM_PRODUCT_ENTRY})
+    target_compile_definitions(${code_target} PRIVATE DANDRUM_PRODUCT_TITLE="${PRODUCT_TITLE}"
+        DANDRUM_PRODUCT_KIND="${PRODUCT_KIND}" DANDRUM_PRODUCT_IS_EFFECT=${is_effect} DANDRUM_PRODUCT_IS_APP=${is_app}
+        DANDRUM_PRODUCT_IS_PLUGIN=${is_plugin})
+    target_link_libraries(${code_target} PRIVATE ${product_target}-patch)
+endfunction()
+
+# What a program needs to show a web view on Linux, which JUCE gives a plugin or an app and not a plain program.
+function(_dandrum_product_web_view_program target)
+    target_link_libraries(${target} PRIVATE juce::juce_audio_utils juce::juce_gui_extra)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(${target} PRIVATE juce::pkgconfig_JUCE_BROWSER_LINUX_DEPS)
+        juce_link_with_embedded_linux_subprocess(${target})
+    endif()
+endfunction()
+
 function(dandrum_add_product)
-    cmake_parse_arguments(PRODUCT "" "NAME;KIND;TITLE;PLUGIN_CODE;PATCH;SCREEN" "" ${ARGN})
-    foreach(argument NAME KIND TITLE PLUGIN_CODE PATCH)
+    cmake_parse_arguments(PRODUCT "" "NAME;KIND;TITLE;PLUGIN_CODE;PATCH;SCREEN;CORE" "" ${ARGN})
+    foreach(argument NAME KIND TITLE PATCH)
         if(NOT PRODUCT_${argument})
             message(FATAL_ERROR "dandrum_add_product: ${argument} is required")
         endif()
@@ -52,16 +112,29 @@ function(dandrum_add_product)
         message(FATAL_ERROR
             "dandrum_add_product(${PRODUCT_NAME}): KIND '${PRODUCT_KIND}' must be one of: ${DANDRUM_PRODUCT_KINDS}")
     endif()
-    if(NOT PRODUCT_PLUGIN_CODE MATCHES "^[A-Z][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]$")
-        message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): PLUGIN_CODE '${PRODUCT_PLUGIN_CODE}' must be four "
-            "letters or digits starting with an upper-case letter, such as Dflt")
+    set(is_app FALSE)
+    if(PRODUCT_KIND STREQUAL DANDRUM_PRODUCT_APP_KIND)
+        set(is_app TRUE)
     endif()
-    get_property(codes GLOBAL PROPERTY DANDRUM_PRODUCT_CODES)
-    if(PRODUCT_PLUGIN_CODE IN_LIST codes)
-        message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): PLUGIN_CODE '${PRODUCT_PLUGIN_CODE}' is already "
-            "used by another plugin; a host would confuse the two. Choose another.")
+    if(is_app)
+        if(PRODUCT_PLUGIN_CODE)
+            message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): an app is not a plugin and takes no PLUGIN_CODE")
+        endif()
+    else()
+        if(NOT PRODUCT_PLUGIN_CODE)
+            message(FATAL_ERROR "dandrum_add_product: PLUGIN_CODE is required")
+        endif()
+        if(NOT PRODUCT_PLUGIN_CODE MATCHES "^[A-Z][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]$")
+            message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): PLUGIN_CODE '${PRODUCT_PLUGIN_CODE}' must be four "
+                "letters or digits starting with an upper-case letter, such as Dflt")
+        endif()
+        get_property(codes GLOBAL PROPERTY DANDRUM_PRODUCT_CODES)
+        if(PRODUCT_PLUGIN_CODE IN_LIST codes)
+            message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): PLUGIN_CODE '${PRODUCT_PLUGIN_CODE}' is already "
+                "used by another plugin; a host would confuse the two. Choose another.")
+        endif()
+        set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_CODES ${PRODUCT_PLUGIN_CODE})
     endif()
-    set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_CODES ${PRODUCT_PLUGIN_CODE})
     get_filename_component(patch "${PRODUCT_PATCH}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
     if(NOT EXISTS "${patch}")
         message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): PATCH ${patch} does not exist")
@@ -86,22 +159,58 @@ function(dandrum_add_product)
     endif()
 
     set(target ${DANDRUM_PRODUCT_TARGET_PREFIX}${PRODUCT_NAME})
-    if(PRODUCT_KIND STREQUAL "instrument")
-        set(is_synth TRUE)
-    else()
-        set(is_synth FALSE)
+    if(PRODUCT_CORE)
+        get_filename_component(core "${PRODUCT_CORE}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+        if(NOT EXISTS "${core}/Cargo.toml")
+            message(FATAL_ERROR "dandrum_add_product(${PRODUCT_NAME}): CORE ${PRODUCT_CORE} has no Cargo.toml. "
+                "Run: ./scaffold add core ${PRODUCT_NAME}")
+        endif()
+        # The crate is named after the product, so that every product's library has a name of its own in the
+        # one folder they are built into.
+        string(REPLACE "-" "_" crate "${DANDRUM_PRODUCT_CRATE_PREFIX}${PRODUCT_NAME}")
+        set(rust_products ${CMAKE_CURRENT_BINARY_DIR}/rust-products)
+        set(core_library ${rust_products}/release/lib${crate}.a)
+        file(GLOB_RECURSE core_sources CONFIGURE_DEPENDS "${core}/src/*.rs")
+        add_custom_target(${target}-core-rust
+            BYPRODUCTS ${core_library}
+            COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${rust_products}
+                ${CARGO_BIN} build --release --locked --manifest-path "${core}/Cargo.toml"
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            DEPENDS "${core}/Cargo.toml" "${core}/Cargo.lock" ${core_sources} "${CMAKE_CURRENT_LIST_DIR}/generated/bindings.rs"
+            COMMENT "Building the Rust of ${PRODUCT_TITLE}")
+        add_library(${target}-core STATIC IMPORTED GLOBAL)
+        set_target_properties(${target}-core PROPERTIES IMPORTED_LOCATION ${core_library})
+        add_dependencies(${target}-core ${target}-core-rust)
+        add_test(NAME product-${PRODUCT_NAME}-core
+            COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${rust_products}
+                ${CARGO_BIN} test --locked --manifest-path "${core}/Cargo.toml"
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        set_tests_properties(product-${PRODUCT_NAME}-core PROPERTIES TIMEOUT 600)
     endif()
-    juce_add_plugin(${target}
-        COMPANY_NAME Dandrum
-        PLUGIN_MANUFACTURER_CODE Dndr
-        PLUGIN_CODE ${PRODUCT_PLUGIN_CODE}
-        FORMATS AU VST3 Standalone
-        IS_SYNTH ${is_synth}
-        NEEDS_MIDI_INPUT TRUE
-        NEEDS_MIDI_OUTPUT TRUE
-        NEEDS_WEBVIEW2 ${shows_page}
-        NEEDS_WEB_BROWSER ${shows_page}
-        PRODUCT_NAME "${PRODUCT_TITLE}")
+    if(is_app)
+        juce_add_gui_app(${target}
+            COMPANY_NAME Dandrum
+            PRODUCT_NAME "${PRODUCT_TITLE}"
+            NEEDS_WEB_BROWSER ${shows_page}
+            NEEDS_WEBVIEW2 ${shows_page})
+    else()
+        if(PRODUCT_KIND STREQUAL "instrument")
+            set(is_synth TRUE)
+        else()
+            set(is_synth FALSE)
+        endif()
+        juce_add_plugin(${target}
+            COMPANY_NAME Dandrum
+            PLUGIN_MANUFACTURER_CODE Dndr
+            PLUGIN_CODE ${PRODUCT_PLUGIN_CODE}
+            FORMATS AU VST3 Standalone
+            IS_SYNTH ${is_synth}
+            NEEDS_MIDI_INPUT TRUE
+            NEEDS_MIDI_OUTPUT TRUE
+            NEEDS_WEBVIEW2 ${shows_page}
+            NEEDS_WEB_BROWSER ${shows_page}
+            PRODUCT_NAME "${PRODUCT_TITLE}")
+    endif()
     # One header name and one symbol for every product, each in its own library,
     # so that the entry point is the same source for all of them. JUCE names the
     # symbol after the file, so the patch is embedded under one name whatever its own.
@@ -113,42 +222,33 @@ function(dandrum_add_product)
         SOURCES "${embedded}")
     set_target_properties(${target}-patch PROPERTIES POSITION_INDEPENDENT_CODE ON)
     if(shows_page)
-        dandrum_configure_patch_player(${target} BROWSER)
         juce_add_binary_data(${target}-screen
             NAMESPACE DandrumProductScreen
             HEADER_NAME DandrumProductScreen.h
             SOURCES ${page_files})
         set_target_properties(${target}-screen PROPERTIES POSITION_INDEPENDENT_CODE ON)
-        target_sources(${target} PRIVATE ${DANDRUM_PRODUCT_SCREEN_EDITOR})
-        # The product's own generated bindings, which the editor passes its page's calls through.
-        target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/generated")
-        target_compile_definitions(${target} PRIVATE DANDRUM_PRODUCT_SCREEN=1 JUCE_USE_WIN_WEBVIEW2=1)
-        target_link_libraries(${target} PRIVATE ${target}-screen juce::juce_gui_extra)
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET dandrum-plugin)
-            # Every target with a web view makes the same browser helper in one folder. Each waits for the
-            # first, so that a parallel build cannot write it twice at once.
-            add_dependencies(${target} dandrum-plugin)
-        endif()
-    else()
-        dandrum_configure_patch_player(${target})
     endif()
-    target_sources(${target} PRIVATE ${DANDRUM_PRODUCT_ENTRY})
-    target_link_libraries(${target} PRIVATE ${target}-patch)
+    _dandrum_product_code(${target} ${shows_page})
+    if(is_app)
+        target_sources(${target} PRIVATE ${DANDRUM_PRODUCT_APP_MAIN})
+        target_compile_definitions(${target} PRIVATE
+            JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:${target},JUCE_PRODUCT_NAME>"
+            JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:${target},JUCE_VERSION>")
+    endif()
     if(shows_page)
         # The page in a real web view: the product's own editor, driven as a person drives it. It needs a display
         # and is skipped where there is none.
         add_executable(${target}-webview-test ${DANDRUM_PRODUCT_HOST_CHECKS}/ProductWebViewTest.cpp)
-        target_include_directories(${target}-webview-test PRIVATE src/patch-player src/juce-plugin src/juce-wrapper
-            src/juce-web src/juce-web/generated)
-        target_compile_definitions(${target}-webview-test PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=1
-            DANDRUM_PRODUCT_TITLE="${PRODUCT_TITLE}" DANDRUM_PRODUCT_KIND="${PRODUCT_KIND}")
-        target_link_libraries(${target}-webview-test PRIVATE ${target} juce::juce_audio_utils juce::juce_gui_extra)
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            # The web view's own packages and helper program on Linux, which JUCE gives a plugin or an app and
-            # not a plain program.
-            target_link_libraries(${target}-webview-test PRIVATE juce::pkgconfig_JUCE_BROWSER_LINUX_DEPS)
-            juce_link_with_embedded_linux_subprocess(${target}-webview-test)
+        if(is_app)
+            _dandrum_product_code(${target}-webview-test TRUE)
+        else()
+            target_include_directories(${target}-webview-test PRIVATE src/patch-player src/juce-plugin src/juce-wrapper
+                src/juce-web src/juce-web/generated)
+            target_compile_definitions(${target}-webview-test PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=1
+                DANDRUM_PRODUCT_TITLE="${PRODUCT_TITLE}" DANDRUM_PRODUCT_KIND="${PRODUCT_KIND}")
+            target_link_libraries(${target}-webview-test PRIVATE ${target})
         endif()
+        _dandrum_product_web_view_program(${target}-webview-test)
         add_test(NAME product-${PRODUCT_NAME}-webview COMMAND ${target}-webview-test)
         set_tests_properties(product-${PRODUCT_NAME}-webview PROPERTIES
             LABELS "runtime" SKIP_RETURN_CODE 77 TIMEOUT 60 RUN_SERIAL TRUE ENVIRONMENT "NO_AT_BRIDGE=1")
@@ -162,7 +262,33 @@ function(dandrum_add_product)
         set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_PAGES "products/${PRODUCT_NAME}/${PRODUCT_SCREEN}")
     endif()
     set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_TITLE_${PRODUCT_NAME} "${PRODUCT_TITLE}")
-    set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_TARGETS ${target})
+    set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_KIND_${PRODUCT_NAME} "${PRODUCT_KIND}")
+    set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_PATCH_${PRODUCT_NAME} "${PRODUCT_PATCH}")
+    if(NOT is_app)
+        set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_TARGETS ${target}) # the plugins a host must tell apart
+    endif()
+endfunction()
+
+# Registers products/<NAME>/tests/AppTest.cpp as the CTest check product-<NAME>-app. The test starts the app
+# as its main does, with a test device in place of the sound card (tests/cpp/ProductAppChecks.h), and needs
+# neither a display nor the app's page.
+function(dandrum_add_product_app_test)
+    cmake_parse_arguments(TEST "" "NAME" "" ${ARGN})
+    set(target ${DANDRUM_PRODUCT_TARGET_PREFIX}${TEST_NAME})
+    set(source ${CMAKE_CURRENT_LIST_DIR}/tests/AppTest.cpp)
+    get_property(kind GLOBAL PROPERTY DANDRUM_PRODUCT_KIND_${TEST_NAME})
+    if(NOT kind STREQUAL DANDRUM_PRODUCT_APP_KIND OR NOT EXISTS ${source})
+        message(FATAL_ERROR
+            "dandrum_add_product_app_test(${TEST_NAME}): needs the app ${TEST_NAME} and its tests/AppTest.cpp")
+    endif()
+    set(PRODUCT_NAME ${TEST_NAME})
+    set(PRODUCT_KIND ${kind})
+    get_property(PRODUCT_TITLE GLOBAL PROPERTY DANDRUM_PRODUCT_TITLE_${TEST_NAME})
+    add_executable(${target}-app-test ${source})
+    _dandrum_product_code(${target}-app-test FALSE)
+    target_include_directories(${target}-app-test PRIVATE ${DANDRUM_PRODUCT_HOST_CHECKS})
+    add_test(NAME product-${TEST_NAME}-app COMMAND ${target}-app-test)
+    set_tests_properties(product-${TEST_NAME}-app PROPERTIES TIMEOUT 120)
 endfunction()
 
 # Registers products/<NAME>/tests/HostTest.cpp as the CTest check product-<NAME>-vst3.

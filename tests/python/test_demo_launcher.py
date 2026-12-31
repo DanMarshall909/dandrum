@@ -93,6 +93,10 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertIsNone(launcher.source_for(demo, [self.root]), "another product's declaration is not this demo")
         declaration.write_text('# The filter.\ndandrum_add_product(NAME filter KIND effect\n    TITLE "Dandrum Filter" PLUGIN_CODE Dflt PATCH patch.yaml)\n')
         self.assertEqual(launcher.source_for(demo, [self.root]), self.root)
+        # An app is launched as its own program, under the product's target with no standalone suffix.
+        app = {"name": "filter", "kind": "native", "source": "products/filter/product.cmake", "target": "dandrum-product-filter"}
+        declaration.write_text('dandrum_add_product(NAME filter KIND app\n    TITLE "Dandrum Filter" PATCH patch.yaml)\n')
+        self.assertEqual(launcher.source_for(app, [self.root]), self.root)
         declaration.write_text('dandrum_add_product(KIND effect TITLE "Dandrum Filter (Stereo)" PLUGIN_CODE Dflt\n    PATCH patch.yaml NAME filter)\n')
         self.assertEqual(launcher.source_for(demo, [self.root]), self.root, "arguments come in any order")
 

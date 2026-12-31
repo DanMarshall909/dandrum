@@ -89,6 +89,34 @@ dandrum_add_product(NAME bright-keys KIND instrument TITLE "Bright Keys"
 *Alternative considered:* generate C++ per product. Rejected by the owner's choice of a thin project, and because
 each copy would show plugin-format code and age separately.
 
+As built (task 6.1, the `app` kind):
+
+- `src/product-app/Main.cpp` is the main of every app. It makes the product's processor through the same entry as a
+  plugin (`patch_player::createProduct`, `src/patch-player/ProductEntry.cpp`), gives it to
+  `product_app::ProductApp`, and shows the processor's editor as the one window: the page, or the Patch Player's knobs
+  in a build without a web view. A product still holds no C++ but its test.
+- `ProductApp` opens the default audio output with two channels and no input, and every MIDI input present when the
+  app starts. An app with no audio output still starts and shows its page. *Limits, recorded and not built:* a MIDI
+  input plugged in after the app starts is not opened, there is no window for choosing devices, and nothing is saved
+  between runs. A plugin's standalone form has JUCE's device window; an app would gain its own in a later change.
+- An app has no plugin code: `PLUGIN_CODE` given for an app is refused by the build function and by the scaffold,
+  and `product.json` of an app holds no `pluginCode`. It is launched as its own target `dandrum-product-<name>`,
+  where a plugin is launched as `dandrum-product-<name>_Standalone`; the demo inventory guard checks both forms.
+- An app's processor is the instrument kind, so it plays notes and has no audio input. `getState` reports the kind
+  `app` so that a page can tell.
+- The test `products/<name>/tests/AppTest.cpp` (check `product-<name>-app`) starts the app as the main does, with a
+  device from `tests/cpp/ProductAppChecks.h` that renders a block when the test asks. It compares each sample of a
+  note started by the screen's `noteOn` with the sine wave worked out without the engine, ends the note by `noteOff`
+  and by the screen going quiet for the lease, presses a key on a MIDI port the test makes, and starts the app on a
+  machine with no audio output. It needs no display and no page. The MIDI part is skipped, and says so, where a
+  program can make no MIDI port.
+- A program cannot be linked into another, so the app's code is compiled once for the program, once for its test
+  and once for its web-view test. A plugin's shared code is compiled once.
+- `CORE core` names the product's own Rust crate. It is built with the managed Cargo driver into the same
+  `rust-products` folder as the engine, under the crate name `dandrum_product_<name>`, linked into every target that
+  shows the page, and tested by the check `product-<name>-core`. An app starts with a core that has no calls; a
+  plugin gains one with its first call (`./scaffold add call`).
+
 ### 3. The scaffold is a Python script with templates beside it
 
 `./scaffold` at the root, like `./demo`, with verbs in the manner of `ng`: `new <kind> <name>`, `add`, `regenerate`,
@@ -296,6 +324,28 @@ The owner's model is Angular's `ng` tool. Creating a product is the `ng new` hal
 - The declarations stay small text files, so everything `add` does can also be done by editing them and running
   `./scaffold regenerate`. The commands are a convenience and a check, not the only way in.
 
+As built (tasks 7.3 to 7.5):
+
+- A value is written `name:boolean`, `name:integer:MIN..MAX`, `name:number:MIN..MAX` or `name:text:MAXLENGTH`.
+- A new call's file compiles: its function and its test both stop at `todo!`. The product therefore still builds,
+  a call made before it is written fails and the page is told so, and the test is red. *Departure from the text above*, which had the file not compile: a file that does not compile
+  stops the default build of everything, and the failing test already puts the next step in front of the person.
+  The generator writes the starting point (`--starters`), so the Rust names are worked out in one place.
+- `add event` and `add call` give a product its `core/` when it has none, since Rust raises an event and answers a
+  call. Regenerating refuses a product whose `bindings.json` declares either and which has no core, and names
+  `./scaffold add core`; with a core it creates the file of any call that has none.
+- `controls` in `product.json` lists the control inputs the page draws. Every control input of the patch is a host
+  parameter already, because the Patch Player binds each to a knob by port name; the list does not change what a
+  host sees. Each listed name is checked against the patch on every regeneration and check, so a port removed from
+  the patch is named. *For the owner to confirm:* whether an unlisted control input should be hidden from a host.
+- The patch's control inputs are read with PyYAML, which the scaffold now needs for `add control` and for a product
+  that lists controls.
+- `products/filter` has a page and lists its seven controls. The commands that make it are `./scaffold new effect
+  filter --title "Dandrum Filter" --plugin-code Dflt --description "..."`, the filter's own `patch.yaml` in place of
+  the starter's, and `./scaffold add control filter <port>` for `hp_frequency`, `hp_q`, `bell_frequency`, `bell_q`,
+  `bell_gain`, `lp_frequency` and `lp_q`. The test `test_scaffolding_the_filter_again_reproduces_its_declaration_and_generated_files`
+  runs them in a temporary tree and compares the declaration, the generated files and the page byte for byte.
+
 ### 10. A version in every product
 
 `product.json` carries `scaffoldVersion`, written on creation and on every regeneration. It costs one field now and
@@ -346,6 +396,28 @@ page and the app kind then extend templates that already have a byte-for-byte ch
   sign that the declaration is missing a field.
 - [The scaffold edits `README.md` and `scripts/demos.json`] → Only a product's own line, found by its name or placed
   after the last product's line, with a check that such a place exists before anything is written.
+
+## Review leftovers
+
+The non-blocking items from the reviews of earlier slices, and what became of each.
+
+Fixed, each with a test:
+
+- The specs and this design said a number is exact to "15 significant digits"; JUCE's JSON carries 15 decimal
+  places, and every text now says so.
+- Scaffold: a description with a control character, a carriage return or half a surrogate pair is refused; a title,
+  plugin code or patch equal to an argument name of `dandrum_add_product` is refused; a declared patch that does not
+  exist is refused; the README states the rules for a title and a patch; the notes at the head of
+  `cmake/DandrumProduct.cmake` describe the function as it is.
+- Bindings: a declaration nested too deeply is refused by name in place of the reader's own `RangeError`; the
+  exported `validate` holds the built-in declaration to the same rules; a key beside `schemaVersion`, `calls` and
+  `events` is refused; the command printed after "Run:" quotes a path so that a shell takes it as written.
+
+Accepted, not changed:
+
+- A call or event named by the empty text, sent past the generated client to the test host, is answered
+  `unknown_call`. The generated client cannot send it, a declaration cannot declare it, and JUCE cannot register a
+  native function under an empty identifier, so no page can reach that path in a product.
 
 ## Open Questions
 

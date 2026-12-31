@@ -1,0 +1,10 @@
+{
+  "name": "starter-app",
+  "kind": "app",
+  "title": "Dandrum Starter App",
+  "description": "Starter app product — a sine wave with an envelope in a window of its own, real Rust audio",
+  "patch": "patch.yaml",
+  "screen": "screen",
+  "core": "core",
+  "scaffoldVersion": 2
+}

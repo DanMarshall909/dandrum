@@ -9,7 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from demo_launcher import PRODUCT_COMMAND, PRODUCT_LISTING_BEGIN, PRODUCT_LISTING_END, PRODUCT_TARGET_PREFIX, product_declaration
+from demo_launcher import (PRODUCT_APP_KIND, PRODUCT_COMMAND, PRODUCT_LISTING_BEGIN, PRODUCT_LISTING_END, PRODUCT_TARGET_PREFIX,
+                           product_declaration)
 
 
 
@@ -46,9 +47,16 @@ def product_errors(root, demos, targets):
         if target not in targets:
             errors.append(f"unregistered native demo: {target}")
             continue
-        expected = f"{target}_artefacts/Standalone/{declaration['TITLE']}"
+        # An app is a program of its own; a plugin is launched in its standalone form.
+        app = declaration.get("KIND") == PRODUCT_APP_KIND
+        expected_target = target if app else f"{target}_Standalone"
+        expected = f"{target}_artefacts/{declaration['TITLE']}" if app else f"{target}_artefacts/Standalone/{declaration['TITLE']}"
         for demo in demos:
-            if demo.get("target", "").removesuffix("_Standalone") == target and demo["artifact"] != expected:
+            if demo.get("target", "").removesuffix("_Standalone") != target:
+                continue
+            if demo["target"] != expected_target:
+                errors.append(f"wrong target for {demo['name']}: expected {expected_target}")
+            elif demo["artifact"] != expected:
                 errors.append(f"wrong artifact for {demo['name']}: expected {expected}")
     for name in listed:
         if name not in folders:
@@ -206,6 +214,18 @@ class DemoInventoryTest(unittest.TestCase):
             self.assertEqual(inventory_errors(root), ["product folder is not listed in products/products.cmake: alpha"])
             listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    beta\n    # products:end\n)\n")
             self.assertEqual(inventory_errors(root), ["products/products.cmake lists a product with no folder: beta"])
+            # An app is launched as its own program, where a plugin is launched in its standalone form.
+            listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    # products:end\n)\n")
+            product.write_text('dandrum_add_product(NAME alpha KIND app TITLE "Alpha Echo" PATCH patch.yaml)\n')
+            self.assertEqual(inventory_errors(root), ["wrong target for alpha: expected dandrum-product-alpha"])
+            entry["target"] = "dandrum-product-alpha"
+            catalog.write_text(json.dumps(demos + [entry]))
+            self.assertEqual(inventory_errors(root), ["wrong artifact for alpha: expected dandrum-product-alpha_artefacts/Alpha Echo"])
+            entry["artifact"] = "dandrum-product-alpha_artefacts/Alpha Echo"
+            catalog.write_text(json.dumps(demos + [entry]))
+            self.assertEqual(inventory_errors(root), [])
+            entry.update(target="dandrum-product-alpha_Standalone", artifact="dandrum-product-alpha_artefacts/Standalone/Alpha Echo")
+            catalog.write_text(json.dumps(demos + [entry]))
             product.write_text('dandrum_add_product(NAME gamma KIND effect TITLE "Alpha Echo" PLUGIN_CODE Dalp PATCH patch.yaml)\n')
             listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    # products:end\n)\n")
             self.assertEqual(inventory_errors(root), ["product in products/alpha is declared under another name: gamma"])

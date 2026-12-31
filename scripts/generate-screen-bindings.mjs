@@ -4,7 +4,8 @@
 //   node scripts/generate-screen-bindings.mjs <bindings.json> [--out <folder>] [--built-in <declaration>] [--check]
 //   (the command is COMMAND below; `--rust-calls <folder>` moves the Rust call files from DEFAULT_RUST_CALLS;
 //   `--host-implemented` writes ScreenCalls.h alone, for calls the host answers in C++; `--print` writes nothing
-//   and prints the text of each file as JSON)
+//   and prints the text of each file as JSON; `--starters` writes nothing and prints a starting point for each
+//   call's hand-written Rust file as JSON)
 //
 // Writes the page client and its silent stand-in into <folder> (by default `generated/` beside the declaration).
 // `--built-in` names the declaration of the calls every screen has; a product may not redefine them, and they are
@@ -1092,6 +1093,47 @@ export function generated(file, { builtIn: builtInFile, rustCalls = DEFAULT_RUST
     [generatedFiles.host]: emitHost(declaration), [generatedFiles.abi]: emitAbi(declaration), [generatedFiles.rust]: emitRust(declaration, rustCalls) };
 }
 
+/** A value at the low end of what a declared value may be, as Rust writes it. */
+function lowest(spec) {
+  if (spec.type === 'boolean') return 'false';
+  if (spec.type === 'text') return '""';
+  if (spec.type === 'integer') return String(spec.min);
+  return Number.isInteger(spec.min) ? spec.min.toFixed(1) : String(spec.min);
+}
+
+/**
+ * A starting point for the hand-written Rust file of each call of the declaration at `file`, by file name: the
+ * function with the signature the generated bindings expect, and a test. Both stop at `todo!`, so the product
+ * builds and its test fails until the function is written. Throws when the declaration is not valid.
+ */
+export function starters(file, { builtIn: builtInFile } = {}) {
+  const declaration = read(file);
+  const builtIn = builtInFile ? read(builtInFile) : undefined;
+  validated(file, () => validate(declaration, { builtIn }));
+  return Object.fromEntries(records(declaration).map(call => {
+    const args = `${call.pascal}Args`, reply = `${call.pascal}Reply`;
+    const names = [call.params && args, call.result && reply].filter(Boolean);
+    const uses = names.length === 0 ? '' : `use crate::bindings::${names.length === 1 ? names[0] : `{${names.join(', ')}}`};\n\n`;
+    const given = call.params ? `${args} { ${call.params.fields.map(field => `${snake(field.name)}: ${lowest(field.spec)}`).join(', ')} }` : '';
+    return [`${call.snake}.rs`, `${uses}/// Answers \`${call.name}\` from the product's screen. Write what it does: the test below fails until then.
+pub fn ${call.snake}(${call.params ? `args: ${args}` : ''})${call.result ? ` -> ${reply}` : ''} {
+${call.params ? '    let _ = args;\n' : ''}    todo!("write what ${call.name} ${call.result ? 'answers' : 'does'}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ${call.snake}_${call.result ? 'answers' : 'does'}_what_the_screen_needs() {
+        // ${call.result ? 'Give the call the values a screen would send, and assert on what it answers.' : 'Assert on what the call changes.'}
+        ${call.result ? 'let _reply = ' : ''}${call.snake}(${given});
+    }
+}
+`];
+  }));
+}
+
 /**
  * Generates the files for the declaration at `file`. With `check`, writes nothing and returns one line for each
  * generated file that is missing or differs; otherwise writes them and returns an empty list. Throws when the
@@ -1114,7 +1156,7 @@ export function generate(file, { out, builtIn: builtInFile, rustCalls = DEFAULT_
 
 function main(args) {
   const options = {};
-  let file, print = false;
+  let file, print = false, printStarters = false;
   for (let index = 0; index < args.length; ++index) {
     if (args[index] === '--check') options.check = true;
     else if (args[index] === '--out' && args[index + 1]) options.out = path.resolve(args[++index]);
@@ -1122,15 +1164,20 @@ function main(args) {
     else if (args[index] === '--rust-calls' && args[index + 1]) options.rustCalls = args[++index];
     else if (args[index] === '--host-implemented') options.hostImplemented = true;
     else if (args[index] === '--print') print = true;
+    else if (args[index] === '--starters') printStarters = true;
     else if (!args[index].startsWith('--') && !file) file = path.resolve(args[index]);
     else file = null;
     if (file === null) break;
   }
   if (!file) {
-    console.error(`Usage: ${COMMAND} <bindings.json> [--out <folder>] [--built-in <declaration>] [--rust-calls <folder>] [--host-implemented] [--check | --print]`);
+    console.error(`Usage: ${COMMAND} <bindings.json> [--out <folder>] [--built-in <declaration>] [--rust-calls <folder>] [--host-implemented] [--check | --print | --starters]`);
     return 2;
   }
   try {
+    if (printStarters) { // a starting point for each call's hand-written Rust file, as JSON: for ./scaffold
+      process.stdout.write(JSON.stringify(starters(file, options)));
+      return 0;
+    }
     if (print) { // the text of each file as JSON on standard output, and nothing written: for ./scaffold
       process.stdout.write(JSON.stringify(generated(file, options)));
       return 0;
