@@ -20,6 +20,9 @@ def checkouts(root):
         return [root]
 
 
+PRODUCT_TARGET_PREFIX = "dandrum-product-"
+
+
 def source_for(demo, roots):
     for root in roots:
         if not (root / demo["source"]).is_file():
@@ -27,7 +30,12 @@ def source_for(demo, roots):
         if demo["kind"] == "native":
             cmake = root / "CMakeLists.txt"
             target = demo["target"].removesuffix("_Standalone")
-            if not cmake.is_file() or not re.search(r"(?m)^[ \t]*(?:juce_add_(?:plugin|console_app|gui_app)|add_executable)\(\s*" + re.escape(target) + r"(?:\s|\))", cmake.read_text()):
+            declared = re.search(r"(?m)^[ \t]*(?:juce_add_(?:plugin|console_app|gui_app)|add_executable)\(\s*" + re.escape(target) + r"(?:\s|\))", cmake.read_text()) if cmake.is_file() else None
+            # A product is declared in its own folder: its source is that declaration.
+            product = target.removeprefix(PRODUCT_TARGET_PREFIX)
+            if not declared and target != product:
+                declared = re.search(r"(?m)^[ \t]*dandrum_add_product\(\s*NAME\s+" + re.escape(product) + r"\s", (root / demo["source"]).read_text())
+            if not declared:
                 continue
         return root
     return None

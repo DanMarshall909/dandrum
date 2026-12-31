@@ -2,11 +2,49 @@
 import json
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from demo_launcher import PRODUCT_TARGET_PREFIX
+
+
+
+
+def product_errors(root, demos, targets):
+    """Products are declared in their own folders, so the root CMake file does not name them."""
+    errors = []
+    listing = root / "products/products.cmake"
+    listed = []
+    if listing.is_file():
+        block = re.search(r"# products:begin\n(.*?)# products:end", listing.read_text(), re.S)
+        listed = block.group(1).split() if block else []
+    folders = sorted(path.parent.name for path in (root / "products").glob("*/product.cmake"))
+    for name in folders:
+        if name not in listed:
+            errors.append(f"product folder is not listed in products/products.cmake: {name}")
+            continue
+        body = re.search(r"dandrum_add_product\((.*?)\)", (root / "products" / name / "product.cmake").read_text(), re.S).group(1)
+        declared = re.search(r"\bNAME\s+(\S+)", body).group(1)
+        if declared != name:
+            errors.append(f"product in products/{name} is declared under another name: {declared}")
+            continue
+        target = PRODUCT_TARGET_PREFIX + name
+        if target not in targets:
+            errors.append(f"unregistered native demo: {target}")
+            continue
+        title = re.search(r'\bTITLE\s+"([^"]+)"', body).group(1)
+        expected = f"{target}_artefacts/Standalone/{title}"
+        for demo in demos:
+            if demo.get("target", "").removesuffix("_Standalone") == target and demo["artifact"] != expected:
+                errors.append(f"wrong artifact for {demo['name']}: expected {expected}")
+    for name in listed:
+        if name not in folders:
+            errors.append(f"products/products.cmake lists a product with no folder: {name}")
+    return errors
 
 
 def inventory_errors(root):
@@ -28,6 +66,7 @@ def inventory_errors(root):
         for demo in demos:
             if demo.get("target", "").removesuffix("_Standalone") == target and demo["artifact"] != expected:
                 errors.append(f"wrong artifact for {demo['name']}: expected {expected}")
+    errors += product_errors(root, demos, targets)
     # Plain CMake UI executables need catalog entries too. Test/smoke programs
     # whose declared sources live under tests/ are verification targets, not demos.
     for body in re.findall(r"^[ \t]*add_executable\((.*?)\)", (root / "CMakeLists.txt").read_text(), re.S | re.M):
@@ -132,6 +171,42 @@ class DemoInventoryTest(unittest.TestCase):
             demos[0]["artifact"] = "stale/path"
             (root / "scripts/demos.json").write_text(json.dumps(demos))
             self.assertEqual(inventory_errors(root), ["wrong artifact for tb303: expected dandrum-plugin_artefacts/Standalone/Dandrum"])
+
+    def test_guard_names_unregistered_misregistered_and_unlisted_products(self):
+        with tempfile.TemporaryDirectory(prefix="dandrum products ") as temporary:
+            root = Path(temporary)
+            (root / "scripts").mkdir()
+            shutil.copy(ROOT / "scripts/demos.json", root / "scripts/demos.json")
+            shutil.copy(ROOT / "CMakeLists.txt", root / "CMakeLists.txt")
+            product = root / "products/alpha/product.cmake"
+            product.parent.mkdir(parents=True)
+            product.write_text('dandrum_add_product(NAME alpha KIND effect\n    TITLE "Alpha Echo" PLUGIN_CODE Dalp PATCH patch.yaml)\n')
+            listing = root / "products/products.cmake"
+            listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    # products:end\n)\n")
+            self.assertEqual(inventory_errors(root), ["unregistered native demo: dandrum-product-alpha"])
+            catalog = root / "scripts/demos.json"
+            demos = json.loads(catalog.read_text())
+            entry = {"name": "alpha", "description": "Alpha", "kind": "native", "source": "products/alpha/product.cmake",
+                     "target": "dandrum-product-alpha_Standalone", "artifact": "stale/alpha"}
+            catalog.write_text(json.dumps(demos + [entry]))
+            self.assertEqual(inventory_errors(root), ["wrong artifact for alpha: expected dandrum-product-alpha_artefacts/Standalone/Alpha Echo"])
+            entry["artifact"] = "dandrum-product-alpha_artefacts/Standalone/Alpha Echo"
+            catalog.write_text(json.dumps(demos + [entry]))
+            self.assertEqual(inventory_errors(root), [])
+            listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    # products:end\n)\n")
+            self.assertEqual(inventory_errors(root), ["product folder is not listed in products/products.cmake: alpha"])
+            listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    beta\n    # products:end\n)\n")
+            self.assertEqual(inventory_errors(root), ["products/products.cmake lists a product with no folder: beta"])
+            product.write_text('dandrum_add_product(NAME gamma KIND effect TITLE "Alpha Echo" PLUGIN_CODE Dalp PATCH patch.yaml)\n')
+            listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    # products:end\n)\n")
+            self.assertEqual(inventory_errors(root), ["product in products/alpha is declared under another name: gamma"])
+
+    def test_the_filter_product_is_a_launchable_demo(self):
+        demos = {demo["name"]: demo for demo in json.loads((ROOT / "scripts/demos.json").read_text())}
+        self.assertIn("filter", demos)
+        self.assertEqual(demos["filter"]["target"], "dandrum-product-filter_Standalone")
+        self.assertEqual(demos["filter"]["source"], "products/filter/product.cmake")
+        self.assertTrue((ROOT / "products/filter/product.cmake").is_file())
 
 
 if __name__ == "__main__":

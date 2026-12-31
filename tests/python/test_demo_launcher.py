@@ -83,6 +83,17 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertEqual(code, 0, error)
             self.assertEqual(output.count(str(self.root)), 1)
 
+    def test_a_product_is_available_when_its_own_folder_declares_it(self):
+        demo = {"name": "filter", "kind": "native", "source": "products/filter/product.cmake",
+                "target": "dandrum-product-filter_Standalone"}
+        (self.root / "CMakeLists.txt").write_text("include(products/products.cmake)\n")
+        declaration = self.root / "products/filter/product.cmake"
+        declaration.parent.mkdir(parents=True)
+        declaration.write_text('dandrum_add_product(NAME other KIND effect TITLE "Other" PLUGIN_CODE Doth PATCH patch.yaml)\n')
+        self.assertIsNone(launcher.source_for(demo, [self.root]), "another product's declaration is not this demo")
+        declaration.write_text('# The filter.\ndandrum_add_product(NAME filter KIND effect\n    TITLE "Dandrum Filter" PLUGIN_CODE Dflt PATCH patch.yaml)\n')
+        self.assertEqual(launcher.source_for(demo, [self.root]), self.root)
+
     def test_direct_cmake_executable_is_discovered_without_juce(self):
         source = self.root / "ui/slint/README.md"
         source.parent.mkdir(parents=True)

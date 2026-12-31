@@ -56,14 +56,15 @@ products/<name>/
   screen/src/         hand-owned: the React page and its tests
   core/src/           hand-owned: the Rust implementation, present for `app` and with --core
   README.md           hand-owned
-  CMakeLists.txt      generated: one call to dandrum_add_product(...)
+  product.cmake       generated: one call to dandrum_add_product(...), and the product's test registration
   generated/          generated: bindings for the page, the host and Rust
   screen/             generated around src/: entry page, build configuration, product details
   screen/dist/        built: checked by the stale-page guard
 ```
 
-`products/CMakeLists.txt` lists the product folders between marker comments and is the only build file the scaffold
-edits. Pages for products live inside the product, not in `web/`, so a product is one folder plus registration lines.
+`products/products.cmake` lists the product names between marker comments and is the only build file the scaffold
+edits. It is included, not added as a subdirectory, so that the Patch Player's target function keeps resolving its
+sources from the repository root. Pages for products live inside the product, not in `web/`, so a product is one folder plus registration lines.
 
 *Alternative considered:* follow today's layout (`src/<name>`, `web/<name>`, a block in the root `CMakeLists.txt`). It
 spreads a product over four places and makes the root file, already 1,304 lines, the thing every scaffold edits.
@@ -96,7 +97,7 @@ Python matches `scripts/demo_launcher.py`, which owns `scripts/demos.json`. Temp
 substitution only: no logic in templates, so a template is readable as the file it becomes.
 
 The script writes the product into a temporary folder, validates it, moves it into place, and edits the shared files
-(`products/CMakeLists.txt`, `scripts/demos.json`, `README.md`) last, each between marker comments. On any failure it
+(`products/products.cmake`, `scripts/demos.json`, `README.md`) last, each between marker comments. On any failure it
 removes what it added. It never runs a build or `npm install`; the page's built files come from the template, whose
 only product-specific text is read from a small generated `product.js`, so one prebuilt page serves every new
 product.
@@ -174,7 +175,7 @@ The owner asked that the parts which should not be edited by hand be regeneratab
 exactly when a person has no reason to edit it, and then `product.json` and `bindings.json` are its only inputs.
 
 - `./scaffold regenerate <name>` and `./scaffold regenerate --all` rewrite a product's generated files and its marked
-  registration lines in `products/CMakeLists.txt`, `scripts/demos.json` and `README.md`. This runs the binding
+  registration lines in `products/products.cmake`, `scripts/demos.json` and `README.md`. This runs the binding
   generator too, so there is one command to remember. `./scaffold check` does the same comparison without writing and
   is the CTest entry; it replaces a separate check per generator.
 - Creating a product is writing its hand-owned starter files once and then running the same regeneration. There is

@@ -843,6 +843,8 @@ juce_add_plugin(dandrum-patch-player-fx
     NEEDS_MIDI_OUTPUT TRUE
     PRODUCT_NAME "Dandrum Patch Player FX")
 include(cmake/PatchPlayerTargets.cmake)
+include(cmake/DandrumProduct.cmake)
+include(products/products.cmake)
 juce_add_gui_app(dandrum-groovebox
     COMPANY_NAME Dandrum
     NEEDS_WEBVIEW2 ${DANDRUM_BROWSER_ENABLED}
@@ -1191,6 +1193,10 @@ add_test(NAME demo-launcher-inventory
     COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
             -p test_demo_inventory.py)
+add_test(NAME product-declaration
+    COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
+            -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python
+            -p test_product_declaration.py)
 add_test(NAME demo-launcher-boundaries
     COMMAND ${CMAKE_COMMAND} -E env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover
             -s ${CMAKE_CURRENT_SOURCE_DIR}/tests/python

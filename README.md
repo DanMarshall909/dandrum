@@ -26,6 +26,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo groovebox                      # step sequencer that hosts CLAP and VST3 plugins, real audio
 ./demo patch-player                   # play and edit any YAML synth, real audio
 ./demo patch-player-fx                # play and edit any YAML effect, real audio
+./demo filter                         # filter effect product built from one patch, real audio
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -42,6 +43,9 @@ Native launches preserve the configured CMake build type. With a multi-config ge
 `react303` and `react-sampler` embed React in JUCE and use the Rust engine. They use an isolated `build/demo-webview/` configuration so an existing native-only build keeps its settings. `react-trigger` embeds the full React sampler shell with real sample playback in `build/trigger-webview/`; supported sample edits prepare through the native engine before publication. `tb303-web` and `sampler-web` are browser panel previews that require the JUCE host bridge for audio. `trigger` uses a silent mock engine; `trigger-v2` is the Simple Sampler walking skeleton browser preview with Web Audio audition; `instruments` is a visual design prototype; `groovebox-pads` is the groovebox's drum pad screen without the groovebox, so it is silent. Browser demos stay in the foreground and print their URL; open that URL in your browser. Ctrl+C stops the demo. Existing dev servers keep running; pass another `--port` if necessary.
 
 Move the full Trigger standalone by dragging its system title bar. Its title follows the current patch, for example `trigger - Advanced Drum Kit`. The Options menu provides audio/MIDI settings and state save, load and reset actions. The sampler's size choices resize the editor inside the window.
+
+`filter` is a product: a plugin of its own made from one patch and a four-line declaration, with no plugin code of its
+own. See [Products](#products).
 
 `filter-slint` and `filter-jive` are [experimental stereo filter effects](spikes/filter-ui/README.md) with native framework UIs and real Rust audio. They process stereo input and can use an optional audition-generated test signal. The launcher enables their opt-in dependencies in an isolated Release/native-only `build/filter-ui-spikes/` configuration and skips npm preparation. These experiments do not migrate the production instrument UIs.
 
@@ -517,6 +521,39 @@ overlapping notes slide. See [playing the TB-303](docs/tb303.md).
 
 Both starter patches have `bass` and `dirt` knobs that adjust the inside of their Moog filter. See
 [tuning the Moog filter](docs/filter-tuning.md).
+
+## Products
+
+A product is a plugin of its own built from a patch. It has a title and a plugin code of its own in a host, and holds
+no plugin, window or audio-device code: the processor, the editor and the saved state are the Patch Player's.
+
+`products/filter` is the first one. It rebuilds the stereo filter of `spikes/filter-ui` from the same patch, and its
+host test asserts the output values that spike's own test asserts.
+
+```bash
+./demo filter
+ctest --test-dir build -R 'product-'
+```
+
+A product is a folder under `products/` with a patch and a `product.cmake`:
+
+```cmake
+dandrum_add_product(NAME filter KIND effect
+    TITLE "Dandrum Filter" PLUGIN_CODE Dflt PATCH patch.yaml)
+```
+
+| Argument | Meaning |
+|---|---|
+| `NAME` | Lower-case words joined by hyphens. It is the folder name and the build target `dandrum-product-<name>`. |
+| `KIND` | `instrument` or `effect`. |
+| `TITLE` | The name a host shows. |
+| `PLUGIN_CODE` | Four letters or digits starting with an upper-case letter, used by no other plugin. |
+| `PATCH` | The patch file, relative to the product's folder. Each control input is a knob and a host parameter. |
+
+To add a product by hand, create the folder, add its name to `products/products.cmake`, and add it to
+`scripts/demos.json` and the demo list above. `ctest -R 'demo-launcher-inventory|product-declaration'` fails and names
+what is missing or wrong. A command that does all of this, `./scaffold`, is planned in
+`openspec/changes/add-product-scaffold`.
 
 ## Realtime Callback Contract
 
