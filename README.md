@@ -551,7 +551,8 @@ a name or plugin code already in use, and a failure part of the way through leav
 
 Every screen also has Dandrum's own calls, declared in `src/juce-web/screen-bindings.json`: `noteOn`, `noteOff`,
 `noteHeartbeat`, `getState`, `getControl` and `setControl`, and the event `controlChanged`. A product may not
-redefine them. Generating the bindings needs Node.js.
+redefine them. Generating the bindings needs Node.js. `docs/screen-bindings.md` is the reference for the
+declaration, the generated files and the Rust side.
 
 The product's lines in `products/products.cmake`, `scripts/demos.json` and the demo list above are generated too.
 After changing `product.json` or `bindings.json`, run `./scaffold regenerate <name>` (or `--all`). It rewrites the

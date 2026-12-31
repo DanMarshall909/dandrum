@@ -442,6 +442,31 @@ test('Dandrum\'s own screen calls may not be redefined by a product, and each is
   assert.equal(current.status, 0, current.stderr);
 });
 
+test('the example in the documentation generates, and its page and Rust excerpts name what is generated', async () => {
+  const document = readFileSync(fileURLToPath(new URL('../../docs/screen-bindings.md', import.meta.url)), 'utf8');
+  const examples = [...document.matchAll(/```json\n([\s\S]*?)```/g)].map(match => match[1]);
+  assert.equal(examples.length, 1, 'the document holds one declaration');
+  const folder = newFolder();
+  const file = path.join(folder, 'bindings.json');
+  writeFileSync(file, examples[0]);
+  const builtInFile = fileURLToPath(new URL('../../src/juce-web/screen-bindings.json', import.meta.url));
+  const run = spawnSync(process.execPath, [generator, file, '--built-in', builtInFile], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  const text = name => readFileSync(path.join(folder, DEFAULT_OUT, name), 'utf8');
+  for (const name of ['SetSwingArgs', 'SetSwingReply', 'SwingChangedEvent', 'raise_swing_changed', 'RaiseError', 'NotAsDeclared', 'QueueFull'])
+    assert.ok(document.includes(name) && text(generatedFiles.rust).includes(name), `the Rust the document shows exists: ${name}`);
+  assert.ok(text(generatedFiles.rust).includes('#[path = "../core/src/calls/set_swing.rs"]'), 'the call file is where the document says');
+  const silent = await import(pathToFileURL(path.join(folder, DEFAULT_OUT, generatedFiles.silent)).href);
+  const bindings = silent.createSilentBindings({ setSwing: ({ amount }) => ({ amount }) });
+  assert.deepEqual(await bindings.setSwing({ amount: 0.6 }), { amount: 0.6 });
+  assert.equal(typeof bindings.onSwingChanged, 'function');
+  assert.deepEqual(await bindings.noteOn({ note: 60, velocity: 0.8 }), {}, 'with Dandrum\'s own calls beside its own');
+  for (const code of Object.values(errorCodes)) assert.ok(document.includes(`\`${code}\``), `the document explains the code ${code}`);
+  const own = JSON.parse(readFileSync(builtInFile, 'utf8'));
+  for (const entry of [...own.calls, ...own.events]) assert.ok(document.includes(`\`${entry.name}\``), `the document lists ${entry.name}`);
+  assert.ok(document.includes(`queue of ${EVENT_QUEUE_CAPACITY}`), 'the document gives the size of the event queue');
+});
+
 test('the check names a stale or hand-edited file and the command that regenerates it', async () => {
   const { folder, file } = await generated();
   const check = () => spawnSync(process.execPath, [generator, file, '--check'], { encoding: 'utf8' });
