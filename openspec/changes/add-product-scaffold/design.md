@@ -107,7 +107,7 @@ asks for `--plugin-code`.
 
 ### 4. Three reference products guard the templates
 
-`products/starter-instrument`, `filter` (decision 11) and `starter-app` are scaffolded, checked in, built and tested with
+`products/starter-instrument`, `filter` (decision 11) and, once the app kind exists, `starter-app` are scaffolded, checked in, built and tested with
 everything else. A CTest check scaffolds each again into a temporary folder and compares it byte for byte, hand-owned
 starter files included; `./scaffold check` (decision 8) covers the generated files of every other product. Templates
 are therefore always the source of products that build, play and pass.
@@ -242,6 +242,13 @@ stereo output values.
 - The spike keeps its nine host parameters, bypass handling and native editors. The product has the seven controls of
   the patch and Dandrum's generic editor or starter page. The comparison is of sound, title, plugin code, state and
   parameters by name; it is not a claim that the product replaces the spike, and the spike is not removed.
+
+### 12. Order of work: the scaffold for plugins comes before bindings and apps
+
+With the owner's agreement the scaffold command is built as soon as two plugin products exist by hand, before screen
+bindings and the app kind. `./scaffold new instrument|effect` is useful on its own, and its templates are proved
+against two products that build and pass before generated binding files are added to them. Bindings, the starter
+page and the app kind then extend templates that already have a byte-for-byte check.
 
 ## Risks / Trade-offs
 

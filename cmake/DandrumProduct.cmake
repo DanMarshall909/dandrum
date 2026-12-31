@@ -13,6 +13,7 @@
 set(DANDRUM_PRODUCT_TARGET_PREFIX dandrum-product-)
 set(DANDRUM_PRODUCT_KINDS instrument effect)
 set(DANDRUM_PRODUCT_ENTRY ${CMAKE_CURRENT_LIST_DIR}/../src/patch-player/ProductEntry.cpp)
+set(DANDRUM_PRODUCT_HOST_CHECKS ${CMAKE_CURRENT_LIST_DIR}/../tests/cpp)
 set(DANDRUM_PRODUCT_PATCH_FILE patch.yaml) # ProductEntry.cpp reads the symbol JUCE makes of this name
 # Every plugin code the build files give a plugin by name; products add theirs.
 file(GLOB dandrum_build_files ${CMAKE_CURRENT_LIST_DIR}/../CMakeLists.txt ${CMAKE_CURRENT_LIST_DIR}/*.cmake)
@@ -89,4 +90,49 @@ function(dandrum_add_product)
     target_link_libraries(${target} PRIVATE ${target}-patch)
     set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_TITLE_${PRODUCT_NAME} "${PRODUCT_TITLE}")
     set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_TARGETS ${target})
+endfunction()
+
+# Registers products/<NAME>/tests/HostTest.cpp as the CTest check product-<NAME>-vst3.
+# The test loads the product's built VST3 as a host does. It reads the product's
+# title as DANDRUM_PRODUCT_TITLE and uses tests/cpp/ProductHostChecks.h.
+function(dandrum_add_product_host_test)
+    cmake_parse_arguments(TEST "" "NAME" "" ${ARGN})
+    set(target ${DANDRUM_PRODUCT_TARGET_PREFIX}${TEST_NAME})
+    set(source ${CMAKE_CURRENT_LIST_DIR}/tests/HostTest.cpp)
+    if(NOT TARGET ${target} OR NOT EXISTS ${source})
+        message(FATAL_ERROR
+            "dandrum_add_product_host_test(${TEST_NAME}): needs the product ${TEST_NAME} and its tests/HostTest.cpp")
+    endif()
+    get_property(title GLOBAL PROPERTY DANDRUM_PRODUCT_TITLE_${TEST_NAME})
+    add_executable(${target}-host-test ${source})
+    dandrum_configure_product_host_test(${target}-host-test)
+    target_compile_definitions(${target}-host-test PRIVATE DANDRUM_PRODUCT_TITLE="${title}")
+    add_dependencies(${target}-host-test ${target}_VST3)
+    get_target_property(bundle ${target}_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    add_test(NAME product-${TEST_NAME}-vst3 COMMAND ${target}-host-test "${bundle}")
+    set_tests_properties(product-${TEST_NAME}-vst3 PROPERTIES TIMEOUT 120)
+endfunction()
+
+function(dandrum_configure_product_host_test target)
+    target_include_directories(${target} PRIVATE ${DANDRUM_PRODUCT_HOST_CHECKS})
+    target_compile_definitions(${target} PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    target_link_libraries(${target} PRIVATE juce::juce_audio_utils)
+endfunction()
+
+# Registers the CTest check products-told-apart: a host must be able to tell every
+# product from every other and from each plugin in OTHERS. Call it once, after
+# every product is declared.
+function(dandrum_add_products_told_apart_test)
+    cmake_parse_arguments(APART "" "" "OTHERS" ${ARGN})
+    get_property(products GLOBAL PROPERTY DANDRUM_PRODUCT_TARGETS)
+    add_executable(dandrum-products-told-apart-test ${DANDRUM_PRODUCT_HOST_CHECKS}/ProductsToldApartTest.cpp)
+    dandrum_configure_product_host_test(dandrum-products-told-apart-test)
+    set(bundles)
+    foreach(plugin ${products} ${APART_OTHERS})
+        add_dependencies(dandrum-products-told-apart-test ${plugin}_VST3)
+        get_target_property(bundle ${plugin}_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+        list(APPEND bundles "${bundle}")
+    endforeach()
+    add_test(NAME products-told-apart COMMAND dandrum-products-told-apart-test ${bundles})
+    set_tests_properties(products-told-apart PROPERTIES TIMEOUT 120)
 endfunction()

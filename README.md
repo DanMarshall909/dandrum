@@ -27,6 +27,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo patch-player                   # play and edit any YAML synth, real audio
 ./demo patch-player-fx                # play and edit any YAML effect, real audio
 ./demo filter                         # filter effect product built from one patch, real audio
+./demo starter-instrument             # starter instrument product built from one patch, real audio
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -527,20 +528,27 @@ Both starter patches have `bass` and `dirt` knobs that adjust the inside of thei
 A product is a plugin of its own built from a patch. It has a title and a plugin code of its own in a host, and holds
 no plugin, window or audio-device code: the processor, the editor and the saved state are the Patch Player's.
 
-`products/filter` is the first one. It rebuilds the stereo filter of `spikes/filter-ui` from the same patch, and its
-host test asserts the output values that spike's own test asserts.
+`products/filter` is an effect. It rebuilds the stereo filter of `spikes/filter-ui` from the same patch, and its host
+test asserts the output values that spike's own test asserts. `products/starter-instrument` is an instrument, a sine
+wave with an envelope, and its host test compares each sample with one worked out without the engine.
 
 ```bash
 ./demo filter
+./demo starter-instrument
 ctest --test-dir build -R 'product-'
 ```
 
-A product is a folder under `products/` with a patch and a `product.cmake`:
+A product is a folder under `products/` with a patch, a `product.cmake` and a host test:
 
 ```cmake
 dandrum_add_product(NAME filter KIND effect
     TITLE "Dandrum Filter" PLUGIN_CODE Dflt PATCH patch.yaml)
+dandrum_add_product_host_test(NAME filter)
 ```
+
+The second line registers `tests/HostTest.cpp` as the check `product-<name>-vst3`, which loads the built VST3 as a
+host does. `tests/cpp/ProductHostChecks.h` holds what every product checks the same way. One more check,
+`products-told-apart`, fails when a host could not tell two products apart by name or plugin code.
 
 | Argument | Meaning |
 |---|---|

@@ -4,8 +4,10 @@
 set(DANDRUM_PRODUCTS
     # products:begin
     filter
+    starter-instrument
     # products:end
 )
 foreach(product ${DANDRUM_PRODUCTS})
     include(${CMAKE_CURRENT_LIST_DIR}/${product}/product.cmake)
 endforeach()
+dandrum_add_products_told_apart_test(OTHERS dandrum-patch-player dandrum-patch-player-fx)
