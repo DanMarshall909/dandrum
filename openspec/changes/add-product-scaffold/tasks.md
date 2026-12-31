@@ -7,8 +7,8 @@
 
 ## 2. The build function and the three kinds
 
-- [ ] 2.1 [frontier] Write `cmake/DandrumProduct.cmake` with `dandrum_add_product` for `instrument` and `effect`, and a hand-written `products/starter-instrument` and `starter-effect` using it; verify both build and a host test loads each VST3 under its own title and plugin code
-- [ ] 2.2 [standard] Add tests that the starter instrument's and effect's output match known rendered waveforms, and that two products scanned together are listed separately; verify they fail before the implementation and pass after
+- [ ] 2.1 [frontier] Write `cmake/DandrumProduct.cmake` with `dandrum_add_product` for `instrument` and `effect`, and a hand-written `products/starter-instrument` and `products/filter` (the patch of `spikes/filter-ui`) using it; verify both build and a host test loads each VST3 under its own title and plugin code
+- [ ] 2.2 [standard] Add tests that the starter instrument's output matches a known rendered waveform, that `products/filter` produces the signed stereo values the filter spike's own test asserts for the same input and control values, and that two products scanned together are listed separately; verify they fail before the implementation and pass after
 - [ ] 2.3 [frontier] Add the `app` kind: a Dandrum-owned main that opens devices, plays the patch and shows the page; verify a headless test starts it, plays a note and stops it
 - [ ] 2.4 [standard] Add the shared embedded-page server and the generic-editor fallback; verify a `DANDRUM_NATIVE_ONLY` configure builds both starter plugins and a test finds the generic controls
 - [ ] 2.5 [mechanical] Measure the default build time before and after the three starter products in one run and record both figures in the change's notes; document `dandrum_add_product` in `README.md` and verify each documented command runs as written
@@ -36,7 +36,8 @@
 - [ ] 5.6 [standard] Add `./scaffold add call` and `add event`, with one implementation file and one failing test per call; verify tests cover the declaration and generated files changing, an existing implementation file staying byte-for-byte unchanged, and a repeated name being refused
 - [ ] 5.7 [standard] Add `./scaffold add control`, `add screen` and `add core`, and draw the starter page's controls from the generated product details; verify tests cover a control reaching the host as a parameter and the page without a source change, an unknown port being refused with the patch's ports listed, and a screen added to a product created without one
 - [ ] 5.8 [mechanical] Regenerate the three starter products from the templates and add the byte-for-byte template check; edit a template without regenerating and verify the check names the first differing file
-- [ ] 5.9 [mechanical] Scaffold a throwaway product of each kind, add a call, an event and a control to it, build it, run `./demo <name>` and its tests, then remove it; record the commands and results in the change's notes
+- [ ] 5.9 [standard] Rebuild the filter with the scaffold: `./scaffold new effect filter` and `add control` for its seven controls into a temporary tree; verify the generated files equal those of `products/filter` byte for byte and record the commands
+- [ ] 5.10 [mechanical] Scaffold a throwaway product of each kind, add a call, an event and a control to it, build it, run `./demo <name>` and its tests, then remove it; record the commands and results in the change's notes
 
 ## 6. Skill, rules and spec coverage
 

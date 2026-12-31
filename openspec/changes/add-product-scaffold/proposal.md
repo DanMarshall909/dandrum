@@ -10,7 +10,7 @@ the way Trigger does it.
 
 ## What Changes
 
-- Add a command, `./scaffold <kind> <name>`, that creates a new product inside this repository. The kinds are
+- Add a command, `./scaffold new <kind> <name>`, that creates a new product inside this repository. The kinds are
   `instrument` (a plugin that plays a patch), `effect` (a plugin that processes audio with a patch) and `app` (a
   standalone windowed app with its own screen).
 - Add one Dandrum-owned build function that turns a short product declaration into the plugin or app. A generated
@@ -30,6 +30,8 @@ the way Trigger does it.
   CTest fails when any generated file is out of date.
 - Add a guard that fails when a page's built files are older than its source. Every generated product would otherwise
   inherit the gap already recorded for `web/groovebox/dist`.
+- Prove the result on a plugin that already exists: rebuild the stereo filter effect of `spikes/filter-ui` as the
+  product `filter`, from the same patch, and check its output against the existing plugin's known values.
 - Add a skill that tells an agent how to scaffold a product and what to check afterwards, and state in
   `dandrum-instrument` that scaffolding a product is a change to Dandrum.
 

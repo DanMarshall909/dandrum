@@ -90,7 +90,8 @@ each copy would show plugin-format code and age separately.
 
 ### 3. The scaffold is a Python script with templates beside it
 
-`./scaffold` at the root, like `./demo`, calling `scripts/scaffold.py` with templates in `scripts/scaffold-templates/`.
+`./scaffold` at the root, like `./demo`, with verbs in the manner of `ng`: `new <kind> <name>`, `add`, `regenerate`,
+`check`. It calls `scripts/scaffold.py` with templates in `scripts/scaffold-templates/`.
 Python matches `scripts/demo_launcher.py`, which owns `scripts/demos.json`. Templates use plain `{{name}}`
 substitution only: no logic in templates, so a template is readable as the file it becomes.
 
@@ -105,7 +106,7 @@ asks for `--plugin-code`.
 
 ### 4. Three reference products guard the templates
 
-`products/starter-instrument`, `starter-effect` and `starter-app` are scaffolded, checked in, built and tested with
+`products/starter-instrument`, `filter` (decision 11) and `starter-app` are scaffolded, checked in, built and tested with
 everything else. A CTest check scaffolds each again into a temporary folder and compares it byte for byte, hand-owned
 starter files included; `./scaffold check` (decision 8) covers the generated files of every other product. Templates
 are therefore always the source of products that build, play and pass.
@@ -223,6 +224,23 @@ The owner's model is Angular's `ng` tool. Creating a product is the `ng new` hal
 is what a later `./scaffold update`, with a migration per version in the manner of `ng update`, will need in order to
 know where a product starts from. Migrations themselves are not part of this change; until one exists, a product
 recorded with a newer version than the tool is refused, and an older one is simply regenerated.
+
+### 11. The first product rebuilds an existing plugin
+
+The owner suggested testing the scaffold by rebuilding a simple plugin that exists. The stereo filter effect of
+`spikes/filter-ui` is the one: its sound is a patch (`spikes/filter-ui/filter.yaml`, high-pass, bell and low-pass
+with seven controls), it has its own hand-written processor of about 380 lines, and its tests already hold signed
+stereo output values.
+
+- `products/filter` is the first effect product, built by hand on the build function in group 2 from the same patch.
+  Its tests assert the spike's known signed output values, so the product is checked against an independent
+  implementation and not only against itself. It takes the place of a generic `starter-effect` as the reference
+  effect.
+- When the scaffold exists, `./scaffold new effect filter` followed by `./scaffold add control` for the seven controls
+  must reproduce `products/filter`'s generated files exactly. That is the scaffold's proof on a real product.
+- The spike keeps its nine host parameters, bypass handling and native editors. The product has the seven controls of
+  the patch and Dandrum's generic editor or starter page. The comparison is of sound, title, plugin code, state and
+  parameters by name; it is not a claim that the product replaces the spike, and the spike is not removed.
 
 ## Risks / Trade-offs
 
