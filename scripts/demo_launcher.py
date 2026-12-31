@@ -21,6 +21,19 @@ def checkouts(root):
 
 
 PRODUCT_TARGET_PREFIX = "dandrum-product-"
+PRODUCT_COMMAND = "dandrum_add_product"
+
+
+def product_declaration(text):
+    """The arguments of a product.cmake's dandrum_add_product call by keyword, or None when it has no such call.
+
+    Arguments come in any order, a value may be quoted, and a quoted value may hold a bracket.
+    """
+    call = re.search(r"(?m)^[ \t]*" + PRODUCT_COMMAND + r"\(((?:[^()\"]|\"[^\"]*\")*)\)", text)
+    if call is None:
+        return None
+    words = [quoted if quoted else bare for quoted, bare in re.findall(r'"([^"]*)"|([^\s"]+)', call.group(1))]
+    return dict(zip(words[::2], words[1::2]))
 
 
 def source_for(demo, roots):
@@ -34,7 +47,7 @@ def source_for(demo, roots):
             # A product is declared in its own folder: its source is that declaration.
             product = target.removeprefix(PRODUCT_TARGET_PREFIX)
             if not declared and target != product:
-                declared = re.search(r"(?m)^[ \t]*dandrum_add_product\(\s*NAME\s+" + re.escape(product) + r"\s", (root / demo["source"]).read_text())
+                declared = (product_declaration((root / demo["source"]).read_text()) or {}).get("NAME") == product
             if not declared:
                 continue
         return root

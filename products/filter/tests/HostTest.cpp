@@ -11,7 +11,7 @@ namespace
 constexpr double sampleRate = 48000.0;
 constexpr int blockSize = 64;
 constexpr int settlingBlocks = 40; // longer than the 10 ms glide of a control
-constexpr const char* title = "Dandrum Filter";
+constexpr const char* title = DANDRUM_PRODUCT_TITLE; // from products/filter/product.cmake
 constexpr float leftImpulse = 0.5f;
 constexpr float rightImpulse = -0.25f;
 constexpr float tolerance = 1.0e-5f;

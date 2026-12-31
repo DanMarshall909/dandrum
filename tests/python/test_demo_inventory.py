@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from demo_launcher import PRODUCT_TARGET_PREFIX
+from demo_launcher import PRODUCT_COMMAND, PRODUCT_TARGET_PREFIX, product_declaration
 
 
 
@@ -22,22 +22,31 @@ def product_errors(root, demos, targets):
     if listing.is_file():
         block = re.search(r"# products:begin\n(.*?)# products:end", listing.read_text(), re.S)
         listed = block.group(1).split() if block else []
-    folders = sorted(path.parent.name for path in (root / "products").glob("*/product.cmake"))
+    folders = sorted(path.name for path in (root / "products").glob("*") if path.is_dir())
     for name in folders:
+        declaration_file = root / "products" / name / "product.cmake"
+        if not declaration_file.is_file():
+            errors.append(f"product folder has no product.cmake: {name}")
+            continue
         if name not in listed:
             errors.append(f"product folder is not listed in products/products.cmake: {name}")
             continue
-        body = re.search(r"dandrum_add_product\((.*?)\)", (root / "products" / name / "product.cmake").read_text(), re.S).group(1)
-        declared = re.search(r"\bNAME\s+(\S+)", body).group(1)
-        if declared != name:
-            errors.append(f"product in products/{name} is declared under another name: {declared}")
+        declaration = product_declaration(declaration_file.read_text())
+        if declaration is None:
+            errors.append(f"products/{name}/product.cmake does not call {PRODUCT_COMMAND}")
+            continue
+        missing = [key for key in ("NAME", "TITLE") if key not in declaration]
+        if missing:
+            errors.append(f"products/{name}/product.cmake declares no {' or '.join(missing)}")
+            continue
+        if declaration["NAME"] != name:
+            errors.append(f"product in products/{name} is declared under another name: {declaration['NAME']}")
             continue
         target = PRODUCT_TARGET_PREFIX + name
         if target not in targets:
             errors.append(f"unregistered native demo: {target}")
             continue
-        title = re.search(r'\bTITLE\s+"([^"]+)"', body).group(1)
-        expected = f"{target}_artefacts/Standalone/{title}"
+        expected = f"{target}_artefacts/Standalone/{declaration['TITLE']}"
         for demo in demos:
             if demo.get("target", "").removesuffix("_Standalone") == target and demo["artifact"] != expected:
                 errors.append(f"wrong artifact for {demo['name']}: expected {expected}")
@@ -200,6 +209,20 @@ class DemoInventoryTest(unittest.TestCase):
             product.write_text('dandrum_add_product(NAME gamma KIND effect TITLE "Alpha Echo" PLUGIN_CODE Dalp PATCH patch.yaml)\n')
             listing.write_text("set(DANDRUM_PRODUCTS\n    # products:begin\n    alpha\n    # products:end\n)\n")
             self.assertEqual(inventory_errors(root), ["product in products/alpha is declared under another name: gamma"])
+            good = [entry]
+            for text, artifact_title in [('dandrum_add_product(KIND effect TITLE Alpha NAME alpha PLUGIN_CODE Dalp PATCH patch.yaml)\n', "Alpha"),
+                                         ('dandrum_add_product(NAME alpha KIND effect TITLE "Alpha (Stereo)" PLUGIN_CODE Dalp PATCH patch.yaml)\n', "Alpha (Stereo)")]:
+                with self.subTest(declaration=text):
+                    product.write_text(text)
+                    entry["artifact"] = f"dandrum-product-alpha_artefacts/Standalone/{artifact_title}"
+                    catalog.write_text(json.dumps(demos + good))
+                    self.assertEqual(inventory_errors(root), [])
+            product.write_text("# nothing declared yet\n")
+            self.assertEqual(inventory_errors(root), ["products/alpha/product.cmake does not call dandrum_add_product"])
+            product.write_text("dandrum_add_product(NAME alpha KIND effect PLUGIN_CODE Dalp PATCH patch.yaml)\n")
+            self.assertEqual(inventory_errors(root), ["products/alpha/product.cmake declares no TITLE"])
+            product.unlink()
+            self.assertEqual(inventory_errors(root), ["product folder has no product.cmake: alpha"])
 
     def test_the_filter_product_is_a_launchable_demo(self):
         demos = {demo["name"]: demo for demo in json.loads((ROOT / "scripts/demos.json").read_text())}

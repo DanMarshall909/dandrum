@@ -44,8 +44,8 @@ Native launches preserve the configured CMake build type. With a multi-config ge
 
 Move the full Trigger standalone by dragging its system title bar. Its title follows the current patch, for example `trigger - Advanced Drum Kit`. The Options menu provides audio/MIDI settings and state save, load and reset actions. The sampler's size choices resize the editor inside the window.
 
-`filter` is a product: a plugin of its own made from one patch and a four-line declaration, with no plugin code of its
-own. See [Products](#products).
+`filter` is a product: a plugin of its own made from one patch and a short declaration, with no plugin source code of
+its own. See [Products](#products).
 
 `filter-slint` and `filter-jive` are [experimental stereo filter effects](spikes/filter-ui/README.md) with native framework UIs and real Rust audio. They process stereo input and can use an optional audition-generated test signal. The launcher enables their opt-in dependencies in an isolated Release/native-only `build/filter-ui-spikes/` configuration and skips npm preparation. These experiments do not migrate the production instrument UIs.
 
@@ -548,10 +548,10 @@ dandrum_add_product(NAME filter KIND effect
 | `KIND` | `instrument` or `effect`. |
 | `TITLE` | The name a host shows. |
 | `PLUGIN_CODE` | Four letters or digits starting with an upper-case letter, used by no other plugin. |
-| `PATCH` | The patch file, relative to the product's folder. Each control input is a knob and a host parameter. |
+| `PATCH` | The patch file, of any name, relative to the product's folder. Each control input is a knob and a host parameter. |
 
 To add a product by hand, create the folder, add its name to `products/products.cmake`, and add it to
-`scripts/demos.json` and the demo list above. `ctest -R 'demo-launcher-inventory|product-declaration'` fails and names
+`scripts/demos.json` and the demo list above. `ctest --test-dir build -R 'demo-launcher-inventory|product-declaration'` fails and names
 what is missing or wrong. A command that does all of this, `./scaffold`, is planned in
 `openspec/changes/add-product-scaffold`.
 

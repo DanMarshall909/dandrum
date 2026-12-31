@@ -13,10 +13,17 @@
 set(DANDRUM_PRODUCT_TARGET_PREFIX dandrum-product-)
 set(DANDRUM_PRODUCT_KINDS instrument effect)
 set(DANDRUM_PRODUCT_ENTRY ${CMAKE_CURRENT_LIST_DIR}/../src/patch-player/ProductEntry.cpp)
-# Every plugin code the root build file gives a plugin by name; products add theirs.
-file(READ ${CMAKE_CURRENT_LIST_DIR}/../CMakeLists.txt dandrum_root_build_file)
-string(REGEX MATCHALL "PLUGIN_CODE[ \t]+[A-Za-z0-9]+" dandrum_declared_codes "${dandrum_root_build_file}")
-list(TRANSFORM dandrum_declared_codes REPLACE "PLUGIN_CODE[ \t]+" "")
+set(DANDRUM_PRODUCT_PATCH_FILE patch.yaml) # ProductEntry.cpp reads the symbol JUCE makes of this name
+# Every plugin code the build files give a plugin by name; products add theirs.
+file(GLOB dandrum_build_files ${CMAKE_CURRENT_LIST_DIR}/../CMakeLists.txt ${CMAKE_CURRENT_LIST_DIR}/*.cmake)
+list(REMOVE_ITEM dandrum_build_files ${CMAKE_CURRENT_LIST_FILE}) # this file names codes only as examples
+set(dandrum_declared_codes)
+foreach(build_file ${dandrum_build_files})
+    file(READ ${build_file} build_text)
+    string(REGEX MATCHALL "PLUGIN_CODE[ \t\r\n]+[A-Za-z0-9]+" codes "${build_text}")
+    list(TRANSFORM codes REPLACE "PLUGIN_CODE[ \t\r\n]+" "")
+    list(APPEND dandrum_declared_codes ${codes})
+endforeach()
 set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_CODES ${dandrum_declared_codes})
 
 function(dandrum_add_product)
@@ -68,14 +75,18 @@ function(dandrum_add_product)
         NEEDS_MIDI_OUTPUT TRUE
         PRODUCT_NAME "${PRODUCT_TITLE}")
     # One header name and one symbol for every product, each in its own library,
-    # so that the entry point is the same source for all of them.
+    # so that the entry point is the same source for all of them. JUCE names the
+    # symbol after the file, so the patch is embedded under one name whatever its own.
+    set(embedded "${CMAKE_CURRENT_BINARY_DIR}/products/${PRODUCT_NAME}/${DANDRUM_PRODUCT_PATCH_FILE}")
+    configure_file("${patch}" "${embedded}" COPYONLY)
     juce_add_binary_data(${target}-patch
         NAMESPACE DandrumProductPatch
         HEADER_NAME DandrumProductPatch.h
-        SOURCES "${patch}")
+        SOURCES "${embedded}")
     set_target_properties(${target}-patch PROPERTIES POSITION_INDEPENDENT_CODE ON)
     dandrum_configure_patch_player(${target})
     target_sources(${target} PRIVATE ${DANDRUM_PRODUCT_ENTRY})
     target_link_libraries(${target} PRIVATE ${target}-patch)
+    set_property(GLOBAL PROPERTY DANDRUM_PRODUCT_TITLE_${PRODUCT_NAME} "${PRODUCT_TITLE}")
     set_property(GLOBAL APPEND PROPERTY DANDRUM_PRODUCT_TARGETS ${target})
 endfunction()

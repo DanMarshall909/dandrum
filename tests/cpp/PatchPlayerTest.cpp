@@ -686,12 +686,14 @@ void aProductEditorOffersNoFile()
     {
         if (const auto* button = dynamic_cast<juce::Button*> (&component); button != nullptr && button->isVisible())
             buttons.insert (button->getButtonText());
-        if (const auto* label = dynamic_cast<juce::Label*> (&component))
+        if (const auto* label = dynamic_cast<juce::Label*> (&component); label != nullptr && label->isVisible())
             labels.insert (label->getText());
         for (auto* child : component.getChildren())
             collect (*child);
     };
     collect (*editor);
+    require (labels.contains (filterTitle), "a product's editor is headed by its title");
+    require (! labels.contains ("Built-in starter: use Save as to edit it"), "and shows no file path");
     for (const auto* fileControl : { "Open", "Save as", "Edit", "Reload", "Reload when the file is saved" })
         require (! buttons.contains (fileControl), juce::String ("a product's editor has no ") + fileControl);
     require (labels.contains (lowPassPort), "it still has a row for each control");
