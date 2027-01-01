@@ -1,0 +1,19 @@
+[package]
+name = "dandrum_note_scheduler"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+rtrb = "=0.3.5"
+
+[dev-dependencies]
+allocation-counter = "=0.8.1"
+
+# Match the engine's release profile.
+[profile.release]
+codegen-units = 1
+lto = true

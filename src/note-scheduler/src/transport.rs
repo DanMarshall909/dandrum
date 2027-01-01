@@ -1,0 +1,49 @@
+//! Where playback is, and on which frame a beat falls.
+
+pub const MINIMUM_TEMPO: f64 = 20.0;
+pub const MAXIMUM_TEMPO: f64 = 300.0;
+/// Until one is set, as hosts commonly start.
+pub const START_TEMPO: f64 = 120.0;
+
+const SECONDS_PER_MINUTE: f64 = 60.0;
+
+pub(crate) struct Transport {
+    sample_rate: f64,
+    tempo: f64,
+    /// The position at the last tempo change, and the frames rendered since. The
+    /// position is worked out from both and never added up block by block, so the
+    /// block size cannot move it.
+    base: f64,
+    frames: u64,
+}
+
+impl Transport {
+    pub fn new(sample_rate: f64) -> Self {
+        Self {
+            sample_rate,
+            tempo: START_TEMPO,
+            base: 0.0,
+            frames: 0,
+        }
+    }
+
+    /// The beat of the next frame to render.
+    pub fn position(&self) -> f64 {
+        self.base + self.frames as f64 * self.tempo / (SECONDS_PER_MINUTE * self.sample_rate)
+    }
+
+    pub fn rewind(&mut self) {
+        self.base = 0.0;
+        self.frames = 0;
+    }
+
+    pub fn set_tempo(&mut self, tempo: f64) {
+        self.base = self.position();
+        self.frames = 0;
+        self.tempo = tempo;
+    }
+
+    pub fn advance(&mut self, frames: usize) {
+        self.frames += frames as u64;
+    }
+}

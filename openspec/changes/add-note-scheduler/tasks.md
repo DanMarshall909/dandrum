@@ -1,6 +1,6 @@
 ## 1. The scheduler
 
-- [ ] 1.1 [frontier] The transport and the position rule in a new crate, tests first. Done when the scenarios of "A transport in beats" pass, the uneven tempo to the frame.
+- [x] 1.1 [frontier] The transport and the position rule in a new crate, tests first. Done when the scenarios of "A transport in beats" pass, the uneven tempo to the frame.
 - [ ] 1.2 [frontier] The sorted list and notes on tracks. Done when the scenarios of "Scheduled notes start on their frame" pass with exact frames at every block size named.
 - [ ] 1.3 [standard] Control changes and ramps. Done when the scenarios of "Scheduled control changes happen on their frame" pass.
 - [ ] 1.4 [standard] Taking events back. Done when the scenarios of "Waiting events are taken back" pass.

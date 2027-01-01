@@ -1,0 +1,77 @@
+use crate::test_rig::*;
+use crate::*;
+
+#[test]
+fn the_position_follows_the_frames() {
+    let mut rig = Rig::playing();
+    rig.run(48_000, 512);
+    assert_eq!(rig.position(), 2.0);
+    assert!(rig.control.status().is_playing);
+}
+
+#[test]
+fn a_tempo_change_counts_from_its_frame() {
+    let mut rig = Rig::playing();
+    rig.run(48_000, 512);
+    assert!(rig.control.set_tempo(60.0));
+    rig.run(48_000, 512);
+    assert_eq!(rig.position(), 3.0);
+}
+
+#[test]
+fn an_uneven_tempo_gives_one_position_at_every_block_size() {
+    const TEN_MINUTES: usize = 44_100 * 600;
+    let position = |block| {
+        let mut rig = Rig::new(44_100.0, 130.0);
+        rig.control.play();
+        rig.run(TEN_MINUTES, block);
+        rig.position()
+    };
+    assert_eq!(position(64), 1300.0, "ten minutes at 130 beats per minute");
+    assert_eq!(position(64), position(511), "the block size moves nothing");
+}
+
+#[test]
+fn the_position_stays_at_0_until_play() {
+    let mut rig = Rig::new(RATE, 120.0);
+    rig.run(48_000, 512);
+    assert_eq!(rig.position(), 0.0);
+    assert!(!rig.control.status().is_playing);
+}
+
+#[test]
+fn play_while_playing_starts_again_from_0() {
+    let mut rig = Rig::playing();
+    rig.run(36_000, 512);
+    rig.control.play();
+    rig.run(24_000, 512);
+    assert_eq!(rig.position(), 1.0);
+}
+
+#[test]
+fn a_tempo_out_of_range_is_refused_and_the_old_one_stays() {
+    let mut rig = Rig::playing();
+    for tempo in [19.9, 300.1, f64::NAN] {
+        assert!(!rig.control.set_tempo(tempo), "{tempo} is out of range");
+    }
+    rig.run(48_000, 512);
+    assert_eq!(rig.position(), 2.0);
+    for tempo in [MINIMUM_TEMPO, MAXIMUM_TEMPO] {
+        assert!(rig.control.set_tempo(tempo), "{tempo} is in range");
+    }
+}
+
+#[test]
+fn a_new_scheduler_plays_at_120() {
+    let (mut control, mut player) = scheduler(RATE).unwrap();
+    control.play();
+    player.render(&mut [0.0; 24_000]);
+    assert_eq!(control.status().position, 1.0);
+}
+
+#[test]
+fn a_sample_rate_must_be_a_positive_number() {
+    for rate in [0.0, -48_000.0, f64::NAN, f64::INFINITY] {
+        assert!(scheduler(rate).is_none(), "{rate} is no sample rate");
+    }
+}
