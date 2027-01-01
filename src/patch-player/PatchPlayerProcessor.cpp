@@ -563,6 +563,31 @@ const juce::MidiBuffer& PatchPlayerProcessor::withScreenNotes (const juce::MidiB
     return screenMidi;
 }
 
+juce::String PatchPlayerProcessor::controlError (const juce::String& name, float value) const
+{
+    const std::scoped_lock lock (mutex);
+    if (patch == nullptr)
+        return "Cannot set \"" + name + "\": no patch is loaded.";
+    if (const auto* control = patch->findControl (name))
+    {
+        const auto& range = control->range;
+        return range.contains (value) ? juce::String()
+                                      : "\"" + name + "\" takes " + range.format (range.minimum) + " to "
+                                            + range.format (range.maximum) + ", not " + juce::String (value) + ".";
+    }
+    juce::StringArray names;
+    for (const auto& control : patch->controlInputs)
+        names.add (control.name);
+    return "This patch has no control \"" + name + "\". "
+           + (names.isEmpty() ? juce::String ("It has none.") : "It has: " + names.joinIntoString (", ") + ".");
+}
+
+bool PatchPlayerProcessor::setControlAt (const juce::String& name, float value, int frame, int rampFrames) noexcept
+{
+    const juce::SpinLock::ScopedTryLockType tryLock (patchLock);
+    return tryLock.isLocked() && patch != nullptr && patch->setControlAt (name, value, frame, rampFrames);
+}
+
 juce::AudioProcessorEditor* PatchPlayerProcessor::createEditor()
 {
     if (isProduct() && product->screen)

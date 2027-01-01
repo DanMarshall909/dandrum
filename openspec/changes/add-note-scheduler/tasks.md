@@ -10,7 +10,7 @@
 
 ## 2. Patch Player
 
-- [ ] 2.1 [frontier] Characterise `fillControl` as it is with tests, then add control events at a frame and ramps. Done when the scenarios of "A control input is set from a frame" pass with measured output, and the existing Patch Player tests pass unchanged.
+- [x] 2.1 [frontier] Characterise `fillControl` as it is with tests, then add control events at a frame and ramps. Done when the scenarios of "A control input is set from a frame" pass with measured output, and the existing Patch Player tests pass unchanged.
 
 ## 3. Closing
 

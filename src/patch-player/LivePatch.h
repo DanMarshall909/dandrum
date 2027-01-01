@@ -29,6 +29,27 @@ struct MidiState
     float pressure = unset;
 };
 
+/// The value of a control input frame by frame. It glides to where a knob puts it, or moves evenly over a length.
+class ControlMotion
+{
+public:
+    void prepare (double sampleRate) noexcept { glide.reset (sampleRate, smoothingSeconds); }
+    void jumpTo (float value) noexcept;
+    void glideTo (float value) noexcept;
+    void rampTo (float value, int frames) noexcept;
+    float next() noexcept;
+
+    static constexpr double smoothingSeconds = 0.01;
+
+private:
+    /// The value the next frame of a ramp has, or else the last frame's.
+    float now() const noexcept;
+
+    juce::SmoothedValue<float> glide;
+    float rampStart = 0.0f, rampEnd = 0.0f;
+    int rampFrames = 0, rampDone = 0; // a ramp is under way while they differ
+};
+
 using KnobValues = std::array<float, knobCount>;
 
 /// One prepared patch with everything needed to render it without allocating.
@@ -44,7 +65,8 @@ public:
         ControlRange range;
         std::atomic<int> source { 0 };        // ControlSource::toCode
         std::atomic<float> current { 0.0f };  // for display
-        juce::SmoothedValue<float> smoothed;
+        ControlMotion motion;
+        float sourceValue = 0.0f;             // what its source said last, to see it move
         std::vector<float> samples;
         std::vector<const float*> channels;
     };
@@ -88,6 +110,11 @@ public:
     void render (HostAudio& host, int frames, const juce::MidiBuffer& midiIn, juce::MidiBuffer& midiOut,
                  const KnobValues& knobs, MidiState& midiState) noexcept;
 
+    /// The control input of that name, or null.
+    const ControlInput* findControl (const juce::String& controlName) const noexcept;
+    /// See PatchPlayerProcessor::setControlAt. The frame counts from the next `render`.
+    bool setControlAt (const juce::String& controlName, float value, int frame, int rampFrames) noexcept;
+
     /// Silences the patch at once and forgets its notes.
     void reset() noexcept;
 
@@ -100,12 +127,13 @@ public:
     std::deque<AudioInput> audioInputs;
     std::deque<AudioOutput> audioOutputs;
 
-    static constexpr double smoothingSeconds = 0.01;
     /// How often within a block a control output is checked for a new value.
     static constexpr int controllerInterval = 64;
     /// Outgoing MIDI stops here for one block, so that no buffer grows. JUCE's
     /// VST3 wrapper reserves the same size. What was left out is sent next.
     static constexpr int midiOutBytes = 2048;
+    /// The most changes `setControlAt` holds, as many as the note scheduler can give at once.
+    static constexpr int controlEventCapacity = 4096;
 
 private:
     using Kernel = std::unique_ptr<DandrumKernelInstrument, decltype (&dandrum_kernel_destroy)>;
@@ -119,6 +147,7 @@ private:
     void sendNotes (const juce::uint8* data, int size, std::size_t offset) noexcept;
     void fillControl (ControlInput& control, int start, int frames, const juce::MidiBuffer& midiIn,
                       const KnobValues& knobs, const MidiState& midiState) noexcept;
+    void forgetControlEventsBefore (int frame) noexcept;
     static void readInput (AudioInput& input, const HostAudio& host, int start, int frames) noexcept;
     static void addOutput (const AudioOutput& output, HostAudio& host, int start, int frames) noexcept;
     static void sendController (ControlOutput& output, float value, int frame, juce::MidiBuffer& midiOut) noexcept;
@@ -129,6 +158,16 @@ private:
     int latency = 0;
     bool started = false;
     std::array<bool, controllerCount> heldNotes {};
+
+    /// A change that `setControlAt` was given.
+    struct ControlEvent
+    {
+        const ControlInput* control;
+        float value;
+        int frame;
+        int rampFrames;
+    };
+    std::vector<ControlEvent> controlEvents; // by frame, with room for all it may hold
 
     // The engine numbers audio and control ports of one direction together.
     struct PortOrder

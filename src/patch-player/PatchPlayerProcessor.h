@@ -140,6 +140,15 @@ public:
     void playScreenNote (int note, float velocity) noexcept;
     static constexpr int screenChannel = 1;
 
+    /// Why `setControlAt` would refuse a value, in words for the musician, or empty if it would not. Call it from
+    /// any thread but the audio callback's.
+    juce::String controlError (const juce::String& name, float value) const;
+    /// Moves a control input from a frame of the next block on: as a knob does, or evenly over `rampFrames`. It
+    /// keeps the value until its knob or another source bound to it moves. The last to move wins. Call it on the
+    /// audio thread, before `processBlock`. It answers false for what `controlError` refuses, for a negative frame
+    /// or length, when no more changes fit, and while the patch is being exchanged, when the block is silent too.
+    bool setControlAt (const juce::String& name, float value, int frame, int rampFrames = 0) noexcept;
+
     Kind kind() const noexcept { return pluginKind; }
     bool isProduct() const noexcept { return product.has_value(); }
     /// Whether this is a product that is a program of its own instead of a plugin.

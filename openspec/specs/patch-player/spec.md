@@ -41,6 +41,25 @@ the range is positive and spans a factor of 100 or more.
 - **WHEN** a control input is bound to a controller, pitch bend or pressure
 - **THEN** it SHALL hold its default until the first message, then move to each value from that message's frame
 
+### Requirement: A control input is set from a frame
+A control input SHALL be settable by its name from a given frame of a block, and SHALL then move to the value as it does for a knob. Given a length, it SHALL move evenly to the value over that length instead. The input SHALL keep the value until a knob or another bound source moves it. A name the patch does not have, or a value outside the input's range, SHALL be refused with a message naming it and what the patch accepts.
+
+#### Scenario: Set in the middle of a block
+- **WHEN** a control is set from frame 300 of a block of 512
+- **THEN** it has its old value up to frame 299, and reaches the new value within 10 ms after frame 300
+
+#### Scenario: A ramp
+- **WHEN** a control at 0 is set to 1 from frame 0 with a length of 48,000 frames
+- **THEN** it is 0.5 at frame 24,000 and 1 at frame 48,000, across blocks
+
+#### Scenario: A knob takes over
+- **WHEN** a control was set from a frame and its knob is then turned
+- **THEN** the control follows the knob
+
+#### Scenario: An unknown control
+- **WHEN** a control is set by a name the patch does not have
+- **THEN** it is refused with a message naming the control and listing the patch's controls, and nothing changes
+
 ### Requirement: Outputs and audio inputs bind to the host
 
 Audio inputs SHALL read the main input, the sidechain or silence. Audio outputs SHALL reach the main output, one side of

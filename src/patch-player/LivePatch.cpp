@@ -69,9 +69,49 @@ ControlSource MidiState::apply (const juce::uint8* data, int size) noexcept
     return {};
 }
 
+void ControlMotion::jumpTo (float value) noexcept
+{
+    rampFrames = rampDone = 0;
+    glide.setCurrentAndTargetValue (value);
+}
+
+void ControlMotion::glideTo (float value) noexcept
+{
+    if (rampDone != rampFrames)
+        jumpTo (now());
+    glide.setTargetValue (value);
+}
+
+void ControlMotion::rampTo (float value, int frames) noexcept
+{
+    rampStart = now();
+    rampEnd = value;
+    rampFrames = frames;
+    rampDone = 0;
+}
+
+float ControlMotion::now() const noexcept
+{
+    if (rampDone == rampFrames)
+        return glide.getCurrentValue();
+    const auto part = static_cast<double> (rampDone) / static_cast<double> (rampFrames);
+    return static_cast<float> (rampStart + (static_cast<double> (rampEnd) - rampStart) * part);
+}
+
+float ControlMotion::next() noexcept
+{
+    if (rampDone == rampFrames)
+        return glide.getNextValue();
+    const auto value = now();
+    if (++rampDone == rampFrames)
+        jumpTo (rampEnd);
+    return value;
+}
+
 LivePatch::LivePatch (Kernel instrument, int blockSizeToUse)
     : kernel (std::move (instrument)), blockSize (blockSizeToUse)
 {
+    controlEvents.reserve (controlEventCapacity);
     latency = static_cast<int> (dandrum_kernel_total_latency_samples (kernel.get()));
 }
 
@@ -139,7 +179,7 @@ bool LivePatch::addPort (const DandrumPatchPort& port, double sampleRate)
         if (maximum <= minimum)
             maximum = minimum + 1.0f;
         control.current = control.defaultValue;
-        control.smoothed.reset (sampleRate, smoothingSeconds);
+        control.motion.prepare (sampleRate);
         control.samples.resize (static_cast<std::size_t> (blockSize));
         control.channels.assign (port.channelCount, control.samples.data());
         inputOrder.push_back ({ false, controlInputs.size() - 1 });
@@ -218,6 +258,34 @@ void LivePatch::chooseDefaultAudioRoutes()
     }
 }
 
+const LivePatch::ControlInput* LivePatch::findControl (const juce::String& controlName) const noexcept
+{
+    const auto found = std::find_if (controlInputs.begin(), controlInputs.end(),
+                                     [&] (const auto& control) { return control.name == controlName; });
+    return found == controlInputs.end() ? nullptr : &*found;
+}
+
+bool LivePatch::setControlAt (const juce::String& controlName, float value, int frame, int rampFrames) noexcept
+{
+    const auto* control = findControl (controlName);
+    if (control == nullptr || ! control->range.contains (value) || frame < 0 || rampFrames < 0
+        || controlEvents.size() == static_cast<std::size_t> (controlEventCapacity))
+        return false;
+    const auto later = std::upper_bound (controlEvents.begin(), controlEvents.end(), frame,
+                                         [] (int wanted, const auto& event) { return wanted < event.frame; });
+    controlEvents.insert (later, { control, value, frame, rampFrames });
+    return true;
+}
+
+void LivePatch::forgetControlEventsBefore (int frame) noexcept
+{
+    const auto isOver = [frame] (const auto& event) { return event.frame < frame; };
+    controlEvents.erase (controlEvents.begin(),
+                         std::partition_point (controlEvents.begin(), controlEvents.end(), isOver));
+    for (auto& event : controlEvents)
+        event.frame -= frame;
+}
+
 void LivePatch::reset() noexcept
 {
     dandrum_kernel_reset (kernel.get());
@@ -229,6 +297,7 @@ void LivePatch::render (HostAudio& host, int frames, const juce::MidiBuffer& mid
 {
     for (int start = 0; start < frames; start += blockSize)
         renderChunk (host, start, juce::jmin (blockSize, frames - start), midiIn, midiOut, knobs, midiState);
+    forgetControlEventsBefore (frames);
 }
 
 void LivePatch::renderChunk (HostAudio& host, int start, int frames, const juce::MidiBuffer& midiIn,
@@ -313,16 +382,33 @@ void LivePatch::fillControl (ControlInput& control, int start, int frames, const
                                        ? knobs[static_cast<std::size_t> (source.number)]
                                        : midiState.valueOf (source));
     // A patch starts at its settings instead of gliding to them.
-    if (started)
-        control.smoothed.setTargetValue (initial);
-    else
-        control.smoothed.setCurrentAndTargetValue (initial);
+    if (! started)
+        control.motion.jumpTo (initial);
+    // A source that rests leaves the control where a change put it.
+    else if (! juce::exactlyEqual (initial, control.sourceValue))
+        control.motion.glideTo (initial);
+    control.sourceValue = initial;
 
     auto position = 0;
     const auto fillTo = [&] (int end)
     {
         for (; position < end; ++position)
-            control.samples[static_cast<std::size_t> (position)] = control.smoothed.getNextValue();
+            control.samples[static_cast<std::size_t> (position)] = control.motion.next();
+    };
+    auto event = std::partition_point (controlEvents.begin(), controlEvents.end(),
+                                       [start] (const auto& candidate) { return candidate.frame < start; });
+    const auto applyEventsBefore = [&] (int end)
+    {
+        for (; event != controlEvents.end() && event->frame - start < end; ++event)
+        {
+            if (event->control != &control)
+                continue;
+            fillTo (event->frame - start);
+            if (event->rampFrames > 0)
+                control.motion.rampTo (event->value, event->rampFrames);
+            else
+                control.motion.glideTo (event->value);
+        }
     };
     if (source.kind != ControlSource::Kind::knob && source.kind != ControlSource::Kind::portDefault)
     {
@@ -332,10 +418,13 @@ void LivePatch::fillControl (ControlInput& control, int start, int frames, const
             const auto offset = metadata.samplePosition - start;
             if (offset < 0 || offset >= frames || local.apply (metadata.data, metadata.numBytes) != source)
                 continue;
+            applyEventsBefore (offset);
             fillTo (offset);
-            control.smoothed.setTargetValue (valueFor (local.valueOf (source)));
+            control.sourceValue = valueFor (local.valueOf (source));
+            control.motion.glideTo (control.sourceValue);
         }
     }
+    applyEventsBefore (frames);
     fillTo (frames);
     control.current.store (control.samples[static_cast<std::size_t> (frames - 1)], std::memory_order_relaxed);
 }

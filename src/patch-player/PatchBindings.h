@@ -21,6 +21,7 @@ struct ControlRange
     bool isLogarithmic() const noexcept { return minimum > 0.0f && maximum / minimum >= logarithmicSpan; }
     float fromNormalised (float normalised) const noexcept;
     float toNormalised (float value) const noexcept; // limited to 0..1
+    bool contains (float value) const noexcept { return value >= minimum && value <= maximum; }
     juce::String format (float value) const;
 };
 

@@ -2550,6 +2550,82 @@ AC module-packages :: Package resources resolve relative to package root :: Pinn
   fp 7c8919e71b44
   test rust:pinned_resource_package_prepares_and_renders_its_package_relative_sample
 
+AC note-scheduler :: A transport in beats :: A tempo change while playing
+  fp b62f38472e31
+  test rust:a_tempo_change_counts_from_its_frame
+
+AC note-scheduler :: A transport in beats :: A tempo that does not divide evenly
+  fp cf23b63bd164
+  test rust:an_uneven_tempo_gives_one_position_at_every_block_size
+
+AC note-scheduler :: A transport in beats :: The position follows the frames
+  fp 08eddc61e0cc
+  test rust:the_position_follows_the_frames
+
+AC note-scheduler :: Late and refused events are reported :: A full list
+  fp c163ef0355a5
+  test rust:a_full_list_takes_what_fits_and_says_how_many
+
+AC note-scheduler :: Late and refused events are reported :: A late note
+  fp 6e54cfcca1be
+  test rust:a_late_note_starts_at_once_and_keeps_its_length
+
+AC note-scheduler :: Late and refused events are reported :: Scheduled before Play
+  fp e2aac0b703e6
+  test rust:a_note_scheduled_before_play_starts_with_it
+
+AC note-scheduler :: Scheduled control changes happen on their frame :: A change in time
+  fp 66d0e350f1bb
+  test rust:a_change_is_given_on_its_frame_at_every_block_size
+
+AC note-scheduler :: Scheduled control changes happen on their frame :: A change with a note
+  fp 05c73dfadc15
+  test rust:a_change_comes_before_a_note_on_the_same_frame
+
+AC note-scheduler :: Scheduled control changes happen on their frame :: A ramp over a bar
+  fp 67817e93f6cc
+  test rust:a_ramp_over_a_bar_moves_evenly
+
+AC note-scheduler :: Scheduled notes start on their frame :: A beat between two frames
+  fp 0dcf97d95ce1
+  test rust:a_beat_between_two_frames_falls_on_the_later_one
+
+AC note-scheduler :: Scheduled notes start on their frame :: A note ahead of the playhead
+  fp 300667f51743
+  test rust:a_note_starts_and_ends_on_its_frames_at_every_block_size
+
+AC note-scheduler :: Scheduled notes start on their frame :: Handed over out of order
+  fp 90ef1e00225d
+  test rust:notes_play_in_the_order_of_their_beats
+
+AC note-scheduler :: Scheduled notes start on their frame :: The same pitch again
+  fp d57f8bbd6270
+  test rust:a_pitch_that_still_sounds_is_ended_before_it_starts_again
+
+AC note-scheduler :: Scheduled notes start on their frame :: Two tracks
+  fp 5c1c5028ef6e
+  test rust:each_track_starts_only_its_own_note
+
+AC note-scheduler :: Stop fades out :: Play during the fade
+  fp 56ad0c5016ad
+  test rust:play_during_the_fade_starts_at_once_and_brings_the_level_back
+
+AC note-scheduler :: Stop fades out :: Stop
+  fp 65355e192c7e
+  test rust:stop_drops_what_waits_and_fades_what_sounds
+
+AC note-scheduler :: Waiting events are taken back :: A bar rewritten
+  fp 3f9f84db83a6
+  test rust:a_bar_is_rewritten_from_a_beat
+
+AC note-scheduler :: Waiting events are taken back :: A sounding note
+  fp 5d9e2e418b82
+  test rust:a_note_that_has_started_keeps_its_length
+
+AC note-scheduler :: Waiting events are taken back :: One track
+  fp 3e38e2e80f1f
+  test rust:clearing_one_track_leaves_the_others
+
 AC parameter-control-interaction :: Base effective and accessible values remain distinct :: Compact notation has spoken meaning
   fp 501964dbf568
   test js:tests/js/TriggerReactShellTest.mjs
@@ -2665,6 +2741,22 @@ AC parameter-control-interaction :: Validation and formatting preserve authorita
 AC parameter-control-interaction :: Validation and formatting preserve authoritative precision :: Valid out-of-range text clamps visibly
   fp 835c6e7278e2
   test js:tests/js/TriggerReactShellTest.mjs
+
+AC patch-player :: A control input is set from a frame :: A knob takes over
+  fp 58ba1694a521
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: A control input is set from a frame :: A ramp
+  fp 7e6e07971c1e
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: A control input is set from a frame :: An unknown control
+  fp c937b036700e
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: A control input is set from a frame :: Set in the middle of a block
+  fp 8e5446265363
+  test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: Control inputs bind to host sources :: A knob drives a control input
   fp 7faa5b434737

@@ -257,6 +257,232 @@ void midiDrivesAControlInput()
     requireNear (host.settled (0.5f), 0.25f, "an unbound control returns to its default");
 }
 
+/// `level` frame by frame: the patch multiplies an input of 1 by it.
+std::vector<float> levels (Host& host, int frames, int blockFrames = blockSize)
+{
+    std::vector<float> result;
+    for (int left = frames; left > 0; left -= blockFrames)
+    {
+        const auto size = juce::jmin (left, blockFrames);
+        const auto* samples = host.play (1.0f, 0.0f, size).getReadPointer (0);
+        result.insert (result.end(), samples, samples + size);
+    }
+    return result;
+}
+
+constexpr int glideFrames = 480; // 10 ms
+
+void requireGlide (const std::vector<float>& values, int start, float from, float to, const juce::String& reason)
+{
+    for (int frame = 0; frame < glideFrames; ++frame)
+        requireNear (values[static_cast<std::size_t> (start + frame)],
+                     from + (to - from) * static_cast<float> (frame + 1) / glideFrames,
+                     reason + ", frame " + juce::String (frame) + " of the glide", 1.0e-4f);
+}
+
+void aControlGlidesEvenlyFromTheFrameItMoves()
+{
+    const Folder folder;
+    Host host;
+    host.processor.openFile (folder.write ("level.yaml", levelPatch));
+    for (const auto value : levels (host, blockSize))
+        requireNear (value, 0.5f, "a patch starts at its settings and does not glide to them");
+
+    host.processor.knob (0).setValueNotifyingHost (0.75f);
+    auto values = levels (host, 1000);
+    requireGlide (values, 0, 0.5f, 1.5f, "a knob moves from the start of a block");
+    requireNear (values[999], 1.5f, "and stays where it was put");
+
+    host.processor.bindControlInput ("level", ControlSource::controller (74));
+    requireNear (levels (host, 1000).back(), 0.5f, "a controller that has not arrived leaves the default");
+    host.send (juce::MidiMessage::controllerEvent (1, 74, 127), 300);
+    values = levels (host, 1000, 1000);
+    requireNear (values[299], 0.5f, "a controller changes nothing before its frame");
+    requireGlide (values, 300, 0.5f, 2.0f, "a controller moves from its frame");
+
+    host.send (juce::MidiMessage::controllerEvent (1, 74, 0), 100);
+    host.send (juce::MidiMessage::controllerEvent (1, 74, 127), 340);
+    values = levels (host, 1000, 1000);
+    requireNear (values[339], 1.0f, "half way down", 1.0e-4f);
+    requireGlide (values, 340, 1.0f, 2.0f, "the next message in a block turns it round from where it is");
+}
+
+/// A host playing `levelPatch`, settled at the default of 0.5 or at 0.
+struct LevelHost : Host
+{
+    explicit LevelHost (bool isAtZero = false, int preparedBlock = blockSize) : Host (Kind::effect, preparedBlock)
+    {
+        processor.openFile (folder.write ("level.yaml", levelPatch));
+        if (isAtZero)
+            processor.knob (0).setValueNotifyingHost (0.0f);
+        levels (*this, 1000);
+    }
+    void set (float value, int frame, int rampFrames = 0)
+    {
+        require (processor.setControlAt ("level", value, frame, rampFrames), "the control is set");
+    }
+    const Folder folder;
+};
+
+void aControlSetFromAFrameGlidesThere()
+{
+    LevelHost host;
+    host.set (1.5f, 300);
+    auto values = levels (host, 512, 512);
+    for (int frame = 0; frame < 300; ++frame)
+        requireNear (values[static_cast<std::size_t> (frame)], 0.5f, "the old value holds up to the frame before");
+    const auto rest = levels (host, 1000);
+    values.insert (values.end(), rest.begin(), rest.end());
+    requireGlide (values, 300, 0.5f, 1.5f, "it glides as a knob does");
+    requireNear (values[300 + glideFrames - 1], 1.5f, "and is there within 10 ms");
+    requireNear (levels (host, 48000).back(), 1.5f, "it stays there while the knob rests");
+
+    host.set (0.0f, 100);
+    host.set (1.0f, 340);
+    values = levels (host, 1000, 1000);
+    requireNear (values[339], 0.75f, "half way down", 1.0e-4f);
+    requireGlide (values, 340, 0.75f, 1.0f, "a second change in the block goes on from there");
+}
+
+void aControlRampsEvenlyAcrossBlocks()
+{
+    for (const auto block : { 64, 256, 511, 4096 })
+    {
+        LevelHost host (true);
+        host.set (1.0f, 0, 48000);
+        const auto values = levels (host, 50000, block);
+        auto furthest = 0.0f;
+        for (int frame = 0; frame <= 48000; ++frame)
+            furthest = juce::jmax (furthest, std::abs (values[static_cast<std::size_t> (frame)]
+                                                       - static_cast<float> (frame) / 48000.0f));
+        requireNear (furthest, 0.0f, "every frame is on the line in blocks of " + juce::String (block), 1.0e-6f);
+        requireNear (values[24000], 0.5f, "half way");
+        requireNear (values[49999], 1.0f, "it stays at the end of the ramp");
+        requireNear (host.processor.controlInputValue (0), 1.0f, "which a screen is shown");
+    }
+}
+
+void aRampGoesOnFromWhereTheControlIs()
+{
+    LevelHost host (true);
+    host.set (1.0f, 0, 1000);
+    host.set (1.0f, 500, 2000); // as when the tempo falls on the way
+    auto values = levels (host, 3000, 256);
+    requireNear (values[500], 0.5f, "half way");
+    requireNear (values[1500], 0.75f, "a new ramp takes its own time from there");
+    requireNear (values[2500], 1.0f, "to its end");
+
+    host.set (0.0f, 0, 1000);
+    host.set (2.0f, 500);
+    values = levels (host, 2000, 256);
+    requireGlide (values, 500, 0.5f, 2.0f, "a plain change ends a ramp and glides from it");
+
+    host.set (0.0f, 0);
+    host.set (1.0f, 240, 1000);
+    values = levels (host, 2000, 256);
+    requireNear (values[240], 1.0f, "a ramp ends a glide", 1.0e-4f);
+    requireNear (values[740], 1.0f, "and starts from it", 1.0e-4f);
+    requireNear (values[1999], 1.0f, "to its own value");
+}
+
+void aKnobTakesAControlBack()
+{
+    LevelHost host;
+    host.set (2.0f, 0);
+    requireNear (levels (host, 1000).back(), 2.0f, "the control is set");
+    host.processor.knob (0).setValueNotifyingHost (0.1f);
+    requireGlide (levels (host, 1000), 0, 2.0f, 0.2f, "a knob that is turned takes it back");
+
+    host.set (2.0f, 0, 2000);
+    levels (host, 1024);
+    host.processor.knob (0).setValueNotifyingHost (0.5f);
+    const auto values = levels (host, 2000);
+    requireNear (values[glideFrames], 1.0f, "also out of a ramp, which does not go on");
+    requireNear (values.back(), 1.0f, "afterwards");
+
+    host.set (2.0f, 100);
+    host.processor.knob (0).setValueNotifyingHost (0.0f);
+    requireNear (levels (host, 1000).back(), 2.0f, "the last to move wins: here the change, later in the block");
+}
+
+void aMidiControllerTakesAControlBack()
+{
+    LevelHost host;
+    host.processor.bindControlInput ("level", ControlSource::controller (74));
+    host.send (juce::MidiMessage::controllerEvent (1, 74, 0));
+    levels (host, 1000);
+    host.set (2.0f, 100);
+    host.send (juce::MidiMessage::controllerEvent (1, 74, 0), 340);
+    auto values = levels (host, 1000, 1000);
+    requireNear (values[339], 1.0f, "set half way", 1.0e-4f);
+    requireGlide (values, 340, 1.0f, 0.0f, "a message takes it back from its frame, though its value is the old one");
+    requireNear (levels (host, 1000).back(), 0.0f, "for good");
+
+    host.send (juce::MidiMessage::controllerEvent (1, 74, 0), 100);
+    host.set (1.0f, 340);
+    requireNear (levels (host, 1000, 1000).back(), 1.0f, "a change after the message wins");
+    host.set (2.0f, 50);
+    host.send (juce::MidiMessage::controllerEvent (1, 73, 0), 60);
+    requireNear (levels (host, 1000, 1000).back(), 2.0f, "another controller takes nothing back");
+}
+
+void aControlThatCannotBeSetIsRefused()
+{
+    const Folder folder;
+    Host host;
+    host.processor.openFile (folder.write (
+        "two.yaml", levelPatch.replace ("  - { name: master", "  - { name: bias, direction: input, signal: control, "
+                                                              "channels: 1, default: 0, maps_to: watch.bias }\n"
+                                                              "  - { name: master")));
+    require (host.processor.controlError ("level", 2.0f).isEmpty(), "the end of the range is in it");
+    const auto unknown = host.processor.controlError ("levle", 1.0f);
+    require (unknown.contains ("\"levle\"") && unknown.contains ("level, bias"),
+             "the message names the control and lists those there are: " + unknown);
+    for (const auto value : { -0.1f, 2.1f, std::nanf ("") })
+    {
+        const auto outside = host.processor.controlError ("level", value);
+        require (outside.contains ("\"level\"") && outside.contains ("0.000 to 2.000"),
+                 "the message names the control and its range: " + outside);
+        require (! host.processor.setControlAt ("level", value, 0), "a value outside the range is refused");
+    }
+    require (! host.processor.setControlAt ("levle", 1.0f, 0), "an unknown control is refused");
+    require (! host.processor.setControlAt ("level", 1.0f, -1), "so is a frame before the block");
+    require (! host.processor.setControlAt ("level", 1.0f, 0, -1), "and a ramp of less than nothing");
+    for (const auto value : levels (host, 1000))
+        requireNear (value, 0.5f, "nothing changes");
+
+    Host silent (Kind::effect, PatchPlayerProcessor::Product { "Broken", "modules: [" });
+    require (silent.processor.controlError ("level", 1.0f).contains ("no patch"), "without a patch there is nothing to set");
+    require (! silent.processor.setControlAt ("level", 1.0f, 0), "nor is anything set");
+}
+
+void changesWaitForTheirFrame()
+{
+    // The engine renders 32 frames at a time here, and the host asks for more and for less.
+    LevelHost host (true, 32);
+    host.set (1.0f, 200);
+    auto values = levels (host, 1000, 1000);
+    requireNear (values[199], 0.0f, "a change in a later part waits for its frame");
+    requireGlide (values, 200, 0.0f, 1.0f, "and keeps it");
+    host.set (2.0f, 700);
+    host.set (0.0f, 90); // not in order
+    values = levels (host, 2000, 64);
+    requireNear (values[89], 1.0f, "a change past the end of a block waits for the block it is in");
+    requireGlide (values, 90, 1.0f, 0.0f, "the earlier frame comes first, in whatever order they were set");
+    requireGlide (values, 700, 0.0f, 2.0f, "then the later one");
+}
+
+void aBlockHoldsSoManyChanges()
+{
+    LevelHost host (true);
+    for (int index = 0; index < LivePatch::controlEventCapacity; ++index)
+        host.set (1.0f, 0);
+    require (! host.processor.setControlAt ("level", 2.0f, 0), "a change that does not fit is refused");
+    requireNear (levels (host, 1000).back(), 1.0f, "those that fit happen");
+    host.set (2.0f, 0);
+    requireNear (levels (host, 1000).back(), 2.0f, "and there is room again in the next block");
+}
+
 void controlOutputSendsMidi()
 {
     const Folder folder;
@@ -599,10 +825,15 @@ void theCallbackDoesNotAllocate()
         const juce::uint8 sysex[] { 0xf0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0xf7 };
         host.midi.addEvent (sysex, sizeof (sysex), 12);
         host.processor.playScreenNote (64, 0.5f);
+        const juce::String cutoff ("cutoff"); // a control of both starters
         allocations = 0;
         countAllocations = true;
+        const auto isSet = host.processor.setControlAt (cutoff, 0.5f, 20)
+                           && host.processor.setControlAt (cutoff, 0.6f, 10, 1000)
+                           && ! host.processor.setControlAt (cutoff, -1.0f, 0);
         host.processor.processBlock (host.buffer, host.midi);
         countAllocations = false;
+        require (isSet, "a control can be set from the callback");
         require (allocations == 0, "the audio callback allocated " + juce::String (allocations.load()) + " times");
     }
 }
@@ -944,6 +1175,15 @@ int main (int argc, char** argv)
         { "a knob drives a control input", knobDrivesAControlInput },
         { "knobs keep defaults and spread wide ranges", knobsKeepDefaultsAndSpreadWideRanges },
         { "MIDI drives a control input", midiDrivesAControlInput },
+        { "a control glides evenly from the frame it moves", aControlGlidesEvenlyFromTheFrameItMoves },
+        { "a control set from a frame glides there", aControlSetFromAFrameGlidesThere },
+        { "a control ramps evenly across blocks", aControlRampsEvenlyAcrossBlocks },
+        { "a ramp goes on from where the control is", aRampGoesOnFromWhereTheControlIs },
+        { "a knob takes a control back", aKnobTakesAControlBack },
+        { "a MIDI controller takes a control back", aMidiControllerTakesAControlBack },
+        { "a control that cannot be set is refused", aControlThatCannotBeSetIsRefused },
+        { "changes wait for their frame", changesWaitForTheirFrame },
+        { "a block holds so many changes", aBlockHoldsSoManyChanges },
         { "a control output sends MIDI", controlOutputSendsMidi },
         { "audio ports reach host buses", audioPortsReachHostBuses },
         { "notes play the starter synth", notesPlayTheStarter },

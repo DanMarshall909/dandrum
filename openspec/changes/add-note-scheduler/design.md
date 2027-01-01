@@ -41,7 +41,36 @@ host app; following a DAW's transport.
   `fillControl` ahead of the knob's value. A control set this way keeps that value until a knob or a bound source
   moves it.
 
+### Settled while building
+
+- **Play always starts from beat 0**, also while playing, as the groovebox's does: sounding notes end and waiting
+  events stay for their beats of the new run. A host that wants none of them clears first.
+- **Rounding.** A beat worked out in floating point (0.1 + 0.2) keeps its frame: beats are compared with an allowance
+  of a billionth of a beat, far less than a frame.
+- **An event takes room in the list until it is over**, so a note does while it sounds and a ramp while it moves. That
+  bounds everything the audio thread holds. Room that is taken back is free again after the next block.
+- **Refused is counted from the first that does not fit or makes no sense**, such as a negative beat or a velocity of
+  0. The answer is always how many were taken, counted from the first.
+- **A ramp is handed to the track once**, with its length in frames. When the tempo changes on the way the track is
+  given the same value again with the frames that are left, and so still arrives on its beat. Play and Stop leave a
+  ramp to end by itself in the patch.
+- **Starting again with new events** is `stop`, `schedule`, `play`. A block may fall between any two calls, so events
+  scheduled before `stop` would play in the old run.
+- **Playback stands still during the fade**, and after it the level stays at 0 to the end of that block, as a host can
+  reset its tracks only between blocks. From the next block it is 1, so keys are heard while stopped.
+- **What one block costs.** Measured on the development machine (release build, other work running, slowest of 20), for
+  a block of 64 frames at 48 kHz, which lasts 1,333 µs: 64 notes starting beside 64 that sound took 15 µs, and 512
+  beside 512 took 248 µs. A whole list of 4,096 in one such block took about 5,000 µs and would be heard as a gap. A
+  look-ahead of a quarter of a second does not come near that.
+- **Patch Player is asked twice.** `controlError(name, value)` gives the message and may take its time; `setControlAt`
+  is for the audio thread and only answers yes or no. It looks the control up by name, so a number cannot point at
+  another control after a patch is reloaded. A frame past the end of a block waits for the block it is in.
+- **A reloaded patch starts at its knobs**, not at a value a scheduled change left. `add-studio-host` decides whether
+  a track should be given its last values again.
+
 ## Risks / Trade-offs
+
+- A tempo change gives a moving ramp again, which takes a control back from a knob that was turned during the ramp.
 
 - A scheduled control and a knob on the same control can fight. The last to move wins; recorded, not prevented.
 - A fixed list can fill. It is reported, and the host's look-ahead is short, so the list stays small in practice.
