@@ -14,4 +14,4 @@
 
 ## 3. Closing
 
-- [ ] 3.1 [standard] Map every scenario in `spec-tests.map`, run the full suite, run mutation tests on the crate, and get an independent review.
+- [x] 3.1 [standard] Map every scenario in `spec-tests.map`, run the full suite, run mutation tests on the crate, and get an independent review.

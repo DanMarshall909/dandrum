@@ -75,6 +75,21 @@ host app; following a DAW's transport.
 - A scheduled control and a knob on the same control can fight. The last to move wins; recorded, not prevented.
 - A fixed list can fill. It is reported, and the host's look-ahead is short, so the list stays small in practice.
 
+## Proven at the end
+
+On `54b76ea4`, 2027-01-01:
+
+- All 142 CTest tests were run: 140 pass. `web-live-renderer` and `web-live-stalled-replies` fail every time ("Actual
+  live scope lost the selected signed amplitude"). Their program is built from no file that this change touches, and
+  the run before this change skipped them for want of a display.
+- Mutation tests of the crate (cargo-mutants 27.1.0, unit tests, 2 minutes): 232 mutants, 152 caught, 66 timed out, 11
+  did not compile, 3 survived. Tests added since catch the three. The clamp of the longest ramp came after that run
+  and has a test of its own.
+- An independent review passed the exact code.
+
 ## Open Questions
+
+- **For the owner:** a ramp under way goes on after Stop, and into the next Play, until its length is over. Should Stop
+  hold the control where it is instead?
 
 - The list's size (4,096) and the 5 ms return are proposals; neither blocks a task.
