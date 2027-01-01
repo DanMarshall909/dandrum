@@ -3,6 +3,7 @@ import { relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
 import { hostKey, hookNames } from '../api/host.mjs';
+import { openData } from './studio-data.mjs';
 
 // Numbers that look random and are the same for the same seed (mulberry32).
 let randomState = workerData.seed;
@@ -15,9 +16,12 @@ function random() {
 
 let hostState = workerData.hostState;
 const plain = value => JSON.parse(JSON.stringify(value ?? null));
+const data = openData(workerData);
 globalThis[hostKey] = {
   random,
-  ask: (name, ...args) => parentPort.postMessage({ call: { name, args: args.map(plain) } }),
+  read: name => data.read(name),
+  write: (name, value) => void data.write(name, plain(value)),
+  ask: (name, ...args) => void parentPort.postMessage({ call: { name, args: args.map(plain) } }),
   state: () => {
     if (!hostState) throw new Error('The host is not known while the script loads. Ask for it from a hook.');
     return hostState;
@@ -46,6 +50,21 @@ async function request(requests = {}, [name, value]) {
   return requests[name](value);
 }
 
+/** Gives the script a data file that was saved, and says whether it was its own or of no concern to it. */
+async function giveData(file) {
+  const changed = data.changed(file);
+  if (!changed) return { isOwn: true };
+  await hooks.data?.(changed.name, changed.data);
+  return { isOwn: false };
+}
+
+async function answer(hook, args) {
+  if (hook === 'request') return request(hooks.requests, args);
+  if (hook === 'data') return giveData(...args);
+  if (hook === 'song') data.openSong(...args);
+  return hooks[hook]?.(...args);
+}
+
 let hooks;
 try {
   hooks = checkHooks((await import(pathToFileURL(workerData.file).href)).default);
@@ -64,7 +83,7 @@ parentPort.on('message', ({ id, hook, args, host }) => {
   last = last.then(async () => {
     parentPort.postMessage({ began: id });
     try {
-      const result = hook === 'request' ? await request(hooks.requests, args) : await hooks[hook]?.(...args);
+      const result = await answer(hook, args);
       parentPort.postMessage({ id, result: plain(result) ?? undefined });
     } catch (error) {
       parentPort.postMessage({ id, error: { hook, message: explain(error) } });

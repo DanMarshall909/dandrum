@@ -1,6 +1,6 @@
 // The one Node program a studio host runs beside itself. It serves the studio's pages and runs its script.
 //
-// Its argument is JSON: { folder, script, cacheDir, hookLimit, isRender }. The host writes a line of JSON for each call of a hook,
+// Its argument is JSON: { folder, script, song, cacheDir, hookLimit, isRender }. The host writes a line of JSON for each call of a hook,
 // { id, hook, args }, and reads one for each answer, { id, result } or { id, error: { hook, message } }. Between them come
 //   { ready: { pages, script } }  once, when pages are served; `script` says whether the script has loaded
 //   { failed: { message } }     a script could not be loaded
@@ -9,8 +9,9 @@
 //   { call: { name, args } }    the script or a page asks something of the host
 //   { log }                     the script printed something
 // The host also writes { host } with what it holds and { problem } with a mistake or null, for every page to show.
-// After a save it writes { changed: { files, script } }, and reads for each file that is the script's or a page's
-//   { applied: { file, isScript, mistake } }  with `mistake` if it is not applied and what was there goes on
+// After a save it writes { changed: { files, script } }, and reads for each file that is the script's, a page's or data
+//   { applied: { file, kind, mistake } }  with `mistake` if it is not applied and what was there goes on
+// where `kind` is one of `script`, `page`, `data` and, for data that the script wrote itself, `own`.
 // It ends when its input does. In a render no pages are served, and the script's random numbers are the same each time.
 import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -18,15 +19,19 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { bundleScript } from './script-bundle.mjs';
 import { runScript } from './script-runner.mjs';
+import { isDataFile } from './studio-data.mjs';
 import { startStudioServer } from './studio-server.mjs';
 
-const { folder, script, cacheDir, hookLimit, isRender } = JSON.parse(process.argv[2]);
+const settings = JSON.parse(process.argv[2]);
+const { folder, script, cacheDir, hookLimit, isRender } = settings;
+let { song } = settings; // the open one
 const write = message => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 const renderSeed = 1;
 const noPages = { pages: '', show() {}, mistakeIn: async () => undefined, async close() {} };
 let hostState;
 let pageRequests = 0;
+let dataChanges = 0;
 // What a script asks goes to the host, all but what it publishes, which only pages are shown.
 function say(message) {
   if (message.call?.name === 'publish') serving.then(server => server.show({ script: message.call.args[0] }));
@@ -41,7 +46,7 @@ let running = noScript;
 let wasRefused = false; // what was saved last has a mistake
 let bundled = { code: null, files: [] };
 const start = ({ code }) => runScript({
-  folder, code, cacheDir, hookLimit, say, seed: isRender ? renderSeed : randomInt(2 ** 32), hostState,
+  folder, code, cacheDir, hookLimit, say, seed: isRender ? renderSeed : randomInt(2 ** 32), hostState, song, isRender,
 });
 async function load() {
   try {
@@ -58,17 +63,19 @@ async function replaceScript(file) {
   try {
     const made = await bundleScript(folder, file);
     if (made.code !== bundled.code) {
+      const songAtStart = song;
       const next = await start(made);
+      if (song !== songAtStart) await next.call('opened meanwhile', 'song', [song]);
       const old = running;
       running = next; // from here on every call is the new one's
       bundled = made;
       await old.end({ askAgain: true });
     }
     wasRefused = false;
-    write({ applied: { file, isScript: true } });
+    write({ applied: { file, kind: 'script' } });
   } catch (error) {
     wasRefused = true;
-    write({ applied: { file, isScript: true, mistake: error.message } });
+    write({ applied: { file, kind: 'script', mistake: error.message } });
   }
 }
 
@@ -77,10 +84,14 @@ async function applyChanged({ files, script: file }) {
   // While the script has a mistake, what it is made of is not known.
   const hasScriptChanged = files.some(name => isOfScript(name) || (running === noScript || wasRefused) && isScriptFile(name) && !name.startsWith('pages/'));
   if (hasScriptChanged) await replaceScript(file);
+  for (const name of files.filter(isDataFile)) {
+    const { result, error } = await running.call(`data ${(dataChanges += 1)}`, 'data', [name]);
+    if (running !== noScript) write({ applied: { file: name, kind: result?.isOwn ? 'own' : 'data', mistake: error?.message } });
+  }
   for (const name of files) {
     if (!name.startsWith('pages/') || !isPageFile(name) || !existsSync(join(folder, name))) continue;
     const mistake = await (await serving).mistakeIn(name);
-    write({ applied: { file: name, isScript: false, mistake } });
+    write({ applied: { file: name, kind: 'page', mistake } });
   }
 }
 
@@ -102,6 +113,7 @@ const serving = isRender ? Promise.resolve(noPages) : startStudioServer({
 const lines = createInterface({ input: process.stdin });
 lines.on('line', async line => {
   const { id, hook, args, ...shown } = JSON.parse(line);
+  if (hook === 'song') [song] = args;
   if (hook) return write({ id, ...(await answer(id, hook, args)) });
   if (shown.changed) return (applying = applying.then(() => applyChanged(shown.changed)));
   if (shown.host) {

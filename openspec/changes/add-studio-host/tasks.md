@@ -14,7 +14,7 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 3. A studio you can see and check
 
-- [ ] 3.1 [standard] Windows from `studio.yaml`, published state, requests, the device calls, and the server that answers only this computer. Done when the scenarios of "Windows are views", "State goes to pages and requests come back", "Devices are the host's" and "A studio stays in its folder" pass, the refusals by fault injection.
+- [x] 3.1 [standard] Windows from `studio.yaml`, published state, requests, the device calls, and the server that answers only this computer. Done when the scenarios of "Windows are views", "State goes to pages and requests come back", "Devices are the host's" and "A studio stays in its folder" pass, the refusals by fault injection.
 - [x] 3.2 [frontier] `dandrum-studio render` with no device or display, in lockstep with the script. Done when the scenarios of "A studio is rendered without a sound card" and "Copied to another place" pass, two renders compared sample for sample.
 - [x] 3.3 [standard] The log and its size limit. Done when the scenarios of "The host keeps a log in the studio" pass.
 - [x] 3.4 [standard] `./demo studio -- <folder>`, with `scripts/demos.json`, the launcher tests and the README. Done when the three demo-launcher checks pass.
@@ -29,7 +29,7 @@ Begin only when `add-note-scheduler` is complete.
 
 - [x] 5.1 [standard] `./scaffold new studio` and its refusals, with the modified product-scaffold scenarios. Done when the scenarios of "Scaffolding a product" and "Scaffolding a studio" pass.
 - [x] 5.2 [standard] The synth-with-delay patch, the test phrase and the diagnostics page, all in the starter's folder, and deleting them. Done when the scenarios of "The starter studio is a diagnostics window", with the echo measured, and of "The starter's example is removed by deleting its folder" pass.
-- [ ] 5.3 [standard] Songs as folders, data files for a song and for the instrument, and the hooks for changed data and an opened song. Done when the scenarios of "Data is kept in files" pass, and those of "A studio holds songs" that need no history; the two restore scenarios pass with section 7.
+- [x] 5.3 [standard] Songs as folders, data files for a song and for the instrument, and the hooks for changed data and an opened song. Done when the scenarios of "Data is kept in files" pass, and those of "A studio holds songs" that need no history; the two restore scenarios pass with section 7.
 - [ ] 5.4 [standard] MIDI out from the script, at once and at a beat. Done when the scenarios of "The script sends MIDI" pass on a test output.
 - [ ] 5.5 [frontier] The guide the scaffold writes into a studio, with the worked examples as tested files. Done when the scenarios of "Worked examples an agent builds from", "The examples make a step sequencer" and "A studio carries its own guide" pass.
 - [ ] 5.6 [frontier] Acceptance run, not a test: a fresh agent given only a new studio's folder is asked for the step sequencer of "Done means". Done when it succeeds, and every gap it hit is fixed in the guide or the host and recorded on the issue.

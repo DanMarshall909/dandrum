@@ -12,7 +12,10 @@ const juce::String scriptProgram = "server/studio-process.mjs";
 
 // The hooks the host itself calls, as the studio API names them.
 const juce::String spanHook = "span", startHook = "start", stopHook = "stop", midiHook = "midi",
-                   devicesHook = "devices", valueHook = "value";
+                   devicesHook = "devices", valueHook = "value", songHook = "song";
+
+// What the Node program says that it applied.
+const juce::String savedScript = "script", savedData = "data", ownData = "own";
 
 juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
 {
@@ -54,7 +57,7 @@ juce::String readEvent (const juce::var& given, PlannedEvent& event)
 
 StudioSession::StudioSession (const StudioDescription& description, StudioRuntime runtimeToUse, Log logToUse)
     : juce::Thread ("Studio look-ahead"), tracks (description), runtime (std::move (runtimeToUse)), folder (description.folder),
-      log (std::move (logToUse)), studio (description), process (nullptr, &studio_process_end)
+      log (std::move (logToUse)), studio (description), songs (description.folder, runtime.isRender), process (nullptr, &studio_process_end)
 {
 }
 
@@ -71,7 +74,7 @@ StudioSession::~StudioSession()
 
 juce::String StudioSession::start()
 {
-    const auto settings = object ({ { "folder", folder.getFullPathName() }, { "script", studio.script },
+    const auto settings = object ({ { "folder", folder.getFullPathName() }, { "script", studio.script }, { "song", songs.open() },
                                     { "cacheDir", runtime.cache.getFullPathName() }, { "hookLimit", runtime.hookLimit }, { "isRender", runtime.isRender } });
     const auto program = runtime.folder.getChildFile (scriptProgram);
     if (! program.existsAsFile())
@@ -159,11 +162,29 @@ void StudioSession::apply (const juce::StringArray& changed)
             settle (file, tracks.reloadScript (script));
     if (changed.contains (StudioDescription::file) || mistakes.count (StudioDescription::file) > 0 || tracks.bindingError().isNotEmpty())
         applyDescription();
+    if (const auto chosen = songs.look(); chosen.isNotEmpty())
+        openSong (chosen);
     juce::Array<juce::var> files;
     for (const auto& file : changed)
         files.add (file);
     write (object ({ { "changed", object ({ { "files", files }, { "script", studio.script } }) } }));
     showState();
+}
+
+void StudioSession::openSong (const juce::String& name)
+{
+    const Lock lock (mutex);
+    const auto before = songs.open();
+    tell (songs.choose (name));
+    if (songs.open() != before)
+        followSong();
+}
+
+void StudioSession::followSong()
+{
+    showState(); // so that the hook reads it
+    call (songHook, juce::Array<juce::var> { songs.open() }, {});
+    retake (0.0, {}); // the script is asked after that hook has answered, as it does one thing at a time
 }
 
 void StudioSession::applyDescription()
@@ -259,6 +280,8 @@ void StudioSession::showState()
     const auto state = object ({
         { "apiVersion", apiVersion },
         { "title", studio.title },
+        { "song", songs.open() },
+        { "songs", songs.names() },
         { "transport", object ({ { "isPlaying", transport != Transport::stopped }, { "beat", playhead() },
                                  { "tempo", tracks.beatsPerMinute() }, { "lateNotes", static_cast<juce::int64> (status.lateNotes) } }) },
         { "tracks", shownTracks },
@@ -481,8 +504,13 @@ void StudioSession::hearMessage (const juce::var& message)
     {
         const auto& applied = message["applied"];
         const auto mistake = applied["mistake"].toString();
+        const auto kind = applied["kind"].toString();
+        if (kind == ownData && mistakes.count (applied["file"]) == 0)
+            return; // the script wrote it, and there is nothing to say
         settle (applied["file"], mistake);
-        if (mistake.isEmpty() && applied["isScript"])
+        if (mistake.isEmpty() && kind == savedData)
+            retake (0.0, {});
+        if (mistake.isEmpty() && kind == savedScript)
         {
             firstFailure.clear();
             if (std::exchange (hasScript, true))
@@ -514,6 +542,15 @@ void StudioSession::carryOut (const juce::String& name, const juce::var& argumen
         retake (arguments[0], arguments[1]);
     else if (name == "setControl")
         tell (tracks.setControl (arguments[0], arguments[1], arguments[2]));
+    else if (name == "openSong")
+        openSong (arguments[0]);
+    else if (name == "newSong")
+    {
+        const auto before = songs.open();
+        tell (songs.make (arguments[0]));
+        if (songs.open() != before)
+            followSong();
+    }
     else if (name == "openWindow")
         tell (app.openWindow ? app.openWindow (arguments[0]) : juce::String());
 }

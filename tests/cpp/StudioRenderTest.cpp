@@ -170,6 +170,27 @@ void theTestSoundAndItsEcho()
     require (again > 0.02f && again < 0.6f * note, "its echo is quieter: " + juce::String (again) + " after " + juce::String (note));
 }
 
+void aRenderWritesNoData()
+{
+    const Studio studio;
+    studio.write ("songs/verse/count.yaml", "1\n");
+    studio.write ("script/main.ts", everyBeat.replace ("import { studio,", "import { studio, newSong, readData, writeData,") + R"(
+      export default studio({ start: () => newSong('other'),
+        span: s => { writeData('count', (readData('count') ?? 0) + 1); writeData('data/last', s); return readData('count') > 1 ? beats(s).map(bass) : []; } });)");
+    const auto files = [&] {
+        juce::StringArray all;
+        for (const auto& file : studio.folder.findChildFiles (juce::File::findFilesAndDirectories, true))
+            if (const auto name = file.getRelativePathFrom (studio.folder); ! name.startsWith (renderFolder))
+                all.add (name + (file.isDirectory() ? juce::String() : ": " + file.loadFileAsString()));
+        all.sort (false);
+        return all.joinIntoString ("\n");
+    };
+    const auto before = files();
+    const Rendered rendered (studio.folder, 2);
+    require (rendered.noteFrames().size() > 2, "the script reads what it wrote");
+    require (files() == before, "and the studio is as it was: " + files());
+}
+
 void wrongWords()
 {
     for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" } })
@@ -191,6 +212,7 @@ int main()
         { "a studio that cannot play", aStudioThatCannotPlay },
         { "a refusal is told", aRefusalIsTold },
         { "the test sound and its echo", theTestSoundAndItsEcho },
+        { "a render writes no data", aRenderWritesNoData },
         { "wrong words", wrongWords },
     };
     return studio_checks::run (tests);

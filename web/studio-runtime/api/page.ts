@@ -22,5 +22,9 @@ export const setTempo = (beatsPerMinute: number): void => ask('setTempo', beatsP
 export const setLevel = (track: string, level: number): void => ask('setLevel', track, level);
 /** Moves a control of a track's patch at once. Show what the host then says it is, as something else may move it. */
 export const setControl = (track: string, control: string, value: number): void => ask('setControl', track, control, value);
+/** Opens one of `host.songs`. The transport goes on. */
+export const openSong = (name: string): void => ask('openSong', name);
+/** Makes a song with no data yet and opens it. */
+export const newSong = (name: string): void => ask('newSong', name);
 /** Opens a window of `studio.yaml` by its page's name, or brings it to the front. */
 export const openWindow = (page: string): void => ask('openWindow', page);

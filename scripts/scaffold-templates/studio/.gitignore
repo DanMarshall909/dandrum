@@ -1,3 +1,4 @@
 log/
 render/
 tsconfig.json
+.*.part

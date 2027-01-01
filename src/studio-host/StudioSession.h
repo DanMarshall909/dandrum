@@ -12,6 +12,7 @@
 #include "LookAhead.h"
 #include "StudioBindings.h"
 #include "StudioPlayer.h"
+#include "StudioSongs.h"
 
 namespace studio_host
 {
@@ -63,6 +64,9 @@ public:
     /// Takes back what the script answered from a beat on, for one track or with an empty name for all.
     void retake (double fromBeat, const juce::String& track);
 
+    /// Opens a song, which the script is told. What it then answers takes the place of what was to come.
+    void openSong (const juce::String& name);
+
     /// What only the host's app can do.
     struct App
     {
@@ -112,6 +116,8 @@ private:
     /// The same of something that `failure` gives.
     void fail (const juce::String& message);
     void applyDescription();
+    /// Tells the script and every page of the song that is now open.
+    void followSong();
     void applyPatches (const juce::StringArray& changed);
     /// Whether a file is the patch of a track.
     bool isPatch (const juce::String& file) const;
@@ -137,6 +143,7 @@ private:
     std::map<juce::String, juce::String> mistakes; // of saved files that are not applied, by their paths
     std::map<juce::String, float> values; // that bindings have given the script, by their names
     std::set<juce::String> scriptProblems; // that were told of
+    StudioSongs songs;
     LookAhead look;
     Transport transport = Transport::stopped;
     std::uint64_t startedAtBlock = 0, lateEvents = 0;

@@ -8,7 +8,7 @@ const again = 'The script was started again before this was answered.';
 const stopped = 'There is no script running.';
 
 /** Starts `code`, and answers once it has loaded. `say` is given what it prints, asks and suffers meanwhile. */
-export async function runScript({ folder, code, cacheDir, hookLimit, seed, hostState, say }) {
+export async function runScript({ folder, code, cacheDir, hookLimit, seed, hostState, song, isRender, say }) {
   // Node says where in the source an error was only for code that it loaded from a file.
   await mkdir(cacheDir, { recursive: true });
   const place = await mkdtemp(join(cacheDir, 'script-'));
@@ -36,7 +36,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, seed, hostS
 
   const start = () => new Promise((resolve, reject) => {
     const made = new Worker(workerFile, {
-      workerData: { folder, file, hostState, seed }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
+      workerData: { folder, file, hostState, seed, song, isRender }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
     });
     worker = made;
     isProven = false;
@@ -101,6 +101,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, seed, hostS
   return {
     async call(id, hook, args) {
       if (settled) await settled;
+      if (hook === 'song') [song] = args; // for when it is started again
       if (!worker) return { error: { hook, message: stopped } };
       return new Promise(resolve => {
         calls.set(id, { hook, resolve });

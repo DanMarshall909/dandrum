@@ -2,23 +2,26 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { replaceFile } from '../server/studio-data.mjs';
 import { makeStudio, scriptFile } from './studio-folder.mjs';
 
 const program = fileURLToPath(new URL('../server/studio-process.mjs', import.meta.url));
 const hookLimit = 300;
 const span = { from: 0, to: 1 };
 
-async function open(t, script) {
+async function open(t, script, given = {}) {
   const studio = await makeStudio();
+  for (const [name, text] of Object.entries(given.files ?? {})) await studio.save(name, text);
   await studio.save(scriptFile, script);
   const cacheDir = await mkdtemp(join(tmpdir(), 'dandrum-studio-cache-'));
-  const settings = { folder: studio.folder, script: scriptFile, cacheDir, hookLimit };
+  const settings = { folder: studio.folder, script: scriptFile, song: 'first', cacheDir, hookLimit, isRender: given.isRender };
   const child = spawn(process.execPath, [program, JSON.stringify(settings)], { stdio: ['pipe', 'pipe', 'inherit'] });
   const waiting = [];
   const heard = [];
@@ -52,7 +55,8 @@ async function open(t, script) {
     child.stdin.write(`${JSON.stringify({ id, hook, args })}\n`);
     return next(message => message.id === wanted);
   };
-  return { child, next, call };
+  const saved = (...files) => child.stdin.write(`${JSON.stringify({ changed: { files, script: scriptFile } })}\n`);
+  return { child, next, call, saved, studio };
 }
 
 const importing = `import { studio, play, retake, setLevel, setTempo, stop } from '@dandrum/studio';\n`;
@@ -200,6 +204,110 @@ for (const [what, script, pattern] of [
     assert.match((await call('span', span)).error.message, /no script/i);
     assert.equal(child.exitCode, null);
   });
+
+const withData = `import { studio, readData, writeData } from '@dandrum/studio';
+  let steps = readData('steps') ?? [];
+  const told = [];
+  export default studio({
+    span: () => steps,
+    song: name => { steps = readData('steps') ?? [name]; },
+    data: (name, data) => { told.push([name, data ?? null]); if (name === 'steps') steps = data; },
+    requests: { told: () => told, read: name => readData(name) ?? null, write: ([name, data]) => writeData(name, data), hang: () => { for (;;) {} } },
+  });`;
+
+test('data is a file of the open song or of the instrument', async t => {
+  const { call, studio } = await open(t, withData, { files: { 'songs/first/steps.yaml': '[0, 2]\n' } });
+  assert.deepEqual((await call('span', span)).result, [0, 2], 'it is read as the script loads');
+  await call('request', 'write', ['steps', [0, 1.5]]);
+  await call('request', 'write', ['data/settings', { swing: 0.6, rows: [{ name: 'kick', on: [0, 4] }] }]);
+  assert.equal(await readFile(join(studio.folder, 'songs/first/steps.yaml'), 'utf8'), '[0, 1.5]\n');
+  assert.equal(await readFile(join(studio.folder, 'data/settings.yaml'), 'utf8'), 'swing: 0.6\nrows:\n  - name: kick\n    on: [0, 4]\n');
+  assert.deepEqual((await call('request', 'read', 'data/settings')).result, { swing: 0.6, rows: [{ name: 'kick', on: [0, 4] }] });
+  assert.equal((await call('request', 'read', 'chords')).result, undefined, 'there is none');
+  assert.ok(!(await studio.files()).some(file => file.endsWith('.part')));
+});
+
+test('another song has its own data, also once the script is started again', { timeout: 20_000 }, async t => {
+  const { call, saved, studio, next } = await open(t, withData, { files: { 'songs/second/steps.yaml': '[7]' } });
+  await call('song', 'second');
+  assert.deepEqual((await call('span', span)).result, [7]);
+  await call('request', 'hang');
+  assert.deepEqual((await call('span', span)).result, [7], 'as it was started again');
+  await studio.save(scriptFile, `${withData}\nconsole.log('new');`);
+  saved(scriptFile);
+  assert.deepEqual((await next(message => message.applied)).applied, { file: scriptFile, kind: 'script' });
+  assert.deepEqual((await call('span', span)).result, [7], 'as it was replaced');
+  await call('song', 'third');
+  assert.deepEqual((await call('span', span)).result, ['third'], 'a song with no data yet');
+});
+
+test('data saved by something else is given to the script, and its own is not', async t => {
+  const { call, saved, studio, next } = await open(t, withData);
+  const steps = 'songs/first/steps.yaml';
+  const save = async (file, text) => {
+    await studio.save(file, text);
+    saved(file);
+    return (await next(message => message.applied)).applied;
+  };
+  await call('request', 'write', ['steps', [3]]);
+  saved(steps);
+  assert.deepEqual((await next(message => message.applied)).applied, { file: steps, kind: 'own' });
+  assert.deepEqual(await save(steps, '[4, 5]'), { file: steps, kind: 'data' });
+  assert.deepEqual((await call('span', span)).result, [4, 5]);
+  assert.equal((await save(steps, '[3]\n')).kind, 'data', 'what the script once wrote, when something else has written since');
+  assert.equal((await save('data/settings.yaml', 'swing: 0.5')).kind, 'data');
+  assert.equal((await save('songs/second/steps.yaml', '[9]')).kind, 'own', 'a song that is not open is of no concern');
+  assert.match((await save(steps, 'a: [1, 2')).mistake, /^songs\/first\/steps\.yaml:1:\d+: /);
+  await rm(join(studio.folder, steps));
+  saved(steps);
+  await next(message => message.applied);
+  assert.deepEqual((await call('request', 'told')).result, [['steps', [4, 5]], ['steps', [3]], ['data/settings', { swing: 0.5 }], ['steps', null]]);
+});
+
+test('data outside the studio is refused and not touched', async t => {
+  const { call, studio } = await open(t, withData);
+  const outside = `${studio.folder}-outside`;
+  await mkdir(outside);
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(join(outside, 'steps.yaml'), 'mine');
+  await studio.save('songs/first/mine.yaml', '[1]');
+  await symlink(outside, join(studio.folder, 'songs/first/link'));
+  for (const name of [`../../../${basename(outside)}/steps`, `data/../../${basename(outside)}/steps`, 'link/steps', '../second/steps', 'data/../script/main'])
+    for (const [request, value] of [['read', name], ['write', [name, 1]]]) {
+      const { error } = await call('request', request, value);
+      assert.match(error?.message ?? 'not refused', /would be \/.*\.yaml, which is not in the studio's/, name);
+      assert.ok(error.message.includes(name));
+    }
+  assert.equal(await readFile(join(outside, 'steps.yaml'), 'utf8'), 'mine');
+  assert.deepEqual(await readdir(outside), ['steps.yaml']);
+});
+
+test('a render writes no data, and its script still reads what it wrote', async t => {
+  const { call, studio } = await open(t, withData, { isRender: true, files: { 'songs/first/steps.yaml': '[1]' } });
+  const before = await studio.files();
+  await call('request', 'write', ['steps', [2]]);
+  await call('request', 'write', ['data/new', 5]);
+  assert.deepEqual((await call('request', 'read', 'steps')).result, [2]);
+  assert.deepEqual((await call('request', 'read', 'data/new')).result, 5);
+  assert.deepEqual(await studio.files(), before);
+  assert.equal(await readFile(join(studio.folder, 'songs/first/steps.yaml'), 'utf8'), '[1]');
+});
+
+test('a write that is cut off leaves the file as it was', async t => {
+  const studio = await makeStudio();
+  t.after(studio.remove);
+  await studio.save('data/settings.yaml', 'swing: 0.5\n');
+  const file = join(studio.folder, 'data/settings.yaml');
+  const before = await studio.files();
+  const cutOff = (part, text) => {
+    writeFileSync(part, text.slice(0, 4));
+    assert.equal(readFileSync(file, 'utf8'), 'swing: 0.5\n', 'while it is written');
+    throw new Error('no space');
+  };
+  assert.throws(() => replaceFile(file, 'swing: 0.75\n', cutOff), /no space/);
+  assert.equal(readFileSync(file, 'utf8'), 'swing: 0.5\n');
+  assert.deepEqual(await studio.files(), before);
+});
 
 test('the process ends with its host', async t => {
   const { child, next } = await open(t, `${importing} export default studio({});`);

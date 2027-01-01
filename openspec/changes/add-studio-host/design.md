@@ -223,7 +223,12 @@ things are still saved. tags could be set every major change."
 
 ### The rest
 
-- **Data files:** whole-file, atomic. The host's own writes do not call the `data` hook; a save from outside does.
+- **Data files:** whole-file, atomic. The host's own writes do not call the `data` hook; a save from outside does, and
+  the script is then asked again for what is to come. A name is the open song's file (`steps`), or with `data/` in
+  front the instrument's (`data/settings`). Reading and writing are plain calls and not promises, as the script has a
+  thread of its own. In a render what is written stays in memory, where the script reads it back.
+- **There is always an open song**, so a script need not ask: a studio with none yet has `first`, whose folder is made
+  by the first write. `data/open-song.txt` names the open one; a change to it from outside opens that song.
 - **MIDI out:** handed to the output stamped with the time of its frame. Lights lead or trail the sound by the
   devices' latencies; not corrected here.
 - **Trust:** the API refuses paths outside the studio, and the host's server answers only this computer. Keeping a

@@ -14,7 +14,7 @@ constexpr int patience = 10000;
 constexpr int hookLimit = 400;
 constexpr int block = 480;
 
-const juce::String imports = "import { studio, play, retake, setLevel, setTempo, stop } from '@dandrum/studio';\n";
+const juce::String imports = "import { studio, host, newSong, openSong, play, readData, retake, setLevel, setTempo, stop, writeData } from '@dandrum/studio';\n";
 /// A half-beat note on every whole beat, worked out from the beats alone.
 const juce::String everyBeat = R"(
 const beats = ({ from, to }) => { const all = []; for (let beat = Math.ceil(from); beat < to; beat++) all.push(beat); return all; };
@@ -24,10 +24,16 @@ const bass = beat => ({ track: 'bass', beat, note: 60, velocity: 1, length: 0.5 
 /// A studio with a script, open and ready.
 struct Open
 {
-    explicit Open (const juce::String& script, const juce::StringArray& bindings = {})
+    explicit Open (const juce::String& script, const juce::StringArray& bindings = {}, const std::map<juce::String, juce::String>& files = {})
     {
+        for (const auto& [name, text] : files)
+            studio.write (name, text);
         studio.bind (bindings);
         studio.write ("script/main.ts", imports + everyBeat + script);
+        start();
+    }
+    void start()
+    {
         session = std::make_unique<StudioSession> (std::get<StudioDescription> (readStudio (studio.folder)),
                                                    StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
                                                    [this] (const auto& line) { const std::scoped_lock lock (mutex); log.add (line); });
@@ -506,6 +512,87 @@ void aControlIsRenamed()
     const auto both = open.told().substring (before);
     require (both.contains ("studio.yaml was applied") && both.contains ("bass.yaml was applied") && ! both.contains ("Not applied"), "both at once: " + both);
 }
+
+/// Plays the steps of the open song, which its data holds as beats.
+const juce::String playsSteps = R"(let steps = readData('steps') ?? [];
+export default studio({
+  span: ({ from, to }) => steps.filter(step => step >= from && step < to).map(bass),
+  song: name => { steps = readData('steps') ?? []; },
+  data: (name, data) => { steps = data; },
+  requests: { open: openSong, make: newSong, write: data => { steps = data; writeData('steps', data); retake(0); }, songs: () => [host().song, ...host().songs] },
+});)";
+const std::map<juce::String, juce::String> twoSongs { { "songs/verse/steps.yaml", "[0, 1, 2, 3]" }, { "songs/chorus/steps.yaml", "[1.75, 2.5, 3.5]" },
+                                                      { StudioSongs::openFile, "verse\n" } };
+
+void anotherSongWhilePlaying()
+{
+    Open open (playsSteps, {}, twoSongs);
+    open.play();
+    auto heard = open.hear (beat + beat / 4);
+    const auto answer = open.call ("request", { "open", "chorus" });
+    require (answer.isVoid(), "it is asked for: " + answer.toString());
+    const auto rest = open.hear (3 * beat - beat / 4);
+    heard.insert (heard.end(), rest.begin(), rest.end());
+    requireStarts (heard, { 0, beat, 7 * beat / 4, 5 * beat / 2, 7 * beat / 2 }, "the second song's steps follow, on their frames and with no gap");
+    requireNear (heard[beat + beat / 4 + 10], bassLevel, "the note that sounded goes on");
+    require (open.studio.folder.getChildFile (StudioSongs::openFile).loadFileAsString() == "chorus\n", "it is remembered");
+    open.call ("request", { "open", "bridge" });
+    open.waitToBeTold ("There is no song \"bridge\". The songs are: chorus, verse.");
+}
+
+void openedWhereItWasLeft()
+{
+    Open open (playsSteps, {}, twoSongs);
+    open.call ("request", { "open", "chorus" });
+    open.call ("request", { "write", juce::Array<juce::var> { 0.5 } });
+    open.session.reset();
+    open.start();
+    require (juce::JSON::toString (open.call ("request", { "songs", {} }), true) == "[\"chorus\", \"chorus\", \"verse\"]", "the same song is open");
+    open.play();
+    requireStarts (open.hear (4 * beat), { beat / 2 }, "with the changed steps");
+}
+
+void aNewSong()
+{
+    Open open (playsSteps);
+    require (juce::JSON::toString (open.call ("request", { "songs", {} }), true) == "[\"first\", \"first\"]", "there is always one");
+    open.call ("request", { "write", juce::Array<juce::var> { 0 } });
+    open.call ("request", { "make", "late night" });
+    open.play();
+    requireStarts (open.hear (beat), {}, "it has no steps");
+    require (open.studio.folder.getChildFile ("songs/late night").isDirectory() && open.studio.folder.getChildFile ("songs/first/steps.yaml").existsAsFile(), "each has its folder");
+    for (const auto& [name, reason] : { std::pair { "first", "already" }, std::pair { "../verse", "that of a folder" }, std::pair { "", "that of a folder" }, std::pair { ".git", "that of a folder" } })
+    {
+        open.call ("request", { "make", name });
+        open.waitToBeTold (reason);
+    }
+    require (open.call ("request", { "songs", {} })[0] == "late night", "what was refused changes nothing");
+    require (! open.studio.folder.getChildFile ("verse").exists(), "nothing is made elsewhere");
+}
+
+void dataIsEditedFromOutside()
+{
+    Open open (playsSteps, {}, twoSongs);
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    auto heard = open.save ("songs/verse/steps.yaml", "[4.5, 5.5, 6.5]", "songs/verse/steps.yaml was applied", 3.0);
+    requireStarts ({ heard.end() - beat, heard.end() }, {}, "the old steps are gone");
+    requireStarts (open.hearInTime (3 * beat), { beat / 2, 3 * beat / 2, 5 * beat / 2 }, "and the new ones play");
+
+    open.save ("songs/verse/steps.yaml", "[1, 2", "Not applied: songs/verse/steps.yaml:1:");
+    open.call ("request", { "write", juce::Array<juce::var> { 1, 2 } });
+    const auto before = open.told().length();
+    open.hearInTime (2 * beat);
+    require (open.told().substring (before).containsNonWhitespaceChars(), "what the script writes puts the mistake right");
+    const auto settled = open.told().length();
+    open.call ("request", { "write", juce::Array<juce::var> { 1, 2, 3 } });
+    open.hearInTime (2 * beat);
+    require (open.told().length() == settled, "the script's own write is not news: " + open.told().substring (settled));
+
+    open.save (StudioSongs::openFile, "chorus", "", 2.0);
+    require (open.call ("request", { "songs", {} })[0] == "chorus", "a song chosen from outside is opened");
+}
 } // namespace
 
 int main()
@@ -535,6 +622,10 @@ int main()
         { "a knob gives the script a value", aKnobGivesTheScriptAValue },
         { "a control is renamed", aControlIsRenamed },
         { "a script that never worked is put right", aScriptThatNeverWorkedIsPutRight },
+        { "another song while playing", anotherSongWhilePlaying },
+        { "opened where it was left", openedWhereItWasLeft },
+        { "a new song", aNewSong },
+        { "data is edited from outside", dataIsEditedFromOutside },
         { "without Node it says what is missing", withoutNodeItSaysWhatIsMissing },
     };
     return run (tests);

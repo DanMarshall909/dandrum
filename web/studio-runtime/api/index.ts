@@ -54,9 +54,12 @@ export interface Hooks {
   requests?: Record<string, (value: Plain) => Answer<Plain>>;
   /** A value that `studio.yaml` binds to a knob or a pad changed. */
   value?(name: string, value: number): Answer<void>;
-  /** A data file was changed by something other than the script. */
-  data?(name: string, data: Plain): Answer<void>;
-  /** Another song was opened. */
+  /**
+   * A data file of the instrument or the open song was saved by something other than the script. It has the name that
+   * `readData` takes, and no data if the file was deleted. The host then asks again for what is to come.
+   */
+  data?(name: string, data: Plain | undefined): Answer<void>;
+  /** Another song was opened: read its data here. The host then asks again for what is to come. */
   song?(name: string): Answer<void>;
   /** The transport starts. The first span is asked for after this. */
   start?(): Answer<void>;
@@ -70,6 +73,9 @@ export interface Hooks {
 export interface HostState {
   readonly apiVersion: number;
   readonly title: string;
+  /** The open song, and all that the studio has. */
+  readonly song: string;
+  readonly songs: readonly string[];
   readonly transport: {
     readonly isPlaying: boolean;
     /** The beat that is heard, counted from Play. */
@@ -113,6 +119,8 @@ interface Link {
   ask(name: string, ...args: unknown[]): void;
   state(): HostState;
   random(): number;
+  read(name: string): Plain;
+  write(name: string, data: Plain): void;
 }
 
 function link(name: string): Link {
@@ -129,6 +137,17 @@ export const random = (): number => link('random').random();
 export const host = (): HostState => link('host').state();
 /** Shows `state` to every open page, and to each that opens later. It is plain data: what JSON can hold. */
 export const publish = (state: Plain): void => ask('publish', state);
+/**
+ * What a data file of the open song holds, such as `readData('steps')`, or undefined if there is none yet. A name that
+ * begins with `data/` is the instrument's own and the same for every song: `readData('data/settings')`.
+ */
+export const readData = <T = Plain>(name: string): T | undefined => link('readData').read(name);
+/** Replaces a data file, named as for `readData`, by plain data: what JSON can hold. */
+export const writeData = (name: string, data: Plain): void => link('writeData').write(name, data);
+/** Opens one of the studio's songs. The `song` hook is called, and the transport goes on. */
+export const openSong = (name: string): void => ask('openSong', name);
+/** Makes a song with no data yet and opens it. */
+export const newSong = (name: string): void => ask('newSong', name);
 /** Moves a control of a track's patch at once. Give a `Change` from the span hook to move it in time. */
 export const setControl = (track: string, control: string, value: number): void => ask('setControl', track, control, value);
 /** Opens a window of `studio.yaml` by its page's name, or brings it to the front. */
