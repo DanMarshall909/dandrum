@@ -5,14 +5,19 @@
 //! what happens on which frame. Times are in beats from Play.
 
 mod control;
+mod event;
 mod player;
 mod transport;
+mod waiting;
 
+#[cfg(test)]
+mod note_tests;
 #[cfg(test)]
 mod test_rig;
 #[cfg(test)]
 mod transport_tests;
 
-pub use control::{Control, Status, scheduler};
+pub use control::{CAPACITY, Control, Status, scheduler};
+pub use event::{ALL_TRACKS, Action, Event, Output, OutputKind};
 pub use player::Player;
 pub use transport::{MAXIMUM_TEMPO, MINIMUM_TEMPO, START_TEMPO};

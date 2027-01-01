@@ -5,14 +5,17 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use rtrb::{Producer, RingBuffer};
 
-use crate::{MAXIMUM_TEMPO, MINIMUM_TEMPO, Player};
+use crate::{Event, MAXIMUM_TEMPO, MINIMUM_TEMPO, Player};
 
+/// The most events that can wait or sound at once.
+pub const CAPACITY: usize = 4096;
 /// Room in the queue for Play, Stop, tempo changes and the like.
 const COMMANDS: usize = 256;
 
 pub(crate) enum Command {
     Play,
     Tempo(f64),
+    Schedule(Event),
 }
 
 /// What the audio thread tells the other. Each value stands alone, so none needs
@@ -52,7 +55,7 @@ pub fn scheduler(sample_rate: f64) -> Option<(Control, Player)> {
     if !(sample_rate.is_finite() && sample_rate > 0.0) {
         return None;
     }
-    let (commands, arriving) = RingBuffer::new(COMMANDS);
+    let (commands, arriving) = RingBuffer::new(CAPACITY + COMMANDS);
     let shared = Arc::new(Shared::default());
     let player = Player::new(sample_rate, arriving, shared.clone());
     Some((Control { commands, shared }, player))
@@ -75,6 +78,15 @@ impl Control {
             position: f64::from_bits(self.shared.position.load(Relaxed)),
             is_playing: self.shared.is_playing.load(Relaxed),
         }
+    }
+
+    /// Hands events over in any order, and answers how many were taken, counted from
+    /// the first. It stops at one that makes no sense or does not fit.
+    pub fn schedule(&mut self, events: &[Event]) -> usize {
+        events
+            .iter()
+            .take_while(|event| event.is_valid() && self.send(Command::Schedule(**event)))
+            .count()
     }
 
     fn send(&mut self, command: Command) -> bool {

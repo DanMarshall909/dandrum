@@ -5,6 +5,11 @@ pub const MAXIMUM_TEMPO: f64 = 300.0;
 /// Until one is set, as hosts commonly start.
 pub const START_TEMPO: f64 = 120.0;
 
+/// How far before its beat an event may happen, in beats: less than a thousandth of a
+/// frame. Without it, a beat that a script added up, such as 0.1 + 0.2, could fall a
+/// frame late.
+const BEAT_ROUNDING: f64 = 1.0e-9;
+
 const SECONDS_PER_MINUTE: f64 = 60.0;
 
 pub(crate) struct Transport {
@@ -30,6 +35,15 @@ impl Transport {
     /// The beat of the next frame to render.
     pub fn position(&self) -> f64 {
         self.base + self.frames as f64 * self.tempo / (SECONDS_PER_MINUTE * self.sample_rate)
+    }
+
+    /// How many frames from the next one to the first at or past `beat`. A beat that
+    /// has passed is 0 frames away.
+    pub fn frames_until(&self, beat: f64) -> u64 {
+        let beats = beat - BEAT_ROUNDING - self.base;
+        let frame = (beats * SECONDS_PER_MINUTE * self.sample_rate / self.tempo).ceil();
+        // A conversion from a float stops at the ends of the integer's range.
+        (frame as u64).saturating_sub(self.frames)
     }
 
     pub fn rewind(&mut self) {
