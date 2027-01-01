@@ -99,12 +99,26 @@ def build_folder(demo, root):
     return root / demo.get("buildDirectory", "build/demo-webview" if demo.get("react") else "build")
 
 
+class ProgramEnded(subprocess.CalledProcessError):
+    """The demo itself ended with an error, after it said what it had to say."""
+
+    def __str__(self):
+        return f"{Path(self.cmd[0]).name} ended with exit code {self.returncode}."
+
+
+def run_program(command, root):
+    try:
+        run(command, root)
+    except subprocess.CalledProcessError as error:
+        raise ProgramEnded(error.returncode, command) from error
+
+
 def launch_built(demo, root, args):
     """Runs what an earlier `./demo <name>` built. Nothing is compiled or installed."""
     program = built_program(demo, build_folder(demo, root)) if demo["kind"] == "native" else None
     if program is None:
         raise RuntimeError(f"{demo['name']} is not built. Run ./demo {demo['name']} in {root} once.")
-    run([program, *args], root)
+    run_program([program, *args], root)
 
 
 def launch(demo, root, args):
@@ -141,7 +155,7 @@ def launch(demo, root, args):
     executable = built_program(demo, build)
     if executable is None:
         raise RuntimeError(f"Built {demo['target']} but missing artifact: {build / demo['artifact']}")
-    run([executable, *args], root)
+    run_program([executable, *args], root)
 
 
 def invoke(args, root):
@@ -176,7 +190,7 @@ def main(args, root=Path(__file__).resolve().parents[1]):
     try:
         return invoke(args, root)
     except subprocess.CalledProcessError as error:
-        print(f"Demo command failed: {error}", file=sys.stderr)
+        print(error if isinstance(error, ProgramEnded) else f"Demo command failed: {error}", file=sys.stderr)
         return error.returncode if error.returncode > 0 else 128 - error.returncode
     except OSError as error:
         print(f"Cannot launch demo: {error}. See README.md for prerequisites.", file=sys.stderr)

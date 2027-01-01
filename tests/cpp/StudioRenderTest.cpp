@@ -278,6 +278,37 @@ void theGuidesOwnCommandRenders()
     require (made.folder.getChildFile (renderFolder).getChildFile (figuresFile).existsAsFile(), "and there are figures");
 }
 
+/// Every file there is and what it holds.
+juce::String contentsOf (const juce::File& folder)
+{
+    juce::StringArray all;
+    for (const auto& file : folder.findChildFiles (juce::File::findFilesAndDirectories, true))
+        all.add (file.getRelativePathFrom (folder) + ": " + (file.isDirectory() ? juce::String() : file.loadFileAsString()));
+    all.sort (false);
+    return all.joinIntoString ("\n");
+}
+
+void nodeIsMissing()
+{
+    const ScaffoldedStudio made;
+    const auto before = contentsOf (made.folder);
+    juce::ChildProcess program;
+    require (program.start (juce::StringArray { "env", "-u", "DISPLAY", "DANDRUM_NODE=no-such-node", DANDRUM_STUDIO_APP, "check", made.folder.getFullPathName() }), "it starts");
+    const auto output = program.readAllProcessOutput();
+    program.waitForProcessToFinish (30000);
+    require (program.getExitCode() == 1, "something is missing: " + output);
+    for (const auto* part : { "MISSING  Node", "no-such-node", "To install it: ", "found    git", "found    Runtime" })
+        require (output.contains (part), juce::String (part) + " is in: " + output);
+    require (contentsOf (made.folder) == before, "nothing is changed");
+
+    const auto ran = run ({ "check", made.folder.getFullPathName() });
+    require (ran.output.contains ("found    Node: v"), "with Node: " + ran.output);
+    require (run ({ "check", "one", "two" }).code == 1, "it is of one studio");
+    const auto help = run ({ "--help" });
+    for (const auto* command : { "render <folder>", "check [folder]", "save <folder>", "forget <folder>" })
+        require (help.code == 0 && help.output.contains (juce::String ("dandrum-studio ") + command), "every command is listed: " + help.output);
+}
+
 void wrongWords()
 {
     for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" },
@@ -304,6 +335,7 @@ int main()
         { "the sequencer is rendered", theSequencerIsRendered },
         { "a cloned studio", aClonedStudio },
         { "the guide's own command renders", theGuidesOwnCommandRenders },
+        { "node is missing", nodeIsMissing },
         { "wrong words", wrongWords },
     };
     return studio_checks::run (tests);

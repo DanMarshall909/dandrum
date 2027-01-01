@@ -85,6 +85,10 @@ bool studio_process_send (const StudioProcess* process, const char* line);
 /// Ends the program and waits until nothing more is heard from it. Not to be called from `hear`.
 void studio_process_end (StudioProcess* process);
 
+/// Looks for what a studio needs and changes nothing: a line for each need, as an error if one is missing. `folder` is a
+/// studio, or null for none. `audio` names the outputs there are.
+StudioText studio_check (const char* folder, const char* node, const char* runtime, const char* const* audio, std::size_t count);
+
 /// What keeps the history of an open studio, on a thread of its own. Nothing but its end waits for it.
 struct StudioRecorder;
 /// Records the studio in `folder` as it is now. Never null: without git it says so in its notices.

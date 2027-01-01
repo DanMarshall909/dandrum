@@ -11,6 +11,7 @@ use std::ptr;
 use crate::Description;
 use crate::binding::Binding;
 use crate::binding_runner::{Action, Block, Midi, Place, Runner, Standing, runner};
+use crate::check::{Host, check};
 use crate::command;
 use crate::process::Process;
 use crate::recorder::Recorder;
@@ -166,6 +167,37 @@ pub unsafe extern "C" fn studio_command(words: *const *const c_char, count: usiz
         },
         give_text,
     )
+}
+
+/// Looks for what a studio needs and changes nothing: a line for each need, as an error if
+/// one is missing. `folder` is a studio, or null for none. `audio` names the outputs there are.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_check(
+    folder: *const c_char,
+    node: *const c_char,
+    runtime: *const c_char,
+    audio: *const *const c_char,
+    count: usize,
+) -> StudioText {
+    let text = |text| unsafe { CStr::from_ptr(text) }.to_string_lossy();
+    let folder = (!folder.is_null()).then(|| text(folder));
+    let audio: Vec<_> = unsafe { slice(audio, count) }
+        .iter()
+        .map(|name| text(*name))
+        .collect();
+    let audio: Vec<&str> = audio.iter().map(|name| &**name).collect();
+    let (node, runtime) = (text(node), text(runtime));
+    let host = Host {
+        git: "git",
+        node: &node,
+        runtime: Path::new(&*runtime),
+        audio: &audio,
+    };
+    let report = check(folder.as_deref().map(Path::new), &host);
+    StudioText {
+        is_error: !report.is_complete,
+        ..give_text(Ok(report.text))
+    }
 }
 
 /// The commands, a line for each.

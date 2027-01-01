@@ -50,7 +50,7 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 8. Set-up
 
-- [ ] 8.1 [standard] `dandrum-studio check`, and a set-up skill in Dandrum that runs it, installs what is missing when asked, and ends with a new studio playing its test sound. Done when the scenarios of "The host says what is missing" pass and a fresh agent follows the skill with Node hidden from the path and reports the missing part and its fix.
+- [x] 8.1 [standard] `dandrum-studio check`, and a set-up skill in Dandrum that runs it, installs what is missing when asked, and ends with a new studio playing its test sound. Done when the scenarios of "The host says what is missing" pass and a fresh agent follows the skill with Node hidden from the path and reports the missing part and its fix.
 
 ## 9. Closing
 

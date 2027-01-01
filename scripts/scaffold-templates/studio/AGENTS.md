@@ -188,6 +188,9 @@ can be undone. When something works, or before a large change, make a version of
 - A large file stays in the history for good. Keep recordings out with `.gitignore`. What must not be there, such as a
   sample that may not be shared, `forget "$PWD" <path> <path>` takes out of everything. Only on the musician's word.
 
+If something does not start, `"$DANDRUM/demo" --built studio -- check "$PWD"` says what is missing on this computer and
+what installs it. Ask the musician before you install anything.
+
 ## When Dandrum cannot do it
 
 Do not change Dandrum. Tell the musician plainly what is missing, write it in `REQUESTS.md` here, and go on with what

@@ -124,7 +124,7 @@ juce::String StudioSession::start()
     {
         const auto reason = juce::String::fromUTF8 (refusal.text);
         studio_text_free (refusal.text);
-        return "The studio's script and pages need Node. " + reason;
+        return "The studio's script and pages need Node. " + reason + " \"dandrum-studio check\" says how to install it.";
     }
     if (! runtime.isRender)
     {

@@ -42,7 +42,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 
 The launcher uses this checkout first, then registered Dandrum Git worktrees in pathname order. It prints the selected checkout, builds only the requested native target, and installs locked npm dependencies when missing or older than the package lock. Demos absent from all those checkouts are listed as unavailable. Native demos need the CMake/Cargo/JUCE prerequisites below; React previews also need a Node version supported by their package and npm.
 
-`studio` opens the folder you give it. `build/dandrum-studio_artefacts/dandrum-studio render <folder> --bars <number>` instead writes what that studio plays into its `render` folder, with no sound card or display. A studio needs Node at run time, and `npm ci --prefix web/studio-runtime` once; the launcher does that for you.
+`studio` opens the folder you give it. `./demo --built studio -- check` says what it needs that is missing on this computer. While a studio is open every change is kept in its own git folder; `save`, `versions`, `timeline`, `changes`, `restore`, `note` and `forget` work on that, and `./demo --built studio -- --help` lists them. `build/dandrum-studio_artefacts/dandrum-studio render <folder> --bars <number>` instead writes what that studio plays into its `render` folder, with no sound card or display. A studio needs Node at run time, and `npm ci --prefix web/studio-runtime` once; the launcher does that for you.
 
 Embedded WebView demos also need GTK3 and WebKitGTK development packages on Linux.
 

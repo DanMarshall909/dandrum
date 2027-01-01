@@ -357,7 +357,7 @@ void withoutNodeItSaysWhatIsMissing()
     StudioSession session (std::get<StudioDescription> (readStudio (studio.folder)),
                            { "no-such-node", juce::File (DANDRUM_STUDIO_RUNTIME), studio.folder, hookLimit }, [] (const auto&) {});
     const auto reason = session.start();
-    require (reason.contains ("need Node") && reason.contains ("no-such-node"), reason);
+    require (reason.contains ("need Node") && reason.contains ("no-such-node") && reason.contains ("dandrum-studio check"), reason);
 }
 /// The drums hold one note throughout, so that any gap is heard.
 const juce::String heldDrums = "const drums = s => s.from > 0 ? [] : [{ track: 'drums', beat: 0, note: 36, velocity: 1, length: 64 }];\n";

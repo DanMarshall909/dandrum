@@ -112,6 +112,9 @@ fn going_back_in_time_keeps_every_snapshot() {
         Some(&made[2])
     );
     assert_eq!(history.versions().unwrap(), [version]);
+
+    history.restore(&made[5], Part::Everything).unwrap();
+    assert_eq!(files(studio.path()), states[4], "a restore is undone");
 }
 
 #[test]

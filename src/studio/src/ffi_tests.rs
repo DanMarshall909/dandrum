@@ -243,3 +243,28 @@ fn c_is_told_which_commands_there_are() {
         );
     }
 }
+
+#[test]
+fn c_is_told_what_is_missing() {
+    let studio = TestFolder::new();
+    let folder = path(&studio);
+    let audio = [c"Speakers".as_ptr()];
+    let check = |folder| unsafe {
+        studio_check(
+            folder,
+            c"no-such-node".as_ptr(),
+            c"/nowhere".as_ptr(),
+            audio.as_ptr(),
+            1,
+        )
+    };
+    for folder in [folder.as_ptr(), ptr::null()] {
+        let found = check(folder);
+        assert!(found.is_error);
+        let text = take(found.text);
+        assert!(
+            text.contains("no-such-node") && text.contains("Speakers"),
+            "{text}"
+        );
+    }
+}

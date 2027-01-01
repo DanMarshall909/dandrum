@@ -475,7 +475,7 @@ class DemoLauncherTest(unittest.TestCase):
             with self.subTest(stage=fail_at, status=status), patch("subprocess.run", side_effect=run):
                 code, _, error = self.invoke(name)
                 self.assertEqual(code, status if status > 0 else 128 - status)
-                self.assertIn("failed", error.lower())
+                self.assertIn(f"ended with exit code {status}" if fail_at == "app" else "failed", error.lower())
                 self.assertEqual(len(commands), {"configure": 1, "build": 2, "app": 3}[fail_at])
 
     def test_preparation_and_child_failures_stop_and_preserve_exit_codes(self):

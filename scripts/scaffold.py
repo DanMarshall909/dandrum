@@ -585,6 +585,7 @@ def new_studio(root, options):
         print("Nothing was written.")
         return 0
     print(f"\nOpen it with: ./demo studio -- {shlex.quote(str(folder))}")
+    print("If that does not work, see what is missing on this computer with: ./demo studio -- check")
     return 0
 
 

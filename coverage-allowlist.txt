@@ -15,6 +15,7 @@ strict src/note-scheduler/src/level.rs
 strict src/note-scheduler/src/player.rs
 strict src/note-scheduler/src/transport.rs
 strict src/note-scheduler/src/waiting.rs
+strict src/studio/src/check.rs
 strict src/studio/src/command.rs
 strict src/studio/src/description.rs
 strict src/studio/src/ffi.rs

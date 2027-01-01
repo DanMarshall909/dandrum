@@ -4,6 +4,7 @@
 
 pub mod binding;
 pub mod binding_runner;
+pub mod check;
 pub mod command;
 mod description;
 pub mod ffi;
@@ -16,6 +17,8 @@ pub mod recorder;
 mod binding_runner_tests;
 #[cfg(test)]
 mod binding_tests;
+#[cfg(test)]
+mod check_tests;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]

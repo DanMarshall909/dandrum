@@ -22,15 +22,18 @@ StudioRuntime installedRuntime (const juce::File& studio)
     const juce::File caches (juce::SystemStats::getEnvironmentVariable (
         "XDG_CACHE_HOME", juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".cache").getFullPathName()));
    #endif
-    return { juce::SystemStats::getEnvironmentVariable ("DANDRUM_NODE", DANDRUM_NODE), juce::File (DANDRUM_STUDIO_RUNTIME),
+    // The one that the host was built with may have been taken away since.
+    const auto node = juce::File (DANDRUM_NODE).existsAsFile() ? DANDRUM_NODE : "node";
+    return { juce::SystemStats::getEnvironmentVariable ("DANDRUM_NODE", node), juce::File (DANDRUM_STUDIO_RUNTIME),
              caches.getChildFile ("dandrum/studio").getChildFile (juce::String::toHexString (studio.getFullPathName().hashCode64())) };
 }
 
 constexpr const char* usage = "Give the folder of a studio:\n"
                               "  dandrum-studio <folder>                           opens it\n"
                               "  dandrum-studio render <folder> --bars <number>    writes what it plays into its render folder\n"
-                              "      --midi-output <name>                          and as if this device were connected";
-constexpr const char* renderCommand = "render";
+                              "      --midi-output <name>                          and as if this device were connected\n"
+                              "  dandrum-studio check [folder]                     says what a studio needs and is missing here";
+constexpr const char *renderCommand = "render", *checkCommand = "check";
 
 /// Does one of the commands that Rust knows, all on a studio's history. Nothing if it is none of them.
 std::optional<int> changeHistory (const juce::StringArray& words)
@@ -81,6 +84,31 @@ int render (const juce::StringArray& words)
         return tell (error), 1;
     std::cout << "Rendered into " << folder.getChildFile (renderFolder).getFullPathName() << std::endl;
     return 0;
+}
+
+/// The program's exit code for `check [folder]`: 1 if anything is missing.
+int check (const juce::StringArray& words)
+{
+    if (words.size() > 2)
+        return tell (allUsage()), 1;
+    const juce::ScopedJuceInitialiser_GUI juce;
+    juce::StringArray outputs;
+    juce::AudioDeviceManager devices;
+    for (auto* type : devices.getAvailableDeviceTypes()) // looked for and not opened
+    {
+        type->scanForDevices();
+        outputs.mergeArray (type->getDeviceNames (false));
+    }
+    std::vector<const char*> names;
+    for (const auto& name : outputs)
+        names.push_back (name.toRawUTF8());
+    const auto folder = words.size() == 2 ? folderNamed (words[1]) : juce::File();
+    const auto runtime = installedRuntime (folder);
+    const auto [isIncomplete, text] = studio_check (words.size() == 2 ? folder.getFullPathName().toRawUTF8() : nullptr, runtime.node.toRawUTF8(),
+                                                    runtime.folder.getFullPathName().toRawUTF8(), names.data(), names.size());
+    std::cout << text << std::endl;
+    studio_text_free (text);
+    return isIncomplete ? 1 : 0;
 }
 
 class Application final : public juce::JUCEApplication
@@ -203,8 +231,12 @@ private:
 int main (int argc, char** argv)
 {
     const juce::StringArray words (argv + 1, argc - 1);
+    if (words[0] == "--help" || words[0] == "-h")
+        return std::cout << allUsage() << std::endl, 0;
     if (words[0] == renderCommand)
         return render (words);
+    if (words[0] == checkCommand)
+        return check (words);
     if (const auto code = changeHistory (words); code.has_value())
         return *code;
     juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* { return new Application(); };
