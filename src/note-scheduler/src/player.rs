@@ -18,6 +18,20 @@ struct Note {
     length: f64,
 }
 
+struct Change {
+    control: u32,
+    value: f32,
+    length: f64,
+}
+
+/// A ramp that a track was given and that is not over.
+struct Ramp {
+    track: u32,
+    control: u32,
+    value: f32,
+    end: f64,
+}
+
 struct Sounding {
     track: u32,
     number: u8,
@@ -33,9 +47,12 @@ pub struct Player {
     shared: Arc<Shared>,
     transport: Transport,
     is_playing: bool,
+    is_tempo_new: bool,
     /// Frames rendered since it was made.
     rendered: u64,
+    changes: WaitingList<Change>,
     notes: WaitingList<Note>,
+    ramps: Vec<Ramp>,
     sounding: Vec<Sounding>,
     outputs: Vec<Output>,
 }
@@ -47,8 +64,11 @@ impl Player {
             shared,
             transport: Transport::new(sample_rate),
             is_playing: false,
+            is_tempo_new: false,
             rendered: 0,
+            changes: WaitingList::with_capacity(CAPACITY),
             notes: WaitingList::with_capacity(CAPACITY),
+            ramps: Vec::with_capacity(CAPACITY),
             sounding: Vec::with_capacity(CAPACITY),
             outputs: Vec::with_capacity(OUTPUTS),
         }
@@ -71,10 +91,14 @@ impl Player {
     /// Takes what had arrived when it was called, so that a busy sender cannot
     /// keep the audio thread here.
     fn take_commands(&mut self) {
+        self.is_tempo_new = false;
         for _ in 0..self.commands.slots() {
             if let Ok(command) = self.commands.pop() {
                 self.take_command(command);
             }
+        }
+        if self.is_tempo_new {
+            self.fit_ramps_to_tempo();
         }
     }
 
@@ -82,10 +106,14 @@ impl Player {
         match command {
             Command::Play => {
                 self.end_notes(0, |_| true);
+                self.ramps.clear();
                 self.transport.rewind();
                 self.is_playing = true;
             }
-            Command::Tempo(tempo) => self.transport.set_tempo(tempo),
+            Command::Tempo(tempo) => {
+                self.transport.set_tempo(tempo);
+                self.is_tempo_new = true;
+            }
             Command::Schedule(event) => self.take_event(event),
         }
     }
@@ -105,12 +133,31 @@ impl Player {
                     length,
                 },
             ),
+            Action::Change {
+                control,
+                value,
+                length,
+            } => self.changes.add(
+                event.track,
+                event.beat,
+                Change {
+                    control,
+                    value,
+                    length,
+                },
+            ),
         }
     }
 
     fn play_through(&mut self, frames: usize) {
         while let Some(frame) = self.next_frame().filter(|frame| *frame < frames as u64) {
             self.end_due_notes(frame);
+            while let Some(change) = self
+                .changes
+                .take_if(|beat| self.transport.frames_until(beat) <= frame)
+            {
+                self.start_change(frame, change);
+            }
             while let Some(note) = self
                 .notes
                 .take_if(|beat| self.transport.frames_until(beat) <= frame)
@@ -119,19 +166,62 @@ impl Player {
             }
         }
         self.transport.advance(frames);
+        self.ramps
+            .retain(|ramp| self.transport.frames_until(ramp.end) > 0);
     }
 
     /// The next frame on which anything happens, counted from the block's start.
     fn next_frame(&self) -> Option<u64> {
         let ends = self.sounding.iter().map(|note| self.end_frame(note));
-        let starts = self.notes.next_beat();
-        ends.chain(starts.map(|beat| self.transport.frames_until(beat)))
+        let waiting = self.changes.next_beat().into_iter();
+        let waiting = waiting.chain(self.notes.next_beat());
+        ends.chain(waiting.map(|beat| self.transport.frames_until(beat)))
             .min()
     }
 
     fn end_frame(&self, note: &Sounding) -> u64 {
         let earliest = note.earliest_end.saturating_sub(self.rendered);
         self.transport.frames_until(note.end).max(earliest)
+    }
+
+    /// The track moves the control evenly from the value it has, so giving it what is
+    /// left of a ramp bends the ramp to the new tempo.
+    fn fit_ramps_to_tempo(&mut self) {
+        for ramp in &self.ramps {
+            self.outputs.push(Output {
+                frame: 0,
+                kind: OutputKind::Change,
+                track: ramp.track,
+                number: ramp.control,
+                value: ramp.value,
+                ramp_frames: ramp_frames(self.transport.frames_until(ramp.end)),
+            });
+        }
+    }
+
+    fn start_change(&mut self, frame: u64, event: Waiting<Change>) {
+        let Waiting { track, what, .. } = event;
+        self.ramps
+            .retain(|ramp| (ramp.track, ramp.control) != (track, what.control));
+        let mut frames = 0;
+        if what.length > 0.0 {
+            let end = event.beat + what.length;
+            frames = ramp_frames(self.transport.frames_until(end).saturating_sub(frame));
+            self.ramps.push(Ramp {
+                track,
+                control: what.control,
+                value: what.value,
+                end,
+            });
+        }
+        self.outputs.push(Output {
+            frame: frame as u32,
+            kind: OutputKind::Change,
+            track,
+            number: what.control,
+            value: what.value,
+            ramp_frames: frames,
+        });
     }
 
     fn start_note(&mut self, frame: u64, event: Waiting<Note>) {
@@ -183,4 +273,9 @@ impl Player {
             ramp_frames: 0,
         });
     }
+}
+
+/// 0 would say that there is no ramp, so the shortest is one frame.
+fn ramp_frames(frames: u64) -> u32 {
+    frames.clamp(1, u32::MAX.into()) as u32
 }

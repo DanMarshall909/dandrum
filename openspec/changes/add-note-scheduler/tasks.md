@@ -2,7 +2,7 @@
 
 - [x] 1.1 [frontier] The transport and the position rule in a new crate, tests first. Done when the scenarios of "A transport in beats" pass, the uneven tempo to the frame.
 - [x] 1.2 [frontier] The sorted list and notes on tracks. Done when the scenarios of "Scheduled notes start on their frame" pass with exact frames at every block size named.
-- [ ] 1.3 [standard] Control changes and ramps. Done when the scenarios of "Scheduled control changes happen on their frame" pass.
+- [x] 1.3 [standard] Control changes and ramps. Done when the scenarios of "Scheduled control changes happen on their frame" pass.
 - [ ] 1.4 [standard] Taking events back. Done when the scenarios of "Waiting events are taken back" pass.
 - [ ] 1.5 [frontier] Handing events over from another thread, late events and a full list. Done when the scenarios of "Late and refused events are reported" pass and a test shows that playing neither allocates nor locks.
 - [ ] 1.6 [standard] Stop and the fade's level. Done when the scenarios of "Stop fades out" pass with the level asserted frame by frame.

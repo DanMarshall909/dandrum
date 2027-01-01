@@ -11,6 +11,8 @@ mod transport;
 mod waiting;
 
 #[cfg(test)]
+mod change_tests;
+#[cfg(test)]
 mod note_tests;
 #[cfg(test)]
 mod test_rig;

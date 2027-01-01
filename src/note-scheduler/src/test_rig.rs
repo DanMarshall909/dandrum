@@ -87,3 +87,15 @@ pub(crate) fn note(track: u32, beat: f64, note: u8, length: f64) -> Event {
         },
     }
 }
+
+pub(crate) fn change(track: u32, beat: f64, control: u32, value: f32, length: f64) -> Event {
+    Event {
+        track,
+        beat,
+        action: Action::Change {
+            control,
+            value,
+            length,
+        },
+    }
+}

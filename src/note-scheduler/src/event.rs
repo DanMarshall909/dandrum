@@ -22,6 +22,13 @@ pub enum Action {
         velocity: f32,
         length: f64,
     },
+    /// Moves a control to a value: as a knob does, or evenly over a length in beats.
+    /// A length of 0 is no ramp.
+    Change {
+        control: u32,
+        value: f32,
+        length: f64,
+    },
 }
 
 impl Event {
@@ -38,6 +45,9 @@ impl Event {
                     && length.is_finite()
                     && length > 0.0
             }
+            Action::Change { value, length, .. } => {
+                value.is_finite() && length.is_finite() && length >= 0.0
+            }
         };
         self.track != ALL_TRACKS && self.beat.is_finite() && self.beat >= 0.0 && is_action_valid
     }
@@ -49,6 +59,7 @@ impl Event {
 pub enum OutputKind {
     NoteEnd = 0,
     NoteStart = 1,
+    Change = 2,
 }
 
 /// What happens on one frame of a block. Outputs come in the order they happen.
@@ -59,9 +70,11 @@ pub struct Output {
     pub frame: u32,
     pub kind: OutputKind,
     pub track: u32,
-    /// The note.
+    /// The note or the control.
     pub number: u32,
-    /// The velocity of a note that starts.
+    /// The velocity of a note that starts, or the value a control moves to.
     pub value: f32,
+    /// How long a control moves evenly from the value it has, or 0 to move as a knob
+    /// does.
     pub ramp_frames: u32,
 }
