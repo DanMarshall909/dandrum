@@ -3,8 +3,8 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include "ScaffoldedStudio.h"
 #include "StudioRender.h"
-#include "TestStudio.h"
 
 namespace
 {
@@ -155,6 +155,21 @@ void aRefusalIsTold()
     require (ran.code == 0 && ran.output.contains ("no control \"cutoff\". It has: level"), ran.output);
 }
 
+void theTestSoundAndItsEcho()
+{
+    const ScaffoldedStudio made;
+    require (Rendered (made.folder, 2).noteFrames() == juce::Array<int> { 0, beat / 2, beat, 3 * beat / 2 }, "each note is on its frame");
+
+    made.change ("starter/script.ts", "[0, 60], [0.5, 64], [1, 67], [1.5, 72]", "[0, 60]");
+    const Rendered rendered (made.folder, 2);
+    const auto mix = readWav (rendered.folder.getChildFile (mixFile));
+    constexpr int ended = beat / 4 + 2400, echo = 18000; // its release is 40 ms and its delay 375 ms
+    const auto note = mix.getMagnitude (0, 0, ended), again = mix.getMagnitude (0, echo, ended);
+    require (note > 0.1f, "the note is heard");
+    requireNear (mix.getMagnitude (0, ended, echo - ended), 0.0, "it has ended", 1.0e-3);
+    require (again > 0.02f && again < 0.6f * note, "its echo is quieter: " + juce::String (again) + " after " + juce::String (note));
+}
+
 void wrongWords()
 {
     for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" } })
@@ -175,6 +190,7 @@ int main()
         { "brightness follows the sound", brightnessFollowsTheSound },
         { "a studio that cannot play", aStudioThatCannotPlay },
         { "a refusal is told", aRefusalIsTold },
+        { "the test sound and its echo", theTestSoundAndItsEcho },
         { "wrong words", wrongWords },
     };
     return studio_checks::run (tests);

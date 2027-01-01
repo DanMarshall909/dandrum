@@ -31,6 +31,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo starter-effect                 # Starter effect product — a level control from one patch, real Rust audio
 ./demo starter-app                    # Starter app product — a sine wave with an envelope in a window of its own, real Rust audio
 ./demo studio -- ~/Music/my-studio    # open a studio folder: patches, a script and pages, changed while it plays
+                                      # (make one first with ./scaffold new studio ~/Music/my-studio)
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -554,6 +555,10 @@ ctest --test-dir build -R 'product'
 `./scaffold new` creates `products/<name>` and adds it to the build, to `./demo` and to the demo list above. It takes
 `--title`, `--plugin-code` and `--description`, and `--dry-run` lists what it would write and writes nothing. It refuses
 a name or plugin code already in use, and a failure part of the way through leaves the repository as it was.
+
+`./scaffold new studio ~/Music/night-bus` makes a studio, which is no product: a folder of your own outside this
+repository, holding a patch, a script and a page that the studio app plays and applies as you save them. It is a git
+repository with its first version recorded. Everything in its `starter` folder is an example to delete.
 
 - The name is lower-case words joined by hyphens, such as `bright-keys`.
 - The title is what a host shows. It holds letters, digits, spaces, `.` and `-`, and starts and ends with a letter or

@@ -4,9 +4,9 @@
 #include <cstdlib>
 
 #include "ProductAppChecks.h"
+#include "ScaffoldedStudio.h"
 #include "StudioHost.h"
 #include "StudioWindow.h"
-#include "TestStudio.h"
 
 namespace
 {
@@ -62,7 +62,8 @@ bool waitFor (const std::function<bool()>& is)
 
 struct Open
 {
-    explicit Open (bool hasDevice = true)
+    /// A studio with the script and the page above, or else the one in `other`.
+    explicit Open (bool hasDevice = true, const juce::File& other = {})
     {
         if (hasDevice)
             devices.manager.addAudioDeviceType (std::make_unique<product_app_checks::TestDeviceType> ([this] (auto* opened) { device = opened; }));
@@ -73,7 +74,7 @@ struct Open
         studio.write ("studio.yaml", Studio::yaml + "windows:\n  - { page: steps, title: Steps }\n"
                                      "bindings:\n  - { from: { control: 74 }, to: { track: bass, control: level } }\n"
                                      "  - { from: { control: 75 }, through: { steps: 4 }, to: { value: scene } }\n");
-        description = std::get<StudioDescription> (readStudio (studio.folder));
+        description = std::get<StudioDescription> (readStudio (other == juce::File() ? studio.folder : other));
         host = std::make_unique<StudioHost> (description, StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
                                              [this] (const auto& line) { const std::scoped_lock lock (mutex); log.add (line); }, devices.manager);
         const auto refusal = host->start ([] (const auto&) { return juce::String(); }, {});
@@ -87,12 +88,13 @@ struct Open
         cache.deleteRecursively();
     }
 
-    StudioWindow& window()
+    /// The first window, once its page has what `isDrawn` looks for.
+    StudioWindow& window (const juce::String& isDrawn = "document.getElementById('note')")
     {
         const auto& described = description.windows.front();
         windows.push_back (std::make_unique<StudioWindow> (described.title, host->session().pages() + described.page + "/", [] {}));
         auto& made = *windows.back();
-        require (waitFor ([&] { return tryAsk (made, "document.getElementById('note') ? 'yes' : ''", unloaded) == juce::String ("yes"); }), "the page is drawn: " + told());
+        require (waitFor ([&] { return tryAsk (made, isDrawn + " ? 'yes' : ''", unloaded) == juce::String ("yes"); }), "the page is drawn: " + told());
         return made;
     }
 
@@ -294,6 +296,71 @@ void noSoundCard()
     require (open.host->devices()["problem"].toString().isNotEmpty(), "it says why");
 }
 
+const juce::String hasMain = "document.querySelector('main')", readMain = "document.querySelector('main').innerText";
+
+/// Waits until the window of a new studio says something.
+void requireSaid (Open& open, StudioWindow& window, const juce::String& wanted)
+{
+    juce::String last;
+    const auto isSaid = waitFor ([&] { last = open.ask (window, readMain); return last.contains (wanted); });
+    require (isSaid, "\"" + wanted + "\" is said, and not only: " + last + open.told());
+}
+
+void aNewStudioShowsWhatIsConnected()
+{
+    const ScaffoldedStudio made;
+    Open open (true, made.folder);
+    auto& window = open.window (hasMain);
+    requireSaid (open, window, product_app_checks::deviceName + juce::String (", 48000 Hz"));
+    requireSaid (open, window, "Stopped at 120 beats per minute. Late notes: 0");
+    open.host->receive ("Keys", keyDown());
+    requireSaid (open, window, "Keys: note on 64 127 on channel 1");
+    require (open.ask (window, "String(document.querySelector('meter').value)") == "0", "the input is silent");
+
+    open.ask (window, "document.querySelector('button').click(), ''");
+    requireSaid (open, window, "Playing");
+    const auto heard = open.hear (beat);
+    require (juce::FloatVectorOperations::findMaximum (heard.data(), beat / 4) > 0.05f, "the test sound is heard");
+    requireSaid (open, window, "Playing, beat 1.0");
+    requireSaid (open, window, "Late notes: 0");
+    require (open.told().isEmpty(), open.told());
+    require (made.git ("tag --list").endsWith ("-new-studio"), "one version is recorded: " + made.git ("tag --list"));
+    require (made.git ("status --porcelain").isEmpty(), "what the host writes is not the studio's: " + made.git ("status --porcelain"));
+}
+
+void aNewStudioWithNoSoundCard()
+{
+    const ScaffoldedStudio made;
+    Open open (false, made.folder);
+    requireSaid (open, open.window (hasMain), "There is no audio output: ");
+}
+
+void theExampleIsDeleted()
+{
+    const ScaffoldedStudio made;
+    made.deleteExample();
+    for (const auto* file : { "studio.yaml", "script/main.ts", "pages/main/main.tsx" })
+        made.forgetExample (file);
+    Open open (true, made.folder);
+    auto& window = open.window (hasMain);
+    open.host->session().play();
+    open.hear (beat);
+    require (open.ask (window, "document.body.innerText.trim()").isEmpty(), "the window is empty, and not: " + open.ask (window, "document.body.innerText"));
+    require (open.told().isEmpty(), open.told());
+}
+
+void aLineOfTheExampleIsLeft()
+{
+    const ScaffoldedStudio made;
+    made.deleteExample();
+    for (const auto* file : { "studio.yaml", "pages/main/main.tsx" })
+        made.forgetExample (file);
+    Open open (true, made.folder);
+    auto& window = open.window (hasMain);
+    open.requireShown (window, "dandrum-problem", "script/main.ts:");
+    open.requireShown (window, "dandrum-problem", "../starter/script.ts");
+}
+
 /// The tests as an application, which is how JUCE finds the program that a web view runs beside it.
 class Checks final : public juce::JUCEApplication
 {
@@ -323,8 +390,12 @@ private:
             { "a key while the script is stalled", aKeyWhileTheScriptIsStalled },
             { "reading the devices", readingTheDevices },
             { "a bound knob is shown", aBoundKnobIsShown },
-        { "a page is saved", aPageIsSaved },
+            { "a page is saved", aPageIsSaved },
             { "no sound card", noSoundCard },
+            { "a new studio shows what is connected", aNewStudioShowsWhatIsConnected },
+            { "a new studio with no sound card", aNewStudioWithNoSoundCard },
+            { "the example is deleted", theExampleIsDeleted },
+            { "a line of the example is left", aLineOfTheExampleIsLeft },
         };
         tests.erase (std::remove_if (tests.begin(), tests.end(), [&] (const auto& test) { return ! juce::String (test.first).contains (part); }),
                      tests.end());

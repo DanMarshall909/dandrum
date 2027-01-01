@@ -1,0 +1,31 @@
+# A plucked sine with a delay. Each `control` input under `ports` is a knob of the track, and `min` and `max` are its range.
+metadata:
+  name: Test sound
+ports:
+  - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }
+  - { name: decay_ms, direction: input, signal: control, channels: 1, default: 120, min: 5, max: 3000, maps_to: voices.decay_ms }
+  - { name: delay_time, direction: input, signal: control, channels: 1, default: 0.1875, min: 0, max: 1, maps_to: delay.time_left_ms } # of 2 seconds
+  - { name: feedback, direction: input, signal: control, channels: 1, default: 0.35, min: 0, max: 0.9, maps_to: delay.feedback }
+  - { name: wet, direction: input, signal: control, channels: 1, default: 0.4, min: 0, max: 1, maps_to: delay.wet }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: delay.audio_out }
+module_definitions:
+  - type: pluck
+    ports:
+      - { name: decay_ms, direction: input, signal: control, channels: 1, default: 120, maps_to: envelope.decay }
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: amp.audio_out }
+    modules:
+      - { id: osc, type: oscillator, static: { waveform: sine, channels: 1 } }
+      - { id: envelope, type: adsr, defaults: { attack: 2, sustain: 0.3, release: 40 } }
+      - { id: amp, type: gain, static: { channels: 1 } }
+    connections:
+      - { from: voice.note, to: osc.pitch }
+      - { from: voice.gate, to: envelope.gate }
+      - { from: osc.audio, to: amp.audio_in }
+      - { from: envelope.value, to: amp.gain }
+modules:
+  - { id: voices, type: poly, static: { definition: pluck, max_voices: 8, allocation: oldest-steal } }
+  - { id: level, type: gain, static: { channels: 1 }, defaults: { gain: 0.3 } }
+  - { id: delay, type: echo, static: { channels: 1 }, defaults: { damping_cutoff: 1, dry: 1 } }
+connections:
+  - { from: voices.audio, to: level.audio_in }
+  - { from: level.audio_out, to: delay.audio_in }

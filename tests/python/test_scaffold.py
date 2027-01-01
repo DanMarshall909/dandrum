@@ -787,5 +787,103 @@ module_definitions:
         self.assertEqual(code, 0, stderr.getvalue())
 
 
+
+class StudioScaffoldTest(unittest.TestCase):
+    """A studio is made outside the repository, which it leaves as it was."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="dandrum studio ")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "checkout"
+        shutil.copytree(ROOT / scaffold.TEMPLATES / scaffold.STUDIO_KIND, self.root / scaffold.TEMPLATES / scaffold.STUDIO_KIND)
+        self.studio = Path(self.temp.name) / "my music" / "night-bus"
+        self.before = tree(self.root)
+
+    def run_scaffold(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = scaffold.main(["new", "studio", *map(str, args)], self.root)
+        self.assertEqual(tree(self.root), self.before, "the repository is left as it was")
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def git(self, *arguments):
+        return subprocess.run(["git", *arguments], cwd=self.studio, check=True, capture_output=True, text=True).stdout.strip()
+
+    def assert_refused(self, args, *reasons):
+        code, _, error = self.run_scaffold(*args)
+        self.assertEqual(code, 1, error)
+        for reason in reasons:
+            self.assertIn(reason, error)
+
+    def test_a_new_studio_is_listed_and_has_one_version(self):
+        code, output, error = self.run_scaffold(self.studio)
+        self.assertEqual(code, 0, error)
+        files = sorted(path for path in tree(self.studio) if not path.startswith(".git/"))
+        self.assertIn("studio.yaml", files)
+        self.assertEqual(sorted(line.strip() for line in output.splitlines() if line.startswith("  ")),
+                         sorted(str(self.studio / file) for file in files), "each file that was made and no other")
+        self.assertIn(f"./demo studio -- '{self.studio}'", output)
+        self.assertIn('title: "Night Bus"', (self.studio / "studio.yaml").read_text())
+        self.assertNotIn("{{", "".join((self.studio / file).read_text() for file in files if file.endswith(".yaml")))
+        self.assertEqual(self.git("status", "--porcelain"), "", "nothing is unsaved")
+        self.assertEqual(self.git("rev-list", "--count", "--all"), "1")
+        self.assertRegex(self.git("tag", "--list"), r"^\d{4}-\d\d-\d\d-new-studio$")
+        self.assertEqual(self.git("ls-files").splitlines(), files)
+
+    def test_the_first_version_needs_nothing_of_the_persons_git(self):
+        home = Path(self.temp.name) / "home"
+        home.mkdir()
+        (home / "ignored").write_text("*.tsx\n")
+        (home / ".gitconfig").write_text(f"[core]\n\texcludesFile = {home}/ignored\n\thooksPath = {home}/hooks\n"
+                                         "[commit]\n\tgpgSign = true\n[tag]\n\tgpgSign = true\n")
+        (home / "hooks").mkdir()
+        (home / "hooks/pre-commit").write_text("#!/bin/sh\nexit 1\n")
+        (home / "hooks/pre-commit").chmod(0o755)
+        with patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": str(home)}):
+            code, _, error = self.run_scaffold(self.studio)
+        self.assertEqual(code, 0, error)
+        self.assertIn("pages/main/main.tsx", self.git("ls-files"))
+        self.assertIn("Dandrum", self.git("log", "-1", "--format=%an"))
+
+    def test_an_empty_folder_is_taken_and_any_other_refused(self):
+        self.studio.mkdir(parents=True)
+        self.assertEqual(self.run_scaffold(self.studio, "--title", "2024")[0], 0)
+        self.assertIn('title: "2024"', (self.studio / "studio.yaml").read_text())
+        (self.studio / "AGENTS.md").write_text("mine")
+        made = tree(self.studio)
+        self.assert_refused([self.studio], "not an empty folder")
+        self.assertEqual(tree(self.studio), made, "what is there is left as it was")
+        self.assert_refused([self.studio / "studio.yaml"], "not an empty folder")
+
+    def test_a_path_inside_the_repository_is_refused(self):
+        link = Path(self.temp.name) / "link"
+        link.symlink_to(self.root)
+        for path in [self.root / "studios/night-bus", self.root, link / "night-bus"]:
+            self.assert_refused([path], "inside Dandrum's repository", "belongs in your own folder")
+
+    def test_what_a_studio_cannot_have_is_refused(self):
+        self.assert_refused([self.studio, "--plugin-code", "Dabc"], "not a plugin")
+        self.assert_refused([self.studio, "--title", "a: b"], "--title")
+        with patch.object(scaffold.shutil, "which", return_value=None):
+            self.assert_refused([self.studio], "git, which is not installed")
+        self.assertFalse(self.studio.exists())
+
+    def test_a_dry_run_writes_nothing(self):
+        code, output, _ = self.run_scaffold(self.studio, "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn(str(self.studio / "studio.yaml"), output)
+        self.assertFalse(self.studio.exists())
+
+    def test_what_was_made_goes_when_it_cannot_be_finished(self):
+        for exists in (False, True):
+            if exists:
+                self.studio.mkdir(parents=True)
+            failure = subprocess.CalledProcessError(1, "git", stderr="no space")
+            with patch.object(scaffold, "record_first_version", side_effect=failure):
+                self.assert_refused([self.studio], "no space", "Nothing was made")
+            self.assertEqual(self.studio.exists(), exists)
+            self.assertEqual(list(self.studio.iterdir()) if exists else [], [])
+
+
 if __name__ == "__main__":
     unittest.main()

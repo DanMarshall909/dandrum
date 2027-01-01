@@ -7,12 +7,17 @@ generated/, the page's entry file, build configuration and product details, and 
 products/products.cmake, scripts/demos.json and README.md. Nothing here edits a hand-owned file after creating it,
 but for the two declarations: regenerating records the version in product.json, and the add commands write what
 they add into product.json and bindings.json, keeping their content and not their layout.
+
+A studio is not a product: it is a folder of the musician's own outside this repository. The scaffold writes it once
+and has nothing more to do with it.
 """
 import argparse
 import functools
+import datetime
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,6 +31,7 @@ SCAFFOLD_VERSION = 2
 VERSION_KEY = "scaffoldVersion"
 APP_KIND = PRODUCT_APP_KIND  # a program of its own; the other kinds are plugins
 KINDS = ("instrument", "effect", APP_KIND)
+STUDIO_KIND = "studio"  # a folder outside the repository, and no product
 DECLARATION = "product.json"
 BUILD_FILE = "product.cmake"
 TEMPLATES = "scripts/scaffold-templates"
@@ -74,10 +80,17 @@ DESCRIPTION_MESSAGE = ("description must not contain a double quote, a line brea
 # The argument names of dandrum_add_product. A value equal to one would be read as that argument, quoted or not;
 # a test fails when this list and the build function's differ.
 BUILD_ARGUMENTS = ("NAME", "KIND", "TITLE", "PLUGIN_CODE", "PATCH", "SCREEN", "CORE")
+# A studio's first version is recorded as the studio host records the later ones: by a fixed identity, with no hooks and
+# unsigned, and with only the studio's own ignore rules.
+STUDIO_GIT = ("git", "-c", "user.name=Dandrum", "-c", "user.email=studio@dandrum.invalid", "-c", "commit.gpgSign=false",
+              "-c", "tag.gpgSign=false", "-c", f"core.hooksPath={os.devnull}", "-c", f"core.excludesFile={os.devnull}")
+STUDIO_BRANCH = "main"
+FIRST_VERSION = "New studio"
 VALUE_TYPES = ("boolean", "integer", "number", "text")
 ADDITIONS = ("call", "event", "control", "screen", "core")
 USAGE = """Usage: ./scaffold new <instrument|effect|app> <name> [--title TITLE] [--plugin-code CODE] [--description TEXT]
                       [--no-screen] [--dry-run]
+       ./scaffold new studio <path> [--title TITLE] [--dry-run]
        ./scaffold add call <product> <name> [VALUE...] [--returns VALUE...]
        ./scaffold add event <product> <name> [VALUE...]
        ./scaffold add control <product> <port>
@@ -86,7 +99,8 @@ USAGE = """Usage: ./scaffold new <instrument|effect|app> <name> [--title TITLE] 
        ./scaffold regenerate <name>|--all
        ./scaffold check
 
-new         creates products/<name> and registers it with the build, ./demo and the README
+new         creates products/<name> and registers it with the build, ./demo and the README. A studio is made at a path
+            of your own outside this repository, as a git repository with its first version recorded.
 add         adds to a product: a call or an event of its screen, a control on its page, a page, or its own Rust.
             A VALUE is name:boolean, name:integer:MIN..MAX, name:number:MIN..MAX or name:text:MAXLENGTH.
 regenerate  rewrites a product's generated files from its product.json; hand-owned files are never changed
@@ -517,7 +531,64 @@ def default_title(name):
     return "Dandrum " + " ".join(word.capitalize() for word in name.split("-"))
 
 
+def studio_folder(root, given):
+    """Where a new studio goes, once nothing there can be lost."""
+    folder = Path(given).expanduser().resolve()
+    if folder.is_relative_to(root.resolve()):
+        raise Refusal(f"{folder} is inside Dandrum's repository. A studio belongs in your own folder, such as ~/Music/{folder.name}")
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise Refusal(f"{folder} exists and is not an empty folder; choose another path")
+    return folder
+
+
+def record_first_version(folder):
+    """Makes the folder a git repository that holds its files as one version."""
+    def git(*arguments):
+        subprocess.run([*STUDIO_GIT, *arguments], cwd=folder, check=True, capture_output=True, text=True)
+    git("init", "--initial-branch", STUDIO_BRANCH)
+    git("add", "--all")
+    git("commit", "--message", FIRST_VERSION)
+    name = f"{datetime.date.today().isoformat()}-{FIRST_VERSION.lower().replace(' ', '-')}"
+    git("tag", "--annotate", "--message", FIRST_VERSION, name)
+
+
+def new_studio(root, options):
+    if options.plugin_code is not None or options.description is not None or options.no_screen:
+        raise Refusal("a studio is not a plugin and takes only --title and --dry-run")
+    folder = studio_folder(root, options.name)
+    title = options.title or " ".join(word.capitalize() for word in re.split(r"[-_ ]+", folder.name) if word)
+    if not re.fullmatch(TITLE_RULE, title):
+        raise Refusal(f"{TITLE_MESSAGE}, and {title!r} does not. Give one with --title")
+    if shutil.which(STUDIO_GIT[0]) is None:
+        raise Refusal("a studio keeps its versions with git, which is not installed")
+    files = {folder / path: template.read_text().replace("{{title}}", title)
+             for path, template in files_under(root / TEMPLATES / STUDIO_KIND).items()}
+    if not options.dry_run:
+        was_there = folder.exists()
+        try:
+            for path, text in files.items():
+                write_file(path, text)
+            record_first_version(folder)
+        except (OSError, subprocess.CalledProcessError) as failure:
+            # All that is in it was written here.
+            for made in folder.iterdir() if folder.exists() else ():
+                shutil.rmtree(made) if made.is_dir() else made.unlink()
+            if not was_there and folder.exists():
+                folder.rmdir()
+            raise Refusal(f"{getattr(failure, 'stderr', None) or failure}".strip() + ". Nothing was made") from failure
+    print("Would create:" if options.dry_run else "Created:")
+    for path in files:
+        print(f"  {path}")
+    if options.dry_run:
+        print("Nothing was written.")
+        return 0
+    print(f"\nOpen it with: ./demo studio -- {shlex.quote(str(folder))}")
+    return 0
+
+
 def new(root, options):
+    if options.kind == STUDIO_KIND:
+        return new_studio(root, options)
     name = options.name
     if (root / "products" / name).exists():
         raise Refusal(f"products/{name} already exists; choose another name")

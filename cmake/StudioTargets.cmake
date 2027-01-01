@@ -84,7 +84,8 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     # Renders by the app, read back from its files.
     add_executable(dandrum-studio-render-test tests/cpp/StudioRenderTest.cpp)
     dandrum_configure_studio_host(dandrum-studio-render-test)
-    target_compile_definitions(dandrum-studio-render-test PRIVATE DANDRUM_STUDIO_APP="$<TARGET_FILE:dandrum-studio>")
+    target_compile_definitions(dandrum-studio-render-test PRIVATE DANDRUM_STUDIO_APP="$<TARGET_FILE:dandrum-studio>"
+        DANDRUM_SCAFFOLD="${CMAKE_CURRENT_SOURCE_DIR}/scaffold")
     add_dependencies(dandrum-studio-render-test dandrum-studio)
     add_test(NAME studio-render COMMAND dandrum-studio-render-test)
     set_tests_properties(studio-render PROPERTIES TIMEOUT 120)
@@ -92,7 +93,8 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     # The app's parts with real web views, a test sound device and a test keyboard.
     add_executable(dandrum-studio-host-test tests/cpp/StudioHostTest.cpp src/studio-host/StudioHost.cpp)
     dandrum_configure_studio_host(dandrum-studio-host-test BROWSER)
-    target_compile_definitions(dandrum-studio-host-test PRIVATE ${STUDIO_RUNTIME_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_compile_definitions(dandrum-studio-host-test PRIVATE ${STUDIO_RUNTIME_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1
+        DANDRUM_SCAFFOLD="${CMAKE_CURRENT_SOURCE_DIR}/scaffold")
     _dandrum_product_web_view_program(dandrum-studio-host-test)
     add_test(NAME studio-host COMMAND dandrum-studio-host-test)
     set_tests_properties(studio-host PROPERTIES LABELS "runtime" SKIP_RETURN_CODE 77 TIMEOUT 180 RUN_SERIAL TRUE

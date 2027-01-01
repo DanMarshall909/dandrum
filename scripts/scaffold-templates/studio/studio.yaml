@@ -1,0 +1,10 @@
+# What this studio is made of. The host reads it again each time it is saved.
+studio: 1
+title: "{{title}}"
+script: script/main.ts
+# live: bass    the track that a MIDI keyboard plays
+tracks:
+  - { name: test, patch: starter/patch.yaml } # the example: delete this line with the starter folder
+windows:
+  - { page: main, title: "{{title}}" }
+bindings:
