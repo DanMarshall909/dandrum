@@ -133,7 +133,15 @@ fn forget(folder: &str, path: &str, again: &str) -> Result<String, String> {
         counted(done.versions, "version")
     );
     if Path::new(&name_of(folder)).join(name_of(&path)).exists() {
-        told += " The file itself is still in the folder, and .gitignore now keeps it out of what is recorded.";
+        told += match done.is_let_in {
+            false => {
+                " The file itself is still in the folder, and .gitignore now keeps it out of what is recorded."
+            }
+            true => {
+                " The file itself is still in the folder. It is not recorded as it is, but would be once it changes, as no rule could be \
+                      added to .gitignore. Move it out of the studio."
+            }
+        };
     }
     if done.is_held {
         told += " STILL IN GIT: something that Dandrum does not change holds the same content. That is a commit or tag of \

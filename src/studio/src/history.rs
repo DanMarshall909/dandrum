@@ -29,6 +29,9 @@ const NAMED_FILES: usize = 3;
 /// `FORGOTTEN` those that are what the forgotten file held. It is there after an interruption.
 const UNFINISHED: &str = "studio-forget";
 const FORGOTTEN: char = '!';
+/// Beside them for good: what was forgotten, so that it is never recorded again, whatever becomes of the
+/// rules in `.gitignore`. For each file the path that was given, the object that it was and its own path.
+const KEPT_OUT: &str = "studio-forgotten";
 /// The most words of a version's message in its name.
 const NAME_WORDS: usize = 5;
 
@@ -83,6 +86,8 @@ pub struct Forgotten {
     pub versions: usize,
     /// Whether git still has it, as something that Dandrum does not change holds it.
     pub is_held: bool,
+    /// Whether the file is still in the folder, and no rule in `.gitignore` leaves it out.
+    pub is_let_in: bool,
 }
 
 /// What of an earlier state is brought back.
@@ -93,6 +98,14 @@ pub enum Part<'a> {
     Instrument,
     /// A file, or a folder such as a song's.
     Path(&'a str),
+}
+
+/// A file that was forgotten.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct KeptOut {
+    path: String,
+    id: String,
+    file: String,
 }
 
 pub struct History {
@@ -162,13 +175,27 @@ impl History {
 
     /// Reads every file but those that the studio's own rules leave out. Gives their tree.
     fn read_files(&self) -> Result<String, String> {
+        let back = self.list_files()?;
+        if !back.is_empty() {
+            // The rule against it has gone, as when an older state was brought back. What is forgotten is
+            // left out all the same; the rule says so, and leaves it out should it change.
+            for path in back {
+                let _ = keep_out(&self.git, &path);
+            }
+            self.list_files()?;
+        }
+        self.git.run(&["write-tree"])
+    }
+
+    /// Brings the timeline's list of files up to date. Gives what was forgotten and no rule leaves out.
+    fn list_files(&self) -> Result<BTreeSet<String>, String> {
         let git = &self.git;
         let rules = "--exclude-per-directory=.gitignore";
         let drop = ["update-index", "-z", "--force-remove", "--stdin"];
         // Left out from now on, though an earlier snapshot has them.
         let left_out = git.run(&["ls-files", "-z", "--cached", "--ignored", rules])?;
         git.feed(&drop, &left_out)?;
-        let (mut files, mut folders) = (String::new(), String::new());
+        let (mut files, mut dropped) = (String::new(), String::new());
         let found = git.run(&["ls-files", "-z", "--cached", "--others", rules])?;
         let mut links: HashMap<&str, bool> = HashMap::new();
         let mut is_link = |folder| {
@@ -176,18 +203,27 @@ impl History {
                 fs::symlink_metadata(git.path_of(folder)).is_ok_and(|found| found.is_symlink())
             })
         };
-        for file in found.split_inclusive('\0') {
+        let kept_out = self.kept_out();
+        let (mut back, mut others) = (BTreeSet::new(), BTreeSet::new());
+        for file in found.split_terminator('\0') {
+            let is = |path: &str| fs::symlink_metadata(git.path_of(path)).ok();
             // One that lies elsewhere since its folder is a link to there, which is all that git records.
-            if folders_of(file).any(&mut is_link) {
-                folders.push_str(file);
-                continue;
-            }
+            let is_elsewhere = folders_of(file).any(&mut is_link);
             // A file that is a folder now, or a repository within the studio, which is not its own.
-            let path = git.path_of(file.trim_end_matches(['/', '\0']));
-            let is_folder = fs::symlink_metadata(path).is_ok_and(|found| found.is_dir());
-            if is_folder { &mut folders } else { &mut files }.push_str(file);
+            let is_folder = is(file.trim_end_matches('/')).is_some_and(|found| found.is_dir());
+            let is_forgotten = !is_elsewhere && !is_folder && self.is_kept_out(&kept_out, file)?;
+            if is_forgotten {
+                back.extend(kept_out.iter().filter(|one| one.file == file));
+            } else {
+                others.insert(file);
+            }
+            let to = match is_elsewhere || is_folder || is_forgotten {
+                true => &mut dropped,
+                false => &mut files,
+            };
+            to.extend([file, "\0"]);
         }
-        git.feed(&drop, &folders)?;
+        git.feed(&drop, &dropped)?;
         let add = [
             "update-index",
             "-z",
@@ -197,7 +233,35 @@ impl History {
             "--stdin",
         ];
         git.feed(&add, &files)?;
-        git.run(&["write-tree"])
+        // A whole folder is left out again only if there is nothing else in it.
+        let is_alone = |path: &str| !others.iter().any(|other| lies_in(other, path));
+        let named = back.into_iter().map(|one| match is_alone(&one.path) {
+            true => one.path.clone(),
+            false => one.file.clone(),
+        });
+        Ok(named.collect())
+    }
+
+    fn kept_out(&self) -> Vec<KeptOut> {
+        let list = fs::read(self.git.shared_file(KEPT_OUT)).unwrap_or_default();
+        let list = text_of(&list);
+        let fields: Vec<&str> = list.split_terminator('\0').collect();
+        let read = |one: &[&str; 3]| {
+            let [path, id, file] = one.map(str::to_owned);
+            KeptOut { path, id, file }
+        };
+        fields.as_chunks().0.iter().map(read).collect()
+    }
+
+    /// Whether a file holds what was forgotten of it. Git's store is not given what it holds.
+    fn is_kept_out(&self, kept_out: &[KeptOut], file: &str) -> Result<bool, String> {
+        let mut known = kept_out.iter().filter(|one| one.file == file).peekable();
+        let is_there = fs::metadata(self.git.path_of(file)).is_ok_and(|found| found.is_file());
+        if known.peek().is_none() || !is_there {
+            return Ok(false);
+        }
+        let id = self.git.run(&["hash-object", "--", file])?;
+        Ok(known.any(|one| one.id == id))
     }
 
     /// The folders that are repositories of their own, which no snapshot holds.
@@ -652,14 +716,22 @@ impl History {
                 notes.push(version.id.as_str());
             }
         }
-        keep_out(git, path)?;
-        for other in git.others() {
-            keep_out(&other, path)?; // as it goes on with the same timeline
-        }
+        let mut kept_out = self.kept_out();
+        kept_out.extend(held_by_it.iter().map(|(id, file)| KeptOut {
+            path: path.to_owned(),
+            id: id.clone(),
+            file: file.clone(),
+        }));
+        let kept_out: BTreeSet<_> = kept_out.into_iter().collect();
+        let text: String = kept_out
+            .iter()
+            .map(|one| format!("{}\0{}\0{}\0", one.path, one.id, one.file))
+            .collect();
+        fs::write(git.shared_file(KEPT_OUT), bytes_of(&text)).map_err(reason)?;
         let words = ["rev-list", "--objects", "--no-object-names"];
         let mut list = fs::read_to_string(&unfinished).unwrap_or_default();
         list += &git.run(&[&words[..], &old].concat())?;
-        for id in held_by_it {
+        for (id, _) in held_by_it {
             list += &format!("\n{FORGOTTEN}{id}");
         }
         fs::write(unfinished, list + "\n").map_err(reason)?;
@@ -679,13 +751,15 @@ impl History {
                 "{error} It is out of every snapshot and version, and still in git's store. Do the same again to finish."
             )
         };
-        // They still name it, and would do so after it is gone.
-        git.clear_timelines()?;
+        // So that it is left out should it change. If that cannot be written, it stays as the musician has it.
+        let _ = keep_out(git, path);
+        done.is_let_in = is_let_in(git, path)?;
+        let listed = self.clear_lists()?;
         let unfinished = git.shared_file(UNFINISHED);
         let list = fs::read_to_string(&unfinished).map_err(reason)?;
         let (forgotten, before): (Vec<&str>, Vec<&str>) =
             list.lines().partition(|line| line.starts_with(FORGOTTEN));
-        self.erase(&before).map_err(held)?;
+        self.erase(&before, listed).map_err(held)?;
         let ids: Vec<&str> = forgotten
             .iter()
             .map(|id| &id[FORGOTTEN.len_utf8()..])
@@ -696,6 +770,31 @@ impl History {
         done.is_held = !named.is_empty() || found.lines().any(|line| !line.ends_with(" missing"));
         fs::remove_file(unfinished).map_err(reason)?;
         Ok(done)
+    }
+
+    /// Takes what was forgotten out of the timeline's lists of files, in every folder that shares the
+    /// repository. Gives the objects that they still name, which the next snapshot may hold.
+    fn clear_lists(&self) -> Result<HashSet<String>, String> {
+        let git = &self.git;
+        let kept_out = self.kept_out();
+        let known: HashSet<_> = kept_out.iter().map(|one| (&*one.id, &*one.file)).collect();
+        let mut named = HashSet::new();
+        for list in git.timeline_lists() {
+            let mut gone = String::new();
+            let printed = git.feed_list(&list, &["ls-files", "-z", "--stage"], "")?;
+            for line in printed.split_terminator('\0') {
+                let (top, file) = line.split_once('\t').unwrap_or_default();
+                let id = top.split(' ').nth(1).unwrap_or_default();
+                if known.contains(&(id, file)) {
+                    gone.extend([file, "\0"]);
+                } else {
+                    named.insert(id.to_owned());
+                }
+            }
+            let drop = ["update-index", "-z", "--force-remove", "--stdin"];
+            git.feed_list(&list, &drop, &gone)?;
+        }
+        Ok(named)
     }
 
     /// Those of a list of commits and all before them that are snapshots.
@@ -710,7 +809,7 @@ impl History {
         &self,
         tree: &str,
         path: &str,
-        held: &mut BTreeSet<String>,
+        held: &mut BTreeSet<(String, String)>,
     ) -> Result<String, String> {
         let git = &self.git;
         git.clear_apart();
@@ -722,11 +821,10 @@ impl History {
         }
         // Each is `<mode> <id> <stage>`, a tab and the name.
         let listed = git.feed_apart(&["ls-files", "-z", "--stage", "--", &literal(path)], "")?;
-        held.extend(
-            listed
-                .split('\0')
-                .filter_map(|line| Some(line.split(' ').nth(1)?.to_owned())),
-        );
+        held.extend(listed.split('\0').filter_map(|line| {
+            let (top, file) = line.split_once('\t')?;
+            Some((top.split(' ').nth(1)?.to_owned(), file.to_owned()))
+        }));
         git.feed_apart(&["update-index", "-z", "--force-remove", "--stdin"], &gone)?;
         let without = git.feed_apart(&["write-tree"], "");
         git.clear_apart();
@@ -735,14 +833,15 @@ impl History {
 
     /// Deletes those of a list of objects that nothing leads to any more, and nothing else, such as a
     /// commit that no name leads to and the musician may still want to find.
-    fn erase(&self, before: &[&str]) -> Result<(), String> {
+    fn erase(&self, before: &[&str], listed: HashSet<String>) -> Result<(), String> {
         let git = &self.git;
         let words = ["rev-list", "--objects", "--no-object-names"];
         let by = ["--all", "--reflog", "--indexed-objects"];
         // Also by what the musician has staged, in this folder and in others of the same repository.
         let held = git.run_on_own(&[&words[..], &by].concat())?;
         let held: HashSet<&str> = held.lines().collect();
-        let gone: BTreeSet<_> = before.iter().filter(|id| !held.contains(**id)).collect();
+        let is_gone = |id: &&&str| !held.contains(**id) && !listed.contains(**id);
+        let gone: BTreeSet<_> = before.iter().filter(is_gone).collect();
         // A list of commits that git keeps to be quick, which would still name the old ones.
         let lists = ["commit-graph", "commit-graphs"]
             .map(|name| git.shared_file("objects/info").join(name));
@@ -795,7 +894,7 @@ fn names(printed: &str) -> Vec<String> {
     names.map(str::to_owned).collect()
 }
 
-/// Leaves a path out of the snapshots to come, if it is still there.
+/// Adds rules that leave a path out of the snapshots to come, if it is still there.
 fn keep_out(git: &Git, path: &str) -> Result<(), String> {
     if fs::symlink_metadata(git.path_of(path)).is_err() {
         return Ok(());
@@ -803,18 +902,13 @@ fn keep_out(git: &Git, path: &str) -> Result<(), String> {
     let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
     add_rule(git, "", path, false)?;
     // Another rule may let it in again. The last one in the folder that it lies in counts most.
-    if is_let_in(git, path)? {
-        add_rule(git, folder, name, true)?;
-    }
     match is_let_in(git, path)? {
-        true => Err(format!(
-            "Nothing was forgotten, as no rule in .gitignore keeps {path} out. Move it out of the studio first."
-        )),
+        true => add_rule(git, folder, name, true),
         false => Ok(()),
     }
 }
 
-/// Whether the next snapshot would hold something of a path.
+/// Whether no rule leaves a path out that is there.
 fn is_let_in(git: &Git, path: &str) -> Result<bool, String> {
     git.clear_apart();
     let words = [
@@ -844,6 +938,9 @@ fn add_rule(git: &Git, folder: &str, path: &str, is_last: bool) -> Result<(), St
     }
     let rule = bytes_of(&rule);
     let file = git.path_of(folder).join(".gitignore");
+    if file.is_symlink() {
+        return Err("git reads no rules through a link.".into()); // and what it leads to is someone else's
+    }
     let mut rules = match fs::read(&file) {
         Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
         read => read.map_err(reason)?,
@@ -866,6 +963,12 @@ fn folders_of(file: &str) -> impl Iterator<Item = &str> {
 /// A path that git takes as it is written, whatever letters it has.
 fn literal(path: &str) -> String {
     format!(":(top,literal){path}")
+}
+
+/// Whether a file is a path, or in the folder that it is.
+fn lies_in(file: &str, path: &str) -> bool {
+    file.strip_prefix(path)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 fn first_line(message: &str) -> &str {

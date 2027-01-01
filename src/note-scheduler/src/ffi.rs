@@ -20,7 +20,7 @@ pub struct NoteScheduler {
 }
 
 const NOTE: u32 = 0;
-const CHANGE: u32 = 1;
+pub(crate) const CHANGE: u32 = 1;
 
 /// An `Event` as C has it. A `kind` of `NOTE` or `CHANGE` says what the rest means.
 #[repr(C)]
@@ -108,8 +108,18 @@ pub unsafe extern "C" fn note_scheduler_set_tempo(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn note_scheduler_give_ramps(handle: *mut NoteScheduler) -> bool {
-    unsafe { &mut (*handle).control }.give_ramps()
+pub unsafe extern "C" fn note_scheduler_repeat_ramps(handle: *mut NoteScheduler) {
+    unsafe { &mut (*handle).player }.repeat_ramps()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn note_scheduler_take_over(
+    handle: *mut NoteScheduler,
+    track: u32,
+    control: u32,
+    frame: u32,
+) {
+    unsafe { &mut (*handle).player }.take_over(track, control, frame)
 }
 
 #[unsafe(no_mangle)]

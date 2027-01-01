@@ -164,10 +164,43 @@ fn a_ramp_is_given_once_more_when_asked_for() {
     let mut rig = Rig::playing();
     rig.schedule(&[change(0, 0.0, 5, 1.0, 4.0), note(0, 0.0, 60, 4.0)]);
     rig.run(48_000, 512); // two beats
-    assert!(rig.control.give_ramps());
+    rig.player.repeat_ramps();
     rig.run(512, 512);
     let (frame, given) = *rig.heard.last().unwrap();
     assert_eq!((frame, given.kind), (48_000, OutputKind::Change));
     assert_eq!((given.value, given.ramp_frames), (1.0, 48_000));
     assert_eq!(rig.starts().len(), 1, "and no note");
+}
+
+#[test]
+fn a_control_that_a_hand_has_taken_is_left_to_it() {
+    let moved = |rig: &Rig| rig.heard.iter().filter(|(frame, _)| *frame >= BEAT).count();
+    let mut rig = Rig::playing();
+    rig.schedule(&[
+        change(0, 0.0, 5, 1.0, 4.0),
+        change(0, 0.0, 6, 1.0, 4.0),
+        change(1, 0.0, 5, 1.0, 4.0),
+    ]);
+    rig.run(24_000, 480);
+    rig.player.take_over(0, 5, u32::MAX);
+    assert!(rig.control.set_tempo(100.0));
+    rig.run(480, 480);
+    assert_eq!(moved(&rig), 2, "the tempo bends the other two alone");
+    assert!(rig.control.stop());
+    rig.run(480, 480);
+    assert_eq!(moved(&rig), 4, "and Stop holds them alone");
+}
+
+#[test]
+fn a_ramp_that_begins_after_the_hand_goes_on() {
+    for (hand, is_left) in [(99, 1), (100, 0), (101, 0)] {
+        let mut rig = Rig::playing();
+        rig.schedule(&[change(0, 580.0 / BEAT as f64, 5, 1.0, 4.0)]); // on frame 100 of the second block
+        rig.run(960, 480);
+        rig.player.take_over(0, 5, hand);
+        rig.player.repeat_ramps();
+        let before = rig.heard.len();
+        rig.run(480, 480);
+        assert_eq!(rig.heard.len() - before, is_left, "moved on frame {hand}");
+    }
 }

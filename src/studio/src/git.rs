@@ -80,21 +80,24 @@ pub(crate) fn name_of(text: &str) -> OsString {
 
 /// Which files git is to work on.
 #[derive(Clone, Copy)]
-enum Index {
+enum Index<'a> {
     Timeline,
     /// A list that is made for one task.
     Apart,
     /// The musician's own staging area, which is only read.
     Own,
+    At(&'a Path),
 }
 
-impl Index {
-    fn file(self) -> &'static str {
-        match self {
+impl<'a> Index<'a> {
+    /// Its name among git's files for the folder, or where it is.
+    fn file(self) -> &'a Path {
+        Path::new(match self {
+            Index::At(list) => return list,
             Index::Timeline => "studio-index",
             Index::Apart => "studio-index-apart",
             Index::Own => "index",
-        }
+        })
     }
 }
 
@@ -257,36 +260,17 @@ impl Git {
         listed.map(|one| one.path()).collect()
     }
 
-    /// The other folders that share the repository and are there.
-    pub fn others(&self) -> Vec<Self> {
-        // Each has a file that names the `.git` in its folder.
-        let named = self.worktrees().into_iter().filter_map(|one| {
-            let named = fs::read(one.join("gitdir")).ok()?;
-            Some(PathBuf::from(name_of(text_of(&named).trim_end())))
-        });
-        let places: Vec<_> = named.chain([self.shared.clone()]).collect();
-        let folders = places.iter().filter_map(|place| place.parent());
-        let opened = folders.filter_map(|folder| Self::open_with(&self.program, folder).ok());
-        opened
-            .filter(|other| other.dir != self.dir && other.shares(self))
-            .collect()
+    /// The timeline's own list of files in every folder that shares the repository, also in one that
+    /// is not there now.
+    pub fn timeline_lists(&self) -> Vec<PathBuf> {
+        let dirs = self.worktrees().into_iter().chain([self.shared.clone()]);
+        let lists = dirs.map(|dir| dir.join(Index::Timeline.file()));
+        lists.filter(|list| list.exists()).collect()
     }
 
-    fn shares(&self, other: &Self) -> bool {
-        let of = |git: &Self| fs::canonicalize(&git.shared).ok();
-        of(self) == of(other)
-    }
-
-    /// Lets the next snapshot of every folder that shares the repository read all files anew, also of
-    /// one that is not there now.
-    pub fn clear_timelines(&self) -> Result<(), String> {
-        for dir in self.worktrees().into_iter().chain([self.shared.clone()]) {
-            match fs::remove_file(dir.join(Index::Timeline.file())) {
-                Err(error) if error.kind() != ErrorKind::NotFound => return Err(reason(error)),
-                _ => {}
-            }
-        }
-        Ok(())
+    /// Runs a command that works on such a list.
+    pub fn feed_list(&self, list: &Path, words: &[&str], input: &str) -> Result<String, String> {
+        self.start(words, input, Index::At(list))
     }
 
     /// Forgets the list of files that `feed_apart` works on.

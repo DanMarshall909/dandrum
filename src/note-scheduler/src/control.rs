@@ -17,7 +17,6 @@ pub(crate) enum Command {
     Stop,
     Clear { track: u32, from: f64 },
     Tempo(f64),
-    Ramps,
     Schedule(Event),
 }
 
@@ -105,12 +104,6 @@ impl Control {
     pub fn set_tempo(&mut self, beats_per_minute: f64) -> bool {
         (MINIMUM_TEMPO..=MAXIMUM_TEMPO).contains(&beats_per_minute)
             && self.send(Command::Tempo(beats_per_minute))
-    }
-
-    /// Gives what is left of every ramp once more, for a track that has been made anew and has its
-    /// controls where they were.
-    pub fn give_ramps(&mut self) -> bool {
-        self.send(Command::Ramps)
     }
 
     pub fn status(&self) -> Status {

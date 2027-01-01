@@ -216,3 +216,15 @@ fn a_repository_within_it_is_told_of() {
         "{said}"
     );
 }
+
+#[test]
+#[cfg(unix)]
+fn a_forgotten_file_that_no_rule_leaves_out_is_told() {
+    let terminal = Terminal::new();
+    let folder = terminal.0.path();
+    terminal.0.save("take.wav", "a take");
+    std::os::unix::fs::symlink("rules", folder.join(".gitignore")).unwrap();
+    terminal.says(&["save", "With a take"]);
+    let done = terminal.says(&["forget", "take.wav", "take.wav"]);
+    assert!(done.contains("Move it out of the studio"), "{done}");
+}

@@ -8,6 +8,7 @@
 /// may call what, and the crate what each call does.
 namespace note_scheduler
 {
+constexpr std::uint32_t allFrames = UINT32_MAX;
 /// The most events that can wait or sound at once.
 constexpr std::size_t capacity = 4096;
 /// For `note_scheduler_clear`; no event can be on it.
@@ -94,8 +95,6 @@ void note_scheduler_destroy (NoteScheduler* scheduler);
 bool note_scheduler_play (NoteScheduler* scheduler);
 bool note_scheduler_stop (NoteScheduler* scheduler);
 bool note_scheduler_set_tempo (NoteScheduler* scheduler, double beatsPerMinute);
-/// Gives what is left of every ramp once more, for a track that has been made anew.
-bool note_scheduler_give_ramps (NoteScheduler* scheduler);
 bool note_scheduler_clear (NoteScheduler* scheduler, std::uint32_t track, double fromBeat);
 /// Answers how many events were taken, counted from the first.
 std::size_t note_scheduler_schedule (NoteScheduler* scheduler, const note_scheduler::Event* events,
@@ -106,6 +105,12 @@ note_scheduler::Status note_scheduler_status (const NoteScheduler* scheduler);
 // by, and answers what happens in the block. The outputs stay until the next call.
 const note_scheduler::Output* note_scheduler_render (NoteScheduler* scheduler, float* levels, std::uint32_t frames,
                                                      std::size_t* outputCount);
+/// Gives what is left of every ramp once more with the next block, for a track that has been made anew. From the audio
+/// thread.
+void note_scheduler_repeat_ramps (NoteScheduler* scheduler);
+/// Forgets the ramp of a control that something else, such as a hand, has moved on a frame of the block that was rendered
+/// last. Before the first block is rendered, or between two, `allFrames` stands for now. From the audio thread.
+void note_scheduler_take_over (NoteScheduler* scheduler, std::uint32_t track, std::uint32_t control, std::uint32_t frame);
 /// Where the block that was rendered last lies. From the audio thread.
 note_scheduler::Clock note_scheduler_clock (const NoteScheduler* scheduler);
 }

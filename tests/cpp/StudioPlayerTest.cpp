@@ -38,6 +38,9 @@ void press (StudioPlayer& player, const juce::MidiMessage& message)
     player.playKey (message.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
     juce::Thread::sleep (pressMilliseconds);
 }
+const auto knob = [] (int value) { return juce::MidiMessage::controllerEvent (1, 74, value); };
+const auto hit = [] (float velocity = 1.0f) { return juce::MidiMessage::noteOn (1, 36, velocity); };
+const auto letGo = [] { return juce::MidiMessage::noteOff (1, 36); };
 constexpr int oneBlock = 1024; // a control and a level have glided to their value by its end
 
 void eachTrackPlaysItsOwnPatch()
@@ -217,6 +220,37 @@ void aRampGoesOnWhenItsPatchIsSaved()
     requireNear (heard[static_cast<std::size_t> (2 * beat) + 100], 1.0f, "and arrives");
 }
 
+void aControlTakenFromARampStaysInTheHand()
+{
+    const juce::String bound = "{ from: { control: 74 }, to: { track: bass, control: level } }";
+    using Saves = std::function<void (const Studio&, StudioPlayer&)>;
+    const std::pair<const char*, Saves> ways[] = {
+        { "its own patch is saved", [] (const auto&, auto& player) { require (player.reloadPatch ("bass").isEmpty(), "saved"); } },
+        { "another patch is saved", [] (const auto&, auto& player) { require (player.reloadPatch ("drums").isEmpty(), "saved"); } },
+        { "studio.yaml is saved", [] (const auto& studio, auto& player) { require (player.setTracks (read (studio)).error.isEmpty(), "saved"); } },
+        { "the tempo changes", [] (const auto&, auto& player) { require (player.setTempo (121.0), "set"); } },
+        { "the sound card is another", [] (const auto&, auto& player) { player.audioDeviceStopped(); player.prepare (44100.0); } },
+    };
+    for (const auto& [way, save] : ways)
+        for (const auto isBound : { false, true })
+        {
+            const Studio studio;
+            studio.bind ({ bound });
+            auto player = studio.open();
+            require (player->schedule ({ note ("bass", 0.0, 64.0), change ("bass", 0.0, "level", 1.0f, 8.0) }));
+            player->play();
+            listen (*player, beat, 480);
+            if (isBound)
+                press (*player, knob (0));
+            else
+                player->setControl ("bass", "level", 0.0f);
+            requireNear (listen (*player, 2 * oneBlock, oneBlock).back(), 0.0f, "a hand turns it down");
+            save (studio, *player);
+            for (const auto sample : listen (*player, 2 * beat, 480))
+                requireNear (sample, 0.0f, juce::String ("it stays down when ") + way + (isBound ? ", turned by a knob" : ", turned by a page"));
+        }
+}
+
 void aKeyLetGoWhileNothingPlaysIsEnded()
 {
     constexpr int shortBlock = 64;
@@ -319,9 +353,6 @@ void aRefusedStudioSaysWhy()
     require (std::holds_alternative<juce::String> (answer) && std::get<juce::String> (answer).contains ("two tracks"), "it is refused");
 }
 
-const auto knob = [] (int value) { return juce::MidiMessage::controllerEvent (1, 74, value); };
-const auto hit = [] (float velocity = 1.0f) { return juce::MidiMessage::noteOn (1, 36, velocity); };
-const auto letGo = [] { return juce::MidiMessage::noteOff (1, 36); };
 
 
 void aKnobMovesAControlInItsBlock()
@@ -600,6 +631,7 @@ int main()
         { "what plays goes on with another sound card", whatPlaysGoesOnWithAnotherSoundCard },
         { "a key ends where it began", aKeyEndsWhereItBegan },
         { "a ramp goes on when its patch is saved", aRampGoesOnWhenItsPatchIsSaved },
+        { "a control taken from a ramp stays in the hand", aControlTakenFromARampStaysInTheHand },
         { "a key let go while nothing plays is ended", aKeyLetGoWhileNothingPlaysIsEnded },
         { "a patch is judged at the sound card's rate", aPatchIsJudgedAtTheSoundCardsRate },
         { "the fade is a line to its end", theFadeIsALineToItsEnd },

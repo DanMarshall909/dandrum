@@ -277,6 +277,10 @@ The host SHALL provide one command that removes a named path from every snapshot
 - **WHEN** the command is run and the second path does not match the first
 - **THEN** nothing changes and the message says the paths differ
 
+#### Scenario: An older state is brought back after a file was removed from history
+- **WHEN** a file is removed from all history and left in the folder, and an older version is then brought back
+- **THEN** no snapshot made from then on holds that file's removed content, and the file is still in the folder
+
 ### Requirement: A save says what changed
 The host SHALL list what has changed since the last version: each changed file, its differences, and the snapshots recorded since, with their times. A save given no message SHALL be recorded with a list of the changed files. A note SHALL be addable to a version afterwards without changing that version.
 

@@ -11,6 +11,7 @@ namespace
 constexpr double startTempo = 120.0; // the scheduler's
 constexpr int noteChannel = 1;
 constexpr double levelGlideSeconds = 0.01; // as a knob's
+constexpr double settleSeconds = 2.0 * levelGlideSeconds;
 // Every output the scheduler can give one block, each with a note message and what MidiBuffer keeps beside it.
 constexpr std::size_t midiBytes = 2 * note_scheduler::capacity * 9;
 constexpr std::size_t keyBytes = 4096;
@@ -80,26 +81,26 @@ struct StudioPlayer::Track
         std::vector<std::pair<juce::String, float>> all;
         const auto inputs = processor.surface().controlInputs;
         for (std::size_t input = 0; input < inputs.size(); ++input)
-        {
-            const auto& control = inputs[input].name;
-            const auto before = std::find_if (movedBack.begin(), movedBack.end(), [&] (const auto& moved) { return moved.first == control; });
-            // The patch itself says so once it has played a block.
-            all.emplace_back (control, before != movedBack.end() && ! hasPlayed ? before->second : processor.controlInputValue (input));
-        }
+            all.emplace_back (inputs[input].name, processor.controlInputValue (input));
         return all;
     }
 
     /// Moves the controls that something has moved to where they were. Only while nothing plays it.
     void moveBack (const std::vector<std::pair<juce::String, float>>& before)
     {
-        movedBack.clear();
+        if (! isReady)
+            return;
         for (const auto& [control, value] : before)
             if (std::find (controls.begin(), controls.end(), control) != controls.end() && processor.controlError (control, value).isEmpty())
-            {
                 processor.setControlAt (control, value, 0);
-                movedBack.emplace_back (control, value);
-            }
-        hasPlayed = false;
+        // A patch glides to a value, from its default now. It gets there before it is heard.
+        for (auto left = static_cast<int> (rate * settleSeconds); left > 0; left -= longestPart)
+        {
+            midi.clear();
+            audio.clear();
+            processor.processBlock (audio, midi);
+        }
+        midi.clear();
     }
 
     juce::String error() const
@@ -121,8 +122,7 @@ struct StudioPlayer::Track
     const juce::File patch;
     double rate = 0.0;
     bool isReady = false; // or else silent
-    std::vector<std::pair<juce::String, float>> lastValues, movedBack; // of when it was ready, and since it was made so
-    std::atomic<bool> hasPlayed { false }; // since then
+    std::vector<std::pair<juce::String, float>> lastValues; // of when it was ready
     float describedLevel; // in `studio.yaml`
     std::vector<double> planned; // the beats of events that may wait
     std::atomic<float> level;
@@ -408,7 +408,6 @@ StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
             note_scheduler_clear (scheduler.get(), static_cast<std::uint32_t> (index), 0.0);
         }
     exchange (std::move (next));
-    note_scheduler_give_ramps (scheduler.get()); // for a track whose patch is another
     return changed;
 }
 
@@ -447,7 +446,6 @@ juce::String StudioPlayer::reloadPatch (const juce::String& name)
     next->slots[static_cast<std::size_t> (index)] = track;
     wrongBinding = bind (*next, bindings);
     exchange (std::move (next));
-    note_scheduler_give_ramps (scheduler.get()); // after the set, so that the new patch is there to take them
     return {};
 }
 
@@ -695,7 +693,10 @@ void StudioPlayer::applyMoves() noexcept
         const auto& move = moves[static_cast<std::size_t> (at)];
         // A track or a control that came with a set of tracks the next block plays is none yet.
         if (const auto* track = move.track < playing->slots.size() ? playing->slots[move.track].get() : nullptr; track != nullptr && move.control < track->controls.size())
+        {
             playing->slots[move.track]->processor.setControlAt (track->controls[move.control], move.value, 0);
+            note_scheduler_take_over (scheduler.get(), static_cast<std::uint32_t> (move.track), static_cast<std::uint32_t> (move.control), note_scheduler::allFrames);
+        }
     });
 }
 
@@ -831,6 +832,8 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
         if (track != nullptr)
             track->midi.clear();
     applyMoves();
+    if (isNewSet)
+        note_scheduler_repeat_ramps (scheduler.get()); // for a track whose patch has been made anew
     std::size_t count = 0;
     const auto* events = note_scheduler_render (scheduler.get(), levels.data(), static_cast<std::uint32_t> (frames), &count);
     for (std::size_t index = 0; index < count; ++index)
@@ -912,7 +915,10 @@ void StudioPlayer::carryOut (const BindingAction& action) noexcept
     {
         case Kind::control:
             if (track != nullptr)
+            {
                 track->processor.setControlAt (track->controls[action.number], action.value, frame);
+                note_scheduler_take_over (scheduler.get(), action.track, action.number, action.frame);
+            }
             break;
         case Kind::noteStart:
             if (track != nullptr)
@@ -941,10 +947,7 @@ void StudioPlayer::mix (std::size_t index, juce::AudioBuffer<float>& output, int
     juce::AudioBuffer<float> audio (track.audio.getArrayOfWritePointers(), track.audio.getNumChannels(), frames);
     audio.clear();
     if (track.isReady)
-    {
         track.processor.processBlock (audio, track.midi);
-        track.hasPlayed = true;
-    }
     track.gain.setTargetValue (track.level);
     bool isMuted = track.isMuted;
     std::size_t next = 0;

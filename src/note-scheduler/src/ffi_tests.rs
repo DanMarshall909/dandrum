@@ -133,10 +133,31 @@ fn c_changes_the_sample_rate() {
 }
 
 #[test]
-fn c_asks_for_ramps_once_more() {
+fn c_sees_to_ramps() {
     let handle = note_scheduler_create(48_000.0);
+    let ramp = CEvent {
+        kind: CHANGE,
+        track: 0,
+        beat: 0.0,
+        length: 4.0,
+        number: 5,
+        value: 1.0,
+    };
+    let mut levels = [0.0; 64];
+    let mut given = |handle| {
+        let mut count = 0;
+        unsafe { note_scheduler_render(handle, levels.as_mut_ptr(), 64, &mut count) };
+        count
+    };
     unsafe {
-        assert!(note_scheduler_give_ramps(handle));
+        assert_eq!(note_scheduler_schedule(handle, &ramp, 1), 1);
+        note_scheduler_play(handle);
+        assert_eq!(given(handle), 1);
+        note_scheduler_repeat_ramps(handle);
+        assert_eq!((given(handle), given(handle)), (1, 0), "once more");
+        note_scheduler_take_over(handle, 0, 5, u32::MAX);
+        note_scheduler_repeat_ramps(handle);
+        assert_eq!(given(handle), 0, "it is no longer the scheduler's");
         note_scheduler_destroy(handle);
     }
 }

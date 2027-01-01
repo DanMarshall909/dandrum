@@ -53,6 +53,8 @@ struct Ramp {
     track: u32,
     control: u32,
     value: f32,
+    /// The frame it began on, as `Player::rendered` counts.
+    start: u64,
     end: f64,
 }
 
@@ -79,8 +81,9 @@ pub struct Player {
     are_ramps_due: bool,
     /// Whether the tracks have been made anew and hold no note.
     are_notes_due: bool,
-    /// Frames rendered since it was made.
+    /// Frames rendered since it was made, and those before the last block.
     rendered: u64,
+    block_start: u64,
     changes: WaitingList<Change>,
     notes: WaitingList<Note>,
     ramps: Vec<Ramp>,
@@ -105,6 +108,7 @@ impl Player {
             are_ramps_due: false,
             are_notes_due: false,
             rendered: 0,
+            block_start: 0,
             changes: WaitingList::with_capacity(CAPACITY),
             notes: WaitingList::with_capacity(CAPACITY),
             ramps: Vec::with_capacity(CAPACITY),
@@ -144,6 +148,7 @@ impl Player {
             State::Fading => self.fade_through(levels.len()),
         }
         self.level.fill(levels);
+        self.block_start = self.rendered;
         self.rendered += levels.len() as u64;
         self.shared
             .publish(self.transport.position(), self.state == State::Playing);
@@ -183,6 +188,21 @@ impl Player {
         }
     }
 
+    /// Gives what is left of every ramp once more with the next block, for a track that has been
+    /// made anew and has its controls where they were.
+    pub fn repeat_ramps(&mut self) {
+        self.are_ramps_due = true;
+    }
+
+    /// Forgets the ramp of a control that something else has moved on a frame of the last block,
+    /// such as a hand, and that is its own from then on. A ramp that began after it goes on.
+    pub fn take_over(&mut self, track: u32, control: u32, frame: u32) {
+        let moved = self.block_start + u64::from(frame);
+        self.end_ramps(|ramp| {
+            (ramp.track, ramp.control) == (track, control) && ramp.start <= moved
+        });
+    }
+
     fn give_notes(&mut self) {
         for note in &self.sounding {
             self.outputs.push(Output {
@@ -218,7 +238,6 @@ impl Player {
                 self.transport.set_tempo(tempo);
                 self.are_ramps_due = true;
             }
-            Command::Ramps => self.are_ramps_due = true,
             Command::Schedule(event) => self.take_event(event),
         }
     }
@@ -377,6 +396,7 @@ impl Player {
                 track,
                 control: what.control,
                 value: what.value,
+                start: self.rendered + frame,
                 end,
             });
         } else {
