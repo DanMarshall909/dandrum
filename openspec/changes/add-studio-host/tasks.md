@@ -37,10 +37,11 @@ Begin only when `add-note-scheduler` is complete.
 ## 6. Save and restore
 
 - [ ] 6.1 [standard] Save, versions and restore through the `git` program, from the host and as calls. Done when the scenarios of "Saving and restoring use git" pass in a temporary studio, and a test shows no remote is ever touched.
+- [ ] 6.2 [standard] `dandrum-studio changes`, saves with no message, and notes on a version. Done when the scenarios of "A save says what changed" pass; the snapshot count in the first is asserted once section 7 is built.
 
 ## 7. The timeline
 
-- [ ] 7.1 [frontier] After the owner has settled how often the timeline records: snapshots on its own ref, on open, after each applied change and around the host's own changes, kept for good. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
+- [ ] 7.1 [frontier] Snapshots on its own ref, on open, after each applied change and around the host's own changes, kept for good. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
 
 ## 8. Set-up
 

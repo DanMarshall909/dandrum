@@ -144,6 +144,17 @@ so release tails and echoes do not come back at full level. Keys played during t
   the host never touches the branch, the staging area or a merge the agent has in progress. The cost: `git push`
   does not send it unless told to, so the scaffold sets the studio's repository up to push it. The alternative, ordinary commits on the branch, collides with the agent's own
   git use in ways that cannot be undone once history is "kept for good".
+- **A save is the squash** (owner: "go with commits that get squashed. an agent could actually give some good
+  insight into what changed"). The timeline records a commit after every applied change. A save puts everything
+  since the last save on the branch as one commit, so the branch reads as a short list of meaningful versions.
+  *My reading, for the owner to confirm:* the timeline's own commits are kept after a save, since the owner also
+  said "keep the commit history. it's the ultimate undo"; keeping them can be undone later and dropping them
+  cannot.
+- **The agent writes the message.** `dandrum-studio changes` lists what has changed since the last save: the files,
+  their differences and the timeline's snapshots with their times. The guide tells the agent to read it and save
+  with a message that says what changed in the music ("bass follows the new chords; hats swing harder"), not which
+  files. A save asked for with no message, from a page or a pad, gets a plain list of the changed files, which an
+  agent can reword later as a note on that version without rewriting it.
 - Host commits use a fixed identity, run no hooks and are never signed, on a background worker, one at a time.
 
 ### The rest
@@ -172,8 +183,6 @@ so release tails and echoes do not come back at full level. Keys played during t
 
 For the owner; none blocks sections 1 to 5.
 
-1. How often the timeline records: every applied change, or changes gathered over a short time (owner raised
-   staging in place of a commit each time; staging alone keeps only the latest state, so it cannot be the
-   timeline by itself).
+1. Whether the timeline's own commits are kept after a save (proposed: kept) or dropped.
 2. The first set of binding parts, and the hook and call names.
 3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.

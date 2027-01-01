@@ -209,6 +209,25 @@ A studio SHALL be a git repository. Saving SHALL record every change in the fold
 - **WHEN** the studio is saved on a computer without git
 - **THEN** a message says that git is needed to save, and the studio plays on
 
+### Requirement: A save says what changed
+The host SHALL list what has changed since the last save: each changed file, its differences, and the snapshots recorded since, with their times. A save SHALL hold all of those changes as one version. A save given no message SHALL be recorded with a list of the changed files. A note SHALL be addable to a saved version afterwards without changing that version.
+
+#### Scenario: An agent describes the changes
+- **WHEN** a patch and the script have each been changed twice since the last save and the changes are listed
+- **THEN** the list names both files with their differences and four snapshots
+
+#### Scenario: Many changes, one version
+- **WHEN** five changes are applied and the studio is saved with a message
+- **THEN** the saved versions gain exactly one, holding all five changes and that message
+
+#### Scenario: Saved from a pad
+- **WHEN** the studio is saved with no message after a patch changed
+- **THEN** the version's message names that patch file
+
+#### Scenario: A note added later
+- **WHEN** a note is added to an earlier saved version
+- **THEN** the version lists with the note, and every version's identity is as it was
+
 ### Requirement: A timeline of every applied change
 The host SHALL record a snapshot of the folder when a studio opens, after each change it applies, and before and after each change it makes itself. Every snapshot SHALL be kept for good and SHALL be brought back like a version. Recording SHALL NOT change the studio's branch, its staging area or an unfinished merge, SHALL run no hooks and SHALL need no git identity. Saved versions SHALL be listed apart from the timeline.
 
