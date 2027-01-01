@@ -26,7 +26,14 @@ what the page plays.
   call with how many notes were taken, so a page can tell.
 - **A late note plays at once and is counted.** Dropping it would leave holes that are hard to hear the cause of;
   `getTransport` reports the count so a page, a test or an agent can see its look-ahead is too short.
-- **Stop ends every sounding note and empties the list.** Play starts from beat 0. There is no pause or seek yet.
+- **Stop fades out over half a second** (owner, 2027-01-01). The list is emptied at once, so nothing new starts.
+  The app's output falls to silence over 500 ms with the notes still held, then every sounding note is ended and
+  full level returns. The fade is the app host's, applied after the patch renders; the scheduler only says when the
+  fade is over. Play during a fade ends the notes and starts at full level at once. Play starts from beat 0. There
+  is no pause or seek yet.
+- **Devices are the host's to report.** An app's screen reads the audio output and input (name, sample rate, block
+  size, channels, input level) and the MIDI inputs, and is told of each MIDI message received, through built-in
+  calls. A page only reads them; choosing a device stays in the host.
 - **`transportChanged` is sent on play, stop and tempo change, and about 30 times a second while playing**, through
   the existing `ScreenEventPump`. A page schedules from this position, so it must not try to keep its own clock.
 - **The helper** (`keepAhead` in the generated client) calls back for each window of beats not yet filled, a bar
@@ -47,9 +54,10 @@ what the page plays.
 
 ## Open Questions
 
-For the owner:
+Answered by the owner on 2027-01-01: the names stand; Stop fades out over half a second; the starter app is a
+diagnostics window that shows audio and MIDI in and out and can play a test sound.
 
-1. The names: `note-scheduler`, `schedule`, `clearScheduled`, `keepAhead`.
-2. Whether Stop should let sounding notes ring out to their lengths instead of ending them at once.
-3. Whether the worked example belongs on the starter app's page, or in a second reference product so the starter
-   stays minimal.
+Still open:
+
+1. Whether the diagnostics window should also choose devices, or only show them. Proposed: only show.
+2. The app sends no MIDI today, so "MIDI out" is shown as "none" until a product can send notes.

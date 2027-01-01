@@ -2,13 +2,14 @@
 
 - [ ] 1.1 [frontier] The transport and the sorted list in Rust, tests first. Done when the scenarios of "A transport in beats" and "Scheduled notes start on their frame" pass with exact frames at every block size named.
 - [ ] 1.2 [frontier] Handing notes over from another thread, late notes and a full list. Done when the scenarios of "Late and refused notes are reported" pass and a test shows that playing neither allocates nor locks.
-- [ ] 1.3 [standard] The scheduler in the app host's audio callback, before the patch renders. Done when a C++ test plays a scheduled note through the starter patch and checks its first sample's frame.
+- [ ] 1.3 [standard] The scheduler in the app host's audio callback, before the patch renders, and the half-second fade after it. Done when a C++ test plays a scheduled note through the starter patch and checks its first sample's frame, and the Stop scenarios pass with measured levels.
 
 ## 2. The screen
 
 - [ ] 2.1 [standard] The built-in calls and the event, declared and generated. Done when the scenarios of "Screen calls for the transport" pass in the starter app's real web view, and `./scaffold check` passes for every product.
 - [ ] 2.2 [standard] The look-ahead helper in the generated client. Done when its scenarios pass, including a page stalled for half a bar.
-- [ ] 2.3 [standard] The step row on the starter app's page, in the template and the reference product together. Done when "The starter app plays a bar in time" passes and the silent preview shows the row.
+- [ ] 2.3 [standard] The device calls and events for an app's screen. Done when the scenarios of "An app's screen can see its devices" pass on a test device, including no device.
+- [ ] 2.4 [standard] The diagnostics page, in the template and the reference product together. Done when "The starter app is a diagnostics window" passes and the silent preview shows the same.
 
 ## 3. The dev page
 

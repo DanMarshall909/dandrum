@@ -6,7 +6,7 @@ and the scheduler starts each on its exact frame.
 ## ADDED Requirements
 
 ### Requirement: A transport in beats
-An app SHALL have a transport with a tempo of 20 to 300 beats per minute, Play, Stop and a position in beats. Play SHALL start from beat 0. The position SHALL advance by the frames rendered and the tempo, whatever the block size. Stop SHALL end every sounding note and empty the list of scheduled notes.
+An app SHALL have a transport with a tempo of 20 to 300 beats per minute, Play, Stop and a position in beats. Play SHALL start from beat 0. The position SHALL advance by the frames rendered and the tempo, whatever the block size. Stop SHALL empty the list of scheduled notes, fade what sounds to silence over half a second, then end every sounding note and return to full level.
 
 #### Scenario: The position follows the frames
 - **WHEN** Play is pressed at 120 beats per minute and 48,000 frames are rendered at 48 kHz
@@ -18,7 +18,11 @@ An app SHALL have a transport with a tempo of 20 to 300 beats per minute, Play, 
 
 #### Scenario: Stop
 - **WHEN** Stop is pressed while a scheduled note sounds and others wait
-- **THEN** the note ends in that block, the waiting notes never play, and the position is 0
+- **THEN** the waiting notes never play, the output falls evenly to silence over 24,000 frames at 48 kHz, the note then ends, and the position is 0
+
+#### Scenario: Play during the fade
+- **WHEN** Play is pressed 100 ms after Stop
+- **THEN** the sounding notes end, and a note scheduled for beat 0 starts at once at full level
 
 ### Requirement: Scheduled notes start on their frame
 A note scheduled with a beat, a note number, a velocity and a length in beats SHALL start on the frame its beat falls on and end after its length, whatever the block size and whenever it was scheduled before that beat. Notes SHALL play in order of their beats however they were handed over.

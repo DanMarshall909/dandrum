@@ -23,7 +23,10 @@ in time through a small, fixed Rust scheduler, and that the page can be changed 
   in this bar" and not timers.
 - `./demo <app> -- --dev` shows the page from its Vite dev server in the real app, with real audio. A saved change
   to the page is heard without a build.
-- The starter app's page gains a one-bar step row written with that helper, as the worked example an agent copies.
+- The starter app becomes a **diagnostics window**: the audio output and input, the MIDI inputs and what they last
+  sent, the transport, and a test sound. The test sound is a short phrase played through the scheduler with that
+  helper, so it is also the worked example an agent copies.
+- Stop fades what is sounding to silence over half a second.
 
 ## Capabilities
 
@@ -34,7 +37,8 @@ in time through a small, fixed Rust scheduler, and that the page can be changed 
 
 ### Modified Capabilities
 
-- `product-scaffold`: an app can show its page from a dev server; the starter app's page plays a bar in time.
+- `product-scaffold`: an app can show its page from a dev server; an app's screen can see its devices; the starter
+  app's page shows diagnostics and plays a test sound in time.
 
 ## Impact
 
