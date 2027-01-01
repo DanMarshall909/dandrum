@@ -38,6 +38,19 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
   *Proposed:* that context is a web view that is never shown, so script and pages share one runtime, one bundler
   and hot reload. A hidden web view may have its timers slowed; task 1.1 measures this first, and the fallback is
   a Node process beside the host speaking the same messages. Either way a studio's files do not change.
+- **The page is a dumb terminal** (owner: "the UI should really only be presentation of the rust / c++ state.
+  manipulating controls in the ui cannot be considered to be 100% realtime, but a midi controller sweeping a filter
+  could"). Three tiers of timing follow:
+  1. *Realtime, in Rust and C++ only:* keys, pads and bound controllers. They never pass through the script or a
+     page.
+  2. *In time through look-ahead:* what the script schedules.
+  3. *Best effort:* anything a page sends. It is applied when it arrives and is never promised on a frame.
+
+  The state a page shows is held by the host. The script publishes into the host, and a page only reads from it;
+  a page draws a control from the host's value, not from its own last gesture.
+- **Controller bindings.** `studio.yaml` binds a MIDI control message (input, channel, controller number) to a
+  named control of a track, over a range. The host applies it in the block it arrives in, at its own frame, with
+  the patch's usual smoothing. The script and the pages are told the new value afterwards.
 - **Hooks.** The script calls `studio({...})` once with the hooks it wants. *Proposed* set: `span(from, to)`
   returns the events of that span of beats; `midi(message)`; `message(name, value)` from a page; `start()` and
   `stop()`. The host calls `span` so that a set number of beats ahead of the playhead is always filled; a script

@@ -16,6 +16,7 @@
 - [ ] 3.3 [standard] Windows from `studio.yaml`, the device calls, and the loopback-only server. Done when the scenarios of "Windows are views", "Devices are the host's" and "A studio reaches only its own API" pass, the refusals by fault injection.
 - [ ] 3.5 [frontier] `dandrum-studio render`: the studio played with no device, with sound, figures and events written. Done when the scenarios of "A studio is rendered without a sound card" pass, with two renders compared sample for sample.
 - [ ] 3.6 [standard] The log, the check for what is missing, and versions in `studio.yaml` and the API. Done when the scenarios of "The host keeps a log in the studio", "The host says what is missing" and "A studio from a later host" pass.
+- [ ] 3.7 [frontier] Controller bindings in `studio.yaml`, applied on the audio path. Done when the scenarios of "Bound controllers are realtime" pass with the script stalled and no window open, and "A page shows the host's value" passes.
 - [ ] 3.4 [standard] `./demo studio -- <folder>`, with `scripts/demos.json`, the launcher tests and the README. Done when the three demo-launcher checks pass.
 
 ## 4. The script

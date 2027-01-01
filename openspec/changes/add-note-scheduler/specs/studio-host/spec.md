@@ -44,11 +44,15 @@ A saved change to a patch, the script or a page SHALL take effect without a rest
 - **THEN** every window shows the file and the error, and the studio plays on as before the save
 
 ### Requirement: Windows are views
-Each window SHALL show one page. A page SHALL see the state the script publishes and the transport, and SHALL send the script named messages. Closing, reopening or reloading a window SHALL NOT stop or change what plays. Every open window SHALL see the same state.
+Each window SHALL show one page. A page SHALL show only state held by the host, and SHALL send named requests that are applied when they arrive, with no promised timing. A page SHALL hold no state the music depends on. Closing, reopening or reloading a window SHALL NOT stop or change what plays. Every open window SHALL see the same state.
 
 #### Scenario: Closing a window
 - **WHEN** a window is closed while the studio plays
 - **THEN** the music goes on, and the window shows the current state when it is opened again
+
+#### Scenario: A page shows the host's value
+- **WHEN** a page asks for a control to be set and a controller then moves the same control
+- **THEN** the page shows the controller's value
 
 #### Scenario: Two windows
 - **WHEN** a message sent from one window changes the script's state
@@ -176,3 +180,18 @@ The host SHALL check that what a studio needs is present (git, Node at a version
 #### Scenario: Node is missing
 - **WHEN** the check runs on a computer without Node
 - **THEN** it lists Node as missing with the command that installs it, lists what was found, and changes nothing
+
+### Requirement: Bound controllers are realtime
+`studio.yaml` SHALL bind a MIDI control message from an input to a named control of a track, over a range. The host SHALL apply a bound message in the block it arrives in, at its frame, without the script or a page taking part, and SHALL then tell the script and the pages the value. A binding that names a control its track does not have SHALL be refused when the studio opens, naming both.
+
+#### Scenario: A filter sweep from a knob
+- **WHEN** a bound knob is turned while the script is busy and every window is closed
+- **THEN** the control follows each message in the block it arrived in
+
+#### Scenario: The value is shown
+- **WHEN** a bound knob is turned while a window is open
+- **THEN** the page shows the new value, and the sound did not wait for the page
+
+#### Scenario: A binding to a missing control
+- **WHEN** `studio.yaml` binds a knob to a control its track's patch does not have
+- **THEN** the studio does not open, and the message names the control, the track and the controls it has
