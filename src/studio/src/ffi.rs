@@ -11,7 +11,9 @@ use std::ptr;
 use crate::Description;
 use crate::binding::Binding;
 use crate::binding_runner::{Action, Block, Midi, Place, Runner, Standing, runner};
+use crate::command;
 use crate::process::Process;
+use crate::recorder::Recorder;
 
 /// A text that is the caller's to give back to `studio_text_free`.
 #[repr(C)]
@@ -109,6 +111,67 @@ pub unsafe extern "C" fn studio_process_send(process: *const Process, line: *con
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn studio_process_end(process: *mut Process) {
     drop(unsafe { Box::from_raw(process) });
+}
+
+/// Records the studio in `folder`, a path ending in 0, as it is now, and what changes from
+/// then on. Never null: without git it says so in its notices.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_recorder_start(folder: *const c_char) -> *mut Recorder {
+    let folder = unsafe { CStr::from_ptr(folder) }.to_string_lossy();
+    Box::into_raw(Box::new(Recorder::start(Path::new(&*folder))))
+}
+
+/// Records what has changed, without waiting.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_recorder_record(recorder: *const Recorder) {
+    unsafe { (*recorder).record() };
+}
+
+/// Makes a version with a message, which may be empty, without waiting.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_recorder_save(recorder: *const Recorder, message: *const c_char) {
+    unsafe { (*recorder).save(&CStr::from_ptr(message).to_string_lossy()) };
+}
+
+/// What there is to tell since the last call, as a list in JSON. Null if there is nothing.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_recorder_notices(recorder: *const Recorder) -> *mut c_char {
+    let notices = unsafe { (*recorder).take_notices() };
+    if notices.is_empty() {
+        return ptr::null_mut();
+    }
+    give_text(Ok(serde_json::json!(notices).to_string())).text
+}
+
+/// Waits until all that was asked for is recorded, and ends.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_recorder_end(recorder: *mut Recorder) {
+    drop(unsafe { Box::from_raw(recorder) });
+}
+
+/// Does what was asked for in a terminal: what to print, or why it was not done. The text is
+/// null if the words are none of the commands that `studio_command_usage` lists.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_command(words: *const *const c_char, count: usize) -> StudioText {
+    let words = unsafe { slice(words, count) };
+    let words: Vec<_> = words
+        .iter()
+        .map(|word| unsafe { CStr::from_ptr(*word) }.to_string_lossy())
+        .collect();
+    let words: Vec<&str> = words.iter().map(|word| &**word).collect();
+    command::run(&words).map_or(
+        StudioText {
+            is_error: true,
+            text: ptr::null_mut(),
+        },
+        give_text,
+    )
+}
+
+/// The commands, a line for each.
+#[unsafe(no_mangle)]
+pub extern "C" fn studio_command_usage() -> StudioText {
+    give_text(Ok(command::USAGE.to_owned()))
 }
 
 /// Bindings that play. The halves are reached apart and never through a reference to the

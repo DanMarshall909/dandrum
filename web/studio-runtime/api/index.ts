@@ -160,6 +160,8 @@ export const sendMidi = (output: string, bytes: readonly number[]): void => ask(
 export const openSong = (name: string): void => ask('openSong', name);
 /** Makes a song with no data yet and opens it. */
 export const newSong = (name: string): void => ask('newSong', name);
+/** Makes a version of the whole studio to come back to. Without a message, the version lists the files that changed. */
+export const save = (message = ''): void => ask('save', message);
 /** Moves a control of a track's patch at once. Give a `Change` from the span hook to move it in time. */
 export const setControl = (track: string, control: string, value: number): void => ask('setControl', track, control, value);
 /** Opens a window of `studio.yaml` by its page's name, or brings it to the front. */

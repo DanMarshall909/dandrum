@@ -11,7 +11,8 @@
 // The host also writes { host } with what it holds and { problem } with a mistake or null, for every page to show.
 // After a save it writes { changed: { files, script } }, and reads for each file that is the script's, a page's or data
 //   { applied: { file, kind, mistake } }  with `mistake` if it is not applied and what was there goes on
-// where `kind` is one of `script`, `page`, `data` and, for data that the script wrote itself, `own`.
+// where `kind` is one of `script`, `page`, `data` and, for data that the script wrote itself, `own`. Then comes once
+//   { settled: files }          those of the save that were not refused here
 // It ends when its input does. In a render no pages are served, and the script's random numbers are the same each time.
 import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -83,17 +84,21 @@ async function replaceScript(file) {
 async function applyChanged({ files, script: file }) {
   const isOfScript = name => name === file || bundled.files.includes(name);
   // While the script has a mistake, what it is made of is not known.
-  const hasScriptChanged = files.some(name => isOfScript(name) || (running === noScript || wasRefused) && isScriptFile(name) && !name.startsWith('pages/'));
-  if (hasScriptChanged) await replaceScript(file);
+  const ofScript = files.filter(name => isOfScript(name) || (running === noScript || wasRefused) && isScriptFile(name) && !name.startsWith('pages/'));
+  if (ofScript.length > 0) await replaceScript(file);
+  const refused = new Set(wasRefused ? ofScript : []);
   for (const name of files.filter(isDataFile)) {
     const { result, error } = await running.call(`data ${(dataChanges += 1)}`, 'data', [name]);
     if (running !== noScript) write({ applied: { file: name, kind: result?.isOwn ? 'own' : 'data', mistake: error?.message } });
+    if (error && running !== noScript) refused.add(name);
   }
   for (const name of files) {
     if (!name.startsWith('pages/') || !isPageFile(name) || !existsSync(join(folder, name))) continue;
     const mistake = await (await serving).mistakeIn(name);
     write({ applied: { file: name, kind: 'page', mistake } });
+    if (mistake) refused.add(name);
   }
+  write({ settled: files.filter(name => !refused.has(name)) });
 }
 
 await writeEditorSettings(folder).catch(error => say({ log: `The editor's settings could not be written: ${error.message}` }));

@@ -90,7 +90,8 @@ juce::var noDevices (const juce::StringArray& midiOutputs)
 
 StudioSession::StudioSession (const StudioDescription& description, StudioRuntime runtimeToUse, Log logToUse)
     : juce::Thread ("Studio look-ahead"), tracks (description), runtime (std::move (runtimeToUse)), folder (description.folder),
-      log (std::move (logToUse)), studio (description), songs (description.folder, runtime.isRender), process (nullptr, &studio_process_end)
+      log (std::move (logToUse)), studio (description), songs (description.folder, runtime.isRender),
+      recorder (nullptr, &studio_recorder_end), process (nullptr, &studio_process_end)
 {
 }
 
@@ -127,6 +128,7 @@ juce::String StudioSession::start()
     }
     if (! runtime.isRender)
     {
+        recorder.reset (studio_recorder_start (folder.getFullPathName().toRawUTF8()));
         startThread();
         midiSender.startThread (Priority::high);
     }
@@ -381,6 +383,20 @@ void StudioSession::followScripts()
             tell (problem);
 }
 
+void StudioSession::followRecorder()
+{
+    auto* const text = studio_recorder_notices (recorder.get());
+    if (text == nullptr)
+        return;
+    const auto notices = juce::JSON::parse (juce::String::fromUTF8 (text));
+    studio_text_free (text);
+    for (const auto& notice : *notices.getArray())
+        if (notice["isShown"])
+            tell (notice["text"]);
+        else
+            log (notice["text"]);
+}
+
 void StudioSession::devicesChanged()
 {
     const Lock lock (mutex);
@@ -579,6 +595,12 @@ void StudioSession::hearMessage (const juce::var& message)
                 look.begin (playhead());
         }
     }
+    else if (message.hasProperty ("settled"))
+    {
+        const auto& files = *message["settled"].getArray();
+        if (recorder != nullptr && std::any_of (files.begin(), files.end(), [this] (const auto& file) { return mistakes.count (file) == 0; }))
+            studio_recorder_record (recorder.get());
+    }
     else if (message.hasProperty ("ready"))
     {
         pagesAddress = message["ready"]["pages"];
@@ -608,6 +630,11 @@ void StudioSession::carryOut (const juce::String& name, const juce::var& argumen
             send ({ arguments[0], *midi, juce::Time::getMillisecondCounterHiRes() });
         else
             tell ("sendMidi was given " + juce::JSON::toString (arguments[1], true) + ", which is not the bytes of one MIDI message.");
+    }
+    else if (name == "save")
+    {
+        if (recorder != nullptr)
+            studio_recorder_save (recorder.get(), arguments[0].toString().toRawUTF8());
     }
     else if (name == "openSong")
         openSong (arguments[0]);
@@ -645,6 +672,7 @@ void StudioSession::run()
             const Lock lock (mutex);
             followBindings();
             followScripts();
+            followRecorder();
             lookAhead();
             if (looks % looksPerShow == 0)
                 showState();

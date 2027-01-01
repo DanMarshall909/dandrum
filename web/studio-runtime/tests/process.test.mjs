@@ -268,6 +268,20 @@ test('data saved by something else is given to the script, and its own is not', 
   assert.deepEqual((await call('request', 'told')).result, [['steps', [4, 5]], ['steps', [3]], ['data/settings', { swing: 0.5 }], ['steps', null]]);
 });
 
+test('once all of a save is judged, the files that were not refused are named', async t => {
+  const { saved, studio, next } = await open(t, `import { one } from './one.ts';\n${withData}\nconsole.log(one);`, { files: { 'script/one.ts': 'export const one = 1;' } });
+  const save = async files => {
+    for (const [file, text] of Object.entries(files)) await studio.save(file, text);
+    saved(...Object.keys(files));
+    return (await next(message => message.settled)).settled;
+  };
+  assert.deepEqual(await save({ 'script/one.ts': 'export const one = 2;', 'notes.txt': 'mine' }), ['script/one.ts', 'notes.txt']);
+  assert.deepEqual(await save({ 'script/one.ts': 'export const one = ;', 'notes.txt': 'ours' }), ['notes.txt'], 'a part of the script with a mistake');
+  assert.deepEqual(await save({ 'notes.txt': 'theirs' }), ['notes.txt'], 'whatever was refused before');
+  assert.deepEqual(await save({ 'script/one.ts': 'export const one = 3;' }), ['script/one.ts']);
+  assert.deepEqual(await save({ 'songs/first/steps.yaml': 'a: [1, 2' }), []);
+});
+
 test('data outside the studio is refused and not touched', async t => {
   const { call, studio } = await open(t, withData);
   const outside = `${studio.folder}-outside`;

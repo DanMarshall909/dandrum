@@ -1,0 +1,763 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::git::Git;
+use crate::history::{History, Part, Snapshot, TIMELINE};
+use crate::test_folder::TestFolder;
+
+const PATCH: &str = "patches/bass.yaml";
+const SCRIPT: &str = "script/main.ts";
+
+/// git as the person uses it.
+fn git(folder: &Path, words: &[&str]) -> String {
+    let done = Command::new("git")
+        .args(["-c", "user.name=Me", "-c", "user.email=me@example.com"])
+        .args(["-c", "protocol.file.allow=always"])
+        .args(words)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success() || words[0] == "merge",
+        "{words:?}: {done:?}"
+    );
+    String::from_utf8(done.stdout).unwrap().trim().to_owned()
+}
+
+/// A studio that is a repository with one commit on its branch.
+fn repository() -> (TestFolder, History) {
+    let studio = TestFolder::new();
+    studio.save(".gitignore", "log/\nrender/\n");
+    git(studio.path(), &["init", "--quiet", "--initial-branch=main"]);
+    git(studio.path(), &["add", "--all"]);
+    git(studio.path(), &["commit", "--quiet", "--message=Mine"]);
+    let history = History::open(studio.path()).unwrap();
+    (studio, history)
+}
+
+/// Every file there is but git's own, with what it holds.
+fn files(folder: &Path) -> Vec<(PathBuf, String)> {
+    fn add(folder: &Path, top: &Path, all: &mut Vec<(PathBuf, String)>) {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.ends_with(".git") {
+                continue;
+            }
+            if path.is_dir() {
+                add(&path, top, all);
+            } else {
+                let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+                all.push((path.strip_prefix(top).unwrap().to_owned(), text));
+            }
+        }
+    }
+    let mut all = Vec::new();
+    add(folder, folder, &mut all);
+    all.sort();
+    all
+}
+
+fn ids(history: &History) -> Vec<String> {
+    let mut ids: Vec<_> = history
+        .snapshots()
+        .unwrap()
+        .into_iter()
+        .map(|one| one.id)
+        .collect();
+    ids.reverse();
+    ids
+}
+
+#[test]
+fn going_back_in_time_keeps_every_snapshot() {
+    let (studio, history) = repository();
+    history.begin().unwrap();
+    let mut made = ids(&history);
+    let mut states = Vec::new();
+    for change in 1..=5 {
+        studio.save(PATCH, &format!("change {change}"));
+        studio.save(&format!("songs/verse/{change}.yaml"), "[1]");
+        let snapshot = history.record().unwrap().unwrap();
+        assert_eq!(
+            snapshot.reason,
+            format!("Changed {PATCH}, songs/verse/{change}.yaml")
+        );
+        made.push(snapshot.id);
+        states.push(files(studio.path()));
+        assert_eq!(ids(&history), made, "nothing before it is changed");
+    }
+    let version = history.save("All five").unwrap();
+    assert_eq!(
+        version.snapshot, made[5],
+        "nothing had changed since the last"
+    );
+
+    let changed = history.restore(&made[2], Part::Everything).unwrap();
+    assert_eq!(files(studio.path()), states[1]);
+    assert_eq!(
+        changed,
+        [
+            PATCH,
+            "songs/verse/3.yaml",
+            "songs/verse/4.yaml",
+            "songs/verse/5.yaml"
+        ]
+    );
+    let after = ids(&history);
+    assert_eq!(after[..6], made, "all are still there, in their order");
+    assert_eq!(after.len(), 7);
+    assert_eq!(
+        history.snapshots().unwrap()[0].from.as_ref(),
+        Some(&made[2])
+    );
+    assert_eq!(history.versions().unwrap(), [version]);
+}
+
+#[test]
+fn what_is_as_it_was_is_not_recorded_again() {
+    let (studio, history) = repository();
+    assert_eq!(history.snapshots().unwrap(), []);
+    assert!(history.record().unwrap().is_some());
+    assert_eq!(history.record().unwrap(), None);
+    studio.save("log/today.txt", "hello");
+    studio.save("render/mix.wav", "noise");
+    assert_eq!(history.record().unwrap(), None, "left out");
+}
+
+#[test]
+fn a_state_before_a_mistake_can_be_brought_back() {
+    let (studio, history) = repository();
+    studio.save(SCRIPT, "works");
+    history.record().unwrap();
+    studio.save(SCRIPT, "wrong");
+    let before = ids(&history).pop().unwrap();
+    history.restore(&before, Part::Path(SCRIPT)).unwrap();
+    assert_eq!(
+        fs::read_to_string(studio.path().join(SCRIPT)).unwrap(),
+        "works"
+    );
+    let newest = &history.snapshots().unwrap()[1];
+    history.restore(&newest.id, Part::Everything).unwrap();
+    assert_eq!(
+        fs::read_to_string(studio.path().join(SCRIPT)).unwrap(),
+        "wrong",
+        "what was there was recorded before it was replaced"
+    );
+}
+
+#[test]
+fn the_persons_own_git_is_untouched() {
+    let (studio, history) = repository();
+    let folder = studio.path();
+    git(folder, &["checkout", "--quiet", "-b", "other"]);
+    studio.save(SCRIPT, "theirs");
+    git(folder, &["commit", "--quiet", "--all", "--message=Theirs"]);
+    git(folder, &["checkout", "--quiet", "main"]);
+    studio.save(SCRIPT, "ours");
+    git(folder, &["commit", "--quiet", "--all", "--message=Ours"]);
+    git(folder, &["merge", "other"]);
+    studio.save("staged.txt", "staged");
+    git(folder, &["add", "staged.txt"]);
+    let fail = "#!/bin/sh\nexit 1\n";
+    for hook in [
+        "pre-commit",
+        "reference-transaction",
+        "post-index-change",
+        "post-checkout",
+    ] {
+        let path = folder.join(".git/hooks").join(hook);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, fail).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    let state = || {
+        [
+            fs::read(folder.join(".git/index")).unwrap(),
+            fs::read(folder.join(".git/HEAD")).unwrap(),
+            fs::read(folder.join(".git/MERGE_HEAD")).unwrap(),
+            fs::read(folder.join(".git/config")).unwrap(),
+            fs::read(folder.join(".git/refs/heads/main")).unwrap(),
+        ]
+    };
+    let before = state();
+    history.begin().unwrap();
+    studio.save(PATCH, "changed");
+    history.record().unwrap().unwrap();
+    history.save("In the middle of a merge").unwrap();
+    let first = ids(&history)[0].clone();
+    history.restore(&first, Part::Path(PATCH)).unwrap();
+    assert!(before == state(), "the branch, the staging and the merge");
+}
+
+#[test]
+fn only_the_studios_own_rules_leave_files_out() {
+    let (studio, history) = repository();
+    studio.save(".git/info/exclude", "*.wav\n");
+    studio.save("kick.wav", "sound");
+    history.record().unwrap().unwrap();
+    let held = || git(studio.path(), &["ls-tree", "-r", "--name-only", TIMELINE]);
+    assert!(held().contains("kick.wav"));
+    studio.save(".gitignore", "*.wav\n");
+    history.record().unwrap().unwrap();
+    assert!(
+        !held().contains("kick.wav"),
+        "left out once its own rules say so"
+    );
+    assert!(studio.path().join("kick.wav").exists());
+}
+
+#[test]
+fn a_repository_within_the_studio_is_left_alone() {
+    let (studio, history) = repository();
+    studio.save("songs/shared/steps.yaml", "[1]");
+    git(
+        &studio.path().join("songs/shared"),
+        &["init", "--quiet", "--initial-branch=main"],
+    );
+    studio.save(PATCH, "changed");
+    assert!(history.record().unwrap().is_some());
+}
+
+#[test]
+fn files_come_go_and_change_their_kind() {
+    let (studio, history) = repository();
+    studio.save("odd name \"é\".yaml", "1");
+    studio.save("thing", "a file");
+    history.record().unwrap().unwrap();
+    let before = files(studio.path());
+    fs::remove_file(studio.path().join("odd name \"é\".yaml")).unwrap();
+    fs::remove_file(studio.path().join("thing")).unwrap();
+    studio.save("thing/inside", "now a folder");
+    history.record().unwrap().unwrap();
+    let first = ids(&history)[0].clone();
+    history.restore(&first, Part::Everything).unwrap();
+    assert_eq!(files(studio.path()), before);
+}
+
+#[test]
+fn a_save_is_one_version() {
+    let (studio, history) = repository();
+    history.begin().unwrap();
+    let branch = git(studio.path(), &["rev-parse", "main"]);
+    studio.save(PATCH, "warmer");
+    studio.save(SCRIPT, "swings");
+    let version = history
+        .save("Bass follows the new chords; hats swing harder\n\nMore.")
+        .unwrap();
+    assert!(
+        version.name.ends_with("-bass-follows-the-new-chords"),
+        "{}",
+        version.name
+    );
+    let today = git(
+        studio.path(),
+        &["log", "-1", "--format=%cd", "--date=short", &version.name],
+    );
+    assert!(version.name.starts_with(&today));
+    assert_eq!(
+        version.message,
+        "Bass follows the new chords; hats swing harder\n\nMore."
+    );
+    assert_eq!(history.versions().unwrap(), std::slice::from_ref(&version));
+    for (file, text) in [(PATCH, "warmer"), (SCRIPT, "swings")] {
+        let held = format!("{}:{file}", version.name);
+        assert_eq!(git(studio.path(), &["show", &held]), text);
+    }
+    assert_eq!(git(studio.path(), &["rev-parse", "main"]), branch);
+}
+
+#[test]
+fn versions_have_names_of_their_own() {
+    let (studio, history) = repository();
+    let mut saved = Vec::new();
+    for text in ["one", "two", "three"] {
+        studio.save(PATCH, text);
+        saved.push(history.save("Verse works").unwrap());
+    }
+    assert_eq!(saved[1].name, format!("{}-2", saved[0].name));
+    assert_eq!(saved[2].name, format!("{}-3", saved[0].name));
+    assert_eq!(history.versions().unwrap().len(), 3);
+    let wordless = history.save("♥").unwrap();
+    assert!(wordless.name.ends_with("-save"));
+    git(studio.path(), &["tag", "light"]);
+    assert_eq!(
+        history.versions().unwrap().len(),
+        4,
+        "a mark without a message is no version"
+    );
+}
+
+#[test]
+fn a_version_travels_with_what_led_to_it() {
+    let (studio, history) = repository();
+    history.begin().unwrap();
+    for change in ["one", "two"] {
+        studio.save(PATCH, change);
+        history.record().unwrap();
+    }
+    let version = history.save("Ready").unwrap();
+    let remote = TestFolder::new();
+    git(
+        remote.path(),
+        &["init", "--quiet", "--bare", "--initial-branch=main", "bare"],
+    );
+    let bare = remote.path().join("bare");
+    let (bare, tag) = (
+        bare.to_str().unwrap(),
+        format!("refs/tags/{}", version.name),
+    );
+    git(studio.path(), &["push", "--quiet", bare, "main", &tag]);
+    git(remote.path(), &["clone", "--quiet", bare, "clone"]);
+    let clone = remote.path().join("clone");
+    let cloned = History::open(&clone).unwrap();
+    assert_eq!(cloned.versions().unwrap(), std::slice::from_ref(&version));
+    let before = git(&clone, &["log", "--format=%s", &version.name]);
+    assert_eq!(
+        before,
+        format!("Changed {PATCH}\nChanged {PATCH}\nOpened\nMine")
+    );
+
+    let changes = cloned.changes().unwrap();
+    assert_eq!(
+        (changes.files, changes.snapshots),
+        (vec![PATCH.to_owned()], vec![])
+    );
+
+    // The branch is as it was before any of them, so the copy is not the newest version.
+    assert_eq!(
+        cloned.begin().unwrap().newer,
+        None,
+        "nor is it any older version"
+    );
+    cloned.restore(&version.name, Part::Everything).unwrap();
+    assert_eq!(fs::read_to_string(clone.join(PATCH)).unwrap(), "two");
+}
+
+#[test]
+fn an_older_version_says_that_there_is_a_newer() {
+    let (studio, history) = repository();
+    let first = history.save("First").unwrap();
+    studio.save(PATCH, "later");
+    let second = history.save("Second").unwrap();
+    assert_eq!(history.begin().unwrap().newer, None);
+    history.restore(&first.name, Part::Everything).unwrap();
+    let before = files(studio.path());
+    assert_eq!(history.begin().unwrap().newer, Some(second));
+    assert_eq!(files(studio.path()), before, "the files are left");
+    studio.save(PATCH, "my own way");
+    assert_eq!(
+        history.begin().unwrap().newer,
+        None,
+        "it is no older version now"
+    );
+}
+
+#[test]
+fn a_part_is_brought_back_and_the_rest_left() {
+    let (studio, history) = repository();
+    let save_all = |text: &str| {
+        for file in [
+            PATCH,
+            SCRIPT,
+            "songs/verse/steps.yaml",
+            "songs/chorus/steps.yaml",
+            "data/settings.yaml",
+            "data/open-song.txt",
+        ] {
+            studio.save(file, text);
+        }
+    };
+    let now = |file: &str| fs::read_to_string(studio.path().join(file)).unwrap();
+    save_all("old");
+    studio.save("songs/verse/gone.yaml", "old");
+    let old = history.save("Old").unwrap().name;
+    let all_new = || {
+        save_all("new");
+        let _ = fs::remove_file(studio.path().join("songs/verse/gone.yaml"));
+        studio.save("songs/verse/added.yaml", "new");
+    };
+
+    all_new();
+    history.restore(&old, Part::Path(PATCH)).unwrap();
+    assert_eq!((now(PATCH), now(SCRIPT)), ("old".into(), "new".into()));
+
+    all_new();
+    let changed = history.restore(&old, Part::Path("songs/verse/")).unwrap();
+    assert_eq!(
+        changed,
+        [
+            "songs/verse/added.yaml",
+            "songs/verse/gone.yaml",
+            "songs/verse/steps.yaml"
+        ]
+    );
+    assert!(!studio.path().join("songs/verse/added.yaml").exists());
+    for (file, text) in [
+        ("songs/verse/steps.yaml", "old"),
+        ("songs/verse/gone.yaml", "old"),
+        ("songs/chorus/steps.yaml", "new"),
+        (SCRIPT, "new"),
+        (PATCH, "new"),
+    ] {
+        assert_eq!(now(file), text, "{file}");
+    }
+
+    all_new();
+    history.restore(&old, Part::Instrument).unwrap();
+    for (file, text) in [
+        (PATCH, "old"),
+        (SCRIPT, "old"),
+        ("data/settings.yaml", "old"),
+        ("data/open-song.txt", "new"),
+        ("songs/verse/steps.yaml", "new"),
+        ("songs/verse/added.yaml", "new"),
+        ("songs/chorus/steps.yaml", "new"),
+    ] {
+        assert_eq!(now(file), text, "{file}");
+    }
+    assert!(!studio.path().join("songs/verse/gone.yaml").exists());
+
+    let before = files(studio.path());
+    for (from, part, reason) in [
+        (
+            "yesterday",
+            Part::Everything,
+            "no version or snapshot \"yesterday\"",
+        ),
+        ("--all", Part::Everything, "no version or snapshot"),
+        (
+            &*old,
+            Part::Path("patches/lead.yaml"),
+            "no \"patches/lead.yaml\" in",
+        ),
+    ] {
+        let refusal = history.restore(from, part).unwrap_err();
+        assert!(refusal.contains(reason), "{refusal}");
+    }
+    assert_eq!(files(studio.path()), before);
+}
+
+#[test]
+fn a_file_that_no_snapshot_holds_is_not_written_over() {
+    let (studio, history) = repository();
+    studio.save("take.wav", "first take");
+    let old = history.save("With a take").unwrap().name;
+    studio.save(".gitignore", "*.wav\n");
+    studio.save("take.wav", "the good one");
+    let refusal = history.restore(&old, Part::Everything).unwrap_err();
+    assert!(
+        refusal.contains("take.wav would be written over"),
+        "{refusal}"
+    );
+    let take = fs::read_to_string(studio.path().join("take.wav")).unwrap();
+    assert_eq!(take, "the good one");
+    assert!(history.record().is_ok());
+}
+
+#[test]
+fn the_sizes_of_what_is_new() {
+    let (studio, history) = repository();
+    history.begin().unwrap();
+    studio.save("take.wav", "12345");
+    history.record().unwrap();
+    assert_eq!(
+        history.sizes_of_newest().unwrap(),
+        [("take.wav".to_owned(), 5)]
+    );
+    fs::remove_file(studio.path().join("take.wav")).unwrap();
+    history.record().unwrap();
+    assert_eq!(history.sizes_of_newest().unwrap(), []);
+}
+
+#[test]
+fn what_is_missing_is_said() {
+    let studio = TestFolder::new();
+    let refusal = |opened: Result<Git, String>| opened.err().unwrap();
+    assert!(refusal(Git::open(studio.path())).contains("git init"));
+    let no_git = refusal(Git::open_with("no-such-git", studio.path()));
+    assert!(no_git.contains("needs git"), "{no_git}");
+    let no_program = refusal(Git::open_with(
+        studio.path().join(PATCH).to_str().unwrap(),
+        studio.path(),
+    ));
+    assert!(no_program.contains("cannot be started"), "{no_program}");
+}
+
+#[test]
+fn a_studio_within_another_repository_is_not_recorded_there() {
+    let (outer, _) = repository();
+    let inner = outer.path().join("songs");
+    fs::create_dir_all(&inner).unwrap();
+    assert!(History::open(&inner).err().unwrap().contains("of its own"));
+}
+
+#[test]
+fn two_that_record_at_once_both_do() {
+    let (studio, _) = repository();
+    std::thread::scope(|scope| {
+        for writer in 0..4 {
+            let studio = &studio;
+            scope.spawn(move || {
+                let history = History::of(Git::open(studio.path()).unwrap());
+                for change in 0..5 {
+                    studio.save(&format!("{writer}.txt"), &change.to_string());
+                    history.record().unwrap();
+                }
+            });
+        }
+    });
+    let held = git(studio.path(), &["ls-tree", "--name-only", TIMELINE]);
+    for writer in 0..4 {
+        assert!(held.contains(&format!("{writer}.txt")));
+    }
+}
+
+#[test]
+fn what_changed_since_the_last_version() {
+    let (studio, history) = repository();
+    studio.save(PATCH, "level: 1\n");
+    studio.save(SCRIPT, "one\n");
+    let version = history.save("Start").unwrap();
+    let none = history.changes().unwrap();
+    assert_eq!((none.files.len(), none.snapshots.len()), (0, 0));
+    for round in 2..=3 {
+        for file in [PATCH, SCRIPT] {
+            studio.save(file, &format!("level: {round}\n"));
+            history.record().unwrap();
+        }
+    }
+    let found = history.changes().unwrap();
+    assert_eq!(found.since, Some(version));
+    assert_eq!(found.files, [PATCH, SCRIPT]);
+    assert_eq!(found.snapshots.len(), 4);
+    for line in ["-level: 1", "+level: 3", "-one"] {
+        assert!(found.differences.contains(line), "{}", found.differences);
+    }
+    studio.save("new.txt", "not recorded yet");
+    assert_eq!(history.changes().unwrap().files, ["new.txt", PATCH, SCRIPT]);
+}
+
+#[test]
+fn what_changed_when_there_is_no_version() {
+    let (studio, history) = repository();
+    assert_eq!(history.changes().unwrap().files.len(), 0);
+    history.begin().unwrap();
+    studio.save(PATCH, "warmer");
+    history.record().unwrap();
+    let found = history.changes().unwrap();
+    assert_eq!(found.since, None);
+    assert_eq!(
+        (found.files, found.snapshots.len()),
+        (vec![PATCH.to_owned()], 1)
+    );
+}
+
+#[test]
+fn a_save_with_no_message_names_the_files() {
+    let (studio, history) = repository();
+    history.save("Start").unwrap();
+    studio.save(PATCH, "warmer");
+    history.record().unwrap();
+    let version = history.save(" \n").unwrap();
+    assert_eq!(version.message, format!("Changed {PATCH}"));
+    assert_eq!(
+        history.save("").unwrap().message,
+        "Saved with no changes",
+        "there is a version to go back to all the same"
+    );
+}
+
+#[test]
+fn a_note_leaves_the_version_as_it_is() {
+    let (studio, history) = repository();
+    let first = history.save("First").unwrap();
+    studio.save(PATCH, "later");
+    let second = history.save("Second").unwrap();
+    history.note(&first.name, "The bass is in A.").unwrap();
+    history.note(&first.name, "Slower than it seems.").unwrap();
+    let mut noted = first.clone();
+    noted.note = "The bass is in A.\n\nSlower than it seems.".into();
+    assert_eq!(history.versions().unwrap(), [second, noted]);
+    let refusal = history.note("2020-01-01-lost", "?").unwrap_err();
+    assert!(refusal.contains(&first.name), "{refusal}");
+    assert_eq!(history.record().unwrap(), None, "and nothing else");
+}
+
+/// Everything that git still has, with names or without.
+fn objects(folder: &Path) -> Vec<String> {
+    let found = git(
+        folder,
+        &[
+            "cat-file",
+            "--batch-all-objects",
+            "--batch-check=%(objectname)",
+        ],
+    );
+    found.lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn a_file_is_taken_out_of_all_history() {
+    const SAMPLE: &str = "samples/odd [name].wav";
+    let (studio, history) = repository();
+    let folder = studio.path();
+    studio.save("lost.txt", "a commit that no name leads to");
+    git(folder, &["add", "lost.txt"]);
+    git(folder, &["commit", "--quiet", "--message=Lost"]);
+    let lost = git(folder, &["rev-parse", "HEAD"]);
+    git(folder, &["reset", "--quiet", "--hard", "HEAD^"]);
+    git(folder, &["reflog", "expire", "--expire=now", "--all"]);
+
+    history.begin().unwrap();
+    studio.save(SAMPLE, "may not be shared");
+    studio.save("samples/odd n.wav", "may be");
+    let blob = git(folder, &["hash-object", SAMPLE]);
+    for change in 0..39 {
+        studio.save(PATCH, &format!("change {change}"));
+        history.record().unwrap().unwrap();
+        if change == 20 {
+            let first = history.save("Halfway").unwrap();
+            history.note(&first.name, "Good.").unwrap();
+        }
+    }
+    let third = ids(&history)[3].clone();
+    history.restore(&third, Part::Path(PATCH)).unwrap();
+    history.save("All of it\n\nWith more to say.").unwrap();
+    git(folder, &["gc", "--quiet"]); // as the musician may, so that it is in a pack
+    let branch = git(folder, &["rev-parse", "main"]);
+
+    let before = history.snapshots().unwrap();
+    let versions = history.versions().unwrap();
+
+    let done = history.forget(SAMPLE).unwrap();
+    assert_eq!((done.snapshots, done.versions), (40, 2));
+    assert!(!done.is_in_branch);
+
+    let after = history.snapshots().unwrap();
+    assert_eq!(after.len(), 41);
+    for (before, after) in before.iter().zip(&after) {
+        assert_eq!((&before.time, &before.reason), (&after.time, &after.reason));
+        assert!(!git(folder, &["ls-tree", "-r", &after.id]).contains("odd [name]"));
+    }
+    assert_eq!(
+        after[0].from,
+        Some(after[40 - 3].id.clone()),
+        "a snapshot still names the one that it came from"
+    );
+    let now = history.versions().unwrap();
+    for (before, after) in versions.iter().zip(&now) {
+        assert_eq!(
+            (&before.name, &before.time, &before.message, &before.note),
+            (&after.name, &after.time, &after.message, &after.note)
+        );
+    }
+    assert_eq!(now.len(), 2);
+    let all = objects(folder);
+    assert!(!all.contains(&blob), "it is not in git's store either");
+    assert!(all.contains(&lost), "what else has no name is left");
+    assert_eq!(git(folder, &["rev-parse", "main"]), branch);
+    git(folder, &["fsck", "--no-dangling"]);
+
+    assert!(folder.join(SAMPLE).exists(), "the file is the musician's");
+    studio.save(PATCH, "goes on");
+    let next = history.record().unwrap().unwrap();
+    let files = git(folder, &["ls-tree", "-r", "--name-only", &next.id]);
+    assert!(
+        !files.contains("odd [name]") && files.contains("odd n.wav"),
+        "{files}"
+    );
+    let refusal = history.forget(SAMPLE).unwrap_err();
+    assert!(refusal.contains("No snapshot"), "{refusal}");
+}
+
+#[test]
+fn every_other_file_is_as_it_was_when_one_is_taken_out() {
+    let (studio, history) = repository();
+    let folder = studio.path();
+    studio.save("secret/key.txt", "a");
+    git(folder, &["add", "--all"]);
+    git(folder, &["commit", "--quiet", "--message=Theirs"]);
+    history.begin().unwrap();
+    for change in 0..5 {
+        studio.save(SCRIPT, &format!("{change}"));
+        studio.save("secret/key.txt", &format!("{change}"));
+        history.record().unwrap();
+    }
+    let held = || {
+        let all = history.snapshots().unwrap();
+        let read = |one: &Snapshot| {
+            let text = git(folder, &["ls-tree", "-r", &one.id]);
+            let files = text.lines().filter(|line| !line.contains("secret/"));
+            files.map(str::to_owned).collect::<Vec<_>>()
+        };
+        all.iter().map(read).collect::<Vec<_>>()
+    };
+    let before = held();
+    let branch = git(folder, &["rev-parse", "main"]);
+    let done = history.forget("secret").unwrap();
+    assert!(done.is_in_branch, "which is told and not changed");
+    let after = held();
+    assert_eq!(after.len(), 6);
+    assert_eq!(after.iter().zip(&before).filter(|(a, b)| a == b).count(), 6);
+    assert!(after[5].iter().all(|file| !file.contains("secret")));
+    assert_eq!(git(folder, &["rev-parse", "main"]), branch);
+    assert_eq!(git(folder, &["show", "main:secret/key.txt"]), "a");
+}
+
+#[test]
+fn nothing_is_forgotten_where_nothing_is_recorded() {
+    let (_studio, history) = repository();
+    assert!(history.forget(PATCH).unwrap_err().contains("recorded yet"));
+}
+
+#[test]
+fn many_small_files_are_put_together() {
+    let (studio, history) = repository();
+    for change in 0..2100 {
+        studio.save(&format!("many/{change}.txt"), &change.to_string());
+    }
+    history.begin().unwrap();
+    let before = ids(&history);
+    history.tidy();
+    let packs = studio.path().join(".git/objects/pack");
+    let has_pack = || {
+        fs::read_dir(&packs).is_ok_and(|all| {
+            all.flatten()
+                .any(|file| file.path().extension().is_some_and(|end| end == "pack"))
+        })
+    };
+    for _ in 0..1000 {
+        if has_pack() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(has_pack());
+    assert_eq!(ids(&history), before);
+    // It goes on by itself, and the folder is not taken away under it.
+    let lock = studio.path().join(".git/objects/maintenance.lock");
+    while lock.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn what_is_forgotten_is_kept_out_by_one_rule() {
+    let (studio, history) = repository();
+    let rules = || fs::read_to_string(studio.path().join(".gitignore")).unwrap();
+    for file in ["one.wav", "two.wav"] {
+        studio.save(file, "sound");
+    }
+    history.begin().unwrap();
+    studio.save(".gitignore", "log/"); // with no end to its last line
+    history.forget("one.wav").unwrap();
+    assert_eq!(rules(), "log/\n/one.wav\n");
+    studio.save(".gitignore", "log/\n/two.wav\n");
+    history.forget("two.wav").unwrap();
+    assert_eq!(rules(), "log/\n/two.wav\n", "it was there already");
+}

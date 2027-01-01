@@ -3,10 +3,7 @@ use std::ptr;
 use std::sync::Mutex;
 
 use crate::binding_runner::{ActionKind, Block, Midi, Place};
-use crate::ffi::{
-    StudioText, studio_bindings_create, studio_bindings_destroy, studio_bindings_render,
-    studio_process_end, studio_process_send, studio_process_start, studio_read, studio_text_free,
-};
+use crate::ffi::*;
 use crate::test_folder::TestFolder;
 
 fn read(folder: *const c_char) -> (bool, String) {
@@ -186,5 +183,63 @@ fn c_plays_the_bindings_of_a_studio() {
         let none = studio_bindings_create(c"[]".as_ptr(), ptr::null(), 0, ptr::null());
         studio_bindings_destroy(none);
         assert!(studio_bindings_create(c"?".as_ptr(), ptr::null(), 0, ptr::null()).is_null());
+    }
+}
+
+/// A text that C was given, which is given back.
+fn take(text: *mut c_char) -> String {
+    let copy = unsafe { CStr::from_ptr(text) }.to_str().unwrap().to_owned();
+    unsafe { studio_text_free(text) };
+    copy
+}
+
+fn command(words: &[&CStr]) -> StudioText {
+    let words: Vec<_> = words.iter().map(|word| word.as_ptr()).collect();
+    unsafe { studio_command(words.as_ptr(), words.len()) }
+}
+
+#[test]
+fn c_records_a_studio_and_asks_for_its_versions() {
+    let studio = TestFolder::new();
+    let made = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(studio.path())
+        .status();
+    assert!(made.unwrap().success());
+    let folder = path(&studio);
+    unsafe {
+        let recorder = studio_recorder_start(folder.as_ptr());
+        studio_recorder_record(recorder);
+        studio_recorder_save(recorder, c"Verse works".as_ptr());
+        let mut notices: *mut c_char = ptr::null_mut();
+        while notices.is_null() {
+            notices = studio_recorder_notices(recorder);
+        }
+        let told = take(notices);
+        assert!(
+            told.contains("Saved as ") && told.contains("\"isShown\":false"),
+            "{told}"
+        );
+        studio_recorder_end(recorder);
+    }
+    let listed = command(&[c"versions", &folder]);
+    assert!(!listed.is_error);
+    assert!(take(listed.text).contains("Verse works"));
+    let refused = command(&[c"restore", &folder, c"lost"]);
+    assert!(refused.is_error);
+    assert!(take(refused.text).contains("lost"));
+}
+
+#[test]
+fn c_is_told_which_commands_there_are() {
+    assert!(command(&[c"dance"]).text.is_null());
+    let usage = take(studio_command_usage().text);
+    for name in [
+        "save", "versions", "timeline", "changes", "restore", "note", "forget",
+    ] {
+        assert!(
+            usage.contains(&format!("dandrum-studio {name} <folder>")),
+            "{name}"
+        );
     }
 }

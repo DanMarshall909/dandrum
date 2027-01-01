@@ -14,7 +14,7 @@ constexpr int patience = 10000;
 constexpr int hookLimit = 400;
 constexpr int block = 480;
 
-const juce::String imports = "import { studio, host, newSong, openSong, play, readData, retake, sendMidi, setLevel, setTempo, stop, writeData } from '@dandrum/studio';\n";
+const juce::String imports = "import { studio, host, newSong, openSong, play, readData, retake, save, sendMidi, setLevel, setTempo, stop, writeData } from '@dandrum/studio';\n";
 /// A half-beat note on every whole beat, worked out from the beats alone.
 const juce::String everyBeat = R"(
 const beats = ({ from, to }) => { const all = []; for (let beat = Math.ceil(from); beat < to; beat++) all.push(beat); return all; };
@@ -22,6 +22,18 @@ const bass = beat => ({ track: 'bass', beat, note: 60, velocity: 1, length: 0.5 
 /// What `events` gives for a whole beat, of which some may fall in the next span.
 const within = ({ from, to }, events) => beats({ from: Math.floor(from), to }).flatMap(events).filter(({ beat }) => beat >= from && beat < to);
 )";
+
+/// What `dandrum-studio <words>` prints, or an empty text if it refuses.
+juce::String command (const juce::StringArray& words)
+{
+    std::vector<const char*> texts;
+    for (const auto& word : words)
+        texts.push_back (word.toRawUTF8());
+    const auto [isError, text] = studio_command (texts.data(), texts.size());
+    const auto printed = juce::String::fromUTF8 (text);
+    studio_text_free (text);
+    return isError ? juce::String() : printed;
+}
 
 /// A studio with a script, open and ready.
 struct Open
@@ -38,6 +50,11 @@ struct Open
     explicit Open (const juce::File& other) : folder (other) { start(); }
 
     void start()
+    {
+        makeRepository (folder);
+        begin();
+    }
+    void begin()
     {
         session = std::make_unique<StudioSession> (std::get<StudioDescription> (readStudio (folder)),
                                                    StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
@@ -114,6 +131,19 @@ struct Open
         session->receive ("Pads", message.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
     }
 
+    /// Why each snapshot was made, newest first.
+    juce::StringArray timeline() const
+    {
+        juce::StringArray reasons;
+        reasons.addLines (gitOf (folder, "log --first-parent --format=%s refs/studio/timeline/main"));
+        return reasons;
+    }
+    void waitForSnapshots (int count) const
+    {
+        for (int waited = 0; waited < patience && timeline().size() < count; waited += 20)
+            juce::Thread::sleep (20);
+        require (timeline().size() == count, juce::String (count) + " snapshots, and not: " + timeline().joinIntoString (" | "));
+    }
     juce::String told() const { const std::scoped_lock lock (mutex); return log.joinIntoString ("\n"); }
     void waitToBeTold (const juce::String& part) const
     {
@@ -715,6 +745,88 @@ void aPlannedMessageThatIsNone()
     open.play();
     open.waitToBeTold ("A MIDI message has an output, a beat and the one to three bytes of a message.");
 }
+const juce::String playsBass = "export default studio({ span: s => beats(s).map(bass), requests: { save: text => save(text) } });";
+
+void everyAppliedChangeIsRecorded()
+{
+    Open open (playsBass);
+    open.waitForSnapshots (1);
+    open.watch();
+    open.play();
+    open.save ("patches/bass.yaml", steady (0.2f), "bass.yaml was applied");
+    open.waitForSnapshots (2);
+    require (open.timeline()[0] == "Changed patches/bass.yaml", "what changed is named: " + open.timeline()[0]);
+
+    open.studio.write ("script/main.ts", imports + everyBeat + playsBass.replace ("map(bass)", "filter(beat => beat % 2 === 0).map(bass)"));
+    open.studio.write ("pages/steps/main.tsx", "export const colour = 'red';");
+    open.studio.write ("studio.yaml", Studio::yaml.replace ("title: Test", "title: Three at once"));
+    open.waitToBeTold ("studio.yaml was applied");
+    open.waitForSnapshots (3);
+    juce::Thread::sleep (1000);
+    require (open.timeline().size() == 3, "three files saved at once are one snapshot");
+    const auto held = gitOf (open.folder, "diff-tree -r --name-only refs/studio/timeline/main^ refs/studio/timeline/main");
+    require (held == "pages/steps/main.tsx\nscript/main.ts\nstudio.yaml", "which holds all three: " + held);
+
+    open.studio.write ("script/main.ts", "export default studio({ span: ");
+    open.waitToBeTold ("Not applied: script/main.ts");
+    juce::Thread::sleep (500);
+    require (open.timeline().size() == 3, "what is not applied is not recorded");
+    require (gitOf (open.folder, "show refs/studio/timeline/main:script/main.ts").contains ("beat % 2"), "the working script is");
+}
+
+void anEarlierPatchIsBroughtBackWhileItPlays()
+{
+    Open open (playsBass);
+    open.waitForSnapshots (1);
+    open.watch();
+    open.play();
+    const auto path = open.folder.getFullPathName();
+    const auto saved = command ({ "save", path, "Loud bass" });
+    const auto version = saved.fromFirstOccurrenceOf ("Saved as ", false, false).trimCharactersAtEnd (".\n");
+    open.save ("patches/bass.yaml", steady (0.2f), "bass.yaml was applied");
+    open.save ("patches/drums.yaml", steady (0.05f), "drums.yaml was applied");
+    open.waitForSnapshots (3);
+    requireNear (open.hear (2 * beat)[beat + beat / 4], 0.2, "the later sound");
+
+    require (command ({ "restore", path, version, "patches/bass.yaml" }).contains ("patches/bass.yaml"), "it is brought back");
+    const auto heard = open.hearInTime (4 * beat);
+    requireNear (*std::max_element (heard.end() - 2 * beat, heard.end()), bassLevel, "the track has the earlier sound");
+    require (open.folder.getChildFile ("patches/drums.yaml").loadFileAsString() == steady (0.05f), "the other patch is as it was");
+    require (command ({ "versions", path }).contains (version), "the version is still there");
+    require (open.timeline().size() == 4 && open.timeline()[0].startsWith ("Brought back"), "one snapshot: " + open.timeline().joinIntoString (" | "));
+    require (open.session->player().status().isPlaying, "and it plays on");
+}
+
+void aStudioSavesItself()
+{
+    Open open (playsBass);
+    open.waitForSnapshots (1);
+    open.call ("request", { "save", "From a pad" });
+    open.waitToBeTold ("Saved as ");
+    require (command ({ "versions", open.folder.getFullPathName() }).contains ("From a pad"), "it is listed with its message");
+
+    juce::FileOutputStream take (open.folder.getChildFile ("take.wav"));
+    require (take.setPosition (20'000'000) && take.writeByte (1), "a recording is saved");
+    take.flush();
+    open.watch();
+    open.studio.write ("patches/bass.yaml", steady (0.2f));
+    open.waitToBeTold ("take.wav is large, at 20 MB");
+    open.waitForSnapshots (2);
+}
+
+void aStudioThatIsNoRepositoryPlaysOn()
+{
+    Open open (playsBass);
+    require (open.folder.getChildFile (".git").deleteRecursively(), "its history is gone");
+    open.session.reset();
+    open.log.clear();
+    open.begin();
+    open.waitToBeTold ("git init");
+    open.call ("request", { "save", "Mine" });
+    open.waitToBeTold ("The studio was not saved.");
+    open.play();
+    requireStarts (open.hear (2 * beat), { 0, beat }, "it plays on");
+}
 } // namespace
 
 int main()
@@ -750,6 +862,10 @@ int main()
         { "data is edited from outside", dataIsEditedFromOutside },
         { "a light follows the step", aLightFollowsTheStep },
         { "the sequencer's lights follow", theSequencersLightsFollow },
+        { "every applied change is recorded", everyAppliedChangeIsRecorded },
+        { "an earlier patch is brought back while it plays", anEarlierPatchIsBroughtBackWhileItPlays },
+        { "a studio saves itself", aStudioSavesItself },
+        { "a studio that is no repository plays on", aStudioThatIsNoRepositoryPlaysOn },
         { "MIDI at once", midiAtOnce },
         { "an output that is not there", anOutputThatIsNotThere },
         { "a planned message that is none", aPlannedMessageThatIsNone },

@@ -15,9 +15,13 @@ strict src/note-scheduler/src/level.rs
 strict src/note-scheduler/src/player.rs
 strict src/note-scheduler/src/transport.rs
 strict src/note-scheduler/src/waiting.rs
+strict src/studio/src/command.rs
 strict src/studio/src/description.rs
 strict src/studio/src/ffi.rs
+strict src/studio/src/git.rs
+strict src/studio/src/history.rs
 strict src/studio/src/process.rs
+strict src/studio/src/recorder.rs
 
 strict src/rust-engine/src/held_notes.rs
 strict src/rust-engine/src/accent_sweep.rs

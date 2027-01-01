@@ -70,6 +70,7 @@ struct Open
             devices.manager.addAudioDeviceType (std::make_unique<product_app_checks::TestDeviceType> ([this] (auto* opened) { device = opened; }));
         else
             devices.manager.addAudioDeviceType (std::make_unique<product_app_checks::TestDeviceType> ([] (auto*) {}, false));
+        makeRepository (studio.folder);
         studio.write ("script/main.ts", script);
         studio.write ("pages/steps/main.tsx", page);
         studio.write ("studio.yaml", Studio::yaml + "windows:\n  - { page: steps, title: Steps }\n"

@@ -4,20 +4,30 @@
 
 pub mod binding;
 pub mod binding_runner;
+pub mod command;
 mod description;
 pub mod ffi;
+pub mod git;
+pub mod history;
 pub mod process;
+pub mod recorder;
 
 #[cfg(test)]
 mod binding_runner_tests;
 #[cfg(test)]
 mod binding_tests;
 #[cfg(test)]
+mod command_tests;
+#[cfg(test)]
 mod description_tests;
 #[cfg(test)]
 mod ffi_tests;
 #[cfg(test)]
+mod history_tests;
+#[cfg(test)]
 mod process_tests;
+#[cfg(test)]
+mod recorder_tests;
 #[cfg(test)]
 mod test_folder;
 

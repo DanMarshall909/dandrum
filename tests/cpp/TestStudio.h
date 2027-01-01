@@ -110,6 +110,21 @@ inline juce::File newFolder (const juce::String& name)
     return juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name + juce::Uuid().toString());
 }
 
+/// What git prints, asked as `git <words>` in a folder.
+inline juce::String gitOf (const juce::File& folder, const juce::String& words)
+{
+    juce::ChildProcess program;
+    require (program.start ("git -C " + folder.getFullPathName() + " " + words), "git starts");
+    return program.readAllProcessOutput().trim();
+}
+
+/// Makes a studio one that is recorded, which leaves out what a new studio does.
+inline void makeRepository (const juce::File& folder)
+{
+    gitOf (folder, "init --quiet");
+    folder.getChildFile (".gitignore").replaceWithText ("/log/\n/render/\n/tsconfig.json\n/.dandrum\n");
+}
+
 struct Studio
 {
     Studio() { write ("script/main.ts", ""); write ("pages/steps/main.tsx", ""); write ("patches/bass.yaml", steady (bassLevel));

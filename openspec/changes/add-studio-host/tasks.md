@@ -40,13 +40,13 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 6. The timeline
 
-- [ ] 6.1 [frontier] Snapshots on their own ref with their own index: on open, after each applied change and around the host's own changes. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
+- [x] 6.1 [frontier] Snapshots on their own ref with their own index: on open, after each applied change and around the host's own changes. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
 
 ## 7. Versions
 
-- [ ] 7.1 [standard] Save as a tag, with the guide's section on saving, the list of versions, and bringing back a version, a snapshot or one file. Done when the scenarios of "A save marks a version" and "An earlier state is brought back" pass in a temporary studio, and a test shows no remote and no branch is ever touched.
-- [ ] 7.3 [frontier] What a snapshot holds, the large-file warning, and removing a path from all history. Done when the scenarios of "What a snapshot holds" and "A file is removed from all history" pass, the second compared file by file across every snapshot.
-- [ ] 7.2 [standard] `dandrum-studio changes`, saves with no message, and notes on a version. Done when the scenarios of "A save says what changed" pass.
+- [x] 7.1 [standard] Save as a tag, with the guide's section on saving, the list of versions, and bringing back a version, a snapshot or one file. Done when the scenarios of "A save marks a version" and "An earlier state is brought back" pass in a temporary studio, and a test shows no remote and no branch is ever touched.
+- [x] 7.3 [frontier] What a snapshot holds, the large-file warning, and removing a path from all history. Done when the scenarios of "What a snapshot holds" and "A file is removed from all history" pass, the second compared file by file across every snapshot.
+- [x] 7.2 [standard] `dandrum-studio changes`, saves with no message, and notes on a version. Done when the scenarios of "A save says what changed" pass.
 
 ## 8. Set-up
 

@@ -94,6 +94,7 @@ From `@dandrum/studio` the script imports `studio` and these:
 - `retake(fromBeat, track?)`: takes back what you answered from a beat on and asks you again. Call `retake(0)` after
   every change to what should play.
 - `sendMidi(output, bytes)`: sends a message at once. `openWindow(page)`.
+- `save(message)`: makes a version, as below. From a pad or a button the message may be left out.
 - `random()`: use it and never `Math.random`, so that a render is the same each time. `apiVersion`.
 
 Rules that keep a span hook right:
@@ -109,7 +110,7 @@ Rules that keep a span hook right:
 
 `pages/main/main.tsx` imports from `@dandrum/studio/page`. `useStudio<State>()` gives `{ script, host }`: what the
 script published, and the same as `host()`. `request('name', value)` calls the script and gives a promise of its
-answer. `play`, `stop`, `setTempo`, `setLevel`, `setControl`, `openSong`, `newSong` and `openWindow` are there too. A
+answer. `play`, `stop`, `setTempo`, `setLevel`, `setControl`, `openSong`, `newSong`, `save` and `openWindow` are there too. A
 closed window changes nothing, so keep no music in it.
 
 ## Worked example
@@ -164,6 +165,28 @@ what worked before plays on.
 The musician opens the studio with `"$DANDRUM/demo" --built studio -- "$PWD"`. If that says the studio is not built, they
 run `"$DANDRUM/demo" studio -- "$PWD"` once, which builds the host and opens it. Say what you checked and that you have
 not heard it.
+
+## Save, and go back
+
+While the studio is open every change that is applied is recorded, and nothing recorded is lost. So try things: each
+can be undone. When something works, or before a large change, make a version of it.
+
+```bash
+"$DANDRUM/demo" --built studio -- changes "$PWD"                          # what is new since the last version
+"$DANDRUM/demo" --built studio -- save "$PWD" "Bass follows the new chords; hats swing harder"
+"$DANDRUM/demo" --built studio -- versions "$PWD"
+"$DANDRUM/demo" --built studio -- timeline "$PWD"                         # every recorded change, with its id
+"$DANDRUM/demo" --built studio -- restore "$PWD" <version or id> patches/bass.yaml
+```
+
+- **Say what changed in the music**, and not which files. Read `changes` first, as the musician may have changed things
+  as well. To say more about an earlier version, use `note "$PWD" <version> "text"`.
+- `restore` with no path brings back everything, with `songs/verse` one song, and with `--instrument` all but the
+  songs. It is heard at once if the studio is open, and can be undone with the snapshot before it.
+- Versions are git tags, kept apart from the studio's branch. Do not rewrite or delete tags or `refs/studio`. Dandrum
+  never pushes: if the musician wants a copy elsewhere, push the tag.
+- A large file stays in the history for good. Keep recordings out with `.gitignore`. What must not be there, such as a
+  sample that may not be shared, `forget "$PWD" <path> <path>` takes out of everything. Only on the musician's word.
 
 ## When Dandrum cannot do it
 

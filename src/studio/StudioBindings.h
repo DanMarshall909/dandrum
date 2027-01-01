@@ -85,6 +85,24 @@ bool studio_process_send (const StudioProcess* process, const char* line);
 /// Ends the program and waits until nothing more is heard from it. Not to be called from `hear`.
 void studio_process_end (StudioProcess* process);
 
+/// What keeps the history of an open studio, on a thread of its own. Nothing but its end waits for it.
+struct StudioRecorder;
+/// Records the studio in `folder` as it is now. Never null: without git it says so in its notices.
+StudioRecorder* studio_recorder_start (const char* folder);
+/// Records what has changed.
+void studio_recorder_record (const StudioRecorder* recorder);
+/// Makes a version with a message, which may be empty.
+void studio_recorder_save (const StudioRecorder* recorder, const char* message);
+/// What there is to tell since the last call, as a list of { text, isShown } in JSON for `studio_text_free`, or null.
+char* studio_recorder_notices (const StudioRecorder* recorder);
+/// Waits until all that was asked for is recorded.
+void studio_recorder_end (StudioRecorder* recorder);
+
+/// Does what was asked for in a terminal: what to print, or why it was not done. The text is null if the words are none
+/// of the commands that `studio_command_usage` lists.
+StudioText studio_command (const char* const* words, std::size_t count);
+StudioText studio_command_usage();
+
 /// The bindings of a studio, which play on the audio path.
 struct StudioBindings;
 /// Makes `bindings`, a list as `studio_read` gives it in JSON, ready to play, with one of `places` for each. A binding

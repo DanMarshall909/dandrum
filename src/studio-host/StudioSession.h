@@ -106,6 +106,7 @@ public:
 private:
     enum class Transport { stopped, starting, playing };
     using Process = std::unique_ptr<StudioProcess, decltype (&studio_process_end)>;
+    using Recorder = std::unique_ptr<StudioRecorder, decltype (&studio_recorder_end)>;
     using Lock = std::unique_lock<std::recursive_mutex>;
 
     void run() override;
@@ -134,6 +135,8 @@ private:
     void send (const SentMidi& midi);
     /// Tells of what went wrong in engine scripts, each thing once until something is applied.
     void followScripts();
+    /// Tells of what there is to know of the studio's history.
+    void followRecorder();
     void tellOfLateEvents (const note_scheduler::Status& status);
     bool write (const juce::var& message);
 
@@ -167,6 +170,7 @@ private:
     std::map<juce::int64, Answered> awaited;
     juce::int64 lastCall = 0;
     MidiSender midiSender { *this };
+    Recorder recorder; // null in a render, which leaves no trace
     Process process; // last, as it is heard from until it has ended
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioSession)

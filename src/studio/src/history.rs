@@ -1,0 +1,762 @@
+//! What a studio was, kept with git in its own folder: a timeline of snapshots that is only
+//! ever added to, and versions, which are tags on it. The studio's branch, its staging area
+//! and its remotes are never touched.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::git::{EMAIL, Git, reason};
+
+/// Where the timeline is. Others could lie beside it.
+pub const TIMELINE: &str = "refs/studio/timeline/main";
+/// Names the snapshot whose files one brought back.
+const RESTORED_FROM: &str = "Restored-From";
+const SONGS: &str = "songs";
+/// Which song is open, which is part of no song and not of the instrument.
+const OPEN_SONG: &str = "data/open-song.txt";
+/// Where what is added to versions is, which git calls notes.
+const NOTES: &str = "--ref=refs/notes/studio";
+const CLOCK: &str = "format-local:%Y-%m-%d %H:%M:%S";
+/// From how many loose files on git's store is tidied.
+const TIDY_FROM: usize = 2000;
+/// The most files that a reason names.
+const NAMED_FILES: usize = 3;
+/// The most words of a version's message in its name.
+const NAME_WORDS: usize = 5;
+
+/// The state of every file at a time.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Snapshot {
+    pub id: String,
+    /// On this computer's clock, as `2027-01-31 18:05:09`.
+    pub time: String,
+    pub reason: String,
+    /// The snapshot or version whose files this one brought back.
+    pub from: Option<String>,
+}
+
+/// A snapshot with a name and a message.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Version {
+    pub name: String,
+    pub snapshot: String,
+    pub time: String,
+    pub message: String,
+    /// What was added to it later, or nothing.
+    pub note: String,
+    /// The tag itself, which its name and its snapshot are not.
+    pub id: String,
+}
+
+/// What opening a studio found.
+#[derive(Debug, PartialEq)]
+pub struct Opened {
+    pub recorded: Option<Snapshot>,
+    /// The newest version, if the files are those of an older one, as in a fresh copy.
+    pub newer: Option<Version>,
+}
+
+/// What is not in the last version, or not so.
+#[derive(Debug, PartialEq)]
+pub struct Changes {
+    /// Nothing if there is no version. The changes are then those since the first snapshot.
+    pub since: Option<Version>,
+    pub files: Vec<String>,
+    /// As git writes them.
+    pub differences: String,
+    /// Newest first.
+    pub snapshots: Vec<Snapshot>,
+}
+
+/// What was taken out of all that is recorded.
+#[derive(Debug, Default, PartialEq)]
+pub struct Forgotten {
+    pub snapshots: usize,
+    pub versions: usize,
+    /// Whether a branch or something else of the musician's own still holds it.
+    pub is_in_branch: bool,
+}
+
+/// What of an earlier state is brought back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part<'a> {
+    Everything,
+    /// All but the songs.
+    Instrument,
+    /// A file, or a folder such as a song's.
+    Path(&'a str),
+}
+
+pub struct History {
+    git: Git,
+}
+
+impl History {
+    pub fn open(folder: &Path) -> Result<Self, String> {
+        Git::open(folder).map(|git| Self { git })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(git: Git) -> Self {
+        Self { git }
+    }
+
+    /// Adds the files as they are to the timeline, with the names of those that changed.
+    /// Nothing if they are as they were.
+    pub fn record(&self) -> Result<Option<Snapshot>, String> {
+        let _lock = self.git.lock()?;
+        self.record_locked("", None)
+    }
+
+    /// An empty reason is the names of the files.
+    fn record_locked(&self, reason: &str, from: Option<&str>) -> Result<Option<Snapshot>, String> {
+        let tree = self.read_files()?;
+        let head = self.git.find(TIMELINE);
+        if let Some(head) = &head
+            && self.tree_of(head)? == tree
+        {
+            return Ok(None);
+        }
+        let parent = match &head {
+            Some(head) => Some(head.clone()),
+            None => self.begins_at(&tree)?,
+        };
+        let mut message = match &parent {
+            Some(parent) if reason.is_empty() => {
+                let files = self.changed(&self.tree_of(parent)?, &tree)?;
+                let named = files.iter().take(NAMED_FILES).cloned().collect::<Vec<_>>();
+                match files.len().saturating_sub(NAMED_FILES) {
+                    0 => format!("Changed {}", named.join(", ")),
+                    more => format!("Changed {} and {more} more", named.join(", ")),
+                }
+            }
+            _ => reason.to_owned(),
+        };
+        if let Some(from) = from {
+            message += &format!("\n\n{RESTORED_FROM}: {from}");
+        }
+        let mut words = vec!["commit-tree", &tree, "-m", &message];
+        if let Some(parent) = &parent {
+            words.extend(["-p", parent]);
+        }
+        let id = self.git.run(&words)?;
+        // Refused if something else has moved it since.
+        let before = head.unwrap_or_else(|| "0".repeat(id.len()));
+        self.git.run(&["update-ref", TIMELINE, &id, &before])?;
+        Ok(self.list(&["--max-count=1", &id])?.pop())
+    }
+
+    /// What the first snapshot follows: the version that the files are, or else the branch.
+    fn begins_at(&self, tree: &str) -> Result<Option<String>, String> {
+        let version = self.version_of(tree)?.map(|version| version.snapshot);
+        Ok(version.or_else(|| self.git.find("HEAD^{commit}")))
+    }
+
+    /// Reads every file but those that the studio's own rules leave out. Gives their tree.
+    fn read_files(&self) -> Result<String, String> {
+        let git = &self.git;
+        let rules = "--exclude-per-directory=.gitignore";
+        let drop = ["update-index", "-z", "--force-remove", "--stdin"];
+        // Left out from now on, though an earlier snapshot has them.
+        let left_out = git.run(&["ls-files", "-z", "--cached", "--ignored", rules])?;
+        git.feed(&drop, &left_out)?;
+        let (mut files, mut folders) = (String::new(), String::new());
+        let found = git.run(&["ls-files", "-z", "--cached", "--others", rules])?;
+        for file in found.split_inclusive('\0') {
+            // A file that is a folder now, or a repository within the studio, which is not its own.
+            let path = git.folder().join(file.trim_end_matches(['/', '\0']));
+            let is_folder = fs::symlink_metadata(path).is_ok_and(|found| found.is_dir());
+            if is_folder { &mut folders } else { &mut files }.push_str(file);
+        }
+        git.feed(&drop, &folders)?;
+        let add = [
+            "update-index",
+            "-z",
+            "--add",
+            "--remove",
+            "--replace",
+            "--stdin",
+        ];
+        git.feed(&add, &files)?;
+        git.run(&["write-tree"])
+    }
+
+    /// The files that are not in both trees, or not the same.
+    fn changed(&self, before: &str, after: &str) -> Result<Vec<String>, String> {
+        let words = ["diff-tree", "-r", "-z", "--name-only", before, after];
+        Ok(names(&self.git.run(&words)?))
+    }
+
+    fn tree_of(&self, commit: &str) -> Result<String, String> {
+        self.git
+            .run(&["rev-parse", "--verify", &format!("{commit}^{{tree}}")])
+    }
+
+    /// The timeline, newest first.
+    pub fn snapshots(&self) -> Result<Vec<Snapshot>, String> {
+        if self.git.find(TIMELINE).is_none() {
+            return Ok(Vec::new());
+        }
+        self.list(&[TIMELINE])
+    }
+
+    fn list(&self, which: &[&str]) -> Result<Vec<Snapshot>, String> {
+        let ours = format!("--committer={EMAIL}");
+        let clock = format!("--date={CLOCK}");
+        let format =
+            format!("--format=%H%x00%cd%x00%s%x00%(trailers:key={RESTORED_FROM},valueonly)%x1e");
+        let log = ["log", "--first-parent", &ours, &clock, &format];
+        let words = [&log[..], which].concat();
+        let read = |record: &str| {
+            let mut fields = record.trim_start().split('\0');
+            let mut next = || fields.next().unwrap_or_default().trim().to_owned();
+            Snapshot {
+                id: next(),
+                time: next(),
+                reason: next(),
+                from: Some(next()).filter(|from| !from.is_empty()),
+            }
+        };
+        Ok(records(&self.git.run(&words)?).map(read).collect())
+    }
+
+    /// Records what has changed and makes it a version. An empty message is a list of the
+    /// files that changed since the last one.
+    pub fn save(&self, message: &str) -> Result<Version, String> {
+        let _lock = self.git.lock()?;
+        let mut message = message.trim().to_owned();
+        if message.is_empty() {
+            let files = self.changes_locked()?.files;
+            message = match files.len() {
+                0 => "Saved with no changes".to_owned(),
+                _ => format!("Changed {}", files.join(", ")),
+            };
+        }
+        let message = &message;
+        self.record_locked(&format!("Saved: {}", first_line(message)), None)?;
+        let name = self.new_name(message)?;
+        self.git
+            .run(&["tag", "--annotate", "--message", message, &name, TIMELINE])?;
+        self.version(&name)
+    }
+
+    /// A date and some words, which two copies of a studio seldom have both.
+    fn new_name(&self, message: &str) -> Result<String, String> {
+        // git knows the time of day here: `name <email> seconds +hhmm`.
+        let who = self.git.run(&["var", "GIT_COMMITTER_IDENT"])?;
+        let mut from_end = who.rsplit(' ');
+        let zone: i64 = from_end
+            .next()
+            .and_then(|zone| zone.parse().ok())
+            .unwrap_or(0);
+        let seconds: i64 = from_end
+            .next()
+            .and_then(|time| time.parse().ok())
+            .unwrap_or(0);
+        let words: Vec<String> = first_line(message)
+            .split(|letter: char| !letter.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .take(NAME_WORDS)
+            .map(str::to_ascii_lowercase)
+            .collect();
+        let words = if words.is_empty() {
+            "save".to_owned()
+        } else {
+            words.join("-")
+        };
+        let day = date(seconds + (zone / 100 * 60 + zone % 100) * 60);
+        let name = format!("{day}-{words}");
+        let mut names =
+            std::iter::once(name.clone()).chain((2..).map(|count| format!("{name}-{count}")));
+        let free = names.find(|name| self.git.find(&format!("refs/tags/{name}")).is_none());
+        Ok(free.expect("there is always another number"))
+    }
+
+    /// The versions, newest first.
+    pub fn versions(&self) -> Result<Vec<Version>, String> {
+        let format = format!(
+            "--format=%(refname:strip=2)%00%(*objecttype)%00%(*objectname)%00%(objectname)%00%(taggerdate:unix)%00%(taggerdate:{CLOCK})%00%(contents)%1e"
+        );
+        let words = [
+            "for-each-ref",
+            "--sort=-version:refname",
+            "--sort=-taggerdate",
+            &format,
+            "refs/tags",
+        ];
+        let read = |record: &str| {
+            let mut fields = record.trim_start().splitn(7, '\0');
+            let mut next = || fields.next().unwrap_or_default().trim().to_owned();
+            let (name, kind) = (next(), next());
+            let (snapshot, id, seconds) = (next(), next(), next());
+            let version = Version {
+                name,
+                snapshot,
+                id,
+                time: next(),
+                message: next(),
+                note: String::new(),
+            };
+            (kind == "commit").then_some((seconds, version)) // and not a mark without a message
+        };
+        let mut found: Vec<_> = records(&self.git.run(&words)?).filter_map(read).collect();
+        // Of those made within one second, the timeline knows which is newer.
+        let timeline = match self.git.find(TIMELINE) {
+            Some(head) => self.git.run(&["rev-list", "--first-parent", &head])?,
+            None => String::new(),
+        };
+        let places: HashMap<_, _> = timeline.lines().zip(0..).collect();
+        let place = |version: &Version| places.get(version.snapshot.as_str()).copied();
+        for one_second in found.chunk_by_mut(|one, next| one.0 == next.0) {
+            one_second.sort_by_key(|(_, version)| place(version).unwrap_or(usize::MAX));
+        }
+        let mut versions: Vec<_> = found.into_iter().map(|(_, version)| version).collect();
+        let notes = self.git.run(&["notes", NOTES, "list"])?;
+        for version in &mut versions {
+            if notes.lines().any(|line| line.ends_with(&version.id)) {
+                version.note = self.git.run(&["notes", NOTES, "show", &version.id])?;
+            }
+        }
+        Ok(versions)
+    }
+
+    fn version_of(&self, tree: &str) -> Result<Option<Version>, String> {
+        for version in self.versions()? {
+            if self.tree_of(&version.snapshot)? == tree {
+                return Ok(Some(version));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Adds to what is known of a version, which stays as it is.
+    pub fn note(&self, name: &str, text: &str) -> Result<(), String> {
+        let _lock = self.git.lock()?;
+        let version = self.version(name)?;
+        let words = ["notes", NOTES, "append", "--message", text, &version.id];
+        self.git.run(&words).map(|_| ())
+    }
+
+    fn version(&self, name: &str) -> Result<Version, String> {
+        let mut versions = self.versions()?;
+        let at = versions.iter().position(|version| version.name == name);
+        at.map(|at| versions.swap_remove(at)).ok_or_else(|| {
+            let names: Vec<_> = versions
+                .iter()
+                .map(|version| version.name.as_str())
+                .collect();
+            format!(
+                "There is no version {name:?}. The versions are: {}.",
+                if names.is_empty() {
+                    "none".to_owned()
+                } else {
+                    names.join(", ")
+                }
+            )
+        })
+    }
+
+    /// What is different from the last version, also in files that no snapshot holds yet.
+    pub fn changes(&self) -> Result<Changes, String> {
+        let _lock = self.git.lock()?;
+        self.changes_locked()
+    }
+
+    fn changes_locked(&self) -> Result<Changes, String> {
+        let now = self.read_files()?;
+        let since = self.versions()?.into_iter().next();
+        let mut snapshots = self.snapshots()?;
+        let before = match &since {
+            Some(version) => {
+                let after = format!("{}..{TIMELINE}", version.snapshot);
+                snapshots = match snapshots.is_empty() {
+                    true => snapshots,
+                    false => self.list(&[&after])?,
+                };
+                version.snapshot.clone()
+            }
+            None => match snapshots.pop() {
+                Some(first) => first.id,
+                None => now.clone(),
+            },
+        };
+        let before = self.tree_of(&before)?;
+        let differences = ["diff-tree", "-r", "-p", "--no-ext-diff", "--no-textconv"];
+        Ok(Changes {
+            since,
+            files: self.changed(&before, &now)?,
+            differences: self
+                .git
+                .run(&[&differences[..], &[&before, &now]].concat())?,
+            snapshots,
+        })
+    }
+
+    /// Records a studio that is opened.
+    pub fn begin(&self) -> Result<Opened, String> {
+        let _lock = self.git.lock()?;
+        let recorded = self.record_locked("Opened", None)?;
+        let tree = self.tree_of(TIMELINE)?;
+        let is_older = self.version_of(&tree)?;
+        let newest = self.versions()?.into_iter().next();
+        let newer =
+            newest.filter(|newest| is_older.is_some_and(|older| older.snapshot != newest.snapshot));
+        Ok(Opened { recorded, newer })
+    }
+
+    /// Writes files as they were in a version or a snapshot into the folder, and records that.
+    /// What was there is recorded before. Gives the files that changed.
+    pub fn restore(&self, from: &str, part: Part) -> Result<Vec<String>, String> {
+        let _lock = self.git.lock()?;
+        let source = self
+            .git
+            .find(&format!("{from}^{{commit}}"))
+            .ok_or_else(|| format!("There is no version or snapshot {from:?}."))?;
+        self.record_locked(&format!("Before bringing back {from}"), None)?;
+        let now = self.tree_of(TIMELINE)?;
+        let wanted = self.tree_with(&now, &self.tree_of(&source)?, part, from)?;
+        let changed = self.changed(&now, &wanted)?;
+        self.refuse_to_lose(&now, &wanted)?;
+        self.git.run(&["read-tree", "-m", "-u", &now, &wanted])?;
+        self.record_locked(&format!("Brought back {from}"), Some(&source))?;
+        Ok(changed)
+    }
+
+    /// Refuses to write over a file that no snapshot holds, as the studio's rules leave it out.
+    fn refuse_to_lose(&self, now: &str, wanted: &str) -> Result<(), String> {
+        let words = [
+            "diff-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            "--diff-filter=A",
+            now,
+            wanted,
+        ];
+        let is_there = |file: &String| {
+            let found = fs::symlink_metadata(self.git.folder().join(file));
+            found.is_ok_and(|found| !found.is_dir())
+        };
+        let lost: Vec<_> = names(&self.git.run(&words)?)
+            .into_iter()
+            .filter(is_there)
+            .collect();
+        if lost.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "{} would be written over, and no snapshot holds it, as .gitignore leaves it out. \
+             Move it away first.",
+            lost.join(", ")
+        ))
+    }
+
+    /// The tree `now` with a part of it as it is in `earlier`.
+    fn tree_with(
+        &self,
+        now: &str,
+        earlier: &str,
+        part: Part,
+        from: &str,
+    ) -> Result<String, String> {
+        let (kept, taken): (&str, Vec<&str>) = match part {
+            Part::Everything => return Ok(earlier.to_owned()),
+            Part::Instrument => (earlier, vec![SONGS, OPEN_SONG]),
+            Part::Path(path) => (now, vec![path.trim_end_matches('/')]),
+        };
+        let other = if kept == now { earlier } else { now };
+        let git = &self.git;
+        git.clear_apart();
+        git.feed_apart(&["read-tree", kept], "")?;
+        for path in taken {
+            let found = git.run(&["ls-tree", "-r", "-z", "--full-tree", other, "--", path])?;
+            if found.is_empty() && matches!(part, Part::Path(_)) {
+                git.clear_apart();
+                return Err(format!("There is no {:?} in {from}.", path));
+            }
+            let gone = git.feed_apart(&["ls-files", "-z", "--", &literal(path)], "")?;
+            git.feed_apart(&["update-index", "-z", "--force-remove", "--stdin"], &gone)?;
+            git.feed_apart(&["update-index", "-z", "--index-info"], &found)?;
+        }
+        let tree = git.feed_apart(&["write-tree"], "");
+        git.clear_apart();
+        tree
+    }
+
+    /// Puts thousands of small files of git's into few, and removes nothing. Goes on by itself.
+    pub fn tidy(&self) {
+        let found = self.git.run(&["count-objects"]).unwrap_or_default();
+        let count = found.split(' ').next().and_then(|count| count.parse().ok());
+        if count.unwrap_or(0) >= TIDY_FROM {
+            self.git.leave(&[
+                "maintenance",
+                "run",
+                "--quiet",
+                "--task=loose-objects",
+                "--task=incremental-repack",
+            ]);
+        }
+    }
+
+    /// Takes a file or a folder out of every snapshot and version, and out of git's store.
+    /// This alone rewrites what was recorded.
+    pub fn forget(&self, path: &str) -> Result<Forgotten, String> {
+        let _lock = self.git.lock()?;
+        let git = &self.git;
+        let versions = self.versions()?;
+        let Some(head) = git.find(TIMELINE) else {
+            return Err("Nothing of this studio is recorded yet.".into());
+        };
+        let mut old: Vec<&str> = vec![&head];
+        old.extend(versions.iter().map(|version| version.id.as_str()));
+        let words = ["rev-list", "--topo-order", "--reverse", "--parents"];
+        let printed = git.run(&[&words[..], &old].concat())?;
+        let ours = self.ours(&old)?;
+        let mut renamed: HashMap<String, String> = HashMap::new();
+        let mut trees: HashMap<String, String> = HashMap::new();
+        let mut done = Forgotten::default();
+        for line in printed.lines() {
+            let (commit, parents) = line.split_once(' ').unwrap_or((line, ""));
+            let tree = self.tree_of(commit)?;
+            let without = match trees.get(&tree) {
+                Some(known) => known.clone(),
+                None => self.tree_without(&tree, path)?,
+            };
+            trees.insert(tree.clone(), without.clone());
+            if without != tree && ours.contains(commit) {
+                done.snapshots += 1;
+            }
+            let is_new = |parent: &str| renamed.get(parent).is_some_and(|new| new != parent);
+            if without == tree && !parents.split(' ').any(is_new) {
+                renamed.insert(commit.to_owned(), commit.to_owned());
+                continue;
+            }
+            let text = git.run(&["cat-file", "commit", commit])?;
+            let (top, message) = text.split_once("\n\n").unwrap_or((&text, ""));
+            let swap = |id: &str| renamed.get(id).map_or(id, String::as_str).to_owned();
+            let top: Vec<String> = top
+                .lines()
+                .map(|line| match line.split_once(' ') {
+                    Some(("tree", _)) => format!("tree {without}"),
+                    Some(("parent", id)) => format!("parent {}", swap(id)),
+                    _ => line.to_owned(),
+                })
+                .collect();
+            // Another snapshot that this one names has another name now.
+            let message: Vec<String> = message
+                .split('\n')
+                .map(|line| match line.strip_prefix(RESTORED_FROM) {
+                    Some(from) => {
+                        format!(
+                            "{RESTORED_FROM}: {}",
+                            swap(from.trim_start_matches([':', ' ']))
+                        )
+                    }
+                    None => line.to_owned(),
+                })
+                .collect();
+            let text = format!("{}\n\n{}\n", top.join("\n"), message.join("\n"));
+            let made = git.feed(&["hash-object", "-t", "commit", "-w", "--stdin"], &text)?;
+            renamed.insert(commit.to_owned(), made);
+        }
+        if trees.iter().all(|(before, after)| before == after) {
+            return Err(format!("No snapshot and no version holds {path:?}."));
+        }
+        let mut moves = format!("start\nupdate {TIMELINE} {} {head}\n", renamed[&head]);
+        let mut notes = Vec::new();
+        for version in &versions {
+            if trees
+                .get(&self.tree_of(&version.snapshot)?)
+                .is_some_and(|after| self.tree_of(&version.snapshot).as_ref() != Ok(after))
+            {
+                done.versions += 1;
+            }
+            let tag = git.run(&["cat-file", "tag", &version.id])?;
+            let rest = tag.split_once('\n').map_or("", |(_, rest)| rest);
+            let text = format!("object {}\n{rest}\n", renamed[&version.snapshot]);
+            let made = git.feed(&["hash-object", "-t", "tag", "-w", "--stdin"], &text)?;
+            moves += &format!("update refs/tags/{} {made} {}\n", version.name, version.id);
+            if !version.note.is_empty() {
+                notes.push((version.id.clone(), made));
+            }
+        }
+        // All of them or none.
+        git.feed(&["update-ref", "--stdin"], &(moves + "prepare\ncommit\n"))?;
+        for (before, after) in notes {
+            git.run(&["notes", NOTES, "copy", "--force", &before, &after])?;
+            git.run(&["notes", NOTES, "remove", "--ignore-missing", &before])?;
+        }
+        self.keep_out(path)?;
+        self.read_files()?; // so that the timeline's own list has it no longer
+        self.erase(&old)?;
+        done.is_in_branch = !git
+            .run(&[
+                "log",
+                "--all",
+                "--max-count=1",
+                "--format=%H",
+                "--",
+                &literal(path),
+            ])?
+            .is_empty();
+        Ok(done)
+    }
+
+    /// Those of a list of commits and all before them that are snapshots.
+    fn ours(&self, tips: &[&str]) -> Result<HashSet<String>, String> {
+        let ours = format!("--committer={EMAIL}");
+        let words = [&["rev-list", ours.as_str()][..], tips].concat();
+        Ok(self.git.run(&words)?.lines().map(str::to_owned).collect())
+    }
+
+    fn tree_without(&self, tree: &str, path: &str) -> Result<String, String> {
+        let git = &self.git;
+        git.clear_apart();
+        git.feed_apart(&["read-tree", tree], "")?;
+        let gone = git.feed_apart(&["ls-files", "-z", "--", &literal(path)], "")?;
+        if gone.is_empty() {
+            git.clear_apart();
+            return Ok(tree.to_owned());
+        }
+        git.feed_apart(&["update-index", "-z", "--force-remove", "--stdin"], &gone)?;
+        let without = git.feed_apart(&["write-tree"], "");
+        git.clear_apart();
+        without
+    }
+
+    /// Leaves a path out of the snapshots to come, if it is still there.
+    fn keep_out(&self, path: &str) -> Result<(), String> {
+        let folder = self.git.folder();
+        if fs::symlink_metadata(folder.join(path)).is_err() {
+            return Ok(());
+        }
+        let mut rule = String::from("/");
+        for letter in path.chars() {
+            if "*?[\\ ".contains(letter) {
+                rule.push('\\');
+            }
+            rule.push(letter);
+        }
+        let file = folder.join(".gitignore");
+        let mut rules = fs::read_to_string(&file).unwrap_or_default();
+        if rules.lines().any(|line| line == rule) {
+            return Ok(());
+        }
+        if !rules.is_empty() && !rules.ends_with('\n') {
+            rules.push('\n');
+        }
+        fs::write(file, format!("{rules}{rule}\n")).map_err(reason)
+    }
+
+    /// Deletes from git's store what only these commits and tags hold, and nothing else that no
+    /// name leads to, such as a commit that the musician may still want to find.
+    fn erase(&self, old: &[&str]) -> Result<(), String> {
+        let git = &self.git;
+        let held = ["--not", "--all", "--reflog", "--indexed-objects"];
+        let words = [
+            &["rev-list", "--objects", "--no-object-names"][..],
+            old,
+            &held,
+        ]
+        .concat();
+        let gone = git.run(&words)?;
+        // A list of commits that git keeps to be quick, which would still name the old ones.
+        let lists =
+            ["commit-graph", "commit-graphs"].map(|name| git.own_file("objects/info").join(name));
+        let _ = (fs::remove_file(&lists[0]), fs::remove_dir_all(&lists[1]));
+        // Out of the packs, where no single object can be deleted.
+        git.run(&["repack", "-A", "-d", "--quiet"])?;
+        for id in gone.lines() {
+            let (folder, file) = id.split_at(2);
+            let path = git.own_file("objects").join(folder).join(file);
+            if path.exists() {
+                // git leaves them read-only, which some systems do not delete.
+                fs::remove_file(path).map_err(reason)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes of the files that the newest snapshot has and the one before it did not, or
+    /// not so.
+    pub fn sizes_of_newest(&self) -> Result<Vec<(String, u64)>, String> {
+        let words = [
+            "diff-tree",
+            "--root",
+            "--no-commit-id",
+            "-r",
+            "-z",
+            "--name-only",
+            "--diff-filter=d",
+            TIMELINE,
+        ];
+        let size = |file: String| {
+            let bytes = fs::metadata(self.git.folder().join(&file)).map_or(0, |found| found.len());
+            (file, bytes)
+        };
+        Ok(names(&self.git.run(&words)?)
+            .into_iter()
+            .map(size)
+            .collect())
+    }
+}
+
+fn records(printed: &str) -> impl Iterator<Item = &str> {
+    printed
+        .split('\x1e')
+        .filter(|record| !record.trim().is_empty())
+}
+
+fn names(printed: &str) -> Vec<String> {
+    let names = printed.split('\0').filter(|name| !name.is_empty());
+    names.map(str::to_owned).collect()
+}
+
+/// A path that git takes as it is written, whatever letters it has.
+fn literal(path: &str) -> String {
+    format!(":(top,literal){path}")
+}
+
+fn first_line(message: &str) -> &str {
+    message.lines().next().unwrap_or_default()
+}
+
+/// The day of a number of seconds since 1970, as `2027-01-31`.
+fn date(seconds: i64) -> String {
+    // Counts in eras of 400 years that begin on 1 March, so that a leap day ends its year.
+    let days = seconds.div_euclid(86_400) + 719_468;
+    let era = days.div_euclid(146_097);
+    let of_era = days.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::date;
+
+    #[test]
+    fn a_date_is_the_calendars() {
+        for (seconds, day) in [
+            (0, "1970-01-01"),
+            (951_782_399, "2000-02-28"),
+            (951_782_400, "2000-02-29"),
+            (1_798_761_600, "2027-01-01"),
+            (-1, "1969-12-31"),
+        ] {
+            assert_eq!(date(seconds), day);
+        }
+    }
+}

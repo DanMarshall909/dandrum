@@ -32,6 +32,28 @@ constexpr const char* usage = "Give the folder of a studio:\n"
                               "      --midi-output <name>                          and as if this device were connected";
 constexpr const char* renderCommand = "render";
 
+/// Does one of the commands that Rust knows, all on a studio's history. Nothing if it is none of them.
+std::optional<int> changeHistory (const juce::StringArray& words)
+{
+    std::vector<const char*> texts;
+    for (const auto& word : words)
+        texts.push_back (word.toRawUTF8());
+    const auto [isError, text] = studio_command (texts.data(), texts.size());
+    if (text == nullptr)
+        return std::nullopt;
+    (isError ? std::cerr : std::cout) << text << std::endl;
+    studio_text_free (text);
+    return isError ? 1 : 0;
+}
+
+juce::String allUsage()
+{
+    const auto commands = studio_command_usage();
+    const auto text = juce::String (usage) + "\n" + juce::String::fromUTF8 (commands.text);
+    studio_text_free (commands.text);
+    return text;
+}
+
 juce::File folderNamed (const juce::String& path) { return juce::File::getCurrentWorkingDirectory().getChildFile (path); }
 
 void tell (const juce::String& line) { std::cerr << line << std::endl; }
@@ -40,12 +62,12 @@ void tell (const juce::String& line) { std::cerr << line << std::endl; }
 int render (const juce::StringArray& words)
 {
     if (words.size() < 4 || words.size() % 2 != 0 || words[2] != "--bars" || ! words[3].containsOnly ("0123456789"))
-        return tell (usage), 1;
+        return tell (allUsage()), 1;
     juce::StringArray midiOutputs;
     for (int index = 4; index < words.size(); index += 2)
     {
         if (words[index] != "--midi-output")
-            return tell (usage), 1;
+            return tell (allUsage()), 1;
         midiOutputs.add (words[index + 1]);
     }
     const juce::ScopedJuceInitialiser_GUI juce; // the patches' timers need it. It opens no display
@@ -72,7 +94,7 @@ public:
     {
         const auto arguments = getCommandLineParameterArray();
         if (arguments.size() != 1)
-            return refuse (usage);
+            return refuse (allUsage());
         const auto folder = folderNamed (arguments[0]);
         const auto read = readStudio (folder);
         if (const auto* refusal = std::get_if<juce::String> (&read))
@@ -183,6 +205,8 @@ int main (int argc, char** argv)
     const juce::StringArray words (argv + 1, argc - 1);
     if (words[0] == renderCommand)
         return render (words);
+    if (const auto code = changeHistory (words); code.has_value())
+        return *code;
     juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* { return new Application(); };
     return juce::JUCEApplicationBase::main (argc, const_cast<const char**> (argv));
 }
