@@ -23,12 +23,12 @@
 - [ ] 4.3 [standard] Reload on save for the script, pages and patches, and mistakes shown. Done when the scenarios of "A saved file takes effect while the studio plays" pass, with no event lost or doubled across a script reload.
 - [ ] 4.5 [standard] Data files and the changed-data hook. Done when the scenarios of "A studio keeps its data in files" pass, with an interrupted write leaving the old file.
 - [ ] 4.6 [standard] MIDI out from the script, at once and at a beat. Done when the scenarios of "The script sends MIDI" pass on a test output with exact frames.
-- [ ] 4.4 [standard] The patterns: steps, loop and swing, each with tests and an example. Done when the scenarios of "Ready-made patterns" pass.
+- [ ] 4.4 [standard] The worked examples: steps, loop, swing, a song order and controller lights, each a file with a test. Done when the scenarios of "Worked examples an agent builds from" pass, the last by fault injection.
 
 ## 5. Git
 
 - [ ] 5.1 [standard] Save, versions and restore through the `git` program, from the host and as calls for pages. Done when the scenarios of "Git is the save" pass in a temporary studio, including a computer without git, and a test shows no remote is ever touched.
-- [ ] 5.2 [frontier] Snapshots before and after every applied change, kept off the branch and gathered by a save. Done when the scenarios of "A snapshot before and after every change" pass and the branch's history holds only saved versions.
+- [ ] 5.2 [frontier] Snapshots before and after every applied change, kept for good, with saves listed apart from the timeline. Done when the scenarios of "A snapshot before and after every change" pass and a test shows no commit is ever rewritten or dropped.
 
 ## 6. The starter
 
@@ -38,5 +38,5 @@
 
 ## 7. Telling agents
 
-- [ ] 7.1 [standard] A skill for building a studio: the folder, the hooks, the patterns, checking without ears, saving. Done when a fresh agent given only the skill adds a second track with its own pattern to a new studio and its checks pass.
+- [ ] 7.1 [frontier] A skill for building a studio: the folder, the hooks, the worked examples, best practices, checking without ears, saving. Done when "Built by prompting" passes with a fresh agent that has only the skill, and every gap it hits is fixed in the skill or the host.
 - [ ] 7.2 [standard] Map every scenario in `spec-tests.map`, run the full suite, and get an independent review.

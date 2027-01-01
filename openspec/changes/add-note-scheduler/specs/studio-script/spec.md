@@ -42,17 +42,28 @@ The script SHALL publish its state as plain data, and every open page SHALL rece
 - **WHEN** a window is opened after the state has changed many times
 - **THEN** its page has the latest state before it first draws
 
-### Requirement: Ready-made patterns
-The studio API SHALL include ready-made patterns for building the span hook, each a function of a span of beats that returns events: a row of steps, a loop of a given length, and swing. Each SHALL give the same events however the time is divided into spans, and SHALL be documented with a working example.
+### Requirement: Worked examples an agent builds from
+A guide for agents SHALL hold worked examples of hooks with the rules that keep them correct: a row of steps, a loop of a given length, swing, a song order and lights on a controller. Each example SHALL be a file that a test runs against the studio API, and each SHALL give the same events however the time is divided into spans.
 
 #### Scenario: A row of steps
-- **WHEN** a row of sixteen steps with steps 1 and 9 on is looped over one bar of four beats
+- **WHEN** the example row of sixteen steps with steps 1 and 9 on is looped over one bar of four beats
 - **THEN** a note starts on beats 0 and 2 of every bar
 
 #### Scenario: Any division into spans
-- **WHEN** the same pattern is asked for one bar as one span, and again as many spans of uneven length
+- **WHEN** an example is asked for one bar as one span, and again as many spans of uneven length
 - **THEN** both give the same events
 
 #### Scenario: Swing
-- **WHEN** swing of 75 percent is applied to a row of sixteenth notes
+- **WHEN** the example swing of 75 percent is applied to a row of sixteenth notes
 - **THEN** every second sixteenth starts half a sixteenth late
+
+#### Scenario: An example that no longer fits the API
+- **WHEN** a call an example uses is renamed
+- **THEN** the example's test fails and names the example
+
+### Requirement: An agent builds a step sequencer from a new studio
+Given only the guide and a new studio, an agent SHALL be able to add a drum track and a bass track, a page of sixteen steps with play, stop and tempo, a control sweep over a bar, and lights on a controller that follow the playing step, without compiling anything and without changing Dandrum.
+
+#### Scenario: Built by prompting
+- **WHEN** an agent that has only the guide is asked for that sequencer in a new studio
+- **THEN** the studio opens, its steps play on their frames on both tracks, the sweep is measured in the output, the lights follow the step, and Dandrum's repository is unchanged

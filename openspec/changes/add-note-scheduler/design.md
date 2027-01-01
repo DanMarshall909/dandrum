@@ -7,6 +7,10 @@ web view with generated bindings; the engine takes a note at a frame inside a bl
 
 ## Goals / Non-Goals
 
+**Done means** (owner): from a new studio, by prompting alone and with nothing compiled, an agent adds a drum
+track and a bass track, a sixteen-step page with play, stop and tempo, a filter sweep, and pad lights on a
+controller.
+
 **Goals:** a musician's agent builds a sequencer and its screens in one folder outside the repository; a saved file
 is heard or seen without a build; timing is exact however busy a page is; every mistake is answered with a message
 that names it.
@@ -38,9 +42,11 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
   returns the events of that span of beats; `midi(message)`; `message(name, value)` from a page; `start()` and
   `stop()`. The host calls `span` so that a set number of beats ahead of the playhead is always filled; a script
   sets no timers. `publish(state)` sends plain data to every page.
-- **Ready-made patterns** (my reading of "prebuilt patterns for implementing hooks"): a library of small pure
-  functions that a `span` hook is built from, each with tests and an example: `steps` (a row of steps to events),
-  `loop` (repeat a length of beats), `swing`. An agent composes them instead of writing beat arithmetic.
+- **Patterns are a guide, not a library** (owner: "a dev how to guide with worked code examples, best practices
+  etc. a skill would work well"). A skill holds short worked examples of hooks (a step row, a loop, swing, a song
+  order, pad lights) with the rules that keep them correct, such as giving the same events however time is divided
+  into spans. Each example is a real file that a test runs, so the guide cannot drift from the API. The API itself
+  stays small; an agent copies an example into the studio and owns it from then on.
 - **The scheduler carries notes and control changes on tracks.** An event is `{ track, beat, ... }`; a note has
   `note`, `velocity`, `length`; a control change has a patch control's `name` and a `value` in its own range. Time
   is in beats from Play, which is what hosts share (VST3, CLAP and AU give position in quarter notes) and needs no
@@ -53,7 +59,8 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 - **Stop fades out over half a second.** The list empties at once; the host's output falls to silence over 500 ms
   with notes held; then notes end, controls keep their last values, and full level returns. Play during a fade ends
   the notes and starts at full level.
-- **Tracks.** Each is a `PatchPlayerProcessor` with its patch file, mixed to the output, with a level. MIDI input
+- **Tracks.** Each is a `PatchPlayerProcessor` with its patch file, mixed to the output, with a level the script
+  sets (owner: level per track is enough for now; effects live in each track's patch). MIDI input
   plays the studio's live track straight through Rust, and the script is told of it.
 - **Reloading.** A saved patch reloads as Patch Player does now. A saved script is replaced between `span` calls:
   what the old one scheduled plays on, and the new one is asked from the next span. A saved page reloads by itself.
@@ -66,10 +73,13 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 - **Snapshots around every change** (owner: "a git commit should be made before you select the next patch. once
   it's chosen and applied then make another commit", and "automatic, squashed on save"). Before the host applies a
   change (a saved file it is about to reload, a patch chosen for a track, a restore) it records the folder as it
-  is; once the change is applied and working it records it again. *Proposed:* snapshots are commits kept under the
-  studio's own ref (`refs/studio/snapshots`), not on the branch, so the branch holds only saved versions. Save
-  makes one commit on the branch and starts a new run of snapshots; this is the squash, with no history rewritten.
-  A change that fails to apply gets no second snapshot, and the first is the way back.
+  is; once the change is applied and working it records it again. The owner then chose to **keep the whole
+  history**: "it's the ultimate undo and allows people to go back in time". So nothing is squashed or dropped,
+  which replaces the earlier "squashed on save". Every snapshot is an ordinary commit on the studio's branch with
+  a message the host writes ("before: reload patches/bass.yaml"), and a save is a commit with the musician's
+  message, marked as a save. "Versions" lists the saves; the timeline lists everything. History is never
+  rewritten. A change that fails to apply gets no second snapshot, and the first is the way back. A snapshot with
+  nothing changed is not recorded.
 - **Data files.** The script reads and writes plain YAML files under `data/` through two calls, by name. Writes are
   whole-file and atomic. They are part of every snapshot and version, and an agent may edit them directly: a saved
   data file is given to the script as a changed-data hook.
@@ -88,6 +98,7 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 
 - A hidden web view may not keep time. Mitigation: measured first; the Node fallback is designed for.
 - Node is required. Accepted for now; a host with its own bundler is a later change.
+- A long session makes thousands of small commits. Git handles this; the timeline must page and search.
 - A script that stalls makes events late. Mitigation: a bar of look-ahead by default, and the late counts.
 - The groovebox is frozen, so its known crash on closing stays until it is retired.
 - The change is named for the scheduler but now covers the host. The name is kept so the history stays in one place.
@@ -98,4 +109,4 @@ None block the first tasks. For the owner, when convenient:
 
 1. The hook names and the three first patterns, above.
 2. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
-3. How long snapshots are kept once a save has gathered them. Proposed: until the next save, then dropped.
+3. None on snapshots: they are kept for good.

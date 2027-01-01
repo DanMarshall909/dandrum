@@ -96,7 +96,7 @@ A studio SHALL be a git repository. Saving SHALL record every change in the fold
 - **THEN** a message says that git is needed to save, and the studio plays on
 
 ### Requirement: A snapshot before and after every change
-Before the host applies a change to a studio (a saved file it reloads, a patch chosen for a track, a version brought back) it SHALL record a snapshot of the folder as it is, and once the change is applied it SHALL record another. Any snapshot SHALL be brought back like a version. Snapshots SHALL NOT appear among the saved versions, and a save SHALL gather those since the last save into its one version.
+Before the host applies a change to a studio (a saved file it reloads, a patch chosen for a track, a version brought back) it SHALL record a snapshot of the folder as it is, and once the change is applied it SHALL record another. Any snapshot SHALL be brought back like a version. Every snapshot SHALL be kept for good. The host SHALL list saved versions apart from the full timeline of snapshots and saves.
 
 #### Scenario: Stepping back from a change
 - **WHEN** a patch file is saved twice with different sounds and the snapshot from before the second is brought back
@@ -106,9 +106,13 @@ Before the host applies a change to a studio (a saved file it reloads, a patch c
 - **WHEN** a saved script has a mistake and is not applied
 - **THEN** the snapshot from before it can be brought back, and the folder then holds the working script
 
-#### Scenario: Saving gathers the snapshots
+#### Scenario: Going back in time
+- **WHEN** five changes are applied, the studio is saved, and the snapshot after the second change is brought back
+- **THEN** the studio is as it was after the second change, and the timeline still holds all five and the save
+
+#### Scenario: Versions and the timeline
 - **WHEN** five changes are applied and the studio is then saved
-- **THEN** the saved versions gain exactly one, holding all five changes
+- **THEN** the saved versions gain exactly one, and the timeline gains the snapshots and that save
 
 ### Requirement: A studio keeps its data in files
 The script SHALL read and write named data as plain files in the studio's folder through the host. A write SHALL replace the whole file or leave it as it was. Data files SHALL be part of every snapshot and version. A data file saved from outside SHALL be given to the script. A name that would leave the data folder SHALL be refused.

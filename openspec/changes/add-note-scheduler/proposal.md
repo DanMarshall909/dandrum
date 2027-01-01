@@ -17,12 +17,14 @@ groovebox, a scaffolded product must be built before it runs, and a page can onl
   a second.
 - The studio's **script** runs in the host with no window, so music goes on when a window closes or reloads. It is
   written as named **hooks** ("what happens in this span of beats", "a MIDI message arrived", "a page sent this"),
-  and a small library gives ready-made patterns for common ones: a step pattern, a loop, swing.
+  and a **how-to guide as a skill** gives worked, tested code for common ones (a step row, a loop, swing, a song
+  order) with best practices, for an agent to copy and change.
 - **Pages** are React. They see the state the script publishes and send it named messages. They hold no logic the
   music depends on.
 - **Git is the save.** Saving a studio is a commit; its versions are listed; an earlier version of the studio or of
   one file, such as a patch, is brought back without rewriting history. Between saves the host takes a **snapshot**
-  before and after every change it applies, so any step can be undone; a save gathers them into one version.
+  before and after every change it applies. Every snapshot is kept: the history is the undo, as far back as the
+  studio goes.
 - A studio keeps what changes as it is played (steps, knob positions, a song order) in **data files** in its folder,
   which the script reads and writes through the host and git versions with the rest.
 - The script can **send MIDI** to an output, to light a controller's pads and follow the playing step.
@@ -39,7 +41,7 @@ groovebox, a scaffolded product must be built before it runs, and a page can onl
 - `note-scheduler`: the transport, scheduled notes and control changes on tracks, late and refused events, the fade
   on Stop.
 - `studio-script`: the script's hooks, the state it publishes, messages from pages, keeping events ahead of the
-  playhead, and the ready-made patterns.
+  playhead, and the worked examples an agent builds from.
 
 ### Modified Capabilities
 
