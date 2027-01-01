@@ -144,7 +144,9 @@ things are still saved. tags could be set every major change."
 - **A save is a tag.** Saving takes a snapshot if anything has changed and puts an annotated tag on it, with a name
   and a message. The saved versions are the tags; the timeline between them is the fine detail. Tags show in every
   git tool and on GitHub, and pushing a tag carries the snapshots behind it, so versions travel without any special
-  set-up. *Proposed* names: `v1`, `v2`, ... with the message carrying the meaning.
+  set-up. A version's name is its date and a few words from its message (`2027-01-01-verse-works`), with a number added if
+  that is taken, because a counter such as `v3` would mean different things in two copies of a studio and git
+  cannot reconcile two tags of one name.
 - **The agent writes the message** (owner: "an agent could actually give some good insight into what changed").
   `dandrum-studio changes` lists what has changed since the last version: the files, their differences and the
   snapshots with their times. The guide tells the agent to save with a message that says what changed in the music
@@ -164,6 +166,24 @@ things are still saved. tags could be set every major change."
   give: going back to any point and carrying on from it, and bringing one file, such as a patch, from any point.
   What a later change adds: named lines of experiment that can be switched between while playing, and an agent
   merging a change from another line or from another studio.
+- **What git is poor at, and what is done about it:**
+  - *Audio.* Git keeps every version of a changed file whole, and nothing here is ever dropped, so samples and
+    recordings would grow a studio without limit, and hosting sites refuse files over about 100 MB. In this
+    change the host writes a warning to the log and every window when a file over 10 MB (*proposed*) enters a
+    snapshot. A later change keeps large audio outside the snapshots, referenced by name and checksum so that a
+    version still knows which sample it used.
+  - *No way out of "kept for good".* A sample that may not be shared, or a password, saved once is in the history
+    for ever. `dandrum-studio forget <path>` is the one deliberate exception: it rewrites the timeline and the
+    versions without that path, says how many snapshots and versions it changed, and needs the path typed again
+    to confirm. Nothing else ever rewrites history.
+  - *A clone gets less than the whole.* It brings the versions and the snapshots leading to them, but not what
+    follows the newest version or lines that were gone back from; those travel only if the timeline's ref is
+    pushed. `dandrum-studio check` says when a studio has a remote that is not set to receive the timeline, with
+    the command that sets it.
+  - *Ignore rules.* Only the studio's own `.gitignore` decides what a snapshot leaves out. The person's global
+    ignore file is not used, or a studio would be recorded differently on two computers.
+  - *Housekeeping.* Thousands of small snapshots leave loose files in `.git`; the host runs git's maintenance in
+    the background when the studio closes.
 - Host snapshots and tags use a fixed identity, run no hooks and are never signed, on a background worker, one at a
   time. The host never pushes, pulls or touches a remote.
 
@@ -188,6 +208,11 @@ things are still saved. tags could be set every major change."
   off into a later change without changing a studio's files.
 - The timeline between two versions is invisible to ordinary git tools unless asked for; the versions are not.
 - One WebKit process per window and one for the script.
+- A studio kept in a folder that a cloud service syncs can have its `.git` corrupted; the check warns of it.
+- Git merges YAML as text and can produce a patch that reads well and is broken. Merging is a later change, done
+  by an agent and checked with the render.
+- Git is a separate program, at tens of milliseconds a call. Fine off the audio thread; a git library inside the
+  host could replace it later.
 
 ## Open Questions
 

@@ -210,7 +210,7 @@ A studio SHALL be a git repository. The host SHALL record a snapshot of the fold
 - **THEN** the timeline gains one snapshot holding all three
 
 ### Requirement: A save marks a version
-Saving SHALL record a snapshot if anything has changed and mark it as a version with a git tag carrying a message. The host SHALL list the versions apart from the timeline. The host SHALL NOT commit to the studio's branch, and SHALL NOT push, pull or change a remote. Without git, saving SHALL say that git is needed and the studio SHALL play on.
+Saving SHALL record a snapshot if anything has changed and mark it as a version with a git tag carrying a message, named by its date and words from the message so that no two versions share a name. The host SHALL list the versions apart from the timeline. The host SHALL NOT commit to the studio's branch, and SHALL NOT push, pull or change a remote. Without git, saving SHALL say that git is needed and the studio SHALL play on.
 
 #### Scenario: Saving
 - **WHEN** a patch and the script have changed and the studio is saved with a message
@@ -219,6 +219,10 @@ Saving SHALL record a snapshot if anything has changed and mark it as a version 
 #### Scenario: Many changes, one version
 - **WHEN** five changes are applied and the studio is then saved
 - **THEN** the versions gain exactly one, and the timeline holds the five snapshots before it
+
+#### Scenario: The same message twice
+- **WHEN** the studio is saved twice on one day with the same message, with a change between
+- **THEN** two versions are listed under different names
 
 #### Scenario: Versions travel
 - **WHEN** a version's tag is pushed to an empty repository and that repository is cloned
@@ -242,6 +246,28 @@ The host SHALL bring back the whole studio, or one file, from any version or sna
 #### Scenario: A fresh clone
 - **WHEN** a cloned studio whose files match its first version is opened, and a later version exists
 - **THEN** the host names the later version and the files are left as they are
+
+### Requirement: What a snapshot holds
+A snapshot SHALL hold every file in the studio's folder except those its own ignore file leaves out; ignore rules from outside the studio SHALL NOT apply. When a file larger than a set size enters a snapshot, the host SHALL say so in the log and in every window, naming the file and its size.
+
+#### Scenario: A rule from outside
+- **WHEN** the person's own git settings ignore a kind of file that a studio holds
+- **THEN** the studio's snapshots hold that file
+
+#### Scenario: A large recording
+- **WHEN** a file larger than the set size is saved into the studio
+- **THEN** the log and every window name the file and its size, and the snapshot is still recorded
+
+### Requirement: A file is removed from all history
+The host SHALL provide one command that removes a named path from every snapshot and version, after the path is given a second time to confirm, and SHALL report how many snapshots and versions it changed. Every other file in every snapshot and version SHALL be as it was. Nothing else in the host SHALL rewrite history.
+
+#### Scenario: A sample that may not be shared
+- **WHEN** a path that is in forty snapshots and two versions is removed with the confirmation
+- **THEN** no snapshot or version holds it, both versions are still listed with their messages and other files, and the report gives forty and two
+
+#### Scenario: Not confirmed
+- **WHEN** the command is run and the second path does not match the first
+- **THEN** nothing changes and the message says the paths differ
 
 ### Requirement: A save says what changed
 The host SHALL list what has changed since the last version: each changed file, its differences, and the snapshots recorded since, with their times. A save given no message SHALL be recorded with a list of the changed files. A note SHALL be addable to a version afterwards without changing that version.
@@ -285,8 +311,12 @@ The script SHALL send a MIDI message to a named MIDI output, at once or at a bea
 - **THEN** one log line names the output, and the events go on
 
 ### Requirement: The host says what is missing
-The host SHALL check that what a studio needs is present (git, Node at a version it accepts, its runtime's files and an audio device) and SHALL report for each whether it was found and the command that provides it. The check SHALL change nothing.
+The host SHALL check that what a studio needs is present (git, Node at a version it accepts, its runtime's files and an audio device) and SHALL report for each whether it was found and the command that provides it. It SHALL warn of a remote that does not receive the timeline and of a folder a cloud service syncs. The check SHALL change nothing.
 
 #### Scenario: Node is missing
 - **WHEN** the check runs with Node absent from the path
 - **THEN** it lists Node as missing with the command that installs it, lists what was found, and changes nothing
+
+#### Scenario: A remote without the timeline
+- **WHEN** the check runs in a studio whose remote is not set to receive the timeline
+- **THEN** it says that only versions will be pushed, with the command that adds the timeline
