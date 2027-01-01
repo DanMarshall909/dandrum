@@ -264,3 +264,29 @@ For the owner; none blocks sections 1 to 5.
 1. None on git: one history, tags for versions.
 2. The first set of binding parts, and the hook and call names.
 3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
+
+## Independent review
+
+Two reviewers, one for sound and timing and one for files and history, passed the same commit, `ee2eb2bc`, on
+2027-01-02 after several rounds. The full suite passed on that code but for `web-live-renderer` and
+`web-live-stalled-replies`, which failed before this change. Nobody has yet tried it on macOS or Windows, and the
+controllers' pad tables have not been tried on the hardware.
+
+Known and left as they are, all small:
+
+- A knob turned while its track is silent, as the sound card does not suit it, is forgotten when the right card is
+  back. A default saved in that time is not heard until the patch is saved again or the studio opened again.
+- A scheduled change that a patch refuses, as its range does not hold the value, still counts as a move, so the
+  control does not follow the patch's next default.
+- A control moved in the instant in which a patch is swapped can be lost, and a hand-held live key is silent after
+  the sound card's rate changes until it is pressed again.
+- Bringing back an older version brings back its `.gitignore` too. A rule against a forgotten file that was written
+  since is gone then, and the file is recorded if it has changed.
+- If `forget` is interrupted, the file is then edited and `forget` is done again, the edited file is recorded by the
+  next save, although the command says that it is not.
+- A forgotten file that stays in the folder is read again at each recording: 4.5 s for 300 MB. Naming it in
+  `.gitignore` avoids it.
+- A file under the path that cannot be read stops `forget`, which names it. A forgotten link that leads nowhere is
+  not mentioned as still there.
+- A power cut while git writes can leave `studio-index.lock`, and nothing is recorded until it is deleted. The
+  message names it.

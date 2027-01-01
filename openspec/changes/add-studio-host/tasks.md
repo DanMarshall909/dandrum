@@ -54,4 +54,4 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 9. Closing
 
-- [ ] 9.1 [standard] Map every scenario in `spec-tests.map`, run the full suite, and get an independent review.
+- [x] 9.1 [standard] Map every scenario in `spec-tests.map`, run the full suite, and get an independent review.
