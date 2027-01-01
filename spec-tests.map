@@ -2746,6 +2746,10 @@ AC parameter-control-interaction :: Validation and formatting preserve authorita
   fp 835c6e7278e2
   test js:tests/js/TriggerReactShellTest.mjs
 
+AC patch-player :: A control input is set from a frame :: A jump and a ramp on one frame
+  fp 3954586b97c5
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
 AC patch-player :: A control input is set from a frame :: A knob takes over
   fp 58ba1694a521
   test cpp:tests/cpp/PatchPlayerTest.cpp
@@ -3129,6 +3133,14 @@ AC product-scaffold :: A starter screen that plays :: Previewing the screen in a
   test js:products/starter-instrument/screen/tests/page.test.mjs
   test js:products/starter-instrument/screen/tests/product-screen.test.mjs
 
+AC product-scaffold :: A studio carries its own guide :: A cloned studio
+  fp 53add70b0ef5
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC product-scaffold :: A studio carries its own guide :: The owner changes the guide
+  fp 58c3beb7e6a3
+  test py:tests/python/test_scaffold.py
+
 AC product-scaffold :: Adding never rewrites hand-owned work :: Adding a second call
   fp e0e06a12149e
   test py:tests/python/test_scaffold.py
@@ -3210,9 +3222,48 @@ AC product-scaffold :: Scaffolding a product :: A new instrument
   fp 3ce6d3598ff9
   test py:tests/python/test_scaffold.py
 
+AC product-scaffold :: Scaffolding a product :: A new studio
+  fp 147fe701f3f4
+  test py:tests/python/test_scaffold.py
+
 AC product-scaffold :: Scaffolding a product :: Listing without writing
   fp 3b8e978274e9
   test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Scaffolding a studio :: A new studio opens and plays
+  fp 80348e239ffd
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test cpp:tests/cpp/StudioRenderTest.cpp
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: Scaffolding a studio :: A path inside the repository
+  fp 866c098bd4af
+  test py:tests/python/test_scaffold.py
+
+AC product-scaffold :: The starter studio is a diagnostics window :: Everything is connected
+  fp 9b5182fe45ec
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC product-scaffold :: The starter studio is a diagnostics window :: Nothing is connected
+  fp 576b0df3a92c
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC product-scaffold :: The starter studio is a diagnostics window :: The delay is heard
+  fp a0b109fa2e2b
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC product-scaffold :: The starter studio is a diagnostics window :: The test sound
+  fp da53567f56c1
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC product-scaffold :: The starter's example is removed by deleting its folder :: A line left behind
+  fp cf89075b5697
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC product-scaffold :: The starter's example is removed by deleting its folder :: Deleting the example
+  fp 84615fb5b8f0
+  test cpp:tests/cpp/StudioHostTest.cpp
 
 AC product-scaffold :: The templates cannot drift from tested products :: A template is edited without its reference product
   fp a974b4b4a473
@@ -3885,6 +3936,392 @@ AC static-parameters :: Static parameter declarations :: Static parameter is not
 AC static-parameters :: Static parameters resolve port channel counts :: One definition serves mono and stereo
   fp 3e252c3ca1e0
   test rust:one_definition_serves_mono_and_stereo_via_static_channel_count
+
+AC studio-host :: A binding that cannot work is refused :: A binding to a missing control
+  fp f7942beffe13
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: A binding that cannot work is refused :: An unknown part
+  fp d6ae1fb2db23
+  test rust:a_part_there_is_not_is_refused_with_those_there_are
+
+AC studio-host :: A file is removed from all history :: A sample that may not be shared
+  fp a09d50fb74f0
+  test rust:a_file_is_taken_out_of_all_history
+  test rust:every_other_file_is_as_it_was_when_one_is_taken_out
+
+AC studio-host :: A file is removed from all history :: Not confirmed
+  fp 2441cb9c4750
+  test rust:a_file_is_forgotten_once_it_is_confirmed
+
+AC studio-host :: A save marks a version :: Many changes, one version
+  fp 125f02e958e1
+  test rust:a_save_is_one_version
+
+AC studio-host :: A save marks a version :: No git
+  fp 4383b960d0d5
+  test rust:what_is_missing_is_said
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A save marks a version :: Saving
+  fp 3a065bb67cd8
+  test rust:a_save_is_one_version
+
+AC studio-host :: A save marks a version :: The same message twice
+  fp e83597b3c833
+  test rust:versions_have_names_of_their_own
+
+AC studio-host :: A save marks a version :: Versions travel
+  fp 844d9a8a90f1
+  test rust:a_version_travels_with_what_led_to_it
+
+AC studio-host :: A save says what changed :: A note added later
+  fp 4a7cb0f34229
+  test rust:a_note_leaves_the_version_as_it_is
+
+AC studio-host :: A save says what changed :: An agent describes the changes
+  fp a1e6c0fcd91f
+  test rust:what_changed_since_the_last_version
+
+AC studio-host :: A save says what changed :: Saved from a pad
+  fp e225255cb3dd
+  test rust:a_save_with_no_message_names_the_files
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A saved file takes effect while the studio plays :: A page is saved
+  fp 6e8ebe9b678f
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test js:web/studio-runtime/tests/server.test.mjs
+
+AC studio-host :: A saved file takes effect while the studio plays :: A patch is saved
+  fp 92b30e81a715
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A saved file takes effect while the studio plays :: A saved mistake
+  fp 6eb3e521fc61
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-host :: A saved file takes effect while the studio plays :: A track is added
+  fp 20dd65a21861
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A saved file takes effect while the studio plays :: A track is removed
+  fp 435c25274bdc
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A saved file takes effect while the studio plays :: The script is saved
+  fp fdf9f70e9025
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A studio holds songs :: Another song while playing
+  fp 32c14b2d5c28
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-host :: A studio holds songs :: One song goes back
+  fp ca95b2c3d1a2
+  test rust:a_part_is_brought_back_and_the_rest_left
+
+AC studio-host :: A studio holds songs :: Opened where it was left
+  fp ef6ec4efefcb
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A studio holds songs :: The instrument goes back
+  fp c3b510eb8af7
+  test rust:a_part_is_brought_back_and_the_rest_left
+
+AC studio-host :: A studio is a folder :: A mistake in studio.yaml
+  fp b55978b36651
+  test rust:a_file_that_is_not_there_is_named
+  test rust:an_unknown_key_is_named_with_those_there_are
+  test rust:two_tracks_of_one_name_are_refused
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: A studio is a folder :: A studio from a later host
+  fp 27e0d4bb9808
+  test rust:a_studio_from_a_later_host_is_refused_by_its_version_alone
+
+AC studio-host :: A studio is a folder :: Copied to another place
+  fp 6e417e631660
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-host :: A studio is a folder :: Opening a studio
+  fp 31d230e83c84
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: A studio is rendered without a sound card :: A render leaves the studio alone
+  fp 4c35d0a30365
+  test cpp:tests/cpp/StudioRenderTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-host :: A studio is rendered without a sound card :: A studio that cannot play
+  fp babaca736eea
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-host :: A studio is rendered without a sound card :: Checking a sequencer without ears
+  fp eed66e14fb5d
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-host :: A studio is rendered without a sound card :: Lights without a controller
+  fp fbc8cae254fd
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-host :: A studio is rendered without a sound card :: Rendered twice
+  fp d1dc6e2b3d3e
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-host :: A studio stays in its folder :: A file outside the studio
+  fp 4d57be42c6db
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-host :: A studio stays in its folder :: Another computer
+  fp a2a6bfbae451
+  test js:web/studio-runtime/tests/server.test.mjs
+
+AC studio-host :: A timeline of every applied change :: A change that fails
+  fp 0a10f30aadef
+  test rust:a_state_before_a_mistake_can_be_brought_back
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: A timeline of every applied change :: Beside an agent's own git use
+  fp 512140799e39
+  test rust:the_persons_own_git_is_untouched
+
+AC studio-host :: A timeline of every applied change :: Going back in time
+  fp 7af234882132
+  test rust:going_back_in_time_keeps_every_snapshot
+
+AC studio-host :: A timeline of every applied change :: Several files at once
+  fp 818d2ab32032
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test cpp:tests/cpp/StudioWatcherTest.cpp
+
+AC studio-host :: An earlier state is brought back :: A fresh clone
+  fp ca74793f3c1f
+  test rust:an_older_version_says_that_there_is_a_newer
+  test rust:an_older_version_is_told_of
+
+AC studio-host :: An earlier state is brought back :: An earlier patch
+  fp 9673d265e175
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test rust:a_part_is_brought_back_and_the_rest_left
+
+AC studio-host :: An earlier state is brought back :: Undoing a restore
+  fp d21b37a6fff9
+  test rust:going_back_in_time_keeps_every_snapshot
+
+AC studio-host :: Data is kept in files :: An interrupted write
+  fp ec66a4a19489
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-host :: Data is kept in files :: Edited from outside
+  fp a6af27932034
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-host :: Data is kept in files :: The script's own write
+  fp b86509abaa8d
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-host :: Devices are the host's :: A key on a MIDI keyboard
+  fp a58e7801385f
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: Devices are the host's :: No sound card
+  fp 1e7049938c36
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-host :: Devices are the host's :: Reading the devices
+  fp d3ab8dda6fd1
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-host :: Engine scripts are realtime logic :: A chord from one pad
+  fp a9693ecc03a2
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: Engine scripts are realtime logic :: A script over its limit
+  fp 2eef6d23b957
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: Engine scripts are realtime logic :: A script shapes a binding
+  fp 9ab78e479c85
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test rust:a_script_shapes_a_value_in_its_place_in_the_chain
+
+AC studio-host :: Realtime bindings are built from parts :: A filter sweep from a knob
+  fp 34bbd4611903
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: Realtime bindings are built from parts :: A pad plays a note
+  fp 4518501fc2c4
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test rust:a_pad_plays_a_note_as_hard_as_it_is_hit
+
+AC studio-host :: Realtime bindings are built from parts :: A value for the script
+  fp d0be8f77517e
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test rust:steps_pick_one_of_a_few
+
+AC studio-host :: Realtime bindings are built from parts :: Mute on the bar
+  fp 0b752c9e667b
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test rust:it_waits_for_the_next_beat_or_bar
+
+AC studio-host :: Realtime bindings are built from parts :: The value is shown
+  fp 85d2df9bc346
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: The host keeps a log in the studio :: A long session
+  fp dbfafd9554ff
+  test cpp:tests/cpp/StudioLogTest.cpp
+
+AC studio-host :: The host keeps a log in the studio :: A reload is recorded
+  fp 548a50456ac5
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: The host keeps a log in the studio :: An agent finds its mistake
+  fp 8cdc9e6dfb6a
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-host :: The host says what is missing :: A remote without the timeline
+  fp 9a1ccae5157a
+  test rust:a_remote_without_the_timeline
+  test rust:the_timeline_travels_once_the_remote_is_set
+
+AC studio-host :: The host says what is missing :: Node is missing
+  fp a3ad71e09697
+  test cpp:tests/cpp/StudioRenderTest.cpp
+  test rust:node_is_missing
+
+AC studio-host :: The script sends MIDI :: A light follows the step
+  fp 71a6b614a7f1
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: The script sends MIDI :: An output that is not there
+  fp 425da6bf7dc0
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: The transport and levels are asked for :: A page presses Play
+  fp 8433ffe05a2a
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: The transport and levels are asked for :: A track's level
+  fp accd87719179
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: The transport and levels are asked for :: Nothing returns after Stop
+  fp c6e50fa40602
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+
+AC studio-host :: What a snapshot holds :: A large recording
+  fp 0c43a983c54a
+  test rust:a_large_file_is_told_of_and_recorded
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: What a snapshot holds :: A rule from outside
+  fp 5313a039a112
+  test rust:only_the_studios_own_rules_leave_files_out
+
+AC studio-host :: Windows are views :: A page shows the host's value
+  fp 165d099a161c
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-host :: Windows are views :: Closing a window
+  fp 50a4900aa829
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-host :: Windows are views :: Two windows
+  fp 4293bdd02841
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-script :: A script is a set of hooks :: A hook fails
+  fp 59279c547ddf
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-script :: A script is a set of hooks :: A script with one hook
+  fp d9f547629bf3
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-script :: A script that hangs is restarted :: An endless loop
+  fp 6335cb7e6332
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-script :: State goes to pages and requests come back :: A page opened later
+  fp bf5c2bebff1d
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-script :: State goes to pages and requests come back :: A page toggles a step
+  fp d79b8fb90255
+  test cpp:tests/cpp/StudioHostTest.cpp
+
+AC studio-script :: State goes to pages and requests come back :: An unknown request
+  fp d8dd5c55c114
+  test cpp:tests/cpp/StudioHostTest.cpp
+  test js:web/studio-runtime/tests/process.test.mjs
+
+AC studio-script :: The examples make a step sequencer :: The lights follow
+  fp 15cb601ddbde
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-script :: The examples make a step sequencer :: The sequencer is rendered
+  fp ce85fdadb38c
+  test cpp:tests/cpp/StudioRenderTest.cpp
+
+AC studio-script :: The host keeps events ahead of the playhead :: A looping bar
+  fp 8ea980328d02
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-script :: The host keeps events ahead of the playhead :: A slow script
+  fp fc512268faa1
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-script :: The host keeps events ahead of the playhead :: A very slow script
+  fp cdc17d47fb38
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-script :: The host keeps events ahead of the playhead :: The first beat
+  fp 50654ec2bfae
+  test cpp:tests/cpp/StudioSessionTest.cpp
+  test cpp:tests/cpp/LookAheadTest.cpp
+
+AC studio-script :: The script takes back what it answered :: A script replaced
+  fp 428850486608
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-script :: The script takes back what it answered :: A step is turned on
+  fp e57226abf0c9
+  test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-script :: Worked examples an agent builds from :: A row of steps
+  fp 6979f43846b1
+  test js:web/studio-runtime/tests/examples.test.mjs
+
+AC studio-script :: Worked examples an agent builds from :: An example that no longer fits the API
+  fp 1e11e64fc97c
+  test js:web/studio-runtime/tests/examples.test.mjs
+
+AC studio-script :: Worked examples an agent builds from :: Any division into spans
+  fp 083e61952493
+  test js:web/studio-runtime/tests/examples.test.mjs
+
+AC studio-script :: Worked examples an agent builds from :: Swing
+  fp f6c38ac3a109
+  test js:web/studio-runtime/tests/examples.test.mjs
 
 AC trigger-kernel-projection :: Capabilities and arbitrary named buses are discovered from metadata :: Additional valid named bus is discovered and routable without UI code edits
   fp 6e88d0ed17d4
