@@ -190,50 +190,12 @@ The host SHALL write to a log file in the studio each change it applied, each ca
 - **WHEN** more is logged than the log's size
 - **THEN** the newest lines are in the log, and the log and its one older file are no larger than the limit
 
-### Requirement: Saving and restoring use git
-A studio SHALL be a git repository. Saving SHALL record every change in the folder as one commit on its branch with a message. The host SHALL list saved versions and bring back an earlier version of the whole studio or of one file as a new change that leaves every version in place. The host SHALL NOT push, pull or change a remote. Without git, or during a merge, saving SHALL say why it cannot and the studio SHALL play on.
-
-#### Scenario: Saving
-- **WHEN** a patch and the script have changed and the studio is saved with a message
-- **THEN** one new version holds both changes and that message, and nothing is left unsaved
-
-#### Scenario: An earlier patch
-- **WHEN** one patch is brought back from an earlier version while the studio plays
-- **THEN** that track has the earlier sound, every other file is as it was, and all versions are still listed
-
-#### Scenario: Undoing a restore
-- **WHEN** the whole studio is brought back from an earlier version and then the version before that restore is brought back
-- **THEN** every file is as it was before the first restore
-
-#### Scenario: No git
-- **WHEN** the studio is saved on a computer without git
-- **THEN** a message says that git is needed to save, and the studio plays on
-
-### Requirement: A save says what changed
-The host SHALL list what has changed since the last save: each changed file, its differences, and the snapshots recorded since, with their times. A save SHALL hold all of those changes as one version. A save given no message SHALL be recorded with a list of the changed files. A note SHALL be addable to a saved version afterwards without changing that version.
-
-#### Scenario: An agent describes the changes
-- **WHEN** a patch and the script have each been changed twice since the last save and the changes are listed
-- **THEN** the list names both files with their differences and four snapshots
-
-#### Scenario: Many changes, one version
-- **WHEN** five changes are applied and the studio is saved with a message
-- **THEN** the saved versions gain exactly one, holding all five changes and that message
-
-#### Scenario: Saved from a pad
-- **WHEN** the studio is saved with no message after a patch changed
-- **THEN** the version's message names that patch file
-
-#### Scenario: A note added later
-- **WHEN** a note is added to an earlier saved version
-- **THEN** the version lists with the note, and every version's identity is as it was
-
 ### Requirement: A timeline of every applied change
-The host SHALL record a snapshot of the folder when a studio opens, after each change it applies, and before and after each change it makes itself. Every snapshot SHALL be kept for good and SHALL be brought back like a version. Recording SHALL NOT change the studio's branch, its staging area or an unfinished merge, SHALL run no hooks and SHALL need no git identity. Saved versions SHALL be listed apart from the timeline.
+A studio SHALL be a git repository. The host SHALL record a snapshot of the folder when a studio opens, after each change it applies, and before and after each change it makes itself. Every snapshot SHALL be kept for good; none SHALL be rewritten, joined or dropped. Recording SHALL NOT change the studio's branch, its staging area or an unfinished merge, SHALL run no hooks and SHALL need no git identity.
 
 #### Scenario: Going back in time
 - **WHEN** five changes are applied, the studio is saved, and the snapshot after the second change is brought back
-- **THEN** every file is as it was after the second change, and the timeline still holds all five and the save
+- **THEN** every file is as it was after the second change, and the timeline still holds all five snapshots and the save
 
 #### Scenario: A change that fails
 - **WHEN** a working script is replaced by one with a mistake, which is not applied
@@ -246,6 +208,55 @@ The host SHALL record a snapshot of the folder when a studio opens, after each c
 #### Scenario: Several files at once
 - **WHEN** a script, a page and `studio.yaml` are saved within 300 ms
 - **THEN** the timeline gains one snapshot holding all three
+
+### Requirement: A save marks a version
+Saving SHALL record a snapshot if anything has changed and mark it as a version with a git tag carrying a message. The host SHALL list the versions apart from the timeline. The host SHALL NOT commit to the studio's branch, and SHALL NOT push, pull or change a remote. Without git, saving SHALL say that git is needed and the studio SHALL play on.
+
+#### Scenario: Saving
+- **WHEN** a patch and the script have changed and the studio is saved with a message
+- **THEN** one new version is listed with that message, its snapshot holds both changes, and the branch is as it was
+
+#### Scenario: Many changes, one version
+- **WHEN** five changes are applied and the studio is then saved
+- **THEN** the versions gain exactly one, and the timeline holds the five snapshots before it
+
+#### Scenario: Versions travel
+- **WHEN** a version's tag is pushed to an empty repository and that repository is cloned
+- **THEN** the clone holds the version and the snapshots before it
+
+#### Scenario: No git
+- **WHEN** the studio is saved on a computer without git
+- **THEN** a message says that git is needed to save, and the studio plays on
+
+### Requirement: An earlier state is brought back
+The host SHALL bring back the whole studio, or one file, from any version or snapshot by writing those files into the folder as a new change, which SHALL be applied and recorded like any other. Opening a studio whose files are an unchanged older version SHALL say that a newer version exists.
+
+#### Scenario: An earlier patch
+- **WHEN** one patch is brought back from an earlier version while the studio plays
+- **THEN** that track has the earlier sound, every other file is as it was, and all versions are still listed
+
+#### Scenario: Undoing a restore
+- **WHEN** the whole studio is brought back from an earlier version and then the snapshot before that restore is brought back
+- **THEN** every file is as it was before the first restore
+
+#### Scenario: A fresh clone
+- **WHEN** a cloned studio whose files match its first version is opened, and a later version exists
+- **THEN** the host names the later version and the files are left as they are
+
+### Requirement: A save says what changed
+The host SHALL list what has changed since the last version: each changed file, its differences, and the snapshots recorded since, with their times. A save given no message SHALL be recorded with a list of the changed files. A note SHALL be addable to a version afterwards without changing that version.
+
+#### Scenario: An agent describes the changes
+- **WHEN** a patch and the script have each been changed twice since the last version and the changes are listed
+- **THEN** the list names both files with their differences and four snapshots
+
+#### Scenario: Saved from a pad
+- **WHEN** the studio is saved with no message after a patch changed
+- **THEN** the version's message names that patch file
+
+#### Scenario: A note added later
+- **WHEN** a note is added to an earlier version
+- **THEN** the version lists with the note, and every version's identity is as it was
 
 ### Requirement: A studio keeps its data in files
 The script SHALL read and write named data as plain files in the studio's data folder through the host. A write SHALL replace the whole file or leave it as it was. Data files SHALL be part of every snapshot and version. A data file saved from outside SHALL be given to the script; the script's own writes SHALL NOT be.

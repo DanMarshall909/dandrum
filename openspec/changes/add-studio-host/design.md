@@ -133,29 +133,31 @@ so release tails and echoes do not come back at full level. Keys played during t
 
 ### Git
 
-- **Save** is a commit of the whole folder on the studio's branch with the musician's message. Restore writes an
-  earlier version's files (all, or one path) as a new change. The host never pushes, pulls or touches a remote.
-- **The timeline** (owner: "a git commit should be made before you select the next patch. once it's chosen and
-  applied then make another commit", and "keep the commit history. it's the ultimate undo"). One snapshot when the
-  studio opens, one after each applied change, and one before and after anything the host itself changes (a
-  restore). A saved file is already on disk when the host sees it, so "before" for those is the snapshot after the
-  previous change. Every snapshot is kept for good.
-- **Decided by the owner:** the timeline is its own ref (`refs/studio/timeline`), written with its own index, so
-  the host never touches the branch, the staging area or a merge the agent has in progress. The cost: `git push`
-  does not send it unless told to, so the scaffold sets the studio's repository up to push it. The alternative, ordinary commits on the branch, collides with the agent's own
-  git use in ways that cannot be undone once history is "kept for good".
-- **A save is the squash** (owner: "go with commits that get squashed. an agent could actually give some good
-  insight into what changed"). The timeline records a commit after every applied change. A save puts everything
-  since the last save on the branch as one commit, so the branch reads as a short list of meaningful versions.
-  *My reading, for the owner to confirm:* the timeline's own commits are kept after a save, since the owner also
-  said "keep the commit history. it's the ultimate undo"; keeping them can be undone later and dropping them
-  cannot.
-- **The agent writes the message.** `dandrum-studio changes` lists what has changed since the last save: the files,
-  their differences and the timeline's snapshots with their times. The guide tells the agent to read it and save
-  with a message that says what changed in the music ("bass follows the new chords; hats swing harder"), not which
-  files. A save asked for with no message, from a page or a pad, gets a plain list of the changed files, which an
-  agent can reword later as a note on that version without rewriting it.
-- Host commits use a fixed identity, run no hooks and are never signed, on a background worker, one at a time.
+Decided by the owner over several rounds on 2027-01-01, ending with: "you could elect not to squash things at all.
+things are still saved. tags could be set every major change."
+
+- **One history, never squashed.** The timeline is a chain of snapshots on its own ref (`refs/studio/timeline`),
+  written with its own index, so the host never touches the studio's branch, the staging area or a merge an agent
+  has in progress. One snapshot when the studio opens, one after each applied change, and one before and after
+  anything the host itself changes (a restore). A saved file is already on disk when the host sees it, so "before"
+  for those is the snapshot after the previous change. Nothing is ever rewritten or dropped.
+- **A save is a tag.** Saving takes a snapshot if anything has changed and puts an annotated tag on it, with a name
+  and a message. The saved versions are the tags; the timeline between them is the fine detail. Tags show in every
+  git tool and on GitHub, and pushing a tag carries the snapshots behind it, so versions travel without any special
+  set-up. *Proposed* names: `v1`, `v2`, ... with the message carrying the meaning.
+- **The agent writes the message** (owner: "an agent could actually give some good insight into what changed").
+  `dandrum-studio changes` lists what has changed since the last version: the files, their differences and the
+  snapshots with their times. The guide tells the agent to save with a message that says what changed in the music
+  ("bass follows the new chords; hats swing harder"), not which files. A save with no message, from a page or a
+  pad, gets a plain list of the changed files; an agent can add a note to that version later.
+- **Restore** writes a version's or a snapshot's files (all, or one path) into the folder, which is then one more
+  snapshot. So a restore can itself be undone.
+- **The branch is the musician's.** The host never commits to it. Someone who wants ordinary commits makes them;
+  the timeline does not care. The cost, *for the owner to know:* a fresh clone checks out the branch, which may be
+  older than the newest version, so on opening a studio whose files are unchanged from an older version the host
+  says a newer one exists and offers to bring it back.
+- Host snapshots and tags use a fixed identity, run no hooks and are never signed, on a background worker, one at a
+  time. The host never pushes, pulls or touches a remote.
 
 ### The rest
 
@@ -176,13 +178,13 @@ so release tails and echoes do not come back at full level. Keys played during t
   fallback.
 - The slice is large. Tasks are ordered so something plays after section 3, and sections 6 to 8 can each be cut
   off into a later change without changing a studio's files.
-- A timeline off the branch is invisible to ordinary git tools unless asked for.
+- The timeline between two versions is invisible to ordinary git tools unless asked for; the versions are not.
 - One WebKit process per window and one for the script.
 
 ## Open Questions
 
 For the owner; none blocks sections 1 to 5.
 
-1. Whether the timeline's own commits are kept after a save (proposed: kept) or dropped.
+1. None on git: one history, tags for versions.
 2. The first set of binding parts, and the hook and call names.
 3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.

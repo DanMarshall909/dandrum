@@ -34,14 +34,14 @@ Begin only when `add-note-scheduler` is complete.
 - [ ] 5.5 [frontier] The guide the scaffold writes into a studio, with the worked examples as tested files. Done when the scenarios of "Worked examples an agent builds from", "The examples make a step sequencer" and "A studio carries its own guide" pass.
 - [ ] 5.6 [frontier] Acceptance run, not a test: a fresh agent given only a new studio's folder is asked for the step sequencer of "Done means". Done when it succeeds, and every gap it hit is fixed in the guide or the host and recorded on the issue.
 
-## 6. Save and restore
+## 6. The timeline
 
-- [ ] 6.1 [standard] Save, versions and restore through the `git` program, from the host and as calls. Done when the scenarios of "Saving and restoring use git" pass in a temporary studio, and a test shows no remote is ever touched.
-- [ ] 6.2 [standard] `dandrum-studio changes`, saves with no message, and notes on a version. Done when the scenarios of "A save says what changed" pass; the snapshot count in the first is asserted once section 7 is built.
+- [ ] 6.1 [frontier] Snapshots on their own ref with their own index: on open, after each applied change and around the host's own changes. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
 
-## 7. The timeline
+## 7. Versions
 
-- [ ] 7.1 [frontier] Snapshots on its own ref, on open, after each applied change and around the host's own changes, kept for good. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
+- [ ] 7.1 [standard] Save as a tag, the list of versions, and bringing back a version, a snapshot or one file. Done when the scenarios of "A save marks a version" and "An earlier state is brought back" pass in a temporary studio, and a test shows no remote and no branch is ever touched.
+- [ ] 7.2 [standard] `dandrum-studio changes`, saves with no message, and notes on a version. Done when the scenarios of "A save says what changed" pass.
 
 ## 8. Set-up
 

@@ -26,8 +26,8 @@ This change builds on `add-note-scheduler`, which must be finished first.
 - **Pages are dumb terminals**: they show the host's state and send requests.
 - **Render and log.** The host plays a studio to files and figures with no sound card or display, and logs what it
   applied, refused and played late, so an agent checks its own work.
-- **Git is the save and the undo.** Save and restore; then a timeline that records every applied change, kept for
-  good.
+- **Git is the save and the undo.** One history that records every applied change and is never squashed, on its
+  own ref. A save is a tag on it, with a message an agent writes about what changed in the music.
 - **Data files**, **MIDI out** for controller lights, a **starter** that is a diagnostics window over a synth with a
   delay, a **guide in each studio**, and a **set-up skill** in place of an installer.
 
