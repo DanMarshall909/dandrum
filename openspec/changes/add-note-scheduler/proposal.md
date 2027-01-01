@@ -28,6 +28,12 @@ groovebox, a scaffolded product must be built before it runs, and a page can onl
 - A studio keeps what changes as it is played (steps, knob positions, a song order) in **data files** in its folder,
   which the script reads and writes through the host and git versions with the rest.
 - The script can **send MIDI** to an output, to light a controller's pads and follow the playing step.
+- The host **renders a studio to a file and to numbers** without a sound card, and keeps a **log** in the studio of
+  what it applied, refused and played late. An agent in a terminal checks its own work with these.
+- A studio **carries its own guide**: its `AGENTS.md` and skills are written into its repository, so the knowledge
+  travels with a fork and its owner can change it.
+- A **set-up skill** checks for and installs what a studio needs (git, Node, the host), in place of an installer.
+- `studio.yaml` and every call carry a **version**, and every refusal says what would have been right.
 - `./scaffold new studio` makes one. The starter is a **diagnostics window** (audio in and out, MIDI inputs, the
   transport, a test sound) over a simple synth with a delay, and everything of that example is deleted by removing
   its folders.
@@ -57,7 +63,7 @@ groovebox, a scaffolded product must be built before it runs, and a page can onl
 - Node must be on the machine that runs a studio, because pages and the script are TypeScript served by Vite. No
   C++ or Rust toolchain is needed once the host is built.
 - Not included, each a later change: CLAP and VST3 plugins on a track; tracks that affect each other (sidechain);
-  an offline render of a studio; choosing devices from a page; studios shipped as plugins for other hosts; a host
+  hardening a studio (locked, tested, pinned, packaged); choosing devices from a page; studios shipped as plugins for other hosts; a host
   that needs no Node; a prompt box inside the studio; rebuilding the groovebox as a studio. The scaffold's `app`
   kind is unchanged.
 - **The groovebox is frozen from now** (owner, 2027-01-01): no features and no fixes, including its crash on

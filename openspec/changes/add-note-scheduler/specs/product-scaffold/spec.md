@@ -40,3 +40,14 @@ Everything of a new studio's example SHALL be in one folder, used through one li
 #### Scenario: A line left behind
 - **WHEN** the example's folder is removed but its line in the script is left
 - **THEN** every window names the script and the missing file
+
+### Requirement: A studio carries its own guide
+A new studio SHALL hold, in its own repository, the instructions an agent needs to change it: the folder's layout, the hooks, the worked examples, how to check a change with the render and the log, and how to save. The guide SHALL be the studio owner's to change, and nothing SHALL overwrite it. The copy the scaffold writes from SHALL be tested against the host.
+
+#### Scenario: A forked studio
+- **WHEN** a studio is cloned to another computer that has the host but not Dandrum's repository
+- **THEN** an agent given only that folder finds the guide and the examples in it
+
+#### Scenario: The owner changes the guide
+- **WHEN** the owner edits the guide and later runs the scaffold's checks
+- **THEN** the guide is as the owner left it

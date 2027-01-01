@@ -14,6 +14,8 @@
 - [ ] 3.1 [standard] `studio.yaml`: reading, checking and refusing it. Done when "A mistake in studio.yaml" passes for a missing file, an unknown key and a value out of range, each named.
 - [ ] 3.2 [frontier] The host app: tracks of Patch Player mixed to the output, the scheduler before them, the fade after them, MIDI to the live track. Done when "Opening a studio", the Stop scenarios with measured levels, and "A key on a MIDI keyboard" pass on a test device.
 - [ ] 3.3 [standard] Windows from `studio.yaml`, the device calls, and the loopback-only server. Done when the scenarios of "Windows are views", "Devices are the host's" and "A studio reaches only its own API" pass, the refusals by fault injection.
+- [ ] 3.5 [frontier] `dandrum-studio render`: the studio played with no device, with sound, figures and events written. Done when the scenarios of "A studio is rendered without a sound card" pass, with two renders compared sample for sample.
+- [ ] 3.6 [standard] The log, the check for what is missing, and versions in `studio.yaml` and the API. Done when the scenarios of "The host keeps a log in the studio", "The host says what is missing" and "A studio from a later host" pass.
 - [ ] 3.4 [standard] `./demo studio -- <folder>`, with `scripts/demos.json`, the launcher tests and the README. Done when the three demo-launcher checks pass.
 
 ## 4. The script
@@ -38,5 +40,6 @@
 
 ## 7. Telling agents
 
-- [ ] 7.1 [frontier] A skill for building a studio: the folder, the hooks, the worked examples, best practices, checking without ears, saving. Done when "Built by prompting" passes with a fresh agent that has only the skill, and every gap it hits is fixed in the skill or the host.
+- [ ] 7.1 [frontier] The guide the scaffold writes into a studio (`AGENTS.md` and skills): the folder, the hooks, the worked examples, best practices, checking with the render and the log, saving. Done when "Built by prompting" passes with a fresh agent that has only a new studio's folder, every gap it hits is fixed in the guide or the host, and the scenarios of "A studio carries its own guide" pass.
+- [ ] 7.3 [standard] A set-up skill in Dandrum that runs the check, installs what is missing when asked, and ends with a new studio playing its test sound. Done when a fresh agent follows it on a machine state with Node hidden from the path and reports the missing part and its fix.
 - [ ] 7.2 [standard] Map every scenario in `spec-tests.map`, run the full suite, and get an independent review.

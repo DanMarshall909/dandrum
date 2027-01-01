@@ -88,6 +88,26 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 - **The agent works from a terminal beside the studio** (owner). The host has no prompt box; it only watches the
   folder. Skills teach the agent the folder, the hooks and the checks.
 - **Node is required for now** (owner). The host starts Vite from Dandrum's installation.
+- **Render and log, so an agent can check its work.** `dandrum-studio render <folder> --bars N` plays the studio
+  with no device and as fast as it can, with the script answering spans as it does live, and writes a WAV for each
+  track and the mix with the same figures the sound workbench gives (level, peak, brightness over time) and every
+  event's frame. The host also appends to `log/studio.log` in the studio, one line each: what it reloaded, what it
+  refused and why, late events, hook errors. The log is not versioned (`.gitignore`).
+- **The guide lives in the studio** (owner: "agent knowledge can live in people's own repos which is where their
+  studios should live"). `./scaffold new studio` writes `AGENTS.md` and `.agents/skills/` into the studio, with the
+  worked examples beside them. Dandrum keeps the reference copy the scaffold writes from, and its tests run against
+  that copy. A studio's guide is its owner's to change; nothing regenerates it.
+- **Set-up is a skill, not an installer** (owner: "most people use AI now. a setup skill could install the right
+  components"). `dandrum-studio check` lists each thing a studio needs (git, Node and its version, the host's own
+  files, an audio device), whether it was found, and the command that would provide it. The skill runs it, installs
+  what is missing with the person's agreement, and runs it again.
+- **Versions.** `studio.yaml` starts with `studio: 1`. The API a script and a page use has a version they can read;
+  a studio written for a later one is refused with both versions named.
+- **Refusals teach.** The reader is usually an agent. Every refusal names what was given, where, and what would
+  have been accepted.
+- **Room to harden later** (owner: "a workshop that can be hardened into a more serious product"). Not built here.
+  *Proposed* meaning, so the folder allows for it: reloading locked, the studio's own tests passing, the host's
+  version pinned in `studio.yaml`, and a render that matches a recorded one.
 - **Trust.** A script and a page can reach only the studio API: no files outside the studio, no network beyond the
   host's own loopback server.
 - **The starter deletes cleanly.** The diagnostics page, the test phrase and the synth-with-delay patch live in

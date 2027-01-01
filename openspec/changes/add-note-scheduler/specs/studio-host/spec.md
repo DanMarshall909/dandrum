@@ -6,7 +6,7 @@ audio, MIDI and timing, so that a studio is built and changed without compiling 
 ## ADDED Requirements
 
 ### Requirement: A studio is a folder
-A studio SHALL be a folder holding a `studio.yaml` that names its title, its tracks with a patch file each, its windows with a page each, and its script. The host SHALL open a studio given its path, play each track's patch, show each window and run the script. A studio SHALL need no build step and no files outside its folder except the host.
+A studio SHALL be a folder holding a `studio.yaml` that names its version, its title, its tracks with a patch file each, its windows with a page each, and its script. The host SHALL open a studio given its path, play each track's patch, show each window and run the script. A studio SHALL need no build step and no files outside its folder except the host.
 
 #### Scenario: Opening a studio
 - **WHEN** the host is started with the path of a studio that has two tracks and one window
@@ -15,6 +15,10 @@ A studio SHALL be a folder holding a `studio.yaml` that names its title, its tra
 #### Scenario: A mistake in studio.yaml
 - **WHEN** `studio.yaml` names a patch file that is not there, or has an unknown key
 - **THEN** the host says which file or key is wrong and opens nothing
+
+#### Scenario: A studio from a later host
+- **WHEN** `studio.yaml` gives a version this host does not know
+- **THEN** the host names both versions and opens nothing
 
 #### Scenario: Copied to another place
 - **WHEN** a studio folder is copied to another path and opened there
@@ -139,3 +143,36 @@ The script SHALL send a MIDI message to a MIDI output by name, at once or at a b
 #### Scenario: An output that is not there
 - **WHEN** a script sends many messages to an output that is not connected
 - **THEN** one message names the output, and the studio plays on
+
+### Requirement: A studio is rendered without a sound card
+The host SHALL play a studio for a given number of bars with no audio device and no window, with the script answering as it does live, and SHALL write the sound of each track and of the mix, figures for level and brightness over time, and the frame of every event. Two renders of the same studio SHALL give the same events and the same sound.
+
+#### Scenario: Checking a sequencer without ears
+- **WHEN** a studio whose script plays a note on every beat is rendered for two bars at 120 beats per minute
+- **THEN** the events list eight notes 24,000 frames apart at 48 kHz, and the track's sound rises at each
+
+#### Scenario: Rendered twice
+- **WHEN** the same studio is rendered twice
+- **THEN** both renders list the same events and hold the same samples
+
+#### Scenario: A studio that cannot play
+- **WHEN** a studio whose script has a mistake is rendered
+- **THEN** the render fails, names the file and the mistake, and writes no sound
+
+### Requirement: The host keeps a log in the studio
+The host SHALL write to a log file in the studio each change it applied, each call it refused with the reason, each late event and each error in a hook, with the time and the file or hook concerned. The log SHALL NOT be part of snapshots or versions. Every refusal, in the log and in a call's answer, SHALL say what was given and what would have been accepted.
+
+#### Scenario: An agent finds its mistake
+- **WHEN** a script schedules a change to a control its track does not have
+- **THEN** the log names the control, the track and the controls that track does have
+
+#### Scenario: A reload is recorded
+- **WHEN** a saved patch is applied
+- **THEN** the log names the file and that it was applied
+
+### Requirement: The host says what is missing
+The host SHALL check that what a studio needs is present (git, Node at a version it accepts, its own files and an audio device) and SHALL report for each whether it was found and the command that provides it. A missing part SHALL NOT be installed without being asked for.
+
+#### Scenario: Node is missing
+- **WHEN** the check runs on a computer without Node
+- **THEN** it lists Node as missing with the command that installs it, lists what was found, and changes nothing
