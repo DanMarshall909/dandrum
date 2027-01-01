@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use crate::test_rig::*;
 use crate::*;
 
@@ -97,7 +99,9 @@ fn an_event_is_not_late_for_the_play_that_follows_it_in_one_block() {
 #[test]
 fn an_event_that_finds_the_queue_full_takes_no_room() {
     let mut rig = Rig::new(RATE, 120.0);
-    while rig.control.clear(ALL_TRACKS, 0.0) {}
+    let calls = 0..2 * CAPACITY;
+    let taken = calls.take_while(|_| rig.control.clear(ALL_TRACKS, 0.0));
+    assert!(taken.count() < 2 * CAPACITY, "the queue has an end");
     assert_eq!(rig.control.schedule(&[note(1, 0.0, 60, 1.0)]), 0);
     rig.run(512, 512);
     let events = vec![note(1, 0.0, 60, 1.0); CAPACITY];
@@ -272,10 +276,12 @@ fn events_cross_from_another_thread_once_and_in_order() {
         mut player,
         ..
     } = Rig::playing();
+    let deadline = Instant::now() + Duration::from_secs(10);
     let sender = std::thread::spawn(move || {
         for track in 0..NOTES {
             let event = [note(track, f64::from(track) * 0.00001, 60, 0.001)];
             while control.schedule(&event) == 0 {
+                assert!(Instant::now() < deadline, "room comes back");
                 std::thread::yield_now();
             }
         }

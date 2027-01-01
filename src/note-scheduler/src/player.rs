@@ -11,9 +11,9 @@ use crate::transport::{Transport, is_at_or_past};
 use crate::waiting::{Waiting, WaitingList};
 use crate::{ALL_TRACKS, Action, CAPACITY, Event, Output, OutputKind};
 
-/// An event gives at most two outputs in one block: a note's start and its end. One
-/// more says that the fade is over.
-const OUTPUTS: usize = 2 * CAPACITY + 1;
+/// An event gives at most two outputs in one block: a note's start and its end. In a
+/// block that says the fade is over nothing starts, so there is room for that as well.
+const OUTPUTS: usize = 2 * CAPACITY;
 /// How long Stop takes to silence, and Play to return from a fade without a click.
 const FADE_SECONDS: f64 = 0.5;
 const RETURN_SECONDS: f64 = 0.005;
@@ -71,6 +71,9 @@ pub struct Player {
     notes: WaitingList<Note>,
     ramps: Vec<Ramp>,
     sounding: Vec<Sounding>,
+    /// No sounding note ends before this frame of the block. Kept, as looking through
+    /// them all on every frame would take long with many.
+    next_end: u64,
     outputs: Vec<Output>,
 }
 
@@ -90,6 +93,7 @@ impl Player {
             notes: WaitingList::with_capacity(CAPACITY),
             ramps: Vec::with_capacity(CAPACITY),
             sounding: Vec::with_capacity(CAPACITY),
+            next_end: 0,
             outputs: Vec::with_capacity(OUTPUTS),
         }
     }
@@ -215,8 +219,16 @@ impl Player {
     }
 
     fn play_through(&mut self, frames: usize) {
-        while let Some(frame) = self.next_frame().filter(|frame| *frame < frames as u64) {
-            self.end_due_notes(frame);
+        self.find_next_end();
+        loop {
+            let frame = self.next_frame();
+            if frame >= frames as u64 {
+                break;
+            }
+            if self.next_end <= frame {
+                self.end_due_notes(frame);
+                self.find_next_end();
+            }
             while let Some(change) = self
                 .changes
                 .take_if(|beat| self.transport.frames_until(beat) <= frame)
@@ -248,13 +260,18 @@ impl Player {
         }
     }
 
-    /// The next frame on which anything happens, counted from the block's start.
-    fn next_frame(&self) -> Option<u64> {
+    /// The next frame on which anything may happen, counted from the block's start.
+    fn next_frame(&self) -> u64 {
+        let changes = self.changes.next_beat().into_iter();
+        changes
+            .chain(self.notes.next_beat())
+            .map(|beat| self.transport.frames_until(beat))
+            .fold(self.next_end, u64::min)
+    }
+
+    fn find_next_end(&mut self) {
         let ends = self.sounding.iter().map(|note| self.end_frame(note));
-        let waiting = self.changes.next_beat().into_iter();
-        let waiting = waiting.chain(self.notes.next_beat());
-        ends.chain(waiting.map(|beat| self.transport.frames_until(beat)))
-            .min()
+        self.next_end = ends.min().unwrap_or(u64::MAX);
     }
 
     fn end_frame(&self, note: &Sounding) -> u64 {
@@ -319,12 +336,14 @@ impl Player {
         self.end_notes(frame, |sounding| {
             sounding.track == track && sounding.number == what.number
         });
-        self.sounding.push(Sounding {
+        let note = Sounding {
             track,
             number: what.number,
             end: start + what.length,
             earliest_end: self.rendered + frame + 1,
-        });
+        };
+        self.next_end = self.next_end.min(self.end_frame(&note));
+        self.sounding.push(note);
         self.outputs.push(Output {
             frame: frame as u32,
             kind: OutputKind::NoteStart,
