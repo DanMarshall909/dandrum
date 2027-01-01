@@ -1,0 +1,273 @@
+metadata:
+  name: Synth Drum Kit
+  version: "0.1"
+# Eight synthesised drums on their General MIDI notes: kick 36, rim 37, snare 38, clap 39, closed hat 42,
+# low tom 45, open hat 46 and cowbell 56. Every drum is louder when hit harder. The first eight control
+# inputs are the knobs a groovebox track shows.
+ports:
+  - { name: kick_decay_ms, direction: input, signal: control, channels: 1, default: 320, min: 60, max: 1200, maps_to: kick_voices.decay_ms }
+  - { name: kick_sweep, direction: input, signal: control, channels: 1, default: 0.9, min: 0, max: 3, maps_to: kick_voices.sweep }
+  - { name: snare_snappy, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 2, maps_to: snare_voices.snappy }
+  - { name: snare_decay_ms, direction: input, signal: control, channels: 1, default: 170, min: 20, max: 700, maps_to: snare_voices.noise_decay_ms }
+  - { name: hat_decay_ms, direction: input, signal: control, channels: 1, default: 45, min: 10, max: 300, maps_to: closed_hat_voices.decay_ms }
+  - { name: open_hat_decay_ms, direction: input, signal: control, channels: 1, default: 380, min: 80, max: 1500, maps_to: open_hat_voices.decay_ms }
+  - { name: clap_decay_ms, direction: input, signal: control, channels: 1, default: 160, min: 20, max: 600, maps_to: clap_voices.body_decay_ms }
+  - { name: tom_tune, direction: input, signal: control, channels: 1, default: 0.5, min: 0.25, max: 1.5, maps_to: tom_voices.tune }
+  - { name: level, direction: input, signal: control, channels: 1, default: 0.7, min: 0, max: 1, maps_to: output_level.gain }
+  - { name: kick_tune, direction: input, signal: control, channels: 1, default: 0.22, min: 0.12, max: 0.5, maps_to: kick_voices.tune }
+  - { name: kick_click, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 2, maps_to: kick_voices.click }
+  - { name: kick_pitch_decay_ms, direction: input, signal: control, channels: 1, default: 45, min: 5, max: 300, maps_to: kick_voices.pitch_decay_ms }
+  - { name: tom_decay_ms, direction: input, signal: control, channels: 1, default: 300, min: 60, max: 1200, maps_to: tom_voices.decay_ms }
+  - { name: tom_sweep, direction: input, signal: control, channels: 1, default: 0.35, min: 0, max: 3, maps_to: tom_voices.sweep }
+  - { name: tom_click, direction: input, signal: control, channels: 1, default: 0.15, min: 0, max: 2, maps_to: tom_voices.click }
+  - { name: tom_pitch_decay_ms, direction: input, signal: control, channels: 1, default: 80, min: 5, max: 300, maps_to: tom_voices.pitch_decay_ms }
+  - { name: snare_tone_level, direction: input, signal: control, channels: 1, default: 0.35, min: 0, max: 1, maps_to: snare_voices.tone_level }
+  - { name: cowbell_decay_ms, direction: input, signal: control, channels: 1, default: 180, min: 20, max: 600, maps_to: cowbell_voices.decay_ms }
+  - { name: cowbell_tune, direction: input, signal: control, channels: 1, default: 2.45, min: 1, max: 12, maps_to: cowbell_voices.tune }
+  - { name: cowbell_tune_high, direction: input, signal: control, channels: 1, default: 3.63, min: 1, max: 16, maps_to: cowbell_voices.tune_high }
+  - { name: rim_decay_ms, direction: input, signal: control, channels: 1, default: 28, min: 10, max: 200, maps_to: rim_voices.decay_ms }
+  - { name: rim_tune, direction: input, signal: control, channels: 1, default: 3.9, min: 1, max: 12, maps_to: rim_voices.tune }
+  - { name: rim_tune_high, direction: input, signal: control, channels: 1, default: 7.8, min: 1, max: 16, maps_to: rim_voices.tune_high }
+  - { name: master, direction: output, signal: audio, channels: 2, maps_from: output_level.audio_out }
+module_definitions:
+  # A sine that falls in pitch, with a click at the front: the kick, and the tom at a higher tuning.
+  - type: tone_drum_voice
+    ports:
+      - { name: tune, direction: input, signal: control, channels: 1, default: 0.22, min: 0.1, max: 2, maps_to: pitch_map.offset }
+      - { name: decay_ms, direction: input, signal: control, channels: 1, default: 320, min: 40, max: 1200, maps_to: amp_env.time_ms }
+      - { name: sweep, direction: input, signal: control, channels: 1, default: 0.9, min: 0, max: 3, maps_to: pitch_map.scale }
+      - { name: pitch_decay_ms, direction: input, signal: control, channels: 1, default: 45, min: 5, max: 300, maps_to: pitch_env.time_ms }
+      - { name: click, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 2, maps_to: click_trim.gain }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: mixer.mix }
+    modules:
+      - { id: pitch_env, type: decay, static: { curve: exponential } }
+      - { id: pitch_map, type: curve_mapper }
+      - { id: body, type: oscillator, static: { waveform: sine, channels: 2 } }
+      - { id: amp_env, type: decay, static: { curve: exponential } }
+      - { id: amp_level, type: control_multiply }
+      - { id: body_vca, type: gain, static: { channels: 2 } }
+      - { id: body_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.7 } }
+      - { id: click_impulse, type: impulse, static: { channels: 2 } }
+      - { id: click_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 } }
+      - { id: click_env, type: decay, static: { curve: exponential }, defaults: { time_ms: 6 } }
+      - { id: click_level, type: control_multiply }
+      - { id: click_vca, type: gain, static: { channels: 2 } }
+      - { id: click_trim, type: gain, static: { channels: 2 } }
+      - { id: mixer, type: audio_mixer, static: { channels: 2 } }
+    connections:
+      - { from: voice.gate, to: pitch_env.trigger }
+      - { from: voice.gate, to: amp_env.trigger }
+      - { from: voice.gate, to: click_impulse.trigger }
+      - { from: voice.gate, to: click_env.trigger }
+      - { from: pitch_env.value, to: pitch_map.value }
+      - { from: pitch_map.value, to: body.pitch }
+      - { from: amp_env.value, to: amp_level.base }
+      - { from: voice.velocity, to: amp_level.factor }
+      - { from: body.audio, to: body_vca.audio_in }
+      - { from: amp_level.value, to: body_vca.gain }
+      - { from: body_vca.audio_out, to: body_trim.audio_in }
+      - { from: body_trim.audio_out, to: mixer.inputs }
+      - { from: click_env.value, to: click_level.base }
+      - { from: voice.velocity, to: click_level.factor }
+      - { from: click_impulse.audio, to: click_hp.audio_in }
+      - { from: click_hp.audio_out, to: click_vca.audio_in }
+      - { from: click_level.value, to: click_vca.gain }
+      - { from: click_vca.audio_out, to: click_trim.audio_in }
+      - { from: click_trim.audio_out, to: mixer.inputs }
+  # A triangle body under high-passed noise, each with its own decay.
+  - type: snare_voice
+    ports:
+      - { name: tone_level, direction: input, signal: control, channels: 1, default: 0.35, min: 0, max: 1, maps_to: body_trim.gain }
+      - { name: snappy, direction: input, signal: control, channels: 1, default: 0.6, min: 0, max: 2, maps_to: noise_trim.gain }
+      - { name: noise_decay_ms, direction: input, signal: control, channels: 1, default: 170, min: 20, max: 700, maps_to: noise_env.time_ms }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: mixer.mix }
+    modules:
+      - { id: body, type: oscillator, static: { waveform: triangle, channels: 2 }, defaults: { pitch: 0.85 } }
+      - { id: body_env, type: decay, static: { curve: exponential }, defaults: { time_ms: 90 } }
+      - { id: body_level, type: control_multiply }
+      - { id: body_vca, type: gain, static: { channels: 2 } }
+      - { id: body_trim, type: gain, static: { channels: 2 } }
+      - { id: noise, type: noise, static: { seed: 9099, channels: 2 } }
+      - { id: noise_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.6, resonance: 0.2 } }
+      - { id: noise_lp, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 0.84, resonance: 0.2 } }
+      - { id: noise_env, type: decay, static: { curve: exponential } }
+      - { id: noise_level, type: control_multiply }
+      - { id: noise_vca, type: gain, static: { channels: 2 } }
+      - { id: noise_trim, type: gain, static: { channels: 2 } }
+      - { id: mixer, type: audio_mixer, static: { channels: 2 } }
+    connections:
+      - { from: voice.gate, to: body_env.trigger }
+      - { from: voice.gate, to: noise_env.trigger }
+      - { from: body_env.value, to: body_level.base }
+      - { from: voice.velocity, to: body_level.factor }
+      - { from: body.audio, to: body_vca.audio_in }
+      - { from: body_level.value, to: body_vca.gain }
+      - { from: body_vca.audio_out, to: body_trim.audio_in }
+      - { from: body_trim.audio_out, to: mixer.inputs }
+      - { from: noise_env.value, to: noise_level.base }
+      - { from: voice.velocity, to: noise_level.factor }
+      - { from: noise.audio, to: noise_hp.audio_in }
+      - { from: noise_hp.audio_out, to: noise_lp.audio_in }
+      - { from: noise_lp.audio_out, to: noise_vca.audio_in }
+      - { from: noise_level.value, to: noise_vca.gain }
+      - { from: noise_vca.audio_out, to: noise_trim.audio_in }
+      - { from: noise_trim.audio_out, to: mixer.inputs }
+  # A short bright snap over a longer band of noise.
+  - type: clap_voice
+    ports:
+      - { name: body_decay_ms, direction: input, signal: control, channels: 1, default: 160, min: 20, max: 600, maps_to: body_env.time_ms }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: mixer.mix }
+    modules:
+      - { id: noise, type: noise, static: { seed: 9091, channels: 2 } }
+      - { id: snap_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.66, resonance: 0.2 } }
+      - { id: snap_lp, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 0.82, resonance: 0.2 } }
+      - { id: snap_env, type: decay, static: { curve: exponential }, defaults: { time_ms: 14 } }
+      - { id: snap_level, type: control_multiply }
+      - { id: snap_vca, type: gain, static: { channels: 2 } }
+      - { id: snap_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.45 } }
+      - { id: body_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.57, resonance: 0.45 } }
+      - { id: body_lp, type: filter, static: { algorithm: biquad, mode: lowpass, channels: 2 }, defaults: { cutoff: 0.74, resonance: 0.3 } }
+      - { id: body_env, type: decay, static: { curve: exponential } }
+      - { id: body_level, type: control_multiply }
+      - { id: body_vca, type: gain, static: { channels: 2 } }
+      - { id: body_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.5 } }
+      - { id: mixer, type: audio_mixer, static: { channels: 2 } }
+    connections:
+      - { from: voice.gate, to: snap_env.trigger }
+      - { from: voice.gate, to: body_env.trigger }
+      - { from: snap_env.value, to: snap_level.base }
+      - { from: voice.velocity, to: snap_level.factor }
+      - { from: noise.audio, to: snap_hp.audio_in }
+      - { from: snap_hp.audio_out, to: snap_lp.audio_in }
+      - { from: snap_lp.audio_out, to: snap_vca.audio_in }
+      - { from: snap_level.value, to: snap_vca.gain }
+      - { from: snap_vca.audio_out, to: snap_trim.audio_in }
+      - { from: snap_trim.audio_out, to: mixer.inputs }
+      - { from: body_env.value, to: body_level.base }
+      - { from: voice.velocity, to: body_level.factor }
+      - { from: noise.audio, to: body_hp.audio_in }
+      - { from: body_hp.audio_out, to: body_lp.audio_in }
+      - { from: body_lp.audio_out, to: body_vca.audio_in }
+      - { from: body_level.value, to: body_vca.gain }
+      - { from: body_vca.audio_out, to: body_trim.audio_in }
+      - { from: body_trim.audio_out, to: mixer.inputs }
+  # Two square waves that are not in tune with each other, and noise, all high-passed: a metallic hat.
+  - type: hat_voice
+    ports:
+      - { name: decay_ms, direction: input, signal: control, channels: 1, default: 45, min: 10, max: 1500, maps_to: amp_env.time_ms }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: mixer.mix }
+    modules:
+      - { id: amp_env, type: decay, static: { curve: exponential } }
+      - { id: amp_level, type: control_multiply }
+      - { id: metal_low, type: oscillator, static: { waveform: square, channels: 2 }, defaults: { pitch: 16.3 } }
+      - { id: low_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.82, resonance: 0.3 } }
+      - { id: low_vca, type: gain, static: { channels: 2 } }
+      - { id: low_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.11 } }
+      - { id: metal_high, type: oscillator, static: { waveform: square, channels: 2 }, defaults: { pitch: 24.7 } }
+      - { id: high_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.82, resonance: 0.3 } }
+      - { id: high_vca, type: gain, static: { channels: 2 } }
+      - { id: high_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.11 } }
+      - { id: noise, type: noise, static: { seed: 4242, channels: 2 } }
+      - { id: noise_hp, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.84, resonance: 0.2 } }
+      - { id: noise_vca, type: gain, static: { channels: 2 } }
+      - { id: noise_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.08 } }
+      - { id: mixer, type: audio_mixer, static: { channels: 2 } }
+    connections:
+      - { from: voice.gate, to: amp_env.trigger }
+      - { from: amp_env.value, to: amp_level.base }
+      - { from: voice.velocity, to: amp_level.factor }
+      - { from: metal_low.audio, to: low_hp.audio_in }
+      - { from: low_hp.audio_out, to: low_vca.audio_in }
+      - { from: amp_level.value, to: low_vca.gain }
+      - { from: low_vca.audio_out, to: low_trim.audio_in }
+      - { from: low_trim.audio_out, to: mixer.inputs }
+      - { from: metal_high.audio, to: high_hp.audio_in }
+      - { from: high_hp.audio_out, to: high_vca.audio_in }
+      - { from: amp_level.value, to: high_vca.gain }
+      - { from: high_vca.audio_out, to: high_trim.audio_in }
+      - { from: high_trim.audio_out, to: mixer.inputs }
+      - { from: noise.audio, to: noise_hp.audio_in }
+      - { from: noise_hp.audio_out, to: noise_vca.audio_in }
+      - { from: amp_level.value, to: noise_vca.gain }
+      - { from: noise_vca.audio_out, to: noise_trim.audio_in }
+      - { from: noise_trim.audio_out, to: mixer.inputs }
+  # Two square waves a fixed interval apart: the cowbell, and the rim at a higher tuning and a short decay.
+  - type: bell_voice
+    ports:
+      - { name: tune, direction: input, signal: control, channels: 1, default: 2.45, min: 1, max: 12, maps_to: body_low.pitch }
+      - { name: tune_high, direction: input, signal: control, channels: 1, default: 3.63, min: 1, max: 16, maps_to: body_high.pitch }
+      - { name: decay_ms, direction: input, signal: control, channels: 1, default: 180, min: 10, max: 600, maps_to: amp_env.time_ms }
+      - { name: audio, direction: output, signal: audio, channels: 2, maps_from: mixer.mix }
+    modules:
+      - { id: amp_env, type: decay, static: { curve: exponential } }
+      - { id: amp_level, type: control_multiply }
+      - { id: body_low, type: oscillator, static: { waveform: square, channels: 2 } }
+      - { id: low_band, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.45, resonance: 0.2 } }
+      - { id: low_vca, type: gain, static: { channels: 2 } }
+      - { id: low_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.12 } }
+      - { id: body_high, type: oscillator, static: { waveform: square, channels: 2 } }
+      - { id: high_band, type: filter, static: { algorithm: biquad, mode: highpass, channels: 2 }, defaults: { cutoff: 0.45, resonance: 0.2 } }
+      - { id: high_vca, type: gain, static: { channels: 2 } }
+      - { id: high_trim, type: gain, static: { channels: 2 }, defaults: { gain: 0.08 } }
+      - { id: mixer, type: audio_mixer, static: { channels: 2 } }
+    connections:
+      - { from: voice.gate, to: amp_env.trigger }
+      - { from: amp_env.value, to: amp_level.base }
+      - { from: voice.velocity, to: amp_level.factor }
+      - { from: body_low.audio, to: low_band.audio_in }
+      - { from: low_band.audio_out, to: low_vca.audio_in }
+      - { from: amp_level.value, to: low_vca.gain }
+      - { from: low_vca.audio_out, to: low_trim.audio_in }
+      - { from: low_trim.audio_out, to: mixer.inputs }
+      - { from: body_high.audio, to: high_band.audio_in }
+      - { from: high_band.audio_out, to: high_vca.audio_in }
+      - { from: amp_level.value, to: high_vca.gain }
+      - { from: high_vca.audio_out, to: high_trim.audio_in }
+      - { from: high_trim.audio_out, to: mixer.inputs }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: kick_route, type: event_filter, static: { selector: note, note: 36 } }
+  - { id: rim_route, type: event_filter, static: { selector: note, note: 37 } }
+  - { id: snare_route, type: event_filter, static: { selector: note, note: 38 } }
+  - { id: clap_route, type: event_filter, static: { selector: note, note: 39 } }
+  - { id: closed_hat_route, type: event_filter, static: { selector: note, note: 42 } }
+  - { id: tom_route, type: event_filter, static: { selector: note, note: 45 } }
+  - { id: open_hat_route, type: event_filter, static: { selector: note, note: 46 } }
+  - { id: cowbell_route, type: event_filter, static: { selector: note, note: 56 } }
+  - { id: kick_voices, type: poly, static: { definition: tone_drum_voice, max_voices: 2, allocation: oldest-steal } }
+  - { id: rim_voices, type: poly, static: { definition: bell_voice, max_voices: 2, allocation: oldest-steal } }
+  - { id: snare_voices, type: poly, static: { definition: snare_voice, max_voices: 4, allocation: oldest-steal } }
+  - { id: clap_voices, type: poly, static: { definition: clap_voice, max_voices: 4, allocation: oldest-steal } }
+  - { id: closed_hat_voices, type: poly, static: { definition: hat_voice, max_voices: 4, allocation: oldest-steal } }
+  - { id: tom_voices, type: poly, static: { definition: tone_drum_voice, max_voices: 2, allocation: oldest-steal } }
+  - { id: open_hat_voices, type: poly, static: { definition: hat_voice, max_voices: 4, allocation: oldest-steal } }
+  - { id: cowbell_voices, type: poly, static: { definition: bell_voice, max_voices: 2, allocation: oldest-steal } }
+  - { id: mixer, type: audio_mixer, static: { channels: 2 } }
+  # Headroom: the drums that land together add up, and other tracks are added to this one.
+  - { id: output_level, type: gain, static: { channels: 2 } }
+connections:
+  - { from: mixer.mix, to: output_level.audio_in }
+  - { from: midi.events, to: kick_route.events_in }
+  - { from: midi.events, to: rim_route.events_in }
+  - { from: midi.events, to: snare_route.events_in }
+  - { from: midi.events, to: clap_route.events_in }
+  - { from: midi.events, to: closed_hat_route.events_in }
+  - { from: midi.events, to: tom_route.events_in }
+  - { from: midi.events, to: open_hat_route.events_in }
+  - { from: midi.events, to: cowbell_route.events_in }
+  - { from: kick_route.events_out, to: kick_voices.notes }
+  - { from: rim_route.events_out, to: rim_voices.notes }
+  - { from: snare_route.events_out, to: snare_voices.notes }
+  - { from: clap_route.events_out, to: clap_voices.notes }
+  - { from: closed_hat_route.events_out, to: closed_hat_voices.notes }
+  - { from: tom_route.events_out, to: tom_voices.notes }
+  - { from: open_hat_route.events_out, to: open_hat_voices.notes }
+  - { from: cowbell_route.events_out, to: cowbell_voices.notes }
+  - { from: kick_voices.audio, to: mixer.inputs }
+  - { from: rim_voices.audio, to: mixer.inputs }
+  - { from: snare_voices.audio, to: mixer.inputs }
+  - { from: clap_voices.audio, to: mixer.inputs }
+  - { from: closed_hat_voices.audio, to: mixer.inputs }
+  - { from: tom_voices.audio, to: mixer.inputs }
+  - { from: open_hat_voices.audio, to: mixer.inputs }
+  - { from: cowbell_voices.audio, to: mixer.inputs }
