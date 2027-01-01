@@ -2,6 +2,46 @@
 # Its pages and script are served by the Node package web/studio-runtime, installed with
 #   npm ci --prefix web/studio-runtime
 
+set(STUDIO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/studio)
+set(STUDIO_LIB ${CMAKE_CURRENT_BINARY_DIR}/rust-products/release/libdandrum_studio.a)
+file(GLOB_RECURSE STUDIO_SOURCES CONFIGURE_DEPENDS ${STUDIO_DIR}/src/*.rs)
+add_custom_target(dandrum-studio-rust
+    BYPRODUCTS ${STUDIO_LIB}
+    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/rust-products
+        ${CARGO_BIN} build --release --locked --manifest-path ${STUDIO_DIR}/Cargo.toml
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    DEPENDS ${STUDIO_DIR}/Cargo.toml ${STUDIO_DIR}/Cargo.lock ${STUDIO_SOURCES} ${NOTE_SCHEDULER_SOURCES}
+    COMMENT "Building the studio core")
+add_library(dandrum_studio STATIC IMPORTED GLOBAL)
+set_target_properties(dandrum_studio PROPERTIES
+    IMPORTED_LOCATION ${STUDIO_LIB}
+    # It holds the note scheduler, and its header names the scheduler's.
+    INTERFACE_INCLUDE_DIRECTORIES "${STUDIO_DIR};${NOTE_SCHEDULER_DIR}")
+add_dependencies(dandrum_studio dandrum-studio-rust)
+
+add_test(NAME studio-tests
+    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/rust-products
+        ${CARGO_BIN} test --locked --manifest-path ${STUDIO_DIR}/Cargo.toml)
+add_test(NAME studio-clippy
+    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/rust-products
+        ${CARGO_BIN} clippy --locked --manifest-path ${STUDIO_DIR}/Cargo.toml --all-targets -- -D warnings)
+set_tests_properties(studio-tests studio-clippy PROPERTIES TIMEOUT 1200)
+
+set(STUDIO_HOST_SOURCES
+    src/studio-host/StudioDescription.cpp
+    src/studio-host/StudioPlayer.cpp)
+function(dandrum_configure_studio_host target)
+    dandrum_configure_patch_player(${target} ${ARGN})
+    target_sources(${target} PRIVATE ${STUDIO_HOST_SOURCES})
+    target_include_directories(${target} PRIVATE src/studio-host)
+    target_link_libraries(${target} PRIVATE dandrum_studio)
+endfunction()
+
+add_executable(dandrum-studio-player-test tests/cpp/StudioPlayerTest.cpp)
+dandrum_configure_studio_host(dandrum-studio-player-test)
+add_test(NAME studio-player COMMAND dandrum-studio-player-test)
+set_tests_properties(studio-player PROPERTIES TIMEOUT 120)
+
 if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     # Shows a page in a real web view and prints its text, for the tests of what a person would see.
     add_executable(dandrum-studio-page-viewer tests/cpp/StudioPageViewer.cpp)

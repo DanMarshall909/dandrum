@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # The quickest first, so that a gap there is reported without waiting for the engine.
-CRATES = ("src/note-scheduler", "src/rust-engine")
+CRATES = ("src/note-scheduler", "src/studio", "src/rust-engine")
 POLICY = ROOT / "coverage-allowlist.txt"
 
 # Coverage targets each crate's library and its unit tests. Historical parity

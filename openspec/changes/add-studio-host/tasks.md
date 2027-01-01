@@ -7,7 +7,7 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 2. A studio that plays
 
-- [ ] 2.1 [standard] `studio.yaml`: reading, checking, versions and refusals. Done when "A mistake in studio.yaml" and "A studio from a later host" pass, each refusal naming what would be accepted.
+- [x] 2.1 [standard] `studio.yaml`: reading, checking, versions and refusals. Done when "A mistake in studio.yaml" and "A studio from a later host" pass, each refusal naming what would be accepted.
 - [ ] 2.2 [frontier] The host app: named tracks of Patch Player mixed to the output with levels, the scheduler before them, the fade and reset after them, MIDI to the live track. Done when "Opening a studio", the scenarios of "The transport and levels are asked for" with measured levels, and "A key on a MIDI keyboard" pass on a test device.
 - [ ] 2.3 [frontier] The script where 1.1 decided, its hooks, the look-ahead and the first span before Play. Done when the scenarios of "A script is a set of hooks" and "The host keeps events ahead of the playhead" pass.
 - [ ] 2.4 [standard] Taking answers back, and restarting a script that hangs. Done when the scenarios of "The script takes back what it answered" and "A script that hangs is restarted" pass.

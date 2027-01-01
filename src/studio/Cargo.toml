@@ -1,0 +1,20 @@
+[package]
+name = "dandrum_studio"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Its C interface is part of this library too, so that a host links one.
+dandrum_note_scheduler = { path = "../note-scheduler" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+# Match the engine's release profile.
+[profile.release]
+codegen-units = 1
+lto = true

@@ -1,0 +1,89 @@
+#pragma once
+
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include "PatchPlayerProcessor.h"
+#include "StudioBindings.h"
+#include "StudioDescription.h"
+
+namespace studio_host
+{
+/// Something a studio wants to happen on a beat counted from Play.
+struct PlannedEvent
+{
+    enum class Kind { note, change };
+    Kind kind;
+    juce::String track;
+    double beat;
+    double length;        // in beats; above 0 for a note, and 0 for a change that is no ramp
+    int note;
+    juce::String control; // of a change, as the track's patch names it
+    float value;          // a velocity above 0 and up to 1, or the value the control moves to
+};
+
+/// Plays the tracks of a studio: each one's patch, what is scheduled for it on its exact frame, and the live track's
+/// keys, mixed by their levels. The calls are for any thread but the audio callback's.
+class StudioPlayer final : public juce::AudioIODeviceCallback
+{
+public:
+    explicit StudioPlayer (const StudioDescription& studio);
+    ~StudioPlayer() override;
+
+    /// Why a patch could not be loaded, or nothing. The studio is not to be played then.
+    juce::String error() const;
+
+    bool play();
+    /// Fades out over half a second and then silences every track.
+    bool stop();
+    bool setTempo (double beatsPerMinute);
+    /// Takes back what waits on a track, or on all with an empty name, from a beat on.
+    bool takeBack (const juce::String& track, double fromBeat);
+    /// Plans events, and answers for each one that was refused why it was.
+    juce::StringArray schedule (const std::vector<PlannedEvent>& events);
+    /// Why the level was refused, or nothing.
+    juce::String setLevel (const juce::String& track, float level);
+    float level (const juce::String& track) const;
+    note_scheduler::Status status() const;
+
+    /// Gives the live track a message from a MIDI input, to be heard in the next block.
+    void playKey (const juce::MidiMessage& message);
+
+    void prepare (double sampleRate);
+    void render (juce::AudioBuffer<float>& output) noexcept;
+
+    void audioDeviceIOCallbackWithContext (const float* const* inputs, int inputCount, float* const* outputs, int outputCount,
+                                           int frames, const juce::AudioIODeviceCallbackContext& context) override;
+    void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
+    void audioDeviceStopped() override {}
+
+    static constexpr int outputChannels = 2;
+    /// Longer blocks are played in parts of this length.
+    static constexpr int longestPart = 1024;
+
+private:
+    struct Track;
+    using Scheduler = std::unique_ptr<NoteScheduler, decltype (&note_scheduler_destroy)>;
+
+    int indexOf (const juce::String& track) const;
+    juce::String unknownTrack (const juce::String& track) const;
+    juce::String toSchedulerEvent (const PlannedEvent& planned, note_scheduler::Event& event);
+    void renderPart (juce::AudioBuffer<float>& output, int start, int frames) noexcept;
+    void give (const note_scheduler::Output& event) noexcept;
+
+    std::vector<std::unique_ptr<Track>> tracks;
+    int liveTrack = -1;
+    mutable std::mutex controlMutex; // the scheduler is called from one thread at a time
+    Scheduler scheduler;
+    double rate = 0.0, tempo = 0.0;
+    std::vector<float> levels;
+    juce::MidiMessageCollector keys;
+    juce::MidiBuffer keyMidi;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioPlayer)
+};
+} // namespace studio_host
