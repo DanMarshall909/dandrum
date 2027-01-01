@@ -1,0 +1,177 @@
+## Context
+
+See proposal.md and `docs/vision.md`. Verified in the code by an independent review on 2027-01-01:
+
+- Several `PatchPlayerProcessor`s run in one process, and notes reach the engine on exact frames.
+- A patch reload swaps the whole patch: that track's sounding notes and tails are cut, and a block can be skipped.
+- Each processor watches its own file, taking about a second to notice a save.
+- A JUCE web view on Linux is a WebKitGTK child process started when the component is made, so one that is never
+  shown still runs; but it needs a display, and calls are answered only while its visible flag is set.
+- Every page today has its own dependencies and is built and embedded; none is served live.
+
+## Goals / Non-Goals
+
+**Done means** (owner): from a new studio, by prompting alone and with nothing compiled, an agent adds a drum track
+and a bass track, a sixteen-step page with play, stop and tempo, a filter sweep, and pad lights on a controller.
+
+**Goals:** a saved file is heard or seen without a build; timing never depends on a script or a page; every mistake
+is answered with a message that says what would be right; an agent can check its work without ears.
+
+**Non-Goals:** those in the proposal.
+
+## Decisions
+
+Decided by the owner on 2027-01-01 unless marked *proposed*.
+
+### The folder
+
+```
+my-studio/
+  studio.yaml        version, title, tracks, windows, bindings, MIDI outputs, the live track
+  patches/*.yaml     one per track
+  script/main.ts     the hooks
+  pages/<name>/      one page per window
+  data/*.yaml        what the script keeps between sessions
+  starter/           only in a new studio
+  AGENTS.md, .agents/skills/   the guide, the owner's to change
+  .gitignore         log/, render/
+```
+
+- A studio has no `package.json` and no `node_modules`. React, Vite and the studio API come from Dandrum's
+  `web/studio-runtime`, and Vite's cache is kept outside the studio. "Installed" means, for this change, a built
+  Dandrum checkout.
+- `studio.yaml` starts with `studio: 1`. Tracks are named, and names are unique.
+- **React is the starter, not the contract.** A page is anything that reads state and sends requests over the
+  studio API; the starter and the guide use React because it is quick to change.
+
+### Timing, in three tiers
+
+The owner: "the UI should really only be presentation of the rust / c++ state. manipulating controls in the ui
+cannot be considered to be 100% realtime, but a midi controller sweeping a filter could", and "exceptions [can be]
+made for time critical things to be in c++ / rust, but we should make it as composable as we can".
+
+1. **Realtime, in the host only.** Keys, pads, bindings, and engine scripts (below). Never through the studio's
+   TypeScript or a page.
+2. **In time, through look-ahead.** The host asks the script for each span of beats so that a quarter of a second
+   (*proposed* default) past the playhead is always scheduled. When something changes, the script takes back its
+   answers from a beat and is asked again, so a change is heard within the look-ahead and not a bar later. Each
+   beat is covered by exactly one live answer. Play asks for the first span before frame 0.
+3. **Best effort.** What a page sends is applied when it arrives.
+
+### Realtime bindings
+
+A binding is a short chain the host runs on the audio path:
+
+| Part | First set, *proposed* |
+|---|---|
+| source | a MIDI control, a note or pad (with how hard), a key range |
+| shaping | range, curve, toggle, hold, steps (a knob that picks one of N) |
+| target | a track's control, level or mute; a note on a track; play, stop, tempo; a named value the script reads |
+| when | at once, on the next beat, on the next bar |
+
+A named value is how the script's logic is steered in time: the host changes it on the bar and the script reads it
+in the next span. A part is added only by the project's rule for a new built-in.
+
+### Engine scripts: realtime logic that is still just a file
+
+The owner: "we explored realtime scripting before. scripts that are processed by the engine and not javascript."
+The engine already has script modules (`openspec/specs/script-modules`): Rhai source in a patch's YAML, prepared
+off the render path, run on the audio path under fixed limits, deterministic, working on events and controls and
+keeping their place in the block. They are the realtime way to write logic, and they reload with the patch.
+
+So there are two kinds of script, and the guide must say which to reach for:
+
+| | Engine script (Rhai, in a patch) | Studio script (TypeScript) |
+|---|---|---|
+| Runs | on the audio path, every block | beside the host, ahead of the playhead |
+| Good for | what must answer a hand at once: a chord from one pad, an arpeggio, a ratchet, a knob that moves three things | what is planned: patterns, song order, what a page shows, files |
+| Limits | bounded work, events and controls only, no files | never realtime |
+
+A script module is also a **shaping** part of a binding, so a source can pass through the musician's own Rhai on
+its way to a target. Script modules do not play live in Patch Player today (they do in offline renders); lifting
+that is task 4.3, and the order in the vision holds: wiring first, a part second, an engine script third, the
+studio's TypeScript for what is not time-critical.
+
+### The script
+
+- Runs with no window. *Proposed:* in a web view that is never shown, with the fallback of a Node process, decided
+  by task 1.1's measurements. A studio's files are the same either way.
+- `studio({...})` gives the hooks: `span(from, to)`, `midi`, `request(name, value)`, `value(name, v)` for a bound
+  value, `data(name)`, `start`, `stop`. Calls: `publish(state)`, `retake(fromBeat)`, `setLevel`, `play`, `stop`,
+  `setTempo`, `readData`, `writeData`, `sendMidi`, `random()`, `apiVersion`.
+- A hook that does not answer within two seconds is stopped and the script restarted; what was scheduled plays on.
+- **Worked examples, not a library** (owner: "a dev how to guide with worked code examples, best practices etc. a
+  skill would work well"). This departs from the vision's "when many studios write the same thing, it is a missing
+  block", on purpose: an example the owner can change beats a library they cannot. An example is promoted into the
+  API when it has stayed unchanged in real studios.
+
+### Applying a saved file
+
+- The host does all the watching, batching saves that land within 300 ms, so a change across several files is
+  applied once.
+- A patch: that track's sound and tails are cut and the new patch plays from the next event. Applied within a
+  second of the save. The track's events for a skipped block happen in the next.
+- The script: the new one replaces the old, which is the same as taking back from just past the playhead.
+- `studio.yaml`: tracks, windows and bindings follow the file. Events waiting for a removed track are dropped and
+  logged.
+- A mistake shows in every window and in the log, and the last good version plays on.
+
+### Stop
+
+The host multiplies its output by the scheduler's falling level, and when the fade is over it resets every track,
+so release tails and echoes do not come back at full level. Keys played during the fade fade with it.
+
+### Render and log
+
+- `dandrum-studio render <folder> --bars N` needs no sound card and no display. It runs the hooks in Node
+  (*proposed*, whatever task 1.1 decides for live use), in lockstep: it never renders past a beat the script has
+  not answered. It writes each track and the mix, figures over time and every event's frame into `render/`.
+- A render sends no MIDI and writes no data files. `random()` is seeded, so a script that uses it renders the same
+  twice.
+- `log/studio.log`: one line for each applied change, refusal, late event and hook error. Kept to 1 MB with one
+  older file.
+
+### Git
+
+- **Save** is a commit of the whole folder on the studio's branch with the musician's message. Restore writes an
+  earlier version's files (all, or one path) as a new change. The host never pushes, pulls or touches a remote.
+- **The timeline** (owner: "a git commit should be made before you select the next patch. once it's chosen and
+  applied then make another commit", and "keep the commit history. it's the ultimate undo"). One snapshot when the
+  studio opens, one after each applied change, and one before and after anything the host itself changes (a
+  restore). A saved file is already on disk when the host sees it, so "before" for those is the snapshot after the
+  previous change. Every snapshot is kept for good.
+- *Proposed, for the owner:* the timeline is its own ref (`refs/studio/timeline`), written with its own index, so
+  the host never touches the branch, the staging area or a merge the agent has in progress. The cost: `git push`
+  does not send it unless told to. The alternative, ordinary commits on the branch, collides with the agent's own
+  git use in ways that cannot be undone once history is "kept for good".
+- Host commits use a fixed identity, run no hooks and are never signed, on a background worker, one at a time.
+
+### The rest
+
+- **Data files:** whole-file, atomic. The host's own writes do not call the `data` hook; a save from outside does.
+- **MIDI out:** handed to the output stamped with the time of its frame. Lights lead or trail the sound by the
+  devices' latencies; not corrected here.
+- **Trust:** the API refuses paths outside the studio, and the host's server answers only this computer. Keeping a
+  script or page from the network is not enforced yet and is not claimed.
+- **Set-up** (owner: "a setup skill could install the right components rather than a full-on installer"):
+  `dandrum-studio check` reports each need, found or not, with the command that provides it.
+- **The guide lives in the studio** (owner). The scaffold writes it once and never again.
+- **Hardening**, later: locked against reloads, its tests passing, host version pinned, a render that matches a
+  recording. Nothing here prevents it.
+
+## Risks / Trade-offs
+
+- A hidden web view may keep poor time or stall when the message thread is busy. Measured first; Node is the
+  fallback.
+- The slice is large. Tasks are ordered so something plays after section 3, and sections 6 to 8 can each be cut
+  off into a later change without changing a studio's files.
+- A timeline off the branch is invisible to ordinary git tools unless asked for.
+- One WebKit process per window and one for the script.
+
+## Open Questions
+
+For the owner; none blocks sections 1 to 5.
+
+1. The timeline on its own ref, or on the branch.
+2. The first set of binding parts, and the hook and call names.
+3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.

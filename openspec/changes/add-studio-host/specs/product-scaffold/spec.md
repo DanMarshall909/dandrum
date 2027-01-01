@@ -1,3 +1,25 @@
+## MODIFIED Requirements
+
+### Requirement: Scaffolding a product
+The repository SHALL provide a command that creates a product from a kind and a name. The kinds SHALL be `instrument`,
+`effect`, `app` and `studio`. A `studio` is made at a path outside the repository and is not a product in it. The command
+SHALL print every file it created and every file it changed, and the one command that launches what it made.
+
+#### Scenario: A new instrument
+- **WHEN** the command is run with kind `instrument` and a name that is not in use
+- **THEN** a folder for that product exists holding a patch, a screen page, a product declaration and a README
+- **AND** the output lists each created and changed file and the `./demo` command for the product
+
+#### Scenario: Listing without writing
+- **WHEN** the command is run with the dry-run option
+- **THEN** it prints the files it would create and change
+- **AND** no file in the repository is created or changed
+
+#### Scenario: A new studio
+- **WHEN** the command is run with kind `studio` and an empty path outside the repository
+- **THEN** the output lists each created file and the `./demo studio` command for that path
+- **AND** no file in the repository is created or changed
+
 ## ADDED Requirements
 
 ### Requirement: Scaffolding a studio
@@ -5,7 +27,7 @@
 
 #### Scenario: A new studio opens and plays
 - **WHEN** a studio is scaffolded at an empty path and opened in the host
-- **THEN** its window shows, its test sound plays, and its folder has one recorded version and nothing unsaved
+- **THEN** its window shows, its test sound's notes start on their frames, and its folder has one recorded version and nothing unsaved
 
 #### Scenario: A path inside the repository
 - **WHEN** a studio is scaffolded at a path inside Dandrum's repository
@@ -42,12 +64,12 @@ Everything of a new studio's example SHALL be in one folder, used through one li
 - **THEN** every window names the script and the missing file
 
 ### Requirement: A studio carries its own guide
-A new studio SHALL hold, in its own repository, the instructions an agent needs to change it: the folder's layout, the hooks, the worked examples, how to check a change with the render and the log, and how to save. The guide SHALL be the studio owner's to change, and nothing SHALL overwrite it. The copy the scaffold writes from SHALL be tested against the host.
+A new studio SHALL hold, in its own repository, the instructions an agent needs to change it: the folder's layout, the hooks, the bindings, the worked examples, how to check a change with the render and the log, and how to save. The scaffold SHALL write the guide once and SHALL never overwrite it. The copy the scaffold writes from SHALL be tested against the host.
 
-#### Scenario: A forked studio
-- **WHEN** a studio is cloned to another computer that has the host but not Dandrum's repository
-- **THEN** an agent given only that folder finds the guide and the examples in it
+#### Scenario: A cloned studio
+- **WHEN** a studio is cloned to another folder
+- **THEN** the guide and its examples are in the clone, and the clone renders the same as the original
 
 #### Scenario: The owner changes the guide
-- **WHEN** the owner edits the guide and later runs the scaffold's checks
-- **THEN** the guide is as the owner left it
+- **WHEN** the owner edits the guide and the scaffold is then run again on that path
+- **THEN** the scaffold refuses the path and the guide is as the owner left it

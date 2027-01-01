@@ -1,0 +1,51 @@
+Begin only when `add-note-scheduler` is complete.
+
+## 1. Prove the risky parts
+
+- [ ] 1.1 [frontier] Measure a web view that is never shown, on Linux: a script in it answers a message every 50 ms for two minutes, with no window, with a busy visible page, and with the message thread blocked for 200 ms. Done when the longest gaps are recorded and the design names what runs the script live, the hidden web view or a Node process, with those figures as the reason.
+- [ ] 1.2 [frontier] Serve a page and a script in TypeScript from a folder outside the repository, with React and the studio API resolved from `web/studio-runtime`, no `package.json` in the folder, Vite's cache outside it, and the API's types visible to an editor. Done when a test saves a change in a temporary folder and a web view shows it without a build, and the folder holds no file it did not start with.
+
+## 2. A studio that plays
+
+- [ ] 2.1 [standard] `studio.yaml`: reading, checking, versions and refusals. Done when "A mistake in studio.yaml" and "A studio from a later host" pass, each refusal naming what would be accepted.
+- [ ] 2.2 [frontier] The host app: named tracks of Patch Player mixed to the output with levels, the scheduler before them, the fade and reset after them, MIDI to the live track. Done when "Opening a studio", the scenarios of "The transport and levels are asked for" with measured levels, and "A key on a MIDI keyboard" pass on a test device.
+- [ ] 2.3 [frontier] The script where 1.1 decided, its hooks, the look-ahead and the first span before Play. Done when the scenarios of "A script is a set of hooks" and "The host keeps events ahead of the playhead" pass.
+- [ ] 2.4 [standard] Taking answers back, and restarting a script that hangs. Done when the scenarios of "The script takes back what it answered" and "A script that hangs is restarted" pass.
+
+## 3. A studio you can see and check
+
+- [ ] 3.1 [standard] Windows from `studio.yaml`, published state, requests, the device calls, and the server that answers only this computer. Done when the scenarios of "Windows are views", "State goes to pages and requests come back", "Devices are the host's" and "A studio stays in its folder" pass, the refusals by fault injection.
+- [ ] 3.2 [frontier] `dandrum-studio render` with no device or display, in lockstep with the script. Done when the scenarios of "A studio is rendered without a sound card" and "Copied to another place" pass, two renders compared sample for sample.
+- [ ] 3.3 [standard] The log and its size limit. Done when the scenarios of "The host keeps a log in the studio" pass.
+- [ ] 3.4 [standard] `./demo studio -- <folder>`, with `scripts/demos.json`, the launcher tests and the README. Done when the three demo-launcher checks pass.
+
+## 4. Changing it while it plays
+
+- [ ] 4.1 [frontier] The host watches the folder and applies a saved patch, script, page or `studio.yaml`, batching saves. Done when the scenarios of "A saved file takes effect while the studio plays" pass with measured output and event lists.
+- [ ] 4.2 [frontier] Realtime bindings as sources, shaping, targets and when, each part tested alone and in a chain. Done when the scenarios of "Realtime bindings are built from parts" and "A binding that cannot work is refused" pass with the script stalled and no window open.
+- [ ] 4.3 [frontier] Script modules play live in Patch Player and as a binding's shaping; first characterise why they do not today. Done when the scenarios of "Engine scripts are realtime logic" pass, and the realtime-safety tests of Patch Player pass unchanged.
+
+## 5. The starter and the guide
+
+- [ ] 5.1 [standard] `./scaffold new studio` and its refusals, with the modified product-scaffold scenarios. Done when the scenarios of "Scaffolding a product" and "Scaffolding a studio" pass.
+- [ ] 5.2 [standard] The synth-with-delay patch, the test phrase and the diagnostics page, all in the starter's folder, and deleting them. Done when the scenarios of "The starter studio is a diagnostics window", with the echo measured, and of "The starter's example is removed by deleting its folder" pass.
+- [ ] 5.3 [standard] Data files and the changed-data hook. Done when the scenarios of "A studio keeps its data in files" pass, with an interrupted write leaving the old file.
+- [ ] 5.4 [standard] MIDI out from the script, at once and at a beat. Done when the scenarios of "The script sends MIDI" pass on a test output.
+- [ ] 5.5 [frontier] The guide the scaffold writes into a studio, with the worked examples as tested files. Done when the scenarios of "Worked examples an agent builds from", "The examples make a step sequencer" and "A studio carries its own guide" pass.
+- [ ] 5.6 [frontier] Acceptance run, not a test: a fresh agent given only a new studio's folder is asked for the step sequencer of "Done means". Done when it succeeds, and every gap it hit is fixed in the guide or the host and recorded on the issue.
+
+## 6. Save and restore
+
+- [ ] 6.1 [standard] Save, versions and restore through the `git` program, from the host and as calls. Done when the scenarios of "Saving and restoring use git" pass in a temporary studio, and a test shows no remote is ever touched.
+
+## 7. The timeline
+
+- [ ] 7.1 [frontier] After the owner has settled where the timeline lives: snapshots on open, after each applied change and around the host's own changes, kept for good. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
+
+## 8. Set-up
+
+- [ ] 8.1 [standard] `dandrum-studio check`, and a set-up skill in Dandrum that runs it, installs what is missing when asked, and ends with a new studio playing its test sound. Done when "Node is missing" passes and a fresh agent follows the skill with Node hidden from the path and reports the missing part and its fix.
+
+## 9. Closing
+
+- [ ] 9.1 [standard] Map every scenario in `spec-tests.map`, run the full suite, and get an independent review.
