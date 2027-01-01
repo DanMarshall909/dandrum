@@ -136,7 +136,7 @@ so release tails and echoes do not come back at full level. Keys played during t
 Decided by the owner over several rounds on 2027-01-01, ending with: "you could elect not to squash things at all.
 things are still saved. tags could be set every major change."
 
-- **One history, never squashed.** The timeline is a chain of snapshots on its own ref (`refs/studio/timeline`),
+- **One history, never squashed.** The timeline is a chain of snapshots on its own ref (`refs/studio/timeline/main`),
   written with its own index, so the host never touches the studio's branch, the staging area or a merge an agent
   has in progress. One snapshot when the studio opens, one after each applied change, and one before and after
   anything the host itself changes (a restore). A saved file is already on disk when the host sees it, so "before"
@@ -156,6 +156,14 @@ things are still saved. tags could be set every major change."
   the timeline does not care. The cost, *for the owner to know:* a fresh clone checks out the branch, which may be
   older than the newest version, so on opening a studio whose files are unchanged from an older version the host
   says a newer one exists and offers to bring it back.
+- **Room for experiments, later** (owner: "you could literally branch off a part that you're experimenting with
+  and build from there. go back if you don't like it... maybe get AI to merge in a nice patch or change
+  elsewhere"). Not built here, but two choices now keep it open. The timeline's ref is
+  `refs/studio/timeline/main`, so further lines can sit beside it. And a snapshot that follows a restore records
+  which snapshot it came from, so the history is already a tree and not a rewritten line. What this change does
+  give: going back to any point and carrying on from it, and bringing one file, such as a patch, from any point.
+  What a later change adds: named lines of experiment that can be switched between while playing, and an agent
+  merging a change from another line or from another studio.
 - Host snapshots and tags use a fixed identity, run no hooks and are never signed, on a background worker, one at a
   time. The host never pushes, pulls or touches a remote.
 

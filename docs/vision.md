@@ -66,6 +66,11 @@ These follow from the above. They are not the owner's words, and the order is a 
 6. Studios that travel: sharing is cloning, and a studio can be built as a plugin for a DAW.
 7. The instrument changes while it is played, on the next bar, with the step before it kept.
 
+On the history of a studio, the owner: "you could literally branch off a part that you're experimenting with and
+build from there. Go back if you don't like it... maybe get AI to merge in a nice patch or change elsewhere." So
+a studio's history is a tree of experiments, and an agent can carry a good idea from one line, or from someone
+else's studio, into another.
+
 A hardened studio, when that is built, is one that is locked against change, passes its own tests, names the host
 version it needs, and renders the same as a recording of itself.
 
