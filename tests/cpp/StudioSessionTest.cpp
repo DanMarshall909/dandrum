@@ -670,7 +670,7 @@ void theSequencersLightsFollow()
             const auto& [output, message, time] = lit[static_cast<std::size_t> (index)];
             const auto& [earliest, latest] = blocks[static_cast<std::size_t> (index * step / block)];
             const auto within = index * step % block * 1000.0 / sampleRate;
-            require (message.getNoteNumber() == 36 + index && time >= earliest + within && time <= latest + within, "the light of step " + juce::String (index + 1) + " on its frame");
+            require (message.getNoteNumber() == (index < 8 ? 81 + index : 63 + index) && time >= earliest + within && time <= latest + within, "the light of step " + juce::String (index + 1) + " on its frame");
         }
         open.sent.clear();
         require (open.log.isEmpty(), open.log.joinIntoString ("\n"));

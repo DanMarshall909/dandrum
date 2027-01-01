@@ -1,5 +1,5 @@
 import { host, publish, readData, retake, sendMidi, setTempo, studio, writeData, type Change, type Note } from '@dandrum/studio';
-import { dark, lights } from './lights.ts';
+import { controllers, dark, lights } from './lights.ts';
 import { loop } from './loop.ts';
 import { steps } from './steps.ts';
 import { swing } from './swing.ts';
@@ -51,8 +51,11 @@ const sweep: Change[] = [
   { track: 'bass', control: 'cutoff', beat: 0, value: 0.7, length: bar },
   { track: 'bass', control: 'cutoff', beat: bar, value: 0.3, length: bar },
 ];
-/** The controller whose pads show the step, if it is connected. Put part of your own one's name here. */
-const controller = () => host().devices.midiOutputs.find(name => name.includes('Launchpad'));
+/** The controller whose pads show the step: part of its name, and its kind. */
+const controllerName = 'Launchpad';
+const pads = controllers.launchpad;
+/** Its whole name, if it is connected. */
+const controller = () => host().devices.midiOutputs.find(name => name.includes(controllerName));
 
 export default studio({
   span: span => {
@@ -60,12 +63,12 @@ export default studio({
     return [
       ...loop(span, bar, notes()),
       ...loop(span, 2 * bar, sweep),
-      ...(output ? loop(span, bar, lights(output, stepsPerBar)) : []),
+      ...(output ? loop(span, bar, lights(output, pads, stepsPerBar)) : []),
     ];
   },
   stop: () => {
     const output = controller();
-    if (output) for (let step = 0; step < stepsPerBar; step++) sendMidi(output, dark(step));
+    if (output) for (let step = 0; step < stepsPerBar; step++) sendMidi(output, dark(pads, step));
   },
   song: open,
   data: open, // the song's file was edited

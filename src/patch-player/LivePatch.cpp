@@ -71,11 +71,14 @@ ControlSource MidiState::apply (const juce::uint8* data, int size) noexcept
     return {};
 }
 
-void ControlMotion::jumpTo (float value) noexcept
+void ControlMotion::moveOn (float from, float to) noexcept
 {
     rampFrames = rampDone = 0;
-    glide.setCurrentAndTargetValue (value);
+    glide.setCurrentAndTargetValue (from);
+    glide.setTargetValue (to);
 }
+
+void ControlMotion::jumpTo (float value) noexcept { moveOn (value, value); }
 
 void ControlMotion::glideTo (float value) noexcept
 {
@@ -85,33 +88,43 @@ void ControlMotion::glideTo (float value) noexcept
 
 void ControlMotion::endRamp() noexcept
 {
-    if (rampDone != rampFrames)
-        jumpTo (now());
+    if (isRamping())
+        moveOn (now(), line());
 }
 
 void ControlMotion::rampTo (float value, int frames) noexcept
 {
-    rampStart = now();
+    before = now();
+    rampStart = isRamping() ? line() : glide.getTargetValue();
+    offLine.setCurrentAndTargetValue (juce::exactlyEqual (before, rampStart) ? 0.0f : 1.0f);
+    offLine.setTargetValue (0.0f);
     rampEnd = value;
     rampFrames = frames;
     rampDone = 0;
 }
 
-float ControlMotion::now() const noexcept
+float ControlMotion::line() const noexcept
 {
-    if (rampDone == rampFrames)
-        return glide.getCurrentValue();
     const auto part = static_cast<double> (rampDone) / static_cast<double> (rampFrames);
     return static_cast<float> (rampStart + (static_cast<double> (rampEnd) - rampStart) * part);
 }
 
+float ControlMotion::now() const noexcept
+{
+    if (! isRamping())
+        return glide.getCurrentValue();
+    const auto onLine = line();
+    return onLine + offLine.getCurrentValue() * (before - onLine);
+}
+
 float ControlMotion::next() noexcept
 {
-    if (rampDone == rampFrames)
+    if (! isRamping())
         return glide.getNextValue();
     const auto value = now();
+    const auto rest = offLine.getNextValue();
     if (++rampDone == rampFrames)
-        jumpTo (rampEnd);
+        moveOn (rampEnd + rest * (before - rampEnd), rampEnd);
     return value;
 }
 

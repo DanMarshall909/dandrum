@@ -167,6 +167,10 @@ The host SHALL play a studio for a given number of bars with no audio device and
 - **WHEN** a studio whose script picks notes with the API's random numbers is rendered twice
 - **THEN** both renders list the same events and hold the same samples
 
+#### Scenario: Lights without a controller
+- **WHEN** a studio that lights the pads of a controller is rendered with that MIDI output named
+- **THEN** the render lists each message with its output, its bytes and its frame, and sends none
+
 #### Scenario: A render leaves the studio alone
 - **WHEN** a studio whose script writes data and sends MIDI on every bar is rendered
 - **THEN** no data file changes, no MIDI is sent, and nothing new is waiting to be saved

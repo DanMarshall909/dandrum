@@ -31,6 +31,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo starter-effect                 # Starter effect product — a level control from one patch, real Rust audio
 ./demo starter-app                    # Starter app product — a sine wave with an envelope in a window of its own, real Rust audio
 ./demo studio -- ~/Music/my-studio    # open a studio folder: patches, a script and pages, changed while it plays
+./demo --built studio -- ~/Music/my-studio    # the same, run as it was last built and with nothing compiled
                                       # (make one first with ./scaffold new studio ~/Music/my-studio)
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0

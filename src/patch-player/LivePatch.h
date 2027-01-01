@@ -29,15 +29,21 @@ struct MidiState
     float pressure = unset;
 };
 
-/// The value of a control input frame by frame. It glides to where a knob puts it, or moves evenly over a length.
+/// The value of a control input frame by frame. It glides to where a knob puts it, or moves evenly over a length. A
+/// ramp is a line from where the control was last sent, so one that comes with a jump starts where the jump goes. For
+/// the time of a glide the control moves onto that line, and never outside what it moves between.
 class ControlMotion
 {
 public:
-    void prepare (double sampleRate) noexcept { glide.reset (sampleRate, smoothingSeconds); }
+    void prepare (double sampleRate) noexcept
+    {
+        glide.reset (sampleRate, smoothingSeconds);
+        offLine.reset (sampleRate, smoothingSeconds);
+    }
     void jumpTo (float value) noexcept;
     void glideTo (float value) noexcept;
     void rampTo (float value, int frames) noexcept;
-    /// Stays where a ramp has come to. A glide goes on to its end.
+    /// Stays where a ramp's line has come to. A glide goes on to its end.
     void endRamp() noexcept;
     float next() noexcept;
 
@@ -46,9 +52,16 @@ public:
 private:
     /// The value the next frame of a ramp has, or else the last frame's.
     float now() const noexcept;
+    /// Where the line of the ramp under way is.
+    float line() const noexcept;
+    bool isRamping() const noexcept { return rampDone != rampFrames; }
+    /// Ends a ramp and glides.
+    void moveOn (float from, float to) noexcept;
 
     juce::SmoothedValue<float> glide;
     float rampStart = 0.0f, rampEnd = 0.0f;
+    float before = 0.0f;                // what the control was as the ramp began
+    juce::SmoothedValue<float> offLine; // how much of `before` is still in it, from 1 to 0
     int rampFrames = 0, rampDone = 0; // a ramp is under way while they differ
 };
 

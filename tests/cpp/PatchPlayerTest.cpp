@@ -336,9 +336,39 @@ void aRampGoesOnFromWhereTheControlIs()
     host.set (0.0f, 0);
     host.set (1.0f, 240, 1000);
     values = levels (host, 2000, 256);
-    requireNear (values[240], 1.0f, "a ramp ends a glide", 1.0e-4f);
-    requireNear (values[740], 1.0f, "and starts from it", 1.0e-4f);
+    requireNear (values[240], 1.0f, "a ramp takes over from a glide without a click", 1.0e-4f);
+    requireNear (values[740], 0.5f, "and is a line from where the glide was going");
     requireNear (values[1999], 1.0f, "to its own value");
+}
+
+void aRampStartsWhereAJumpOnItsFrameGoes()
+{
+    LevelHost host;
+    host.set (2.0f, 0);
+    levels (host, 1000);
+    host.set (0.0f, 300);
+    host.set (1.0f, 300, 4800); // as at the end of a loop: shut at once, then open slowly
+    auto values = levels (host, 6000, 256);
+    requireNear (values[299], 2.0f, "nothing moves before the frame");
+    for (int frame = 300; frame < 6000; ++frame)
+        requireNear (values[static_cast<std::size_t> (frame)], values[static_cast<std::size_t> (frame - 1)], "no click at " + juce::String (frame), 0.005f);
+    for (const auto frame : { 300 + glideFrames, 1500, 2700, 4000 })
+        requireNear (values[static_cast<std::size_t> (frame)], static_cast<float> (frame - 300) / 4800.0f, "on the line from the jump's value");
+    requireNear (values[5999], 1.0f, "to the ramp's own");
+
+    host.set (2.0f, 0);
+    levels (host, 1000);
+    host.set (0.0f, 0);
+    host.set (2.0f, 0, 100); // over before the jump would be
+    values = levels (host, 1000, 256);
+    for (const auto value : values)
+        require (value >= 0.0f && value <= 2.0f, "it stays within the control's range: " + juce::String (value));
+    requireNear (values.back(), 2.0f, "and gets there");
+
+    host.set (0.0f, 0);
+    host.set (2.0f, 0, 4800);
+    require (host.processor.endRampAt ("level", 200), "the ramp is ended on the way to its line");
+    requireNear (levels (host, 2000, 256).back(), 200.0f / 4800.0f * 2.0f, "it settles where the line was");
 }
 
 void aRampEndsWhereItIs()
@@ -1228,6 +1258,7 @@ int main (int argc, char** argv)
         { "a control set from a frame glides there", aControlSetFromAFrameGlidesThere },
         { "a control ramps evenly across blocks", aControlRampsEvenlyAcrossBlocks },
         { "a ramp goes on from where the control is", aRampGoesOnFromWhereTheControlIs },
+        { "a ramp starts where a jump on its frame goes", aRampStartsWhereAJumpOnItsFrameGoes },
         { "a ramp ends where it is", aRampEndsWhereItIs },
         { "a knob takes a control back", aKnobTakesAControlBack },
         { "a MIDI controller takes a control back", aMidiControllerTakesAControlBack },

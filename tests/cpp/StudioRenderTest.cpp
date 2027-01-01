@@ -36,12 +36,18 @@ Ran run (const juce::StringArray& arguments)
 
 struct Rendered
 {
-    Rendered (const juce::File& studio, int bars)
-        : folder (studio.getChildFile (renderFolder)), ran (run ({ "render", studio.getFullPathName(), "--bars", juce::String (bars) }))
+    Rendered (const juce::File& studio, int bars, const juce::StringArray& more = {})
+        : folder (studio.getChildFile (renderFolder)), ran (run (wordsFor (studio, bars, more)))
     {
         require (ran.code == 0, "the render works: " + ran.output);
         events = juce::JSON::parse (folder.getChildFile (eventsFile));
         figures = juce::JSON::parse (folder.getChildFile (figuresFile));
+    }
+    static juce::StringArray wordsFor (const juce::File& studio, int bars, const juce::StringArray& more)
+    {
+        juce::StringArray words { "render", studio.getFullPathName(), "--bars", juce::String (bars) };
+        words.addArray (more);
+        return words;
     }
     juce::Array<int> noteFrames() const
     {
@@ -223,6 +229,23 @@ void theSequencerIsRendered()
     const double peak = rendered.figures["mix"]["peak"];
     require (peak > 0.2 && peak < 1.0, "it is heard and has room to spare: " + juce::String (peak));
     require (static_cast<double> (rendered.figures["tracks"]["drums"]["peak"]) > 0.1, "so are the drums");
+
+    const auto lightFrames = [&] (const juce::StringArray& connected) {
+        const Rendered lit (made.folder, 1, connected);
+        juce::Array<int> frames;
+        for (const auto& event : *lit.events.getArray())
+            if (event["kind"] == "midi" && static_cast<int> (event["bytes"][0]) == 0x90)
+            {
+                require (event["output"] == "Launchpad Mini", "the lights go to the controller");
+                frames.add (event["frame"]);
+            }
+        return frames;
+    };
+    juce::Array<int> everyStep;
+    for (int at = 0; at < 16; ++at)
+        everyStep.add (at * step);
+    require (lightFrames ({ "--midi-output", "Other", "--midi-output", "Launchpad Mini" }) == everyStep, "a pad is lit on every step");
+    require (lightFrames ({}).isEmpty(), "none without the controller");
 }
 
 /// A clone has the guide and the examples, and plays the same.
@@ -239,9 +262,26 @@ void aClonedStudio()
     cloned.deleteRecursively();
 }
 
+/// The command is taken from the guide, so that what an agent is told to type is what works.
+void theGuidesOwnCommandRenders()
+{
+    const ScaffoldedStudio made;
+    const auto guide = made.folder.getChildFile ("AGENTS.md").loadFileAsString();
+    const auto findDandrum = guide.fromFirstOccurrenceOf ("The commands below need it: `", false, false).upToFirstOccurrenceOf ("`", false, false);
+    const auto command = guide.fromFirstOccurrenceOf ("```bash\n", false, false).upToFirstOccurrenceOf ("```", false, false);
+    require (command.contains ("render"), "the guide's first command is the render: " + command);
+    juce::ChildProcess shell;
+    require (shell.start (juce::StringArray { "sh", "-c", "cd '" + made.folder.getFullPathName() + "' && " + findDandrum + " && " + command }), "a shell starts");
+    const auto output = shell.readAllProcessOutput();
+    shell.waitForProcessToFinish (30000);
+    require (shell.getExitCode() == 0 && output.contains ("Rendered into"), "it works as it is written: " + output);
+    require (made.folder.getChildFile (renderFolder).getChildFile (figuresFile).existsAsFile(), "and there are figures");
+}
+
 void wrongWords()
 {
-    for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" } })
+    for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" },
+                               { "render", "/nowhere", "--bars", "2", "--midi-output" }, { "render", "/nowhere", "--bars", "2", "--midi", "Pads" } })
     {
         const auto ran = run (words);
         require (ran.code == 1 && ran.output.contains ("dandrum-studio render <folder> --bars <number>"), ran.output);
@@ -263,6 +303,7 @@ int main()
         { "a render writes no data", aRenderWritesNoData },
         { "the sequencer is rendered", theSequencerIsRendered },
         { "a cloned studio", aClonedStudio },
+        { "the guide's own command renders", theGuidesOwnCommandRenders },
         { "wrong words", wrongWords },
     };
     return studio_checks::run (tests);

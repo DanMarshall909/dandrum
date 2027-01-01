@@ -83,6 +83,45 @@ class DemoLauncherTest(unittest.TestCase):
             self.assertEqual(code, 0, error)
             self.assertEqual(output.count(str(self.root)), 1)
 
+    def test_a_native_target_may_be_declared_in_the_demos_own_cmake_file(self):
+        (self.root / "CMakeLists.txt").write_text("include(cmake/StudioTargets.cmake)")
+        source = self.root / "cmake/StudioTargets.cmake"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("add_executable(dandrum-studio-player-test test.cpp)")
+        with patch("subprocess.run") as run:
+            run.return_value.stdout = ""
+            code, _, error = self.invoke("studio")
+            self.assertEqual(code, 1)
+            self.assertIn("dandrum-studio", error.replace("dandrum-studio-player-test", ""), "the missing target is named")
+            source.write_text('juce_add_gui_app(dandrum-studio PRODUCT_NAME "dandrum-studio")')
+            code, output, error = self.invoke()
+            self.assertEqual(code, 0, error)
+            self.assertEqual(output.count(str(self.root)), 1)
+
+    def test_every_native_demo_of_this_checkout_is_available(self):
+        root = Path(__file__).resolve().parents[2]
+        demos = json.loads((root / "scripts/demos.json").read_text())
+        lost = [demo["name"] for demo in demos if demo["kind"] == "native" and launcher.source_for(demo, [root]) is None]
+        self.assertEqual(lost, [], "each is found in the checkout that lists it")
+
+    def test_what_is_built_runs_with_nothing_compiled_or_installed(self):
+        self.native_fixture("studio")
+        commands = []
+        with self.recorded_tools(commands):
+            code, _, error = self.invoke(launcher.BUILT, "studio", "--", "render", "/music/my studio", "--bars", "4")
+        self.assertEqual(code, 0, error)
+        self.assertEqual(len(commands), 1, "the program alone is run")
+        self.assertEqual(json.loads((self.root / "launched.json").read_text())[1], ["render", "/music/my studio", "--bars", "4"])
+
+    def test_what_is_not_built_says_how_to_build_it(self):
+        self.native_fixture("studio").unlink()
+        commands = []
+        with self.recorded_tools(commands):
+            code, _, error = self.invoke(launcher.BUILT, "studio")
+        self.assertEqual(code, 1)
+        self.assertEqual(commands, [])
+        self.assertIn("./demo studio", error)
+
     def test_a_product_is_available_when_its_own_folder_declares_it(self):
         demo = {"name": "filter", "kind": "native", "source": "products/filter/product.cmake",
                 "target": "dandrum-product-filter_Standalone"}

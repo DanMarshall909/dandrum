@@ -63,14 +63,25 @@ test('a song order lays its sections end to end', async t => {
 });
 
 test('lights follow the step, and the one before goes dark', async t => {
-  const { lights, padOf } = await load(t, 'lights');
-  assert.deepEqual(lights('Pads', 4).map(({ beat, bytes }) => [beat, ...bytes]), [0, 1, 2, 3].flatMap(step => [
-    [step / 4, 0x80, padOf((step + 3) % 4), 0], [step / 4, 0x90, padOf(step), 127],
-  ]));
+  const { controllers, lights } = await load(t, 'lights');
+  assert.deepEqual(lights('Pads', controllers.fourByFour, 4).map(({ beat, bytes }) => [beat, ...bytes]), [
+    [0, 0x80, 39, 0], [0, 0x90, 36, 127],
+    [0.25, 0x80, 36, 0], [0.25, 0x90, 37, 127],
+    [0.5, 0x80, 37, 0], [0.5, 0x90, 38, 127],
+    [0.75, 0x80, 38, 0], [0.75, 0x90, 39, 127],
+  ]);
+});
+
+test('sixteen steps read from left to right and from the upper row to the lower on each controller', async t => {
+  const { controllers } = await load(t, 'lights');
+  const corners = ({ note }) => [0, 7, 8, 15].map(note);
+  assert.deepEqual(corners(controllers.launchpad), [81, 88, 71, 78]);
+  assert.deepEqual(corners(controllers.apcMini), [8, 15, 0, 7]);
+  assert.deepEqual(corners(controllers.apcMiniMk2), [8, 15, 0, 7]);
 });
 
 test('every example gives the same events however the time is divided', async t => {
-  const [{ loop }, { steps }, { swing }, { songOrder }, { lights }] =
+  const [{ loop }, { steps }, { swing }, { songOrder }, { controllers, lights }] =
     await Promise.all(['loop', 'steps', 'swing', 'song-order', 'lights'].map(name => load(t, name)));
   const row = steps('x.xXx..xxx.x.xxx');
   const song = songOrder([{ pattern: swing(row, 62), length: 1.5, times: 2 }, { pattern: row, length: 1, times: 1 }]);
@@ -79,7 +90,7 @@ test('every example gives the same events however the time is divided', async t 
     'a short loop': span => loop(span, 0.7, row),
     swing: span => loop(span, 4, swing(row, 67)),
     'song order': span => loop(span, song.length, song.pattern),
-    lights: span => loop(span, 4, lights('Pads', 16)),
+    lights: span => loop(span, 4, lights('Pads', controllers.launchpad, 16)),
   };
   const inOrder = events => events.map(event => JSON.stringify(event)).sort();
   for (const [name, play] of Object.entries(examples)) {

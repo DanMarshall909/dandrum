@@ -16,6 +16,9 @@
 
 namespace studio_host
 {
+/// The API's `Devices` where there are none but MIDI outputs of these names.
+juce::var noDevices (const juce::StringArray& midiOutputs);
+
 /// What a studio is served with, which is not the studio's own.
 struct StudioRuntime
 {

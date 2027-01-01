@@ -28,25 +28,33 @@ StudioRuntime installedRuntime (const juce::File& studio)
 
 constexpr const char* usage = "Give the folder of a studio:\n"
                               "  dandrum-studio <folder>                           opens it\n"
-                              "  dandrum-studio render <folder> --bars <number>    writes what it plays into its render folder";
+                              "  dandrum-studio render <folder> --bars <number>    writes what it plays into its render folder\n"
+                              "      --midi-output <name>                          and as if this device were connected";
 constexpr const char* renderCommand = "render";
 
 juce::File folderNamed (const juce::String& path) { return juce::File::getCurrentWorkingDirectory().getChildFile (path); }
 
 void tell (const juce::String& line) { std::cerr << line << std::endl; }
 
-/// The program's exit code for `render <folder> --bars <number>`.
+/// The program's exit code for `render <folder> --bars <number>`, with any number of `--midi-output <name>` after it.
 int render (const juce::StringArray& words)
 {
-    if (words.size() != 4 || words[2] != "--bars" || ! words[3].containsOnly ("0123456789"))
+    if (words.size() < 4 || words.size() % 2 != 0 || words[2] != "--bars" || ! words[3].containsOnly ("0123456789"))
         return tell (usage), 1;
+    juce::StringArray midiOutputs;
+    for (int index = 4; index < words.size(); index += 2)
+    {
+        if (words[index] != "--midi-output")
+            return tell (usage), 1;
+        midiOutputs.add (words[index + 1]);
+    }
     const juce::ScopedJuceInitialiser_GUI juce; // the patches' timers need it. It opens no display
     const auto folder = folderNamed (words[1]);
     const auto studio = readStudio (folder);
     const auto* refusal = std::get_if<juce::String> (&studio);
     const auto error = refusal != nullptr
                            ? *refusal
-                           : renderStudio (std::get<StudioDescription> (studio), installedRuntime (folder), words[3].getIntValue(), tell);
+                           : renderStudio (std::get<StudioDescription> (studio), installedRuntime (folder), words[3].getIntValue(), midiOutputs, tell);
     if (error.isNotEmpty())
         return tell (error), 1;
     std::cout << "Rendered into " << folder.getChildFile (renderFolder).getFullPathName() << std::endl;

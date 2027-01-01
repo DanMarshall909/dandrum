@@ -130,12 +130,13 @@ public:
 };
 } // namespace
 
-juce::String renderStudio (const StudioDescription& studio, StudioRuntime runtime, int bars, const StudioSession::Log& log)
+juce::String renderStudio (const StudioDescription& studio, StudioRuntime runtime, int bars, const juce::StringArray& midiOutputs, const StudioSession::Log& log)
 {
     if (bars < 1 || bars > mostBars)
         return "A render is of 1 to " + juce::String (mostBars) + " bars.";
     runtime.isRender = true;
     StudioSession session (studio, std::move (runtime), log);
+    session.setApp ({ [&midiOutputs] { return noDevices (midiOutputs); }, {}, {}, {} });
     auto& player = session.player();
     if (const auto error = player.error(); error.isNotEmpty())
         return error;

@@ -35,7 +35,7 @@ nothing in there. The commands below need it: `DANDRUM="$(cat .dandrum)"`.
 studio: 1
 title: Night Bus
 script: script/main.ts
-live: bass                    # the track that a MIDI keyboard plays
+live: bass                    # the track that MIDI keys and pads play. Leave it out if pads are only for lights
 tracks:
   - { name: bass, patch: patches/bass.yaml, level: 0.8 }
 windows:
@@ -51,6 +51,9 @@ bindings:
 | `through` | `toggle`, `hold`, `{ curve: 2 }`, `{ script: shapes/square.rhai }`, and last `{ range: [200, 8000] }` or `{ steps: 4 }` |
 | `to` | `{ track: bass, control: cutoff }`, `{ track: bass, note: 36 }`, `{ level: bass }`, `{ mute: bass }`, `{ value: name }`, `play`, `stop`, `tempo` |
 | `when` | `now`, `beat`, `bar` |
+
+Without a `range` a control moves over all of its own `min` to `max`. The name of a control that the patch does not
+have is refused, with those it has.
 
 A control of a track is a `control` input under `ports` in its patch. `{ value: name }` gives the script a number of
 its own, through the `value` hook and `host().values`.
@@ -77,6 +80,8 @@ An event is one of:
 { track: 'bass', beat: 4, control: 'cutoff', value: 0.7, length: 4 }  // a ramp over length, or a jump without it
 { output: 'Launchpad Mini', beat: 4, bytes: [0x90, 36, 127] }         // a MIDI message to a device
 ```
+
+A jump and a ramp may share a beat: the ramp then starts from the jump's value.
 
 From `@dandrum/studio` the script imports `studio` and these:
 
@@ -127,17 +132,26 @@ notes to one with a `midi_input` module, as `patches/drums.yaml` of the example 
 You cannot hear it, so measure it. This plays the studio with no sound card, as the musician would hear it:
 
 ```bash
-"$DANDRUM/demo" studio -- render "$PWD" --bars 4
+"$DANDRUM/demo" --built studio -- render "$PWD" --bars 4
 ```
 
-It fails with the file and line of a mistake. Otherwise `render/` holds:
+It fails with the file and line of a mistake. Render past the end of the longest loop, so that you see it begin again.
+`render/` then holds:
 
 - `events.json`: every event with its `beat` and its `frame` at 48,000 Hz. Look here first: is each where it should be?
+  Its `kind` is `note`, `noteEnd`, `control` (with `rampFrames` for a ramp) or `midi`.
 - `figures.json`: the `peak` of the mix and of each track, and `level` and `brightness` every 50 ms. A level of 0 where
-  a note plays means a patch is not wired. Keep the peak of the mix under 1.
+  a note plays means a patch is not wired. Brightness is the middle of the sound's energy in Hz: compare one moment with
+  another, as what is right depends on the sound. Keep the peak of the mix under 1.
 - `mix.wav` and a `track-<name>.wav` for each track.
 
-A render writes no data files and sends no MIDI. To check the types as an editor does:
+A render writes no data files and sends no MIDI. It lists what would be sent, and has no devices but those you name, so
+add `--midi-output "Launchpad Mini"` to see the lights of a controller whose name has that in it.
+
+Nothing turns a knob or clicks a page in a render. To check what a knob does to the sound, give its control two values
+from the script in turn, compare, and take that out again. Ask the musician to try the knob, the page and the lights.
+
+To check the types as an editor does, once the studio has been rendered or opened:
 
 ```bash
 "$DANDRUM/web/studio-runtime/node_modules/.bin/tsc" -p .
@@ -147,7 +161,9 @@ While the studio is open, `log/` says what was applied, what was refused and why
 `console.log`. After you save a file, read the end of the newest one there. A file with a mistake is not applied, and
 what worked before plays on.
 
-The musician opens the studio with `"$DANDRUM/demo" studio -- "$PWD"`. Say what you checked and that you have not heard it.
+The musician opens the studio with `"$DANDRUM/demo" --built studio -- "$PWD"`. If that says the studio is not built, they
+run `"$DANDRUM/demo" studio -- "$PWD"` once, which builds the host and opens it. Say what you checked and that you have
+not heard it.
 
 ## When Dandrum cannot do it
 

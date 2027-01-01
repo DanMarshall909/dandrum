@@ -4,6 +4,29 @@ import type { Song } from '../../script/main.ts';
 
 const stepsPerBeat = 4;
 
+const slowest = 20;
+const fastest = 300;
+
+/** Takes a tempo on Enter or on leaving the field, and not each digit of it. */
+function Tempo({ bpm }: { bpm: number }) {
+  const take = (field: HTMLInputElement) => {
+    const typed = Math.min(fastest, Math.max(slowest, field.valueAsNumber || bpm));
+    field.value = String(typed);
+    if (typed !== bpm) request('tempo', typed);
+  };
+  return (
+    <input
+      key={bpm /* so that it shows a tempo that was changed elsewhere */}
+      type="number"
+      min={slowest}
+      max={fastest}
+      defaultValue={bpm}
+      onBlur={event => take(event.currentTarget)}
+      onKeyDown={event => event.key === 'Enter' && take(event.currentTarget)}
+    />
+  );
+}
+
 function Sequencer() {
   const { script: song, host } = useStudio<Song>();
   if (!song || !host) return null;
@@ -14,7 +37,7 @@ function Sequencer() {
         <button onClick={play}>Play</button> <button onClick={stop}>Stop</button>{' '}
         <label>
           Tempo{' '}
-          <input type="number" min={20} max={300} value={song.tempo} onChange={event => request('tempo', event.target.valueAsNumber || song.tempo)} />
+          <Tempo bpm={song.tempo} />
         </label>
       </p>
       {Object.entries(song.rows).map(([row, marks]) => (

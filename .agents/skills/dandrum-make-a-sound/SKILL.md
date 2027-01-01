@@ -51,7 +51,7 @@ Facts that are easy to get wrong:
 
 ## Rules that save time
 
-- Give every patch a `master` output with `channels: 2`. The groovebox and the fixture below expect it. Some
+- Give every patch a `master` output. In a studio it may be mono. Elsewhere give it `channels: 2`: the groovebox and the fixture below expect it. Some
   examples are mono: give each audio module `static: { channels: 2 }`.
 - A `poly`'s `notes` input takes one cable, so each drum note needs its own `event_filter` and `poly`.
 - Notes arrive through a `midi_input` module, or through a root `event` input port. A root port maps to one place,

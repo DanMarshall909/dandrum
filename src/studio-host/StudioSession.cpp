@@ -26,12 +26,6 @@ juce::var object (std::initializer_list<std::pair<const char*, juce::var>> field
     return made;
 }
 
-juce::var noDevices()
-{
-    const juce::Array<juce::var> none;
-    return object ({ { "audio", {} }, { "problem", "No devices are used." }, { "inputLevel", 0.0 }, { "midiInputs", none }, { "midiOutputs", none } });
-}
-
 bool isNumber (const juce::var& value) { return value.isDouble() || value.isInt() || value.isInt64(); }
 
 /// The MIDI message that a list of bytes is, or nothing if it is none.
@@ -85,6 +79,14 @@ juce::String readEvent (const juce::var& given, PlannedEvent& event)
     return {};
 }
 } // namespace
+
+juce::var noDevices (const juce::StringArray& midiOutputs)
+{
+    juce::Array<juce::var> outputs;
+    for (const auto& name : midiOutputs)
+        outputs.add (name);
+    return object ({ { "audio", {} }, { "problem", "No devices are used." }, { "inputLevel", 0.0 }, { "midiInputs", juce::Array<juce::var>() }, { "midiOutputs", outputs } });
+}
 
 StudioSession::StudioSession (const StudioDescription& description, StudioRuntime runtimeToUse, Log logToUse)
     : juce::Thread ("Studio look-ahead"), tracks (description), runtime (std::move (runtimeToUse)), folder (description.folder),
@@ -322,7 +324,7 @@ void StudioSession::showState()
         { "tracks", shownTracks },
         { "values", shownValues },
         { "windows", pages },
-        { "devices", app.devices ? app.devices() : noDevices() },
+        { "devices", app.devices ? app.devices() : noDevices ({}) },
     });
     auto text = juce::JSON::toString (state, true);
     if (text == lastShown)

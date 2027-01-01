@@ -32,7 +32,11 @@ Begin only when `add-note-scheduler` is complete.
 - [x] 5.3 [standard] Songs as folders, data files for a song and for the instrument, and the hooks for changed data and an opened song. Done when the scenarios of "Data is kept in files" pass, and those of "A studio holds songs" that need no history; the two restore scenarios pass with section 7.
 - [x] 5.4 [standard] MIDI out from the script, at once and at a beat. Done when the scenarios of "The script sends MIDI" pass on a test output.
 - [x] 5.5 [frontier] The guide the scaffold writes into a studio, with the worked examples as tested files. Done when the scenarios of "Worked examples an agent builds from", "The examples make a step sequencer" and "A studio carries its own guide" pass.
-- [ ] 5.6 [frontier] Acceptance run, not a test: a fresh agent given only a new studio's folder is asked for the step sequencer of "Done means". Done when it succeeds, and every gap it hit is fixed in the guide or the host and recorded on the issue.
+- [x] 5.6 [frontier] Acceptance run, not a test: a fresh agent given only a new studio's folder is asked for the step sequencer of "Done means". Done when it succeeds, and every gap it hit is fixed in the guide or the host and recorded on the issue.
+  - Run on 2027-01-01. The agent built the sequencer with swing, a clap, a four-bar sweep and lights, and compiled nothing. There is no issue for this change, so its gaps are recorded here.
+  - Fixed in the host: `./demo studio` did not find its target; no way to run without a build (`./demo --built`); a ramp on the same beat as a jump lost the jump; no way to see lights in a render (`--midi-output`).
+  - Fixed in the guide and its example: pad layouts and colours of common controllers, a tempo field that sent every digit, the units and fields of a render's figures and events, what a binding does without a range, when `tsc` works, when to leave out `live`, mono patches, the title that the example replaces.
+  - Left to the musician: how it sounds, and the knob, the page and the lights on real hardware. Nothing turns a knob or clicks a page in a render, and the guide says so.
 
 ## 6. The timeline
 
