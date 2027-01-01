@@ -88,6 +88,9 @@ On `54b76ea4`, 2027-01-01:
   and has a test of its own.
 - An independent review passed the exact code.
 
+Stop and Play ending a ramp came afterwards (tasks 1.8 and 2.2). On `e12e2263` the whole suite gave the same result, 140
+of 142, the mutants of the changed functions were all caught, and the review passed the change.
+
 ## Open Questions
 
 - The list's size (4,096) and the 5 ms return are proposals; neither blocks a task.
