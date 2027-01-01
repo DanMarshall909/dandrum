@@ -63,41 +63,41 @@ private:
 
     void run() override
     {
-        juce::StringArray changed;
+        auto last = known;
         auto since = 0, quiet = 0;
         while (! threadShouldExit())
         {
             wait (lookEveryMilliseconds);
-            auto seenNow = look();
-            if (! seenNow.has_value())
+            auto now = look();
+            if (! now.has_value())
                 continue;
-            auto& now = *seenNow;
-            const auto before = changed.size();
-            auto isChanged = false;
-            const auto add = [&] (const juce::String& path) { changed.addIfNotAlreadyThere (path); isChanged = true; };
-            for (const auto& [path, seen] : now)
-                if (const auto old = known.find (path); old == known.end() || ! (old->second == seen))
-                    add (path);
-            for (const auto& [path, seen] : known)
-                if (now.find (path) == now.end())
-                    add (path);
-            known = std::move (now);
-            if (before == 0 && ! isChanged)
+            quiet = *now == last ? quiet + lookEveryMilliseconds : 0;
+            last = std::move (*now);
+            if (last == known) // also when a file came and went, as a program that saves through another one leaves it
+            {
+                since = 0;
                 continue;
+            }
             since += lookEveryMilliseconds;
-            quiet = isChanged ? 0 : quiet + lookEveryMilliseconds;
             if (quiet < quietMilliseconds && since < longestMilliseconds)
                 continue;
+            juce::StringArray changed;
+            for (const auto& [path, seen] : last)
+                if (const auto old = known.find (path); old == known.end() || ! (old->second == seen))
+                    changed.add (path);
+            for (const auto& [path, seen] : known)
+                if (last.find (path) == last.end())
+                    changed.add (path);
+            known = last;
+            since = 0;
             whenChanged (changed);
-            changed.clear();
-            since = quiet = 0;
         }
     }
 
     static inline const juce::StringArray notWatched { ".git", "log", "render", "node_modules" };
     const juce::File folder;
     const std::function<void (const juce::StringArray&)> whenChanged;
-    Files known;
+    Files known; // as it was when last told of
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioWatcher)
 };
