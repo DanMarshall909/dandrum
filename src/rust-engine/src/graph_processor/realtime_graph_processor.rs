@@ -1,5 +1,6 @@
 #[cfg(test)]
 use std::collections::HashMap;
+use std::sync::Arc;
 
 #[cfg(test)]
 use crate::builtins::module_kind::ModuleKind;
@@ -12,6 +13,7 @@ use crate::graph::Graph;
 use crate::patch::VoiceAllocation;
 use crate::sample::PreparedSamplerAssets;
 use crate::script::ScriptEvent;
+use crate::script_report::ScriptReport;
 #[cfg(test)]
 use crate::voice_allocator::VoiceAllocator;
 
@@ -62,7 +64,7 @@ pub struct RealtimeGraphProcessor {
     render_plan: RenderPlan,
     prepared_step_executors: Box<[Box<dyn PreparedStepExecutor>]>,
     can_render_root_buses: bool,
-    can_render_root_buses_offline: bool,
+    script_reports: Vec<Arc<ScriptReport>>,
     audio_arena: AudioArena,
     prepared_max_block_size: usize,
     last_render_chunk_count: usize,
@@ -222,10 +224,11 @@ impl RealtimeGraphProcessor {
         );
         let prepared_step_executors =
             bind_prepared_step_executors(&compiled, &render_plan, sample_rate, sampler_assets);
-        let can_render_root_buses =
-            render_plan_supports_root_buses(&render_plan, false, max_voices);
-        let can_render_root_buses_offline =
-            render_plan_supports_root_buses(&render_plan, true, max_voices);
+        let can_render_root_buses = render_plan_supports_root_buses(&render_plan, max_voices);
+        let script_reports = prepared_step_executors
+            .iter()
+            .filter_map(|executor| executor.script_report())
+            .collect();
         #[cfg(test)]
         let uses_legacy_module_outputs =
             uses_legacy_module_outputs(&compiled, midi_idx, max_voices, &render_plan);
@@ -282,7 +285,7 @@ impl RealtimeGraphProcessor {
             render_plan,
             prepared_step_executors,
             can_render_root_buses,
-            can_render_root_buses_offline,
+            script_reports,
             audio_arena,
             prepared_max_block_size,
             last_render_chunk_count: 0,
@@ -565,7 +568,7 @@ impl RealtimeGraphProcessor {
     /// Preparation can use this to reject schedules that the named-bus arena
     /// path cannot execute before exposing a realtime handle to a host.
     pub(crate) fn can_render_root_buses(&self) -> bool {
-        self.can_render_root_buses_with_scripts(false)
+        self.can_render_root_buses
     }
 
     /// Names the modules that keep a patch from playing live, as `type 'id'`.
@@ -573,7 +576,7 @@ impl RealtimeGraphProcessor {
         self.render_plan
             .global_steps
             .iter()
-            .filter(|step| !supports_root_step(step, false))
+            .filter(|step| !supports_root_step(step))
             .map(|step| {
                 let node = &self.compiled.nodes()[step.module_index];
                 format!("{} '{}'", node.module_type, node.id.as_str())
@@ -581,16 +584,9 @@ impl RealtimeGraphProcessor {
             .collect()
     }
 
-    pub(crate) fn can_render_root_buses_offline(&self) -> bool {
-        self.can_render_root_buses_with_scripts(true)
-    }
-
-    fn can_render_root_buses_with_scripts(&self, allow_scripts: bool) -> bool {
-        if allow_scripts {
-            self.can_render_root_buses_offline
-        } else {
-            self.can_render_root_buses
-        }
+    /// Where its scripts put what goes wrong in them.
+    pub(crate) fn script_reports(&self) -> &[Arc<ScriptReport>] {
+        &self.script_reports
     }
 
     /// Render planar root input and output buffers in their prepared root-port
@@ -600,23 +596,6 @@ impl RealtimeGraphProcessor {
         inputs: &[Vec<Vec<f32>>],
         outputs: &mut [Vec<Vec<f32>>],
     ) -> usize {
-        self.render_root_buses_with_scripts(inputs, outputs, false)
-    }
-
-    pub(crate) fn render_root_buses_offline(
-        &mut self,
-        inputs: &[Vec<Vec<f32>>],
-        outputs: &mut [Vec<Vec<f32>>],
-    ) -> usize {
-        self.render_root_buses_with_scripts(inputs, outputs, true)
-    }
-
-    fn render_root_buses_with_scripts(
-        &mut self,
-        inputs: &[Vec<Vec<f32>>],
-        outputs: &mut [Vec<Vec<f32>>],
-        allow_scripts: bool,
-    ) -> usize {
         let Some(frames) = outputs
             .iter()
             .flat_map(|bus| bus.iter().map(Vec::len))
@@ -624,7 +603,7 @@ impl RealtimeGraphProcessor {
         else {
             return 0;
         };
-        if !self.can_render_root_buses_with_scripts(allow_scripts) {
+        if !self.can_render_root_buses {
             return 0;
         }
         let event_count = self
@@ -1296,6 +1275,10 @@ pub(super) trait PreparedStepExecutor: Send {
     fn is_active(&self) -> bool {
         false
     }
+    /// Where a script puts what goes wrong in it.
+    fn script_report(&self) -> Option<Arc<ScriptReport>> {
+        None
+    }
     fn reset_all(&mut self) {
         self.reset_voice();
     }
@@ -1706,7 +1689,7 @@ fn execute_script_step(context: &mut PreparedStepContext<'_>, step: &RenderStep)
     else {
         unreachable!()
     };
-    super::modules::script::process_offline_script_step(
+    let _ = super::modules::script::process_script_step(
         context.arena,
         runtime,
         state,
@@ -1746,23 +1729,15 @@ fn route_prepared_event_edges(queues: &mut PreparedEventQueues, step: &RenderSte
     }
 }
 
-fn render_plan_supports_root_buses(
-    render_plan: &RenderPlan,
-    allow_offline_only: bool,
-    max_voices: usize,
-) -> bool {
+fn render_plan_supports_root_buses(render_plan: &RenderPlan, max_voices: usize) -> bool {
     if cfg!(test) && max_voices > 1 {
         return false;
     }
-    render_plan
-        .global_steps
-        .iter()
-        .all(|step| supports_root_step(step, allow_offline_only))
+    render_plan.global_steps.iter().all(supports_root_step)
 }
 
-fn supports_root_step(step: &RenderStep, allow_offline_only: bool) -> bool {
-    let runtime = module_runtime(step.module_kind);
-    (allow_offline_only || !runtime.offline_only) && (runtime.supports_root_step)(step)
+fn supports_root_step(step: &RenderStep) -> bool {
+    (module_runtime(step.module_kind).supports_root_step)(step)
 }
 
 #[cfg(test)]
@@ -1771,9 +1746,7 @@ fn is_mono_global_arena_supported(step: &RenderStep) -> bool {
     // except poly: it has no legacy renderer and takes its notes here.
     let event_free = step.event_inputs.is_empty() && step.event_outputs.is_empty();
     let runtime = module_runtime(step.module_kind);
-    !runtime.offline_only
-        && (event_free || step.module_kind == ModuleKind::Poly)
-        && (runtime.supports_root_step)(step)
+    (event_free || step.module_kind == ModuleKind::Poly) && (runtime.supports_root_step)(step)
 }
 
 #[cfg(test)]

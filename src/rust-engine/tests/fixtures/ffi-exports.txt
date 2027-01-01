@@ -20,6 +20,7 @@ extern"C"fndandrum_kernel_reset(engine:*mutDandrumKernelInstrument)->bool
 extern"C"fndandrum_kernel_root_port(engine:*constDandrumKernelInstrument,index:usize,name:*mutc_char,name_capacity:usize,direction:*mutu32,signal_type:*mutu32,channels:*mutusize)->bool
 extern"C"fndandrum_kernel_root_port_count(engine:*constDandrumKernelInstrument)->usize
 extern"C"fndandrum_kernel_set_public_numeric_parameter_by_slot(engine:*mutDandrumKernelInstrument,slot_index:usize,value:f64)->bool
+extern"C"fndandrum_kernel_take_script_problem(instrument:*constDandrumKernelInstrument,buffer:*mutc_char,capacity:usize)->usize
 extern"C"fndandrum_kernel_total_latency_samples(engine:*constDandrumKernelInstrument)->u32
 extern"C"fndandrum_kernel_ui_map(snapshot:*constDandrumKernelUiSnapshot,index:usize,output:*mutDandrumKernelUiMap)->bool
 extern"C"fndandrum_kernel_ui_map_count(snapshot:*constDandrumKernelUiSnapshot)->usize
@@ -53,6 +54,10 @@ extern"C"fndandrum_realtime_event_queue_destroy(queue:*mutDandrumRealtimeEventQu
 extern"C"fndandrum_realtime_event_queue_dropped_count(queue:*constDandrumRealtimeEventQueue)->usize
 extern"C"fndandrum_realtime_event_queue_note_off(queue:*mutDandrumRealtimeEventQueue,note:u8)->u8
 extern"C"fndandrum_realtime_event_queue_note_on(queue:*mutDandrumRealtimeEventQueue,note:u8,velocity:u8)->u8
+extern"C"fndandrum_script_create(name:*constc_char,source:*constc_char,refusal:*mutc_char,capacity:usize)->*mutDandrumScript
+extern"C"fndandrum_script_destroy(script:*mutDandrumScript)
+extern"C"fndandrum_script_shape(script:*mutDandrumScript,value:*mutf32)->bool
+extern"C"fndandrum_script_take_problem(script:*constDandrumScript,buffer:*mutc_char,capacity:usize)->usize
 extern"C"fndandrum_sound_fixture_render_copy_wav(render:*constDandrumSoundFixtureRender,buffer:*mutu8,buffer_capacity:usize)->bool
 extern"C"fndandrum_sound_fixture_render_create(fixture_path:*constc_char)->*mutDandrumSoundFixtureRender
 extern"C"fndandrum_sound_fixture_render_destroy(render:*mutDandrumSoundFixtureRender)

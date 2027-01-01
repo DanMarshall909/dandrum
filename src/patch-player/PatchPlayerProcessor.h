@@ -117,6 +117,8 @@ public:
     /// Changes whenever surface() or errorText() may have.
     std::uint32_t surfaceVersion() const noexcept { return version.load(); }
     juce::String errorText() const;
+    /// What went wrong in a script of the patch while it played, since the last call, or nothing. The patch plays on.
+    juce::String takeScriptProblem() const;
 
     void bindControlInput (const juce::String& port, ControlSource source);
     void bindControlOutput (const juce::String& port, int controller);

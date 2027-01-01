@@ -11,6 +11,7 @@ use crate::graph_processor::RealtimeGraphProcessor;
 use crate::kernel::{ChannelCount, PortMetadata};
 use crate::patch::RenderSettings;
 use crate::sample::{LoadedSample, PreparedSamplerAssets};
+use crate::script_report::ScriptReport;
 
 macro_rules! mut_or {
     ($ptr:expr, $binding:ident, $ret:expr) => {
@@ -30,6 +31,8 @@ macro_rules! ref_or {
 
 mod patch_handle;
 pub use patch_handle::*;
+mod script;
+pub use script::*;
 mod ui;
 pub use ui::*;
 
@@ -81,6 +84,7 @@ struct PreparedOutputBusBinding {
 pub struct DandrumKernelInstrument {
     prepared: preparation::PreparedKernelInstrument,
     runtime: RealtimeGraphProcessor,
+    script_reports: Vec<Arc<ScriptReport>>,
     ports: Vec<PortMetadata>,
     input_bus_bindings: Vec<PreparedInputBusBinding>,
     output_bus_bindings: Vec<PreparedOutputBusBinding>,
@@ -306,6 +310,7 @@ fn build_kernel_instrument(
     }
     Ok(Box::new(DandrumKernelInstrument {
         prepared,
+        script_reports: runtime.script_reports().to_vec(),
         runtime,
         ports,
         input_bus_bindings,

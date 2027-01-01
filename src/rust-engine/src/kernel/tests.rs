@@ -256,6 +256,7 @@ fn exported_functions() -> Vec<(String, usize, String)> {
     let sources = [
         include_str!("../ffi.rs"),
         include_str!("../ffi/patch_handle.rs"),
+        include_str!("../ffi/script.rs"),
         include_str!("../ffi/ui.rs"),
         include_str!("../sound_workbench_ffi.rs"),
     ];

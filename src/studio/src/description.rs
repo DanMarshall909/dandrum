@@ -5,7 +5,7 @@ use std::path::{Component, Path};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::binding::Binding;
+use crate::binding::{Binding, Shaping};
 
 /// The file that makes a folder a studio.
 pub const FILE: &str = "studio.yaml";
@@ -139,6 +139,15 @@ impl Description {
                     index + 1,
                     tracks.join(", ")
                 ));
+            }
+        }
+        for (index, binding) in self.bindings.iter().enumerate() {
+            for part in &binding.through {
+                if let Shaping::Script(file) = part {
+                    check_file(folder, file).map_err(|reason| {
+                        format!("the script of binding {} {reason}", index + 1)
+                    })?;
+                }
             }
         }
         for window in &self.windows {

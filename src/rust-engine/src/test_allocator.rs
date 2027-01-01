@@ -1,6 +1,9 @@
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
 
+use crate::script_memory::{ScriptAllocator, is_from_pool};
+
+/// The program's own allocator, counting what it asks of the system.
 pub struct CountingAllocator;
 
 thread_local! {
@@ -11,33 +14,28 @@ thread_local! {
 #[global_allocator]
 static GLOBAL_ALLOCATOR: CountingAllocator = CountingAllocator;
 
+fn count(block: *mut u8) -> *mut u8 {
+    if IS_TRACKING.get() && !is_from_pool(block) {
+        ALLOCATION_COUNT.set(ALLOCATION_COUNT.get() + 1);
+    }
+    block
+}
+
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        IS_TRACKING.with(|is_tracking| {
-            if is_tracking.get() {
-                ALLOCATION_COUNT.with(|allocation_count| {
-                    allocation_count.set(allocation_count.get() + 1);
-                });
-            }
-        });
+        count(unsafe { ScriptAllocator.alloc(layout) })
+    }
 
-        unsafe { System.alloc(layout) }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        count(unsafe { ScriptAllocator.alloc_zeroed(layout) })
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(ptr, layout) }
+        unsafe { ScriptAllocator.dealloc(ptr, layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        IS_TRACKING.with(|is_tracking| {
-            if is_tracking.get() {
-                ALLOCATION_COUNT.with(|allocation_count| {
-                    allocation_count.set(allocation_count.get() + 1);
-                });
-            }
-        });
-
-        unsafe { System.realloc(ptr, layout, new_size) }
+        count(unsafe { ScriptAllocator.realloc(ptr, layout, new_size) })
     }
 }
 

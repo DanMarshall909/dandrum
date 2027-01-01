@@ -122,6 +122,10 @@ public:
     /// Silences the patch at once and forgets its notes.
     void reset() noexcept;
 
+    /// What went wrong in one of its scripts since the last call, or nothing. From one thread at a time, which may be
+    /// another than the one that renders.
+    juce::String takeScriptProblem() const;
+
     int latencySamples() const noexcept { return latency; }
     const juce::String& name() const noexcept { return patchName; }
 

@@ -859,6 +859,77 @@ void theEditorShowsEveryPort (const juce::File& pictures)
     }
 }
 
+/// Gives the velocity of each note as a control, and fails for note 61.
+const char* const scriptedPatch = R"(ports:
+  - { name: velocity, direction: output, signal: control, channels: 1, maps_from: map.velocity }
+module_definitions:
+  - type: mapper
+    implementation: script
+    static_params:
+      - { name: language, type: enum, default: rhai, allowed_values: [rhai] }
+      - { name: source, type: string }
+    ports:
+      - { name: notes, direction: input, signal: event, channels: 1 }
+      - { name: velocity, direction: output, signal: control, channels: 1 }
+modules:
+  - { id: midi, type: midi_input }
+  - id: map
+    type: mapper
+    static:
+      source: |
+        fn process(ctx) {
+          for event in ctx.events {
+            if event.note == 61 { loop {} }
+            ctx.state_set("velocity", event.velocity / 127.0);
+          }
+          ctx.control("velocity", ctx.state_get("velocity"));
+        }
+connections:
+  - { from: midi.events, to: map.notes }
+)";
+
+void aScriptPlaysWithoutAllocatingAndItsFailureIsShown()
+{
+    const Folder folder;
+    Host host (Kind::instrument);
+    host.processor.openFile (folder.write ("scripted.yaml", scriptedPatch));
+    require (host.processor.errorText().isEmpty(), host.processor.errorText());
+    host.processor.bindControlOutput ("velocity", 20);
+    host.midi.ensureSize (4096);
+    host.play();
+    const auto playNote = [&] (int note, juce::uint8 velocity)
+    {
+        host.midi.addEvent (juce::MidiMessage::noteOn (1, note, velocity), 0);
+        allocations = 0;
+        countAllocations = true;
+        host.processor.processBlock (host.buffer, host.midi);
+        countAllocations = false;
+        require (allocations == 0, "the script allocated " + juce::String (allocations.load()) + " times");
+        int sent = -1;
+        for (const auto message : host.midi)
+            if (message.getMessage().isControllerOfType (20))
+                sent = message.getMessage().getControllerValue();
+        host.midi.clear();
+        return sent;
+    };
+    require (playNote (60, 100) == 100, "its output is in the block of the note");
+    require (host.processor.takeScriptProblem().isEmpty(), "nothing went wrong");
+
+    const std::unique_ptr<juce::AudioProcessorEditor> editor (host.processor.createEditor());
+    playNote (61, 100);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+    const std::function<bool (juce::Component&)> tells = [&] (juce::Component& component)
+    {
+        const auto* text = dynamic_cast<juce::TextEditor*> (&component);
+        if (text != nullptr && text->isVisible() && text->getText().contains ("'map'") && text->getText().contains ("10000"))
+            return true;
+        const auto& children = component.getChildren();
+        return std::any_of (children.begin(), children.end(), [&] (auto* child) { return tells (*child); });
+    };
+    require (tells (*editor), "the editor names the module and its limit");
+    require (playNote (60, 50) == 50, "and it plays on");
+}
+
 // The filter effect of spikes/filter-ui, as the product that rebuilds it.
 const char* const filterTitle = "Filter";
 const char* const filterPatchName = "Filter UI Spike";
@@ -1176,6 +1247,7 @@ int main (int argc, char** argv)
         { "saved projects restore", savedProjectsRestore },
         { "any size of block plays", anySizeOfBlockPlays },
         { "the callback does not allocate", theCallbackDoesNotAllocate },
+        { "a script plays without allocating and its failure is shown", aScriptPlaysWithoutAllocatingAndItsFailureIsShown },
         { "the editor shows every port", [&] { theEditorShowsEveryPort (pictures); } },
         { "a product plays its own patch", aProductPlaysItsOwnPatch },
         { "a product keeps its patch", aProductKeepsItsPatch },

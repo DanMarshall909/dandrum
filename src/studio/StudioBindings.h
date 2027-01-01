@@ -93,8 +93,12 @@ StudioBindings* studio_bindings_create (const char* bindings, const studio_host:
                                         const StudioBindings* old);
 /// Once the audio thread is done with them.
 void studio_bindings_destroy (StudioBindings* bindings);
+/// Runs a script of the bindings, by its number, on a value. False if it has none to give.
+using StudioShapeValue = bool (*) (void* context, std::uint32_t script, float* value);
 /// From the audio thread: marks the messages that are bound, and answers what happens in the block, in order. The
-/// actions stay until the next call.
+/// actions stay until the next call. The scripts among the shapings are numbered from 0 in order over all bindings,
+/// and `shape` is called with `context` to run one.
 const studio_host::BindingAction* studio_bindings_render (StudioBindings* bindings, studio_host::BindingMidi* midi, std::size_t count,
-                                                          studio_host::BindingBlock block, std::size_t* actionCount);
+                                                          studio_host::BindingBlock block, StudioShapeValue shape, void* context,
+                                                          std::size_t* actionCount);
 }

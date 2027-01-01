@@ -235,6 +235,18 @@ bool dandrum_kernel_note_off_at (DandrumKernelInstrument* instrument,
                                  unsigned char note,
                                  std::size_t frameOffset);
 bool dandrum_kernel_reset (DandrumKernelInstrument* instrument);
+// Copies what went wrong in a script of the patch since the last call, as UTF-8 that ends in 0, and answers
+// its length: 0 if nothing did. It may be called while the instrument renders, by one thread at a time.
+std::size_t dandrum_kernel_take_script_problem (const DandrumKernelInstrument* instrument, char* buffer, std::size_t capacity);
+
+// A script that shapes one value: `process(ctx)` reads `ctx.controls.value` and gives `ctx.control("value", ...)`.
+struct DandrumScript;
+// Null if the source cannot run, with why in `refusal`.
+DandrumScript* dandrum_script_create (const char* name, const char* source, char* refusal, std::size_t capacity);
+void dandrum_script_destroy (DandrumScript* script);
+// From one thread, the audio thread's. False if the script gave no value or failed, and `value` is as it was.
+bool dandrum_script_shape (DandrumScript* script, float* value);
+std::size_t dandrum_script_take_problem (const DandrumScript* script, char* buffer, std::size_t capacity);
 bool dandrum_kernel_set_public_numeric_parameter_by_slot (DandrumKernelInstrument* instrument,
                                                            std::size_t slotIndex,
                                                            double value);

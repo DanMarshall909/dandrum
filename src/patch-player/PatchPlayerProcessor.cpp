@@ -390,6 +390,12 @@ juce::String PatchPlayerProcessor::errorText() const
     return lastError;
 }
 
+juce::String PatchPlayerProcessor::takeScriptProblem() const
+{
+    const std::scoped_lock lock (mutex);
+    return patch == nullptr ? juce::String() : patch->takeScriptProblem();
+}
+
 template <typename Ports, typename Field>
 void PatchPlayerProcessor::setBinding (Ports LivePatch::* ports, const juce::String& name, Field field, int value)
 {

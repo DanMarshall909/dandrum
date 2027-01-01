@@ -1,8 +1,9 @@
 //! Script: a user's Rhai program run once per block.
 //!
-//! Scripts allocate, so only offline rendering may run them.
+//! Scripts take memory as they run, so each has a pool of its own from `bind` on.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::compiled_patch::{
     CompiledConstruction, CompiledNode, CompiledPatch, CompiledScriptLanguage,
@@ -16,12 +17,15 @@ use crate::graph_processor::module_runtime::{
 use crate::graph_processor::processing;
 use crate::graph_processor::realtime_graph_processor::{PreparedStepContext, PreparedStepExecutor};
 use crate::graph_processor::render_plan::RenderStep;
-use crate::script::{RhaiScriptRuntime, ScriptModuleState, ScriptRuntimeLimits};
+use crate::live_script::LiveScript;
+use crate::script::{
+    RhaiScriptRuntime, ScriptExecutionError, ScriptModuleState, ScriptRuntimeLimits,
+};
+use crate::script_report::ScriptReport;
 
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: supports_every_shape,
     supports_poly_child_step: rejected_inside_poly,
-    offline_only: true,
     bind,
 };
 
@@ -35,8 +39,10 @@ fn bind(context: &ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor> {
         context.construction_mismatch()
     };
     Box::new(ScriptStepExecutor {
-        runtime: compile_runtime(context.node, *language, source),
-        state: ScriptModuleState::default(),
+        script: LiveScript::new(
+            context.node.id.as_str(),
+            compile_runtime(context.node, *language, source),
+        ),
     })
 }
 
@@ -71,29 +77,39 @@ pub(in crate::graph_processor) fn compile_runtime(
 }
 
 struct ScriptStepExecutor {
-    runtime: RhaiScriptRuntime,
-    state: ScriptModuleState,
+    script: LiveScript,
 }
 
 impl PreparedStepExecutor for ScriptStepExecutor {
     fn execute(&mut self, context: &mut PreparedStepContext<'_>, step: &RenderStep) {
-        process_offline_script_step(
-            context.arena,
-            &mut self.runtime,
-            &mut self.state,
-            context.event_queues,
-            step,
-            context.frames,
-            context.compiled,
-        );
+        let is_done = self.script.run(&mut |runtime, state| {
+            process_script_step(
+                context.arena,
+                runtime,
+                state,
+                context.event_queues,
+                step,
+                context.frames,
+                context.compiled,
+            )
+        });
+        if !is_done {
+            for &buffer in step.output_buffers.iter() {
+                context.arena.clear(buffer, context.frames);
+            }
+        }
+    }
+
+    fn script_report(&self) -> Option<Arc<ScriptReport>> {
+        Some(self.script.report())
     }
 
     fn reset_voice(&mut self) {
-        self.state = ScriptModuleState::default();
+        self.script.forget_state();
     }
 }
 
-pub(in crate::graph_processor) fn process_offline_script_step(
+pub(in crate::graph_processor) fn process_script_step(
     arena: &mut AudioArena,
     runtime: &mut RhaiScriptRuntime,
     script_state: &mut ScriptModuleState,
@@ -101,7 +117,7 @@ pub(in crate::graph_processor) fn process_offline_script_step(
     step: &RenderStep,
     frames: usize,
     compiled: &CompiledPatch,
-) {
+) -> Result<(), ScriptExecutionError> {
     let node = &compiled.nodes()[step.module_index];
     let mut controls = BTreeMap::new();
     let mut input_buffer = 0;
@@ -125,7 +141,7 @@ pub(in crate::graph_processor) fn process_offline_script_step(
         }
     }
     let rendered =
-        processing::process_script_state(runtime, script_state, &events, controls, frames);
+        processing::process_script_state(runtime, script_state, &events, controls, frames)?;
     let mut output_buffer = 0;
     let mut event_output = 0;
     for (name, span) in node
@@ -160,4 +176,5 @@ pub(in crate::graph_processor) fn process_offline_script_step(
             event_output += 1;
         }
     }
+    Ok(())
 }

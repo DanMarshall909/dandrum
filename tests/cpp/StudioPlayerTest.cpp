@@ -316,12 +316,98 @@ void aPatchLosesAControlThatIsBound()
     requireNear (listen (*player, oneBlock, oneBlock).back(), 1.0f, "it turns");
 }
 
+const juce::String square = "fn process(ctx) { let value = ctx.controls.value; ctx.control(\"value\", value * value); }",
+                   squared = "{ from: { control: 74 }, through: { script: shapes/square.rhai }, to: { track: bass, control: level } }";
+
+/// What the end of the next block is at, once nothing went wrong in a script.
+float endOfBlock (StudioPlayer& player)
+{
+    const auto last = listen (player, oneBlock, oneBlock).back();
+    const auto problems = player.takeScriptProblems();
+    require (problems.isEmpty(), problems.joinIntoString ("; "));
+    return last;
+}
+
+void aScriptShapesABinding()
+{
+    const Studio studio;
+    studio.write ("shapes/square.rhai", square);
+    studio.bind ({ "{ from: { control: 1 }, to: { value: other } }", squared });
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 64.0) }));
+    player->play();
+    listen (*player, oneBlock, oneBlock);
+    press (*player, knob (64));
+    constexpr auto half = 64.0f / 127.0f;
+    requireNear (endOfBlock (*player), half * half, "a quarter, in the block of the message");
+
+    const auto file = studio.folder.getChildFile ("shapes/square.rhai");
+    require (player->isScript (file) && ! player->isScript (studio.folder.getChildFile ("patches/bass.yaml")), "it is known by its file");
+    studio.write ("shapes/square.rhai", "fn process(ctx) { let");
+    const auto refusal = player->reloadScript (file);
+    require (refusal.contains ("square.rhai") && refusal.contains ("line 1"), refusal);
+    press (*player, knob (127));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 1.0f, "the old one goes on");
+    studio.write ("shapes/square.rhai", square.replace ("value * value", "1.0 - value"));
+    require (player->reloadScript (file).isEmpty(), "it is good");
+    press (*player, knob (127));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "the new one shapes");
+    require (player->takeScriptProblems().isEmpty(), "nothing went wrong");
+
+    studio.write ("shapes/square.rhai", "fn process(ctx) { loop {} }");
+    require (player->reloadScript (file).isEmpty(), "it can be made ready");
+    press (*player, knob (64));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "one that fails moves nothing");
+    const auto problems = player->takeScriptProblems();
+    require (problems.size() == 1 && problems[0].contains ("square.rhai") && problems[0].contains ("10000"), problems.joinIntoString ("\n"));
+}
+
+void aScriptKeepsWhatItRemembers()
+{
+    const Studio studio;
+    studio.write ("shapes/count.rhai", "fn process(ctx) { let count = ctx.state_get(\"count\") + 0.25; ctx.state_set(\"count\", count); ctx.control(\"value\", count); }");
+    const auto counting = squared.replace ("square", "count");
+    studio.bind ({ counting });
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 64.0) }));
+    player->play();
+    listen (*player, oneBlock, oneBlock);
+    press (*player, knob (1));
+    requireNear (endOfBlock (*player), 0.25f, "once");
+    studio.bind ({ "{ from: { control: 1 }, to: play }", counting });
+    require (player->setTracks (read (studio)).error.isEmpty(), "another binding is added before it");
+    press (*player, knob (1));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.5f, "and twice");
+    studio.write ("shapes/count.rhai", "?");
+    const auto refusal = player->setTracks (read (studio)).error;
+    require (refusal.contains ("studio.yaml") && refusal.contains ("count.rhai"), refusal);
+}
+
+void aPatchsScriptPlaysAndFailsAlone()
+{
+    const Studio studio;
+    studio.write ("patches/drums.yaml", scripted (drumLevel, "if event.note == 61 { loop {} } " + threeNotes));
+    auto player = studio.open();
+    listen (*player, oneBlock, oneBlock);
+    press (*player, juce::MidiMessage::noteOn (1, 60, 1.0f));
+    requireNear (endOfBlock (*player), 3 * drumLevel, "three notes start in the block of the hit");
+    press (*player, juce::MidiMessage::noteOn (1, 61, 1.0f));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 3 * drumLevel, "the other sound goes on");
+    const auto problems = player->takeScriptProblems();
+    require (problems.size() == 1 && problems[0].contains ("\"drums\"") && problems[0].contains ("'chord'") && problems[0].contains ("10000"),
+             problems.joinIntoString ("\n"));
+    press (*player, juce::MidiMessage::noteOff (1, 60));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "and the script after it");
+}
+
 void renderingDoesNotAllocate()
 {
     const Studio studio;
+    studio.write ("shapes/square.rhai", square);
+    studio.write ("patches/drums.yaml", scripted (drumLevel, threeNotes));
     studio.bind ({ "{ from: { control: 74 }, to: { track: bass, control: level } }", "{ from: { control: 74 }, to: { level: drums }, when: beat }",
                    "{ from: { note: 36 }, through: toggle, to: { mute: bass } }", "{ from: { keys: [40, 60] }, to: { track: bass, note: 60 } }",
-                   "{ from: { control: 74 }, through: { steps: 9 }, to: { value: scene } }" });
+                   "{ from: { control: 74 }, through: { steps: 9 }, to: { value: scene } }", squared });
     auto player = studio.open();
     std::vector<PlannedEvent> events;
     for (int step = 0; step < 64; ++step)
@@ -358,6 +444,9 @@ int main()
         { "a tempo is kept when the rate changes", aTempoIsKeptWhenTheRateChanges },
         { "a patch that cannot load is named", aPatchThatCannotLoadIsNamed },
         { "a refused studio says why", aRefusedStudioSaysWhy },
+        { "a script shapes a binding", aScriptShapesABinding },
+        { "a script keeps what it remembers", aScriptKeepsWhatItRemembers },
+        { "a patch's script plays and fails alone", aPatchsScriptPlaysAndFailsAlone },
         { "a knob moves a control in its block", aKnobMovesAControlInItsBlock },
         { "a pad mutes on the bar", aPadMutesOnTheBar },
         { "a pad plays a note on a track", aPadPlaysANoteOnATrack },

@@ -82,6 +82,13 @@ fn sources_targets_and_times_are_read_as_written() {
         [when(""), when(", when: now"), when(", when: beat")],
         [When::Now, When::Now, When::Beat]
     );
+    let script =
+        read("{ from: { control: 1 }, through: { script: shapes/square.rhai }, to: { value: a } }")
+            .unwrap();
+    assert_eq!(
+        script.through,
+        [Shaping::Script("shapes/square.rhai".into())]
+    );
     let one = read("{ from: { control: 1 }, through: { steps: 4 }, to: { value: a } }").unwrap();
     assert_eq!(
         one.through,

@@ -83,6 +83,27 @@ inline juce::String playedLevel (float level)
         .replace ("to: one.in }", "to: one.in }\n      - { from: one.out, to: hit.audio_in }\n      - { from: voice.velocity, to: hit.gain }");
 }
 
+/// The same as `steady`, with an engine script named chord between the notes and the voices. `body` is run for each
+/// `event`.
+inline juce::String scripted (float level, const juce::String& body)
+{
+    return steady (level).replace ("  - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }\n", "")
+        .replace (heldVoice, heldVoice + R"(  - type: chorder
+    implementation: script
+    static_params:
+      - { name: language, type: enum, default: rhai, allowed_values: [rhai] }
+      - { name: source, type: string }
+    ports:
+      - { name: notes, direction: input, signal: event, channels: 1 }
+      - { name: played, direction: output, signal: event, channels: 1 }
+)")
+        .replace ("modules:\n  - { id: voices", "modules:\n  - { id: midi, type: midi_input }\n  - id: chord\n    type: chorder\n    static:\n      source: |\n        fn process(ctx) { for event in ctx.events { "
+                                                 + body + " } }\n  - { id: voices")
+        .replace ("connections:\n  - { from: voices.audio", "connections:\n  - { from: midi.events, to: chord.notes }\n  - { from: chord.played, to: voices.notes }\n  - { from: voices.audio");
+}
+/// Turns one note into three.
+inline const juce::String threeNotes = "for up in [0, 4, 7] { let more = event; more.note += up; ctx.emit(\"played\", more); }";
+
 /// A place that no other run of the tests has.
 inline juce::File newFolder (const juce::String& name)
 {

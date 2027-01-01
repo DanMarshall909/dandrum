@@ -1,5 +1,7 @@
 #include "LivePatch.h"
 
+#include "ScriptProblem.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -306,6 +308,11 @@ void LivePatch::reset() noexcept
 {
     dandrum_kernel_reset (kernel.get());
     heldNotes.fill (false);
+}
+
+juce::String LivePatch::takeScriptProblem() const
+{
+    return scriptProblem ([this] (char* text, std::size_t size) { return dandrum_kernel_take_script_problem (kernel.get(), text, size); });
 }
 
 void LivePatch::render (HostAudio& host, int frames, const juce::MidiBuffer& midiIn, juce::MidiBuffer& midiOut,

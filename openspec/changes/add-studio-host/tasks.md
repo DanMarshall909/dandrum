@@ -23,7 +23,7 @@ Begin only when `add-note-scheduler` is complete.
 
 - [x] 4.1 [frontier] The host watches the folder and applies a saved patch, script, page or `studio.yaml`, batching saves. Done when the scenarios of "A saved file takes effect while the studio plays" pass with measured output and event lists.
 - [x] 4.2 [frontier] Realtime bindings as sources, shaping, targets and when, each part tested alone and in a chain. Done when the scenarios of "Realtime bindings are built from parts" and "A binding that cannot work is refused" pass with the script stalled and no window open.
-- [ ] 4.3 [frontier] Script modules play live in Patch Player and as a binding's shaping; first characterise why they do not today. Done when the scenarios of "Engine scripts are realtime logic" pass, and the realtime-safety tests of Patch Player pass unchanged.
+- [x] 4.3 [frontier] Script modules play live in Patch Player and as a binding's shaping; first characterise why they do not today. Done when the scenarios of "Engine scripts are realtime logic" pass, and the realtime-safety tests of Patch Player pass unchanged.
 
 ## 5. The starter and the guide
 

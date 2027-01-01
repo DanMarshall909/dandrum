@@ -2996,31 +2996,121 @@ connections:
 "#;
 
 #[test]
-fn script_renders_offline_and_is_refused_in_realtime() {
+fn a_script_plays_live_and_takes_no_memory() {
     let mut processor = simple_event_processor(SCRIPT_PROBE_PATCH);
     let mut outputs = block_buses(3, EVENT_BLOCK_FRAMES);
+    assert!(processor.can_render_root_buses());
 
-    assert!(!processor.can_render_root_buses());
-    assert_eq!(
-        processor.render_root_outputs(&mut outputs),
-        0,
-        "scripts allocate, so the realtime path never runs them"
-    );
-    assert!(processor.can_render_root_buses_offline());
-
-    processor.note_on(60, 100);
-    processor.render_root_buses_offline(&[], &mut outputs);
-    assert_eq!(outputs[0][0], [-0.25; EVENT_BLOCK_FRAMES]);
-    assert_eq!(outputs[1][0], [0.0; EVENT_BLOCK_FRAMES]);
-    assert_eq!(outputs[2][0], [1.0, 0.0, 0.0, 0.0]);
-    processor.render_root_buses_offline(&[], &mut outputs);
-    assert_eq!(outputs[0][0], [-0.5; EVENT_BLOCK_FRAMES]);
-    assert_eq!(outputs[2][0], [0.0; EVENT_BLOCK_FRAMES]);
-    processor.reset();
-    processor.render_root_buses_offline(&[], &mut outputs);
+    for block in 1..=50 {
+        processor.note_on(60, 100);
+        let allocations = count_current_thread_allocations(|| {
+            assert_eq!(
+                processor.render_root_buses(&[], &mut outputs),
+                EVENT_BLOCK_FRAMES
+            );
+        });
+        assert_eq!(allocations, 0, "in block {block}");
+        assert_eq!(outputs[0][0], [-0.25 * block as f32; EVENT_BLOCK_FRAMES]);
+        assert_eq!(outputs[1][0], [0.0; EVENT_BLOCK_FRAMES]);
+        assert_eq!(
+            outputs[2][0],
+            [1.0, 0.0, 0.0, 0.0],
+            "the note fires in its block"
+        );
+    }
+    assert_eq!(count_current_thread_allocations(|| processor.reset()), 0);
+    processor.render_root_buses(&[], &mut outputs);
     assert_eq!(
         outputs[0][0], [-0.25; EVENT_BLOCK_FRAMES],
         "reset clears script state"
+    );
+    assert_eq!(processor.script_reports()[0].take(), None);
+}
+
+const CHORD_PATCH: &str = r#"
+ports:
+  - { name: level, direction: output, signal: audio, channels: 1, maps_from: voices.audio }
+module_definitions:
+  - type: held
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: one.out }
+    modules:
+      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 0 } }
+      - { id: one, type: control_to_audio }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: envelope.value, to: one.in }
+  - type: chorder
+    implementation: script
+    static_params:
+      - { name: language, type: enum, default: rhai, allowed_values: [rhai] }
+      - { name: source, type: string }
+    ports:
+      - { name: notes, direction: input, signal: event, channels: 1 }
+      - { name: played, direction: output, signal: event, channels: 1 }
+modules:
+  - { id: midi, type: midi_input }
+  - id: chord
+    type: chorder
+    static:
+      source: |
+        fn process(ctx) {
+          for event in ctx.events {
+            for up in [0, 4, 7] { let more = event; more.note += up; ctx.emit("played", more); }
+          }
+        }
+  - { id: voices, type: poly, static: { definition: held, max_voices: 4, allocation: oldest-steal } }
+connections:
+  - { from: midi.events, to: chord.notes }
+  - { from: chord.played, to: voices.notes }
+"#;
+
+#[test]
+fn a_script_turns_one_note_into_a_chord_in_its_block() {
+    let mut processor = simple_event_processor(CHORD_PATCH);
+    let mut outputs = block_buses(1, EVENT_BLOCK_FRAMES);
+    processor.note_on(60, 100);
+    processor.render_root_buses(&[], &mut outputs);
+    assert_eq!(outputs[0][0], [3.0; EVENT_BLOCK_FRAMES]);
+}
+
+#[test]
+fn a_script_over_its_limit_is_told_of_and_the_rest_plays_on() {
+    let after_the_first = |body: &str| {
+        let source = format!("if ctx.events.len() > 0 {{ {body} }}\n          let count =");
+        let mut processor =
+            simple_event_processor(&SCRIPT_PROBE_PATCH.replacen("let count =", &source, 1));
+        let mut outputs = block_buses(3, EVENT_BLOCK_FRAMES);
+        let mut counts = Vec::new();
+        for has_note in [false, true, false] {
+            if has_note {
+                processor.note_on(60, 100);
+            }
+            processor.render_root_buses(&[], &mut outputs);
+            counts.push(outputs[0][0][0]);
+        }
+        let report = &processor.script_reports()[0];
+        (counts, report.take().unwrap_or_default(), report.take())
+    };
+    let (counts, told, more) = after_the_first("loop {}");
+    assert_eq!(counts, [-0.25, 0.0, -0.5], "it goes on in the next block");
+    assert!(
+        told.contains("'probe'") && told.contains("budget 10000"),
+        "{told}"
+    );
+    assert_eq!(more, None, "it is told once");
+
+    let (counts, told, _) = after_the_first(
+        "let all = []; let long = `0123456789012345`; loop { long += long; all.push(long); }",
+    );
+    assert_eq!(
+        counts,
+        [-0.25, 0.0, 0.0],
+        "one that wants too much memory is stopped"
+    );
+    assert!(
+        told.contains("'probe'") && told.contains("memory limit of 1048576 bytes"),
+        "{told}"
     );
 }
 

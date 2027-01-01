@@ -40,8 +40,8 @@
 //!
 //! Rules for the executor:
 //!
-//! - Allocate only in `bind`. A kind that must allocate while rendering sets
-//!   `offline_only` and the realtime path refuses it, as `script.rs` does.
+//! - Allocate only in `bind`. What cannot help allocating while it renders gets memory of
+//!   its own there, as `script.rs` does.
 //! - Realtime sources may not size or plan transforms. Do that in the compiled
 //!   construction and bind the result, as `spectral_processor.rs` does.
 //! - A kind that cannot render inside a voice uses [`rejected_inside_poly`], and
@@ -93,9 +93,6 @@ pub(super) struct ModuleRuntime {
     pub(super) supports_root_step: fn(&RenderStep) -> bool,
     /// The same question inside a poly voice, where some kinds differ.
     pub(super) supports_poly_child_step: fn(&RenderStep) -> bool,
-    /// Whether the executor allocates, so that only offline rendering may run
-    /// it. The realtime path refuses a graph containing such a kind.
-    pub(super) offline_only: bool,
     /// Allocate fresh state and move it into an executor.
     pub(super) bind: fn(&ModuleBindContext<'_>) -> Box<dyn PreparedStepExecutor>,
 }

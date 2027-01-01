@@ -92,6 +92,8 @@ struct State {
 
 struct Bound {
     binding: Binding,
+    /// The number of its first script, counted over all bindings in order.
+    first_script: u32,
     place: Place,
     state: Arc<State>,
 }
@@ -123,13 +125,20 @@ pub fn runner(
             (binding, state)
         })
         .collect();
+    let mut scripts = 0;
     let bound = standing
         .iter()
         .zip(places)
-        .map(|((binding, state), place)| Bound {
-            binding: binding.clone(),
-            place: *place,
-            state: Arc::clone(state),
+        .map(|((binding, state), place)| {
+            let is_script = |part: &&Shaping| matches!(part, Shaping::Script(_));
+            let first_script = scripts;
+            scripts += binding.through.iter().filter(is_script).count() as u32;
+            Bound {
+                binding: binding.clone(),
+                first_script,
+                place: *place,
+                state: Arc::clone(state),
+            }
         });
     let runner = Runner {
         bound: bound.collect(),
@@ -140,15 +149,24 @@ pub fn runner(
 
 impl Runner {
     /// What the MIDI of a block, and what has waited for it, make happen in it. The
-    /// actions are in order of their frames.
-    pub fn render(&mut self, midi: &mut [Midi], block: Block) -> &[Action] {
+    /// actions are in order of their frames. `shape` runs a script by its number, and gives
+    /// nothing if the script has no value.
+    pub fn render(
+        &mut self,
+        midi: &mut [Midi],
+        block: Block,
+        mut shape: impl FnMut(u32, f32) -> Option<f32>,
+    ) -> &[Action] {
         self.actions.clear();
         for bound in &self.bound {
             for message in midi.iter_mut() {
                 if let Some((key, strength)) = bound.hears(message.bytes) {
                     message.is_bound = true;
                     bound.take_due(Some(message.frame), block, &mut self.actions);
-                    bound.move_to(key, strength, message.frame, block, &mut self.actions);
+                    let value = bound.shaped(key, strength, &mut shape);
+                    if let Some((value, number)) = value.zip(bound.number(key)) {
+                        bound.arrive(value, number, message.frame, block, &mut self.actions);
+                    }
                 }
             }
             bound.take_due(None, block, &mut self.actions);
@@ -179,63 +197,75 @@ impl Bound {
         }
     }
 
-    fn move_to(&self, key: u8, strength: f32, frame: u32, block: Block, actions: &mut Vec<Action>) {
-        if let Source::Keys(low, high) = self.binding.source {
-            if let Target::Note { note, .. } = self.binding.target {
+    /// What the target is known by: a range of keys plays the notes from the target's up.
+    fn number(&self, key: u8) -> Option<u32> {
+        match (self.binding.source, &self.binding.target) {
+            (Source::Keys(low, _), Target::Note { note, .. }) => {
                 let played = note + (key - low); // both are below 128
-                if played <= HIGHEST_NOTE {
-                    self.act(frame, strength, u32::from(played), actions);
-                }
-                return;
+                (played <= HIGHEST_NOTE).then(|| played.into())
             }
-            if strength > 0.0 {
-                let along = f32::from(key - low) / f32::from(high - low);
-                self.arrive(along, frame, block, actions);
-            }
-            return;
+            _ => Some(self.place.number),
         }
-        let is_press = matches!(self.binding.source, Source::Note(_));
-        let is_on = if is_press {
-            strength > 0.0
-        } else {
-            strength >= ON
+    }
+
+    /// What a move of the source gives the target, or nothing if it is none for it.
+    fn shaped(
+        &self,
+        key: u8,
+        strength: f32,
+        shape: &mut impl FnMut(u32, f32) -> Option<f32>,
+    ) -> Option<f32> {
+        let is_note = matches!(self.binding.target, Target::Note { .. });
+        let (is_on, comes_on, mut value) = match self.binding.source {
+            // Keys that play notes are not shaped.
+            Source::Keys(..) if is_note => return Some(strength),
+            // Each key that goes down comes on, and its release says nothing.
+            Source::Keys(..) if strength == 0.0 => return None,
+            Source::Keys(low, high) => (true, true, f32::from(key - low) / f32::from(high - low)),
+            Source::Note(_) | Source::Control(_) => {
+                let is_press = matches!(self.binding.source, Source::Note(_));
+                let is_on = strength >= ON || (is_press && strength > 0.0);
+                let was_on = self.state.was_on.swap(is_on, Relaxed);
+                (is_on, is_on && !was_on, strength)
+            }
         };
-        let was_on = self.state.was_on.swap(is_on, Relaxed);
-        let comes_on = is_on && !was_on;
-        let mut value = strength;
+        let mut script = self.first_script;
+        let mut has_switch = false;
         for part in &self.binding.through {
-            value = match *part {
-                Shaping::Toggle if !comes_on => return,
+            has_switch |= matches!(part, Shaping::Toggle | Shaping::Hold | Shaping::Script(_));
+            value = match part {
+                Shaping::Toggle if !comes_on => return None,
                 Shaping::Toggle => {
                     f32::from(u8::from(!self.state.is_toggled.fetch_xor(true, Relaxed)))
                 }
                 Shaping::Hold => f32::from(u8::from(is_on)),
-                Shaping::Curve(power) => value.powf(power),
+                Shaping::Curve(power) => value.powf(*power),
+                Shaping::Script(_) => {
+                    script += 1;
+                    // A note that ends does so whatever a script would make of it.
+                    if is_note && value == 0.0 {
+                        value
+                    } else {
+                        shape(script - 1, value)?.clamp(0.0, 1.0)
+                    }
+                }
                 // Both read the position, which the target's own range is not laid over.
                 Shaping::Range(..) | Shaping::Steps(_) => value,
             };
         }
-        // A pad turns something on however softly it is hit.
-        if matches!(
-            self.binding.target,
-            Target::Mute { .. } | Target::Play | Target::Stop
-        ) {
-            let has_switch = self
-                .binding
-                .through
-                .iter()
-                .any(|part| matches!(part, Shaping::Toggle | Shaping::Hold));
-            value = f32::from(u8::from(if has_switch { value >= ON } else { is_on }));
-            let is_trigger = !matches!(self.binding.target, Target::Mute { .. });
-            if is_trigger && (value < ON || !comes_on) {
-                return;
+        match self.binding.target {
+            // A pad turns something on however softly it is hit.
+            Target::Mute { .. } | Target::Play | Target::Stop => {
+                value = f32::from(u8::from(if has_switch { value >= ON } else { is_on }));
+                let is_trigger = !matches!(self.binding.target, Target::Mute { .. });
+                (!is_trigger || (value >= ON && comes_on)).then_some(value)
             }
+            _ => Some(value),
         }
-        self.arrive(value, frame, block, actions);
     }
 
     /// Lets a value happen at once, or on the beat or bar that comes next.
-    fn arrive(&self, value: f32, frame: u32, block: Block, actions: &mut Vec<Action>) {
+    fn arrive(&self, value: f32, number: u32, frame: u32, block: Block, actions: &mut Vec<Action>) {
         let grid = match self.binding.when {
             When::Beat => 1.0,
             When::Bar => BEATS_PER_BAR,
@@ -243,7 +273,7 @@ impl Bound {
         };
         if grid == 0.0 || block.beats_per_frame == 0.0 {
             self.state.is_waiting.store(false, Relaxed);
-            return self.act(frame, value, self.place.number, actions);
+            return self.act(frame, value, number, actions);
         }
         let now = block.beat + f64::from(frame) * block.beats_per_frame;
         let error = FRAME_ERROR * block.beats_per_frame;

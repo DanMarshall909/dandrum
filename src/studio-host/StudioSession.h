@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -119,6 +120,8 @@ private:
     void showProblems();
     void showState();
     void followBindings();
+    /// Tells of what went wrong in engine scripts, each thing once until something is applied.
+    void followScripts();
     void tellOfLateEvents (const note_scheduler::Status& status);
     bool write (const juce::var& message);
 
@@ -133,6 +136,7 @@ private:
     StudioDescription studio; // as it was last applied
     std::map<juce::String, juce::String> mistakes; // of saved files that are not applied, by their paths
     std::map<juce::String, float> values; // that bindings have given the script, by their names
+    std::set<juce::String> scriptProblems; // that were told of
     LookAhead look;
     Transport transport = Transport::stopped;
     std::uint64_t startedAtBlock = 0, lateEvents = 0;

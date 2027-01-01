@@ -105,8 +105,15 @@ So there are two kinds of script, and the guide must say which to reach for:
 | Limits | bounded work, events and controls only, no files | never realtime |
 
 A script module is also a **shaping** part of a binding, so a source can pass through the musician's own Rhai on
-its way to a target. Script modules do not play live in Patch Player today (they do in offline renders); lifting
-that is task 4.3, and the order in the vision holds: wiring first, a part second, an engine script third, the
+its way to a target: `through: { script: shapes/square.rhai }` names a file in the studio with the same `process(ctx)`,
+which reads `ctx.controls.value` and gives `ctx.control("value", …)`.
+
+Until task 4.3 script modules played only in offline renders, for one reason: the Rhai interpreter takes memory as it
+runs and cannot be told where from, and the audio path may not ask the system for any. So each script now reserves
+1 MiB when it is prepared, and the engine's own allocator serves the script's thread from there for as long as it runs.
+One that wants more is stopped until it is loaded again. A failure is kept in a fixed place that another thread reads,
+and the patch plays on. A script stopped at its 10,000 operations had cost at most 0.9 ms (2027-01-01, on Linux); the
+one above costs about 1.4 µs. The order in the vision holds: wiring first, a part second, an engine script third, the
 studio's TypeScript for what is not time-critical.
 
 ### The script

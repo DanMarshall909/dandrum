@@ -285,6 +285,12 @@ private:
         }
         for (auto& row : rows)
             row->refresh();
+        if (const auto problem = processor.takeScriptProblem(); problem.isNotEmpty() && problem != error.getText())
+        {
+            error.setText (problem, false); // until the patch is loaded again
+            error.setVisible (true);
+            resized();
+        }
     }
 
     void rebuild()

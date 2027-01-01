@@ -3,6 +3,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use crate::diagnostics::{Diagnostic, Severity, error_codes};
+use crate::script_memory::is_current_exceeded;
 
 pub const DEFAULT_SCRIPT_MAX_OPERATIONS: u64 = 10_000;
 pub const DEFAULT_SCRIPT_MAX_CALL_DEPTH: usize = 16;
@@ -130,6 +131,7 @@ impl RhaiScriptRuntime {
         let mut engine = rhai::Engine::new();
         engine.set_max_operations(limits.max_operations);
         engine.set_max_call_levels(limits.max_call_depth);
+        engine.on_progress(|_| is_current_exceeded().then_some(rhai::Dynamic::UNIT));
         register_script_context_api(&mut engine);
 
         let ast = engine
@@ -412,6 +414,7 @@ pub enum ScriptExecutionError {
     OutputLimitExceeded { port: String, limit: usize },
     StateLimitExceeded { limit: usize },
     KeyLengthExceeded { key: String, limit: usize },
+    MemoryLimitExceeded { limit: usize },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -517,6 +520,9 @@ impl fmt::Display for ScriptExecutionError {
                 formatter,
                 "script state key {key} exceeded length limit {limit}"
             ),
+            Self::MemoryLimitExceeded { limit } => {
+                write!(formatter, "script memory limit of {limit} bytes exceeded")
+            }
         }
     }
 }
@@ -590,6 +596,13 @@ impl ScriptExecutionError {
             .with_module_id(module_id)
             .with_expected(format!("<= {limit} characters"))
             .with_actual(key),
+            Self::MemoryLimitExceeded { limit } => Diagnostic::new(
+                error_codes::SCRIPT_BUDGET_EXCEEDED,
+                Severity::Error,
+                self.to_string(),
+            )
+            .with_module_id(module_id)
+            .with_expected(format!("<= {limit} bytes")),
         }
     }
 }

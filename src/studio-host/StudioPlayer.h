@@ -68,6 +68,13 @@ public:
     /// on. A binding to a control that it no longer has does nothing; see `bindingError`.
     juce::String reloadPatch (const juce::String& track);
 
+    /// Shapes with an engine script of the bindings as it is in its file now, from the next block on. Gives why it was
+    /// refused, when the old one goes on. A file that shapes nothing is none of its business.
+    juce::String reloadScript (const juce::File& file);
+    bool isScript (const juce::File& file) const;
+    /// What went wrong in the engine scripts of patches and bindings since the last call. The sound goes on.
+    juce::StringArray takeScriptProblems() const;
+
     /// Which binding is to a control that its track's patch does not have, with those it has, or nothing.
     juce::String bindingError() const;
     /// Why a patch could not be loaded or a binding cannot work, or nothing. The studio is not to be played then.
@@ -152,6 +159,14 @@ private:
         std::vector<std::shared_ptr<Track>> slots; // empty where a track was removed
         int live = -1;
         std::shared_ptr<StudioBindings> bindings;
+        struct Shape
+        {
+            juce::File file;
+            juce::String use;                      // the binding it is in and its place there
+            juce::String source;
+            std::shared_ptr<DandrumScript> script;
+        };
+        std::vector<Shape> shapes; // the scripts of the bindings, by the numbers those have for them
         struct Held
         {
             std::size_t track;
@@ -161,6 +176,10 @@ private:
     };
     /// Makes the bindings ready that a set of tracks plays with. Gives which one cannot work, and lets it do nothing.
     juce::String bind (Tracks& set, const juce::var& next);
+    /// Makes the scripts ready that the bindings of a set shape with. One that is as it was goes on with what it
+    /// remembers. Gives why one cannot run, or nothing.
+    juce::String makeShapes (Tracks& set, const juce::var& next, const juce::File& folder) const;
+    juce::String makeShape (Tracks::Shape& shape) const;
     const Tracks& current() const { return *sets.back(); } // with the control mutex held
     void exchange (std::unique_ptr<Tracks> next);
     juce::String prepareTrack (Track& track) const;

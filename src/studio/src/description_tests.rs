@@ -214,3 +214,25 @@ fn a_binding_that_cannot_work_is_named_by_its_place() {
         ],
     );
 }
+
+#[test]
+fn a_script_that_shapes_is_a_file_in_the_studio() {
+    let folder = TestFolder::new();
+    let bind = |file: &str| {
+        folder.bind(&format!(
+            "{{ from: {{ control: 1 }}, through: {{ script: {file} }}, to: {{ value: a }} }}"
+        ));
+        Description::read(folder.path())
+    };
+    let refused = |file| bind(file).unwrap_err();
+    assert_says(
+        &refused("shapes/square.rhai"),
+        &["the script of binding 1", "shapes/square.rhai", "not there"],
+    );
+    assert_says(
+        &refused("../square.rhai"),
+        &["../square.rhai", "inside the studio"],
+    );
+    folder.save("shapes/square.rhai", "");
+    assert!(bind("shapes/square.rhai").is_ok());
+}

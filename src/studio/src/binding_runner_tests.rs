@@ -3,6 +3,20 @@ use crate::binding_runner::{
     Action, ActionKind, Block, CAPACITY, Midi, Place, Runner, Standing, runner,
 };
 
+/// What the host does, with scripts that square, fail and always give 1.
+trait Play {
+    fn play(&mut self, midi: &mut [Midi], block: Block) -> &[Action];
+}
+impl Play for Runner {
+    fn play(&mut self, midi: &mut [Midi], block: Block) -> &[Action] {
+        self.render(midi, block, |script, value| match script {
+            0 => Some(value * value),
+            1 => None,
+            _ => Some(5.0),
+        })
+    }
+}
+
 const FRAMES: u32 = 1000;
 /// A beat is ten blocks.
 const PER_FRAME: f64 = 1.0e-4;
@@ -78,7 +92,7 @@ fn values(yaml: &str, messages: &[Midi]) -> Vec<f32> {
     for message in messages {
         values.extend(
             runner
-                .render(&mut [*message], STILL)
+                .play(&mut [*message], STILL)
                 .iter()
                 .map(|action| action.value),
         );
@@ -98,11 +112,11 @@ fn a_knob_moves_a_control_over_its_range_on_its_frame() {
         value,
     };
     assert_eq!(
-        runner.render(&mut messages, STILL),
+        runner.play(&mut messages, STILL),
         [moved(10, 100.0), moved(500, 300.0)]
     );
     assert!(messages.iter().all(|message| message.is_bound));
-    assert_eq!(runner.render(&mut [], STILL), []);
+    assert_eq!(runner.play(&mut [], STILL), []);
 }
 
 #[test]
@@ -114,10 +128,10 @@ fn a_message_of_another_source_is_left_alone() {
         midi(0, [0x91, 74, 1]),
         midi(0, [0xe1, 74, 1]),
     ];
-    assert_eq!(runner.render(&mut messages, STILL), []);
+    assert_eq!(runner.play(&mut messages, STILL), []);
     assert!(messages.iter().all(|message| !message.is_bound));
     assert_eq!(
-        runner.render(&mut [midi(0, [0xb1, 74, 127])], STILL)[0].value,
+        runner.play(&mut [midi(0, [0xb1, 74, 127])], STILL)[0].value,
         1.0
     );
 }
@@ -125,7 +139,7 @@ fn a_message_of_another_source_is_left_alone() {
 #[test]
 fn a_pad_plays_a_note_as_hard_as_it_is_hit() {
     let mut runner = make("{ from: { note: 36 }, to: { track: kit, note: 40 } }");
-    let played = runner.render(&mut [hit(127), let_go()], STILL).to_vec();
+    let played = runner.play(&mut [hit(127), let_go()], STILL).to_vec();
     assert_eq!(
         played
             .iter()
@@ -137,10 +151,10 @@ fn a_pad_plays_a_note_as_hard_as_it_is_hit() {
         ]
     );
     assert_eq!(played[0].value, 1.0);
-    let soft = runner.render(&mut [hit(32)], STILL)[0].value;
+    let soft = runner.play(&mut [hit(32)], STILL)[0].value;
     assert!((soft - 32.0 / 127.0).abs() < 1.0e-6);
     assert_eq!(
-        runner.render(&mut [hit(0)], STILL)[0].kind,
+        runner.play(&mut [hit(0)], STILL)[0].kind,
         ActionKind::NoteEnd,
         "a velocity of 0 is an end"
     );
@@ -158,7 +172,7 @@ fn a_range_of_keys_plays_from_a_note_up() {
     ];
     let mut messages = keys.map(|bytes| midi(0, bytes));
     let played: Vec<_> = runner
-        .render(&mut messages, STILL)
+        .play(&mut messages, STILL)
         .iter()
         .map(|note| (note.kind, note.number))
         .collect();
@@ -267,7 +281,7 @@ fn shapings_make_a_chain() {
 fn the_transport_is_triggered_once_for_each_hit() {
     for (to, kind) in [("play", ActionKind::Play), ("stop", ActionKind::Stop)] {
         let mut runner = make(&format!("{{ from: {{ note: 36 }}, to: {to} }}"));
-        let happened = runner.render(&mut [hit(3), let_go(), hit(3)], STILL);
+        let happened = runner.play(&mut [hit(3), let_go(), hit(3)], STILL);
         assert_eq!(
             happened
                 .iter()
@@ -302,7 +316,7 @@ fn beats_after(when: &str, start: f64, blocks: u32) -> Vec<f64> {
     for index in 0..blocks {
         let block = at(start + f64::from(index * FRAMES) * PER_FRAME);
         let mut messages = if index == 0 { vec![hit(1)] } else { vec![] };
-        let happened = runner.render(&mut messages, block);
+        let happened = runner.play(&mut messages, block);
         beats.extend(
             happened
                 .iter()
@@ -331,9 +345,9 @@ fn it_waits_for_the_next_beat_or_bar() {
 #[test]
 fn what_is_hit_last_before_the_bar_counts() {
     let mut runner = make("{ from: { control: 74 }, to: { level: bass }, when: bar }");
-    assert_eq!(runner.render(&mut [knob(127)], at(1.0)), []);
-    assert_eq!(runner.render(&mut [knob(0)], at(1.1)), []);
-    let happened = runner.render(&mut [], at(3.95));
+    assert_eq!(runner.play(&mut [knob(127)], at(1.0)), []);
+    assert_eq!(runner.play(&mut [knob(0)], at(1.1)), []);
+    let happened = runner.play(&mut [], at(3.95));
     assert_eq!(
         (happened.len(), happened[0].value, happened[0].frame),
         (1, 0.0, 500)
@@ -343,9 +357,9 @@ fn what_is_hit_last_before_the_bar_counts() {
 #[test]
 fn a_beat_before_a_message_of_the_same_block_comes_first() {
     let mut runner = make("{ from: { control: 74 }, to: { level: bass }, when: beat }");
-    runner.render(&mut [knob(127)], at(1.5));
+    runner.play(&mut [knob(127)], at(1.5));
     let happened = runner
-        .render(&mut [midi(700, [0xb0, 74, 0])], at(1.95))
+        .play(&mut [midi(700, [0xb0, 74, 0])], at(1.95))
         .to_vec();
     assert_eq!(
         happened
@@ -354,22 +368,22 @@ fn a_beat_before_a_message_of_the_same_block_comes_first() {
             .collect::<Vec<_>>(),
         [(500, 1.0)]
     );
-    assert_eq!(runner.render(&mut [], at(2.95))[0].value, 0.0);
+    assert_eq!(runner.play(&mut [], at(2.95))[0].value, 0.0);
 }
 
 #[test]
 fn nothing_waits_while_the_transport_stands_still() {
     let mut runner = make(&format!("{MUTE_ON}bar }}"));
-    assert_eq!(runner.render(&mut [hit(1)], STILL).len(), 1);
-    assert_eq!(runner.render(&mut [hit(1), let_go()], at(1.0)).len(), 0);
+    assert_eq!(runner.play(&mut [hit(1)], STILL).len(), 1);
+    assert_eq!(runner.play(&mut [hit(1), let_go()], at(1.0)).len(), 0);
     assert_eq!(
-        runner.render(&mut [], STILL).len(),
+        runner.play(&mut [], STILL).len(),
         0,
         "the pad was held, so it was not hit again"
     );
-    runner.render(&mut [hit(1)], at(1.0));
+    runner.play(&mut [hit(1)], at(1.0));
     assert_eq!(
-        runner.render(&mut [], STILL)[0].frame,
+        runner.play(&mut [], STILL)[0].frame,
         0,
         "what waited happens when it stops"
     );
@@ -384,7 +398,7 @@ fn what_bindings_do_comes_in_order() {
         midi(9, [0xb0, 74, 127]),
         midi(9, [0xb0, 75, 127]),
     ];
-    let happened = runner.render(&mut messages, STILL);
+    let happened = runner.play(&mut messages, STILL);
     assert_eq!(
         happened
             .iter()
@@ -398,7 +412,7 @@ fn what_bindings_do_comes_in_order() {
 fn a_flood_is_cut_off() {
     let mut runner = make("{ from: { control: 74 }, to: { level: bass } }");
     let mut flood = vec![knob(1); CAPACITY + 10];
-    assert_eq!(runner.render(&mut flood, STILL).len(), CAPACITY);
+    assert_eq!(runner.play(&mut flood, STILL).len(), CAPACITY);
 }
 
 #[test]
@@ -408,7 +422,7 @@ fn a_binding_goes_on_from_where_it_was_when_the_studio_is_saved() {
     let other = "{ from: { note: 36 }, through: toggle, to: { level: bass } }";
     let (standing, mut old) = make_after(&[&now, &on_the_bar], None);
     assert_eq!(
-        old.render(&mut [hit(1), let_go()], at(3.8)).len(),
+        old.play(&mut [hit(1), let_go()], at(3.8)).len(),
         1,
         "the other waits"
     );
@@ -420,11 +434,11 @@ fn a_binding_goes_on_from_where_it_was_when_the_studio_is_saved() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        happened(new.render(&mut [], at(3.95))),
+        happened(new.play(&mut [], at(3.95))),
         [(ActionKind::Mute, 500, 1.0)],
         "what waited is not lost"
     );
-    let hits = happened(new.render(&mut [hit(1)], STILL));
+    let hits = happened(new.play(&mut [hit(1)], STILL));
     assert_eq!(
         hits,
         [
@@ -432,5 +446,97 @@ fn a_binding_goes_on_from_where_it_was_when_the_studio_is_saved() {
             (ActionKind::Mute, 10, 0.0),
             (ActionKind::Mute, 10, 0.0)
         ]
+    );
+}
+
+const SQUARE: &str = "{ script: shapes/square.rhai }";
+
+#[test]
+fn a_script_shapes_a_value_in_its_place_in_the_chain() {
+    let through = |chain: &str| {
+        let yaml = format!(
+            "{{ from: {{ control: 74 }}, through: [{chain}], to: {{ track: bass, control: cutoff }} }}"
+        );
+        values(&yaml, &[knob(127), knob(0)])
+    };
+    assert_eq!(through(SQUARE), [300.0, 100.0]);
+    assert_eq!(
+        through(&format!("{SQUARE}, {SQUARE}, {{ range: [100, 200] }}")),
+        [0.0; 0],
+        "the second one fails, and nothing moves"
+    );
+    let yaml = format!(
+        "{{ from: {{ control: 74 }}, through: {SQUARE}, to: {{ track: bass, control: cutoff }} }}"
+    );
+    let half = values(&yaml, &[knob(64)])[0];
+    assert!(
+        (half - (100.0 + 200.0 * (64.0_f32 / 127.0).powi(2))).abs() < 1e-3,
+        "{half}"
+    );
+}
+
+#[test]
+fn the_scripts_of_all_bindings_are_numbered_in_order() {
+    let to = |name: &str, from: u8| {
+        format!("{{ from: {{ control: {from} }}, through: {SQUARE}, to: {{ value: {name} }} }}")
+    };
+    let bindings = [to("a", 1), to("b", 74), to("c", 75)];
+    let (_, mut runner) = make_after(&bindings.each_ref().map(String::as_str), None);
+    let mut played = |control| {
+        let actions = runner.play(&mut [midi(0, [0xb0, control, 127])], STILL);
+        actions
+            .iter()
+            .map(|action| action.value)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(played(1), [1.0]);
+    assert_eq!(played(74), [0.0; 0], "the second script fails");
+    assert_eq!(played(75), [1.0], "what a script gives ends at 1");
+}
+
+#[test]
+fn a_script_cannot_keep_a_note_from_ending() {
+    let yaml =
+        format!("{{ from: {{ note: 36 }}, through: {SQUARE}, to: {{ track: bass, note: 40 }} }}");
+    // The third script always gives the most.
+    let other = format!("{{ from: {{ control: 1 }}, through: {SQUARE}, to: {{ value: a }} }}");
+    let (_, mut runner) = make_after(&[&other, &other, &yaml], None);
+    let kinds: Vec<_> = runner
+        .play(&mut [hit(10), let_go()], STILL)
+        .iter()
+        .map(|action| (action.kind, action.value))
+        .collect();
+    assert_eq!(
+        kinds,
+        [(ActionKind::NoteStart, 1.0), (ActionKind::NoteEnd, 0.0)]
+    );
+}
+
+#[test]
+fn a_script_decides_whether_something_is_on() {
+    let yaml = format!("{{ from: {{ note: 36 }}, through: {SQUARE}, to: {{ mute: bass }} }}");
+    assert_eq!(
+        values(&yaml, &[hit(127), let_go(), hit(40)]),
+        [1.0, 0.0, 0.0]
+    );
+}
+
+#[test]
+fn a_range_of_keys_goes_through_every_shaping() {
+    let key = |number| midi(0, [0x90, number, 100]);
+    let through = |part: &str, keys: &[Midi]| {
+        values(
+            &format!(
+                "{{ from: {{ keys: [60, 64] }}, through: {part}, to: {{ track: bass, control: cutoff }} }}"
+            ),
+            keys,
+        )
+    };
+    assert_eq!(through("{ curve: 2 }", &[key(62)]), [150.0]);
+    assert_eq!(through(SQUARE, &[key(62)]), [150.0]);
+    assert_eq!(through("hold", &[key(60)]), [300.0]);
+    assert_eq!(
+        through("toggle", &[key(60), key(61), key(60)]),
+        [300.0, 100.0, 300.0]
     );
 }

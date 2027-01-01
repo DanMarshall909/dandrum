@@ -4,6 +4,7 @@ use super::*;
 use crate::ffi::{
     DandrumKernelInputBusView, DandrumKernelOutputBusView, NOT_LIVE_MESSAGE,
     dandrum_kernel_destroy, dandrum_kernel_note_on_at, dandrum_kernel_render,
+    dandrum_kernel_take_script_problem,
 };
 use crate::module_library::ModuleLibrarySeedError;
 
@@ -224,21 +225,46 @@ fn a_failed_patch_handle_says_why() {
 
 #[test]
 fn a_patch_handle_that_cannot_play_live_names_the_module() {
-    let scripted = include_str!("../../../../../examples/patches/script-velocity-map.yaml");
     let stereo_follower = "ports:\n  - { name: in, direction: input, signal: audio, channels: 2, maps_to: detector.audio_in }\n  - { name: level, direction: output, signal: control, channels: 2, maps_from: detector.value }\nmodules:\n  - { id: detector, type: envelope_follower, static: { channels: 2 } }\nconnections: []\n";
-    for (yaml, module) in [
-        (scripted, "script '"),
-        (stereo_follower, "envelope_follower 'detector'"),
-    ] {
-        let patch = Patch::open(yaml);
-        assert_eq!(patch.error(), "");
-        assert!(patch.prepare().is_null());
-        assert!(
-            patch.error().starts_with(NOT_LIVE_MESSAGE) && patch.error().contains(module),
-            "because the message names {module}, got {}",
-            patch.error()
-        );
-    }
+    let patch = Patch::open(stereo_follower);
+    assert_eq!(patch.error(), "");
+    assert!(patch.prepare().is_null());
+    assert!(
+        patch.error().starts_with(NOT_LIVE_MESSAGE)
+            && patch.error().contains("envelope_follower 'detector'"),
+        "because the message names the module, got {}",
+        patch.error()
+    );
+}
+
+#[test]
+fn a_patch_with_a_script_plays_live_and_tells_of_its_failures() {
+    let scripted = include_str!("../../../../../examples/patches/script-velocity-map.yaml");
+    let problem_of = |yaml: &str| {
+        let instrument = Patch::open(yaml).prepare();
+        assert!(!instrument.is_null());
+        let mut told = [0; 300];
+        let length = unsafe {
+            (*instrument).runtime.note_on(60, 100);
+            let frames = (*instrument)
+                .runtime
+                .render_root_buses(&[], &mut [vec![vec![0.0; FRAMES]]]);
+            assert_eq!(frames, FRAMES);
+            let length =
+                dandrum_kernel_take_script_problem(instrument, told.as_mut_ptr(), told.len());
+            dandrum_kernel_destroy(instrument);
+            length
+        };
+        let told = unsafe { std::ffi::CStr::from_ptr(told.as_ptr()) }
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(told.len(), length);
+        told
+    };
+    assert_eq!(problem_of(scripted), "");
+    let told = problem_of(&scripted.replacen("fn process(ctx) {", "fn process(ctx) { loop {}", 1));
+    assert!(told.contains("budget"), "{told}");
 }
 
 #[test]

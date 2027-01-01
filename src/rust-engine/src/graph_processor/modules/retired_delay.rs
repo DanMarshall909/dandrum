@@ -11,7 +11,6 @@ use crate::graph_processor::render_plan::RenderStep;
 pub(in crate::graph_processor) static RUNTIME: ModuleRuntime = ModuleRuntime {
     supports_root_step: rejected_in_root,
     supports_poly_child_step: rejected_inside_poly,
-    offline_only: false,
     bind,
 };
 

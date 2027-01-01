@@ -20,6 +20,15 @@ fn path(folder: &TestFolder) -> CString {
     CString::new(folder.path().to_str().unwrap()).unwrap()
 }
 
+/// Squares a value and notes the number of the script.
+unsafe extern "C" fn squared(context: *mut c_void, script: u32, value: *mut f32) -> bool {
+    unsafe {
+        (*context.cast::<Vec<u32>>()).push(script);
+        *value *= *value;
+    }
+    true
+}
+
 #[test]
 fn c_is_given_a_studio_as_json() {
     let folder = TestFolder::new();
@@ -104,7 +113,8 @@ fn c_is_told_why_a_program_cannot_start() {
 #[test]
 fn c_plays_the_bindings_of_a_studio() {
     let folder = TestFolder::new();
-    folder.bind("{ from: { note: 36 }, through: toggle, to: { mute: bass } }");
+    folder.save("shapes/square.rhai", "");
+    folder.bind("{ from: { note: 36 }, through: [toggle, { script: shapes/square.rhai }], to: { mute: bass } }");
     let (_, text) = read(path(&folder).as_ptr());
     let studio: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(studio["bindings"][0]["target"]["kind"], "Mute");
@@ -120,6 +130,8 @@ fn c_plays_the_bindings_of_a_studio() {
         beat: 0.0,
         beats_per_frame: 0.0,
     };
+    let mut ran = Vec::<u32>::new();
+    let runs = (&raw mut ran).cast::<c_void>();
     let hit = |bindings, value| unsafe {
         let mut midi = Midi {
             frame: 7,
@@ -127,7 +139,15 @@ fn c_plays_the_bindings_of_a_studio() {
             is_bound: false,
         };
         let mut count = usize::MAX;
-        let actions = studio_bindings_render(bindings, &raw mut midi, 1, block, &raw mut count);
+        let actions = studio_bindings_render(
+            bindings,
+            &raw mut midi,
+            1,
+            block,
+            squared,
+            runs,
+            &raw mut count,
+        );
         assert!(midi.is_bound && count == 1);
         let action = *actions;
         assert_eq!(
@@ -135,10 +155,26 @@ fn c_plays_the_bindings_of_a_studio() {
             (ActionKind::Mute, 2, 7)
         );
         assert_eq!(action.value, value);
-        studio_bindings_render(bindings, ptr::null_mut(), 0, block, &raw mut count);
+        studio_bindings_render(
+            bindings,
+            ptr::null_mut(),
+            0,
+            block,
+            squared,
+            runs,
+            &raw mut count,
+        );
         assert_eq!(count, 0);
         midi.bytes[0] = 0x80;
-        studio_bindings_render(bindings, &raw mut midi, 1, block, &raw mut count);
+        studio_bindings_render(
+            bindings,
+            &raw mut midi,
+            1,
+            block,
+            squared,
+            runs,
+            &raw mut count,
+        );
     };
     unsafe {
         let first = studio_bindings_create(list.as_ptr(), &raw const place, 1, ptr::null());

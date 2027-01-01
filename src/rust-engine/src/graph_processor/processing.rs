@@ -1,6 +1,8 @@
 #[cfg(test)]
 use crate::graph::builtin_ports;
-use crate::script::{ScriptEvent, ScriptExecutionContext, ScriptProcessInput, ScriptRuntime};
+use crate::script::{
+    ScriptEvent, ScriptExecutionContext, ScriptExecutionError, ScriptProcessInput, ScriptRuntime,
+};
 use std::collections::BTreeMap;
 
 #[cfg(test)]
@@ -1009,6 +1011,7 @@ pub(super) fn process_script(
         unreachable!();
     };
     process_script_state(runtime, script_state, events_in, control_inputs, frames)
+        .unwrap_or_else(|_| ModuleOutputs::empty())
 }
 
 pub(super) fn process_script_state(
@@ -1017,7 +1020,7 @@ pub(super) fn process_script_state(
     events_in: &[BlockEvent],
     control_inputs: BTreeMap<String, f32>,
     frames: usize,
-) -> ModuleOutputs {
+) -> Result<ModuleOutputs, ScriptExecutionError> {
     let mut events = events_in.to_vec();
     events.sort_by_key(|event| event.frame_offset);
     let input = ScriptProcessInput::new(
@@ -1027,9 +1030,7 @@ pub(super) fn process_script_state(
         script_state.clone(),
     );
 
-    let Ok(script_output) = runtime.process(input) else {
-        return ModuleOutputs::empty();
-    };
+    let script_output = runtime.process(input)?;
 
     *script_state = script_output.state;
 
@@ -1047,5 +1048,5 @@ pub(super) fn process_script_state(
         outputs.control.insert(port, vec![value; frames]);
     }
 
-    outputs
+    Ok(outputs)
 }

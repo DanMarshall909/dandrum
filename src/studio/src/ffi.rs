@@ -146,14 +146,21 @@ pub unsafe extern "C" fn studio_bindings_destroy(bindings: *mut StudioBindings) 
     drop(unsafe { Box::from_raw(bindings) });
 }
 
+/// Runs a script of the bindings, by its number, on a value. False if it has none to give.
+pub type ShapeValue =
+    unsafe extern "C" fn(context: *mut c_void, script: u32, value: *mut f32) -> bool;
+
 /// From the audio thread: marks the messages that are bound, and answers what happens in
-/// the block, which stays until the next call.
+/// the block, which stays until the next call. The scripts among the shapings are numbered
+/// from 0 in order over all bindings, and `shape` is called with `context` to run one.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn studio_bindings_render(
     bindings: *mut StudioBindings,
     midi: *mut Midi,
     count: usize,
     block: Block,
+    shape: ShapeValue,
+    context: *mut c_void,
     action_count: *mut usize,
 ) -> *const Action {
     let midi = if count == 0 {
@@ -161,7 +168,9 @@ pub unsafe extern "C" fn studio_bindings_render(
     } else {
         unsafe { std::slice::from_raw_parts_mut(midi, count) }
     };
-    let actions = unsafe { &mut (*bindings).runner }.render(midi, block);
+    let actions = unsafe { &mut (*bindings).runner }.render(midi, block, |script, mut value| {
+        unsafe { shape(context, script, &raw mut value) }.then_some(value)
+    });
     unsafe { *action_count = actions.len() };
     actions.as_ptr()
 }

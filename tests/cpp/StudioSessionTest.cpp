@@ -432,6 +432,38 @@ void aBindingWorksWhileTheScriptIsStalled()
     require (! open.told().contains ("started again"), "all that before the script was given up: " + open.told());
 }
 
+void engineScriptsPlayWhileTheScriptIsStalled()
+{
+    Open open ("export default studio({ start: () => { }, requests: { hang: () => { for (;;); } } });");
+    open.watch();
+    open.play();
+    open.save ("patches/drums.yaml", scripted (drumLevel, "if event.note == 61 { loop {} } " + threeNotes), "patches/drums.yaml was applied");
+    open.session->call ("request", juce::Array<juce::var> { "hang", {} }, {});
+    open.press (juce::MidiMessage::noteOn (1, 60, 1.0f));
+    requireNear (open.hearInTime (2 * block).back(), 3 * drumLevel, "one pad gives three notes");
+    open.press (juce::MidiMessage::noteOn (1, 61, 1.0f));
+    requireNear (open.hearInTime (4 * block).back(), 3 * drumLevel, "they go on");
+    open.waitToBeTold ("Track \"drums\": The script 'chord' failed: ");
+    require (open.told().contains ("10000"), "with the limit: " + open.told());
+    require (! open.told().contains ("started again"), "all that before the script was given up: " + open.told());
+}
+
+void aSavedShapeIsApplied()
+{
+    Open open ("export default studio({ span: () => [{ track: 'bass', beat: 0, note: 60, velocity: 1, length: 64 }] });");
+    open.watch();
+    open.play();
+    open.studio.write ("shapes/turn.rhai", "fn process(ctx) { ctx.control(\"value\", 0.25); }");
+    open.studio.bind ({ "{ from: { control: 74 }, through: { script: shapes/turn.rhai }, to: { track: bass, control: level } }" });
+    open.hearInTime (2 * beat);
+    const auto turned = [&] { open.press (juce::MidiMessage::controllerEvent (1, 74, 9)); return open.hearInTime (4 * block).back(); };
+    requireNear (turned(), 0.25, "it shapes: " + open.told());
+    open.save ("shapes/turn.rhai", "fn process(ctx) { ctx.control(\"value\", 0.5); }", "shapes/turn.rhai was applied");
+    requireNear (turned(), 0.5, "the saved one shapes");
+    open.save ("shapes/turn.rhai", "fn process(ctx) {", "Not applied: shapes/turn.rhai: ");
+    requireNear (turned(), 0.5, "a mistake leaves it");
+}
+
 void aKnobGivesTheScriptAValue()
 {
     Open open (R"(import { host } from '@dandrum/studio';
@@ -498,6 +530,8 @@ int main()
         { "a track is added and removed", aTrackIsAddedAndRemoved },
         { "a saved mistake", aSavedMistake },
         { "a binding works while the script is stalled", aBindingWorksWhileTheScriptIsStalled },
+        { "engine scripts play while the script is stalled", engineScriptsPlayWhileTheScriptIsStalled },
+        { "a saved shape is applied", aSavedShapeIsApplied },
         { "a knob gives the script a value", aKnobGivesTheScriptAValue },
         { "a control is renamed", aControlIsRenamed },
         { "a script that never worked is put right", aScriptThatNeverWorkedIsPutRight },

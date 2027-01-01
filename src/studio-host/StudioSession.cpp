@@ -136,6 +136,7 @@ void StudioSession::settle (const juce::String& file, const juce::String& mistak
     {
         mistakes.erase (file);
         lastTold.clear(); // what went wrong before may well be put right by this
+        scriptProblems.clear();
         log (file + " was applied.");
     }
     else
@@ -153,6 +154,9 @@ void StudioSession::apply (const juce::StringArray& changed)
     const Lock lock (mutex);
     // A binding may be to a control that a patch has only now, or has no longer.
     applyPatches (changed);
+    for (const auto& file : changed)
+        if (const auto script = folder.getChildFile (file); tracks.isScript (script))
+            settle (file, tracks.reloadScript (script));
     if (changed.contains (StudioDescription::file) || mistakes.count (StudioDescription::file) > 0 || tracks.bindingError().isNotEmpty())
         applyDescription();
     juce::Array<juce::var> files;
@@ -288,6 +292,13 @@ void StudioSession::followBindings()
     }
 }
 
+void StudioSession::followScripts()
+{
+    for (const auto& problem : tracks.takeScriptProblems())
+        if (scriptProblems.insert (problem).second)
+            tell (problem);
+}
+
 void StudioSession::devicesChanged()
 {
     const Lock lock (mutex);
@@ -316,6 +327,7 @@ void StudioSession::stop()
 {
     const Lock lock (mutex);
     tracks.stop();
+    followScripts(); // a render asks no more
     if (std::exchange (transport, Transport::stopped) != Transport::stopped)
         call (stopHook, juce::Array<juce::var>(), {});
     changed.notify_all();
@@ -510,7 +522,10 @@ bool StudioSession::waitUntilAhead (int milliseconds)
 {
     Lock lock (mutex);
     if (runtime.isRender)
+    {
         showState(); // at the same beats each time
+        followScripts();
+    }
     lookAhead();
     return changed.wait_for (lock, std::chrono::milliseconds (milliseconds), [this] {
         return transport == Transport::stopped || (runtime.isRender && firstFailure.isNotEmpty())
@@ -525,6 +540,7 @@ void StudioSession::run()
         {
             const Lock lock (mutex);
             followBindings();
+            followScripts();
             lookAhead();
             if (looks % looksPerShow == 0)
                 showState();

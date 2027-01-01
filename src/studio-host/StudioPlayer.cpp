@@ -1,5 +1,7 @@
 #include "StudioPlayer.h"
 
+#include "ScriptProblem.h"
+
 namespace studio_host
 {
 namespace
@@ -14,6 +16,7 @@ constexpr std::size_t keyBytes = 4096;
 constexpr std::size_t mostControls = 1024; // of one track, over all versions of its patch
 constexpr std::uint32_t noTrack = UINT32_MAX;
 const juce::String controlTarget = "Control", noteTarget = "Note", muteTarget = "Mute", valueTarget = "Value", tempoTarget = "Tempo"; // as Rust names them
+constexpr const char* scriptShaping = "Script"; // as well
 
 bool isIn (const juce::var& list, const juce::var& wanted)
 {
@@ -88,7 +91,9 @@ StudioPlayer::StudioPlayer (const StudioDescription& studio)
     keyMidi.ensureSize (keyBytes);
     keys.ensureStorageAllocated (keyBytes);
     prepare (startRate);
-    wrongBinding = bind (*set, studio.bindings); // nothing plays it yet
+    wrongBinding = makeShapes (*set, studio.bindings, studio.folder); // nothing plays it yet
+    if (const auto wrong = bind (*set, studio.bindings); wrongBinding.isEmpty())
+        wrongBinding = wrong;
     bindings = studio.bindings;
 }
 
@@ -113,6 +118,79 @@ juce::String StudioPlayer::prepareTrack (Track& track) const
     track.gain.reset (rate, levelGlideSeconds);
     track.gain.setCurrentAndTargetValue (track.level);
     return track.error();
+}
+
+juce::String StudioPlayer::makeShape (Tracks::Shape& shape) const
+{
+    const auto name = shape.file.getFileName();
+    if (! shape.file.existsAsFile())
+        return "the script " + name + " is not there.";
+    shape.source = shape.file.loadFileAsString();
+    for (const auto& known : current().shapes)
+        if (known.script != nullptr && known.file == shape.file && known.use == shape.use && known.source == shape.source)
+            return shape.script = known.script, juce::String();
+    juce::String refusal;
+    const auto refused = [&] (char* text, std::size_t size) {
+        text[0] = 0;
+        shape.script = { dandrum_script_create (name.toRawUTF8(), shape.source.toRawUTF8(), text, size),
+                         [] (DandrumScript* script) { if (script != nullptr) dandrum_script_destroy (script); } };
+        return std::strlen (text);
+    };
+    refusal = patch_player::scriptProblem (refused);
+    return refusal.isEmpty() ? refusal : "the script " + name + " cannot run: " + refusal;
+}
+
+juce::String StudioPlayer::makeShapes (Tracks& set, const juce::var& next, const juce::File& folder) const
+{
+    juce::String wrong;
+    for (int index = 0; index < next.size(); ++index)
+    {
+        const auto& parts = next[index]["through"];
+        for (int part = 0; part < parts.size(); ++part)
+            if (const auto& file = parts[part][scriptShaping]; file.isString())
+            {
+                auto& shape = set.shapes.emplace_back();
+                shape.file = folder.getChildFile (file.toString());
+                shape.use = juce::JSON::toString (next[index], true) + juce::String (part);
+                if (const auto refusal = makeShape (shape); wrong.isEmpty())
+                    wrong = refusal;
+            }
+    }
+    return wrong;
+}
+
+bool StudioPlayer::isScript (const juce::File& file) const
+{
+    const std::scoped_lock lock (controlMutex);
+    const auto& shapes = current().shapes;
+    return std::any_of (shapes.begin(), shapes.end(), [&] (const auto& shape) { return shape.file == file; });
+}
+
+juce::String StudioPlayer::reloadScript (const juce::File& file)
+{
+    const std::scoped_lock lock (controlMutex);
+    auto next = std::make_unique<Tracks> (current());
+    for (auto& shape : next->shapes)
+        if (shape.file == file)
+            if (const auto refusal = makeShape (shape); refusal.isNotEmpty())
+                return refusal;
+    exchange (std::move (next));
+    return {};
+}
+
+juce::StringArray StudioPlayer::takeScriptProblems() const
+{
+    const std::scoped_lock lock (controlMutex);
+    juce::StringArray problems;
+    for (const auto& track : current().slots)
+        if (track != nullptr)
+            if (const auto problem = track->processor.takeScriptProblem(); problem.isNotEmpty())
+                problems.add ("Track \"" + track->name + "\": " + problem);
+    for (const auto& shape : current().shapes)
+        if (shape.script != nullptr)
+            problems.add (patch_player::scriptProblem ([&] (char* text, std::size_t size) { return dandrum_script_take_problem (shape.script.get(), text, size); }));
+    problems.removeEmptyStrings();
+    return problems;
 }
 
 juce::String StudioPlayer::bind (Tracks& set, const juce::var& next)
@@ -195,7 +273,10 @@ StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
         if (described.name == studio.live)
             next->live = index < 0 ? static_cast<int> (next->slots.size()) - 1 : index;
     }
-    if (const auto wrong = bind (*next, studio.bindings); wrong.isNotEmpty())
+    auto wrong = makeShapes (*next, studio.bindings, studio.folder);
+    if (wrong.isEmpty())
+        wrong = bind (*next, studio.bindings);
+    if (wrong.isNotEmpty())
     {
         changed.error = StudioDescription::file + juce::String (": ") + wrong;
         return changed;
@@ -592,7 +673,12 @@ void StudioPlayer::playKeysAndBindings (int frames) noexcept
             std::copy_n (message.data, message.numBytes, key.bytes);
         }
     const auto clock = note_scheduler_clock (scheduler.get());
-    actions = studio_bindings_render (playing->bindings.get(), keysHeard.data(), heard, { static_cast<std::uint32_t> (frames), clock.beat, clock.beatsPerFrame }, &actionCount);
+    actions = studio_bindings_render (playing->bindings.get(), keysHeard.data(), heard, { static_cast<std::uint32_t> (frames), clock.beat, clock.beatsPerFrame },
+                                      [] (void* set, std::uint32_t script, float* value) {
+                                          const auto& shape = static_cast<const Tracks*> (set)->shapes[script];
+                                          return shape.script != nullptr && dandrum_script_shape (shape.script.get(), value);
+                                      },
+                                      const_cast<Tracks*> (playing), &actionCount);
     for (std::size_t index = 0; index < actionCount; ++index)
         carryOut (actions[index]);
     if (playing->live < 0)

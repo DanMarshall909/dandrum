@@ -9,7 +9,7 @@ const CHANNELS: u8 = 16;
 const MOST_STEPS: u32 = 128;
 
 const SOURCES: &str = "{ control: 74 }, { note: 36 } and { keys: [36, 51] }, each with a channel: 1 to 16 if it is to be one alone";
-const SHAPINGS: &str = "toggle, hold, { curve: 2 }, { range: [200, 8000] } and { steps: 4 }";
+const SHAPINGS: &str = "toggle, hold, { curve: 2 }, { script: shapes/square.rhai }, { range: [200, 8000] } and { steps: 4 }";
 const TARGETS: &str = "{ track: bass, control: cutoff }, { track: bass, note: 36 }, { level: bass }, { mute: bass }, \
                        { value: name }, play, stop and tempo";
 const TIMES: &str = "now, beat and bar";
@@ -34,7 +34,7 @@ pub enum Source {
     Keys(u8, u8),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub enum Shaping {
     /// On and off in turn, each time the source comes on.
     Toggle,
@@ -42,6 +42,8 @@ pub enum Shaping {
     Hold,
     /// Bends 0 to 1 by a power: above 1 moves less at first, below 1 more.
     Curve(f32),
+    /// An engine script of the studio, by its path, gives another value from 0 to 1.
+    Script(String),
     /// Lays 0 to 1 over values of the target's own.
     Range(f32, f32),
     /// Picks one of this many positions, counted from 1.
@@ -190,6 +192,7 @@ fn read_shaping(written: &Value) -> Result<Shaping, String> {
         (_, Some(("curve", value))) => number(value)
             .filter(|power| *power > 0.0)
             .map(Shaping::Curve),
+        (_, Some(("script", value))) => value.as_str().map(|file| Shaping::Script(file.to_owned())),
         (_, Some(("range", value))) => {
             pair(value, number).map(|(from, to)| Shaping::Range(from, to))
         }

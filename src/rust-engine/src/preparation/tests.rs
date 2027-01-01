@@ -2553,8 +2553,7 @@ connections:
         &patch::VoiceAllocation::default(),
         KERNEL_RENDER_SETTINGS.block_size_frames as usize,
     );
-    assert!(realtime.can_render_root_buses_offline());
-    assert!(!realtime.can_render_root_buses());
+    assert!(realtime.can_render_root_buses());
     assert_eq!(rendered.len(), 2);
     assert_eq!(rendered[0].0, builtin_ports::LEFT);
     assert_eq!(rendered[1].0, builtin_ports::RIGHT);
