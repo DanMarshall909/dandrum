@@ -284,6 +284,21 @@ void StudioPlayer::give (const note_scheduler::Output& event) noexcept
     }
 }
 
+void StudioPlayer::report (const note_scheduler::Output& event, int start) const
+{
+    using Kind = note_scheduler::OutputKind;
+    if (event.kind == Kind::fadeOver)
+        return;
+    const auto& track = *tracks[event.track];
+    const auto isNote = event.kind == Kind::noteStart || event.kind == Kind::noteEnd;
+    const auto isMove = event.kind == Kind::change;
+    listener->eventHappened ({ event.kind == Kind::noteStart ? "note" : event.kind == Kind::noteEnd ? "noteEnd" : isMove ? "change" : "rampEnd",
+                               track.name, start + static_cast<int> (event.frame), isNote ? static_cast<int> (event.number) : 0,
+                               isNote ? juce::String() : track.controls[event.number],
+                               event.kind == Kind::noteStart || isMove ? std::optional<float> (event.value) : std::nullopt,
+                               isMove ? static_cast<int> (event.rampFrames) : 0 });
+}
+
 void StudioPlayer::render (juce::AudioBuffer<float>& output) noexcept
 {
     output.clear();
@@ -300,14 +315,19 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
     std::size_t count = 0;
     const auto* events = note_scheduler_render (scheduler.get(), levels.data(), static_cast<std::uint32_t> (frames), &count);
     for (std::size_t index = 0; index < count; ++index)
+    {
         give (events[index]);
+        if (listener != nullptr)
+            report (events[index], start);
+    }
     keyMidi.clear();
     keys.removeNextBlockOfMessages (keyMidi, frames);
     if (liveTrack >= 0)
         tracks[static_cast<std::size_t> (liveTrack)]->midi.addEvents (keyMidi, 0, frames, 0);
 
-    for (auto& track : tracks)
+    for (std::size_t index = 0; index < tracks.size(); ++index)
     {
+        auto& track = tracks[index];
         juce::AudioBuffer<float> audio (track->audio.getArrayOfWritePointers(), track->audio.getNumChannels(), frames);
         audio.clear();
         track->processor.processBlock (audio, track->midi);
@@ -316,8 +336,14 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
         {
             const auto gain = track->gain.getNextValue() * levels[static_cast<std::size_t> (frame)];
             for (int channel = 0; channel < juce::jmin (outputChannels, output.getNumChannels()); ++channel)
-                output.addSample (channel, start + frame, audio.getSample (channel, frame) * gain);
+            {
+                const auto sample = audio.getSample (channel, frame) * gain;
+                audio.setSample (channel, frame, sample);
+                output.addSample (channel, start + frame, sample);
+            }
         }
+        if (listener != nullptr)
+            listener->trackPlayed (index, audio);
     }
 }
 

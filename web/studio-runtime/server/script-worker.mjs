@@ -4,9 +4,19 @@ import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
 import { hostKey, hookNames } from '../api/host.mjs';
 
+// Numbers that look random and are the same for the same seed (mulberry32).
+let randomState = workerData.seed;
+function random() {
+  randomState = (randomState + 0x6d2b79f5) | 0;
+  let mixed = Math.imul(randomState ^ (randomState >>> 15), 1 | randomState);
+  mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+  return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+}
+
 let hostState = workerData.hostState;
 const plain = value => JSON.parse(JSON.stringify(value ?? null));
 globalThis[hostKey] = {
+  random,
   ask: (name, ...args) => parentPort.postMessage({ call: { name, args: args.map(plain) } }),
   state: () => {
     if (!hostState) throw new Error('The host is not known while the script loads. Ask for it from a hook.');

@@ -1,9 +1,12 @@
-// The studio host's program: opens the studio whose folder it is given, plays it and shows its windows.
+// The studio host's program. Given a folder it opens that studio, plays it and shows its windows. `render` plays one
+// with no sound card and no display.
 #include <cstdlib>
 #include <iostream>
 #include <map>
 
 #include "StudioHost.h"
+#include "StudioLog.h"
+#include "StudioRender.h"
 #include "StudioWindow.h"
 
 namespace
@@ -23,6 +26,33 @@ StudioRuntime installedRuntime (const juce::File& studio)
              caches.getChildFile ("dandrum/studio").getChildFile (juce::String::toHexString (studio.getFullPathName().hashCode64())) };
 }
 
+constexpr const char* usage = "Give the folder of a studio:\n"
+                              "  dandrum-studio <folder>                           opens it\n"
+                              "  dandrum-studio render <folder> --bars <number>    writes what it plays into its render folder";
+constexpr const char* renderCommand = "render";
+
+juce::File folderNamed (const juce::String& path) { return juce::File::getCurrentWorkingDirectory().getChildFile (path); }
+
+void tell (const juce::String& line) { std::cerr << line << std::endl; }
+
+/// The program's exit code for `render <folder> --bars <number>`.
+int render (const juce::StringArray& words)
+{
+    if (words.size() != 4 || words[2] != "--bars" || ! words[3].containsOnly ("0123456789"))
+        return tell (usage), 1;
+    const juce::ScopedJuceInitialiser_GUI juce; // the patches' timers need it. It opens no display
+    const auto folder = folderNamed (words[1]);
+    const auto studio = readStudio (folder);
+    const auto* refusal = std::get_if<juce::String> (&studio);
+    const auto error = refusal != nullptr
+                           ? *refusal
+                           : renderStudio (std::get<StudioDescription> (studio), installedRuntime (folder), words[3].getIntValue(), tell);
+    if (error.isNotEmpty())
+        return tell (error), 1;
+    std::cout << "Rendered into " << folder.getChildFile (renderFolder).getFullPathName() << std::endl;
+    return 0;
+}
+
 class Application final : public juce::JUCEApplication
 {
 public:
@@ -34,16 +64,18 @@ public:
     {
         const auto arguments = getCommandLineParameterArray();
         if (arguments.size() != 1)
-            return refuse ("Give the folder of a studio: dandrum-studio <folder>");
-        const auto folder = juce::File::getCurrentWorkingDirectory().getChildFile (arguments[0]);
+            return refuse (usage);
+        const auto folder = folderNamed (arguments[0]);
         const auto read = readStudio (folder);
         if (const auto* refusal = std::get_if<juce::String> (&read))
             return refuse (*refusal);
         studio = std::get<StudioDescription> (read);
 
-        host = std::make_unique<StudioHost> (studio, installedRuntime (folder), [] (const auto& line) { std::cerr << line << std::endl; }, devices);
+        log = std::make_unique<StudioLog> (folder);
+        host = std::make_unique<StudioHost> (studio, installedRuntime (folder),
+                                             [this] (const auto& line) { tell (line); log->add (line); }, devices);
         if (const auto error = host->session().player().error(); error.isNotEmpty())
-            return refuse (error);
+            return log->add (error), refuse (error);
         const auto error = host->start ([this] (const auto& page) { return askForWindow (page); });
         if (error.isNotEmpty())
             return refuse (error);
@@ -61,7 +93,7 @@ public:
 private:
     void refuse (const juce::String& reason)
     {
-        std::cerr << reason << std::endl;
+        tell (reason);
         setApplicationReturnValue (1);
         quit();
     }
@@ -113,6 +145,7 @@ private:
 
     StudioDescription studio;
     juce::AudioDeviceManager devices;
+    std::unique_ptr<StudioLog> log; // outlives the host, which writes to it to the end
     std::unique_ptr<StudioHost> host;
     std::map<juce::String, std::unique_ptr<StudioWindow>> windows;
 };
@@ -120,6 +153,9 @@ private:
 
 int main (int argc, char** argv)
 {
+    const juce::StringArray words (argv + 1, argc - 1);
+    if (words[0] == renderCommand)
+        return render (words);
     juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* { return new Application(); };
     return juce::JUCEApplicationBase::main (argc, const_cast<const char**> (argv));
 }

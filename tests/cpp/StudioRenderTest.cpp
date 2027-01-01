@@ -1,0 +1,181 @@
+// Studios rendered by the program itself, with no display and no sound card, and read back from the files it writes.
+#include <cstdlib>
+
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include "StudioRender.h"
+#include "TestStudio.h"
+
+namespace
+{
+using namespace studio_host;
+using namespace studio_checks;
+
+const juce::String everyBeat = R"(import { studio, random, host, setLevel, type Span } from '@dandrum/studio';
+const beats = ({ from, to }: Span) => { const all: number[] = []; for (let beat = Math.ceil(from); beat < to; beat++) all.push(beat); return all; };
+const bass = (beat: number) => ({ track: 'bass', beat, note: 60, velocity: 1, length: 0.5 });
+)";
+
+struct Ran
+{
+    juce::uint32 code;
+    juce::String output;
+};
+
+/// Runs the program as an agent does, with no display.
+Ran run (const juce::StringArray& arguments)
+{
+    juce::ChildProcess program;
+    juce::StringArray command { "env", "-u", "DISPLAY", "XDG_CACHE_HOME=" + juce::File::getSpecialLocation (juce::File::tempDirectory).getFullPathName(), DANDRUM_STUDIO_APP };
+    command.addArray (arguments);
+    require (program.start (command), "the program starts");
+    const auto output = program.readAllProcessOutput();
+    program.waitForProcessToFinish (30000);
+    return { program.getExitCode(), output };
+}
+
+struct Rendered
+{
+    Rendered (const juce::File& studio, int bars)
+        : folder (studio.getChildFile (renderFolder)), ran (run ({ "render", studio.getFullPathName(), "--bars", juce::String (bars) }))
+    {
+        require (ran.code == 0, "the render works: " + ran.output);
+        events = juce::JSON::parse (folder.getChildFile (eventsFile));
+        figures = juce::JSON::parse (folder.getChildFile (figuresFile));
+    }
+    juce::Array<int> noteFrames() const
+    {
+        juce::Array<int> frames;
+        for (const auto& event : *events.getArray())
+            if (event["kind"] == "note")
+                frames.add (event["frame"]);
+        return frames;
+    }
+    const juce::File folder;
+    const Ran ran;
+    juce::var events, figures;
+};
+
+juce::AudioBuffer<float> readWav (const juce::File& file)
+{
+    std::unique_ptr<juce::AudioFormatReader> reader (juce::WavAudioFormat().createReaderFor (file.createInputStream().release(), true));
+    require (reader != nullptr, file.getFileName() + " is a sound file");
+    juce::AudioBuffer<float> audio (static_cast<int> (reader->numChannels), static_cast<int> (reader->lengthInSamples));
+    reader->read (&audio, 0, audio.getNumSamples(), 0, true, true);
+    return audio;
+}
+
+void requireSame (const juce::File& one, const juce::File& other)
+{
+    const auto files = one.findChildFiles (juce::File::findFiles, false);
+    require (files.size() == 5, "the mix, two tracks, the events and the figures");
+    for (const auto& file : files)
+        require (file.hasIdenticalContentTo (other.getChildFile (file.getFileName())), file.getFileName() + " is the same");
+}
+
+void checkingWithoutEars()
+{
+    const Studio studio;
+    studio.write ("script/main.ts", everyBeat + "export default studio({ span: s => beats(s).map(bass) });");
+    const Rendered rendered (studio.folder, 2);
+    require (rendered.noteFrames() == juce::Array<int> { 0, beat, 2 * beat, 3 * beat, 4 * beat, 5 * beat, 6 * beat, 7 * beat }, "eight notes a beat apart");
+    const auto& first = rendered.events[0];
+    require (first["track"] == "bass" && static_cast<int> (first["note"]) == 60 && juce::exactlyEqual (static_cast<double> (first["beat"]), 0.0), "what each is");
+
+    const auto& levels = rendered.figures["tracks"]["bass"]["level"];
+    const auto figuresPerBeat = beat / figureFrames;
+    require (levels.size() == 8 * figuresPerBeat, "a level every 50 ms");
+    for (int at = 0; at < 8; ++at)
+    {
+        requireNear (levels[at * figuresPerBeat + 1], bassLevel, "the level rises at note " + juce::String (at));
+        requireNear (levels[at * figuresPerBeat + figuresPerBeat - 1], 0.0, "and falls after it");
+    }
+    requireNear (rendered.figures["tracks"]["drums"]["peak"], 0.0, "the drums are silent");
+
+    const auto mix = readWav (rendered.folder.getChildFile (mixFile));
+    require (mix.getNumSamples() == 8 * beat, "two bars and no more");
+    requireNear (mix.getSample (0, beat / 4), bassLevel, "the note is in the mix");
+    requireNear (readWav (rendered.folder.getChildFile ("track-bass.wav")).getSample (1, beat / 4), bassLevel, "and in its track");
+}
+
+void renderedTwiceAndInAnotherPlace()
+{
+    const Studio studio;
+    studio.write ("script/main.ts", everyBeat + R"(export default studio({ span: s => beats(s).filter(() => random() < 0.7).flatMap(beat =>
+  [{ ...bass(beat + random() / 2), note: 40 + Math.floor(random() * 40), velocity: 0.5 + random() / 2 },
+   { track: 'drums', beat, control: 'level', value: random() * host().tracks.bass.level, length: 0.25 }, { ...bass(beat), track: 'drums' }]) });)");
+    const Rendered first (studio.folder, 4);
+    require (first.noteFrames().size() > 10, "there is something to compare");
+    const auto kept = newFolder ("studio-kept-"), copied = newFolder ("studio-copied-");
+    require (first.folder.copyDirectoryTo (kept) && studio.folder.copyDirectoryTo (copied), "copies are made");
+    copied.getChildFile (renderFolder).deleteRecursively();
+    const Rendered again (studio.folder, 4), elsewhere (copied, 4);
+    requireSame (kept, again.folder);
+    requireSame (kept, elsewhere.folder);
+    kept.deleteRecursively();
+    copied.deleteRecursively();
+}
+
+void brightnessFollowsTheSound()
+{
+    const Studio studio;
+    studio.write ("patches/drums.yaml", R"(ports:
+  - { name: pitch, direction: input, signal: control, channels: 1, default: 1, min: 0, max: 16, maps_to: tone.pitch }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: tone.audio }
+modules:
+  - { id: tone, type: oscillator }
+)");
+    studio.write ("studio.yaml", Studio::yaml.replace ("live: drums\n", ""));
+    studio.write ("script/main.ts", everyBeat + "export default studio({ span: s => beats(s).filter(beat => beat === 4).map(beat => ({ track: 'drums', beat, control: 'pitch', value: 8 })) });");
+    const auto ran = run ({ "render", studio.folder.getFullPathName(), "--bars", "2" });
+    require (ran.code == 0, ran.output);
+    const auto brightness = juce::JSON::parse (studio.folder.getChildFile ("render/figures.json"))["tracks"]["drums"]["brightness"];
+    require (static_cast<double> (brightness[70]) > 2.0 * static_cast<double> (brightness[10]), "it rises: " + juce::JSON::toString (brightness, true).substring (0, 900));
+}
+
+void aStudioThatCannotPlay()
+{
+    for (const auto& [script, mistake] : { std::pair<juce::String, juce::String> { "export default studio({", "script/main.ts:" },
+                                           { "export default studio({ span: () => { throw new Error('no kick'); } });", "no kick" },
+                                           { "export default studio({ span: () => { for (;;) {} } });", "did not answer" } })
+    {
+        const Studio studio;
+        studio.write ("script/main.ts", "import { studio } from '@dandrum/studio'; " + script);
+        const auto ran = run ({ "render", studio.folder.getFullPathName(), "--bars", "1" });
+        require (ran.code == 1 && ran.output.contains (mistake), "it fails and says why: " + ran.output);
+        require (! studio.folder.getChildFile (renderFolder).exists(), "nothing is written");
+    }
+}
+
+void aRefusalIsTold()
+{
+    const Studio studio;
+    studio.write ("script/main.ts", everyBeat + "export default studio({ span: s => beats(s).map(beat => ({ track: 'bass', beat, control: 'cutoff', value: 1 })) });");
+    const auto ran = run ({ "render", studio.folder.getFullPathName(), "--bars", "1" });
+    require (ran.code == 0 && ran.output.contains ("no control \"cutoff\". It has: level"), ran.output);
+}
+
+void wrongWords()
+{
+    for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" } })
+    {
+        const auto ran = run (words);
+        require (ran.code == 1 && ran.output.contains ("dandrum-studio render <folder> --bars <number>"), ran.output);
+    }
+    const Studio studio;
+    require (run ({ "render", studio.folder.getFullPathName(), "--bars", "0" }).output.contains ("1 to 1024"), "a number of bars");
+}
+} // namespace
+
+int main()
+{
+    const std::pair<const char*, std::function<void()>> tests[] = {
+        { "checking a sequencer without ears", checkingWithoutEars },
+        { "rendered twice and in another place", renderedTwiceAndInAnotherPlace },
+        { "brightness follows the sound", brightnessFollowsTheSound },
+        { "a studio that cannot play", aStudioThatCannotPlay },
+        { "a refusal is told", aRefusalIsTold },
+        { "wrong words", wrongWords },
+    };
+    return studio_checks::run (tests);
+}

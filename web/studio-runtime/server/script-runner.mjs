@@ -8,7 +8,7 @@ const again = 'The script was started again before this was answered.';
 const stopped = 'There is no script running.';
 
 /** Starts `code`, and answers once it has loaded. `say` is given what it prints, asks and suffers meanwhile. */
-export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
+export async function runScript({ folder, code, cacheDir, hookLimit, seed, say }) {
   // Node says where in the source an error was only for code that it loaded from a file.
   await mkdir(cacheDir, { recursive: true });
   const place = await mkdtemp(join(cacheDir, 'script-'));
@@ -18,7 +18,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
 
   let worker, timer;
   let isProven = false; // it has answered a call since it was last started
-  let settled = Promise.resolve(); // once no restart is under way
+  let settled; // while a restart is under way, when it is over
   let hostState;
   let calls = new Map(); // by id, in the order they were made
 
@@ -37,7 +37,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
 
   const start = () => new Promise((resolve, reject) => {
     const made = new Worker(workerFile, {
-      workerData: { folder, file, hostState }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
+      workerData: { folder, file, hostState, seed }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
     });
     worker = made;
     isProven = false;
@@ -92,7 +92,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
         say({ failed: { message: error.message } });
       }
       return undefined;
-    });
+    }).finally(() => { settled = undefined; });
   };
 
   await start().catch(async error => {
@@ -101,7 +101,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
   });
   return {
     async call(id, hook, args) {
-      await settled;
+      if (settled) await settled;
       if (!worker) return { error: { hook, message: stopped } };
       return new Promise(resolve => {
         calls.set(id, { hook, resolve });

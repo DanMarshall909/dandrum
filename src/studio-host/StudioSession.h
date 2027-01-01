@@ -21,6 +21,7 @@ struct StudioRuntime
     juce::File folder;  // Dandrum's web/studio-runtime
     juce::File cache;   // what it keeps between runs, outside the studio
     int hookLimit = 2000; // how long a hook of the script has to answer, in milliseconds
+    bool isRender = false; // nothing but what asks for blocks sets the pace, and no pages are served
 };
 
 /// One studio that is open: its tracks, and its script in a Node program beside the host. It keeps what the script
@@ -47,6 +48,9 @@ public:
     bool waitUntilReady (int milliseconds);
     /// The address that the name of a page is added to, once the session is ready.
     juce::String pages() const;
+
+    /// Why what is heard is not what the script means, or nothing: it could not run, or a hook failed.
+    juce::String failure() const;
 
     /// Plays from beat 0, once the script has answered for the first beats.
     void play();
@@ -97,7 +101,10 @@ private:
     double playhead() const;
     /// Tells the log and every window of something that went wrong.
     void tell (const juce::String& message);
+    /// The same of something that `failure` gives.
+    void fail (const juce::String& message);
     void showState();
+    void tellOfLateEvents (const note_scheduler::Status& status);
     bool write (const juce::var& message);
 
     StudioPlayer tracks;
@@ -112,9 +119,9 @@ private:
     std::condition_variable_any changed;
     LookAhead look;
     Transport transport = Transport::stopped;
-    std::uint64_t startedAtBlock = 0;
-    bool isReady = false, hasScript = false;
-    juce::String pagesAddress, lastTold, lastShown;
+    std::uint64_t startedAtBlock = 0, lateEvents = 0;
+    bool isReady = false, hasScript = false, isEnding = false;
+    juce::String pagesAddress, lastTold, lastShown, firstFailure;
     std::map<juce::int64, Answered> awaited;
     juce::int64 lastCall = 0;
     Process process; // last, as it is heard from until it has ended

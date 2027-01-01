@@ -102,6 +102,7 @@ export function studio(hooks: Hooks): Hooks {
 interface Link {
   ask(name: string, ...args: unknown[]): void;
   state(): HostState;
+  random(): number;
 }
 
 function link(name: string): Link {
@@ -112,6 +113,8 @@ function link(name: string): Link {
 
 const ask = (name: string, ...args: unknown[]): void => link(name).ask(name, ...args);
 
+/** A number from 0 up to 1. Use it and not `Math.random`, so that a render of the studio is the same each time. */
+export const random = (): number => link('random').random();
 /** What the host holds, as of a moment ago. */
 export const host = (): HostState => link('host').state();
 /** Shows `state` to every open page, and to each that opens later. It is plain data: what JSON can hold. */

@@ -15,8 +15,8 @@ Begin only when `add-note-scheduler` is complete.
 ## 3. A studio you can see and check
 
 - [ ] 3.1 [standard] Windows from `studio.yaml`, published state, requests, the device calls, and the server that answers only this computer. Done when the scenarios of "Windows are views", "State goes to pages and requests come back", "Devices are the host's" and "A studio stays in its folder" pass, the refusals by fault injection.
-- [ ] 3.2 [frontier] `dandrum-studio render` with no device or display, in lockstep with the script. Done when the scenarios of "A studio is rendered without a sound card" and "Copied to another place" pass, two renders compared sample for sample.
-- [ ] 3.3 [standard] The log and its size limit. Done when the scenarios of "The host keeps a log in the studio" pass.
+- [x] 3.2 [frontier] `dandrum-studio render` with no device or display, in lockstep with the script. Done when the scenarios of "A studio is rendered without a sound card" and "Copied to another place" pass, two renders compared sample for sample.
+- [x] 3.3 [standard] The log and its size limit. Done when the scenarios of "The host keeps a log in the studio" pass.
 - [ ] 3.4 [standard] `./demo studio -- <folder>`, with `scripts/demos.json`, the launcher tests and the README. Done when the three demo-launcher checks pass.
 
 ## 4. Changing it while it plays

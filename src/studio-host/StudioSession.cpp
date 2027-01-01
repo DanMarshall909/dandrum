@@ -21,6 +21,12 @@ juce::var object (std::initializer_list<std::pair<const char*, juce::var>> field
     return made;
 }
 
+juce::var noDevices()
+{
+    const juce::Array<juce::var> none;
+    return object ({ { "audio", {} }, { "problem", "No devices are used." }, { "inputLevel", 0.0 }, { "midiInputs", none }, { "midiOutputs", none } });
+}
+
 bool isNumber (const juce::var& value) { return value.isDouble() || value.isInt() || value.isInt64(); }
 
 /// An event that the span hook gave, or why it is none.
@@ -59,6 +65,7 @@ StudioSession::~StudioSession()
     Process ending { nullptr, &studio_process_end };
     {
         const Lock lock (mutex);
+        isEnding = true;
         ending.swap (process); // it is still heard from while it ends
     }
 }
@@ -66,7 +73,7 @@ StudioSession::~StudioSession()
 juce::String StudioSession::start()
 {
     const auto settings = object ({ { "folder", folder.getFullPathName() }, { "script", script },
-                                    { "cacheDir", runtime.cache.getFullPathName() }, { "hookLimit", runtime.hookLimit } });
+                                    { "cacheDir", runtime.cache.getFullPathName() }, { "hookLimit", runtime.hookLimit }, { "isRender", runtime.isRender } });
     const auto program = runtime.folder.getChildFile (scriptProgram);
     if (! program.existsAsFile())
         return "The studio's runtime is not there: " + program.getFullPathName() + ".";
@@ -82,7 +89,8 @@ juce::String StudioSession::start()
         studio_text_free (refusal.text);
         return "The studio's script and pages need Node. " + reason;
     }
-    startThread();
+    if (! runtime.isRender)
+        startThread();
     return {};
 }
 
@@ -107,14 +115,38 @@ void StudioSession::tell (const juce::String& message)
     write (object ({ { "problem", message } }));
 }
 
+void StudioSession::fail (const juce::String& message)
+{
+    if (firstFailure.isEmpty())
+        firstFailure = message;
+    tell (message);
+}
+
+juce::String StudioSession::failure() const
+{
+    const Lock lock (mutex);
+    return firstFailure;
+}
+
 bool StudioSession::write (const juce::var& message)
 {
     return process != nullptr && studio_process_send (process.get(), juce::JSON::toString (message, true).toRawUTF8());
 }
 
+void StudioSession::tellOfLateEvents (const note_scheduler::Status& status)
+{
+    // The counts begin anew with Play.
+    const auto late = status.lateNotes + status.lateChanges + status.lateRamps;
+    if (late > lateEvents)
+        log (juce::String (late - lateEvents) + (late - lateEvents == 1 ? " event was" : " events were") + " late, near beat "
+             + juce::String (status.position, 2) + ": the script answered after the beat had passed.");
+    lateEvents = late;
+}
+
 void StudioSession::showState()
 {
     const auto status = tracks.status();
+    tellOfLateEvents (status);
     juce::var shownTracks (new juce::DynamicObject);
     for (const auto& name : tracks.trackNames())
     {
@@ -130,7 +162,7 @@ void StudioSession::showState()
                                  { "tempo", tracks.beatsPerMinute() }, { "lateNotes", static_cast<juce::int64> (status.lateNotes) } }) },
         { "tracks", shownTracks },
         { "windows", windowPages },
-        { "devices", app.devices ? app.devices() : juce::var() },
+        { "devices", app.devices ? app.devices() : noDevices() },
     });
     auto text = juce::JSON::toString (state, true);
     if (text == lastShown)
@@ -271,11 +303,11 @@ void StudioSession::hear (const char* line)
     const Lock lock (mutex);
     if (line != nullptr)
         hearMessage (juce::JSON::parse (juce::String::fromUTF8 (line)));
-    else
+    else if (! isEnding)
     {
         hasScript = false;
         isReady = true;
-        tell ("The studio's Node program has ended. Keys still play; open the studio again to run its script.");
+        fail ("The studio's Node program has ended. Keys still play; open the studio again to run its script.");
     }
     lookAhead();
     changed.notify_all();
@@ -294,28 +326,29 @@ void StudioSession::hearMessage (const juce::var& message)
         if (error["askAgain"]) // the script was started again behind another hook, and every call that waited is lost
             look.askAgain();
         else if (error.isObject() && hasScript)
-            tell ("The hook \"" + error["hook"].toString() + "\" failed: " + error["message"].toString());
+            fail ("The hook \"" + error["hook"].toString() + "\" failed: " + error["message"].toString());
         if (answered)
             answered ({ message["result"], error["message"].toString() });
     }
     else if (message.hasProperty ("error"))
-        tell ("The hook \"" + message["error"]["hook"].toString() + "\" failed: " + message["error"]["message"].toString());
+        fail ("The hook \"" + message["error"]["hook"].toString() + "\" failed: " + message["error"]["message"].toString());
     else if (message.hasProperty ("call"))
         carryOut (message["call"]["name"], message["call"]["args"]);
     else if (message.hasProperty ("log"))
         log (message["log"]);
     else if (message.hasProperty ("restarted"))
-        tell ("The script was started again: " + message["restarted"]["message"].toString());
+        fail ("The script was started again: " + message["restarted"]["message"].toString());
     else if (message.hasProperty ("failed"))
     {
         hasScript = false;
-        tell ("The script cannot run: " + message["failed"]["message"].toString());
+        fail ("The script cannot run: " + message["failed"]["message"].toString());
     }
     else if (message.hasProperty ("ready"))
     {
         pagesAddress = message["ready"]["pages"];
         hasScript = message["ready"]["script"];
         isReady = true;
+        showState(); // a hook may read it from the first call on
     }
 }
 
@@ -340,9 +373,11 @@ void StudioSession::carryOut (const juce::String& name, const juce::var& argumen
 bool StudioSession::waitUntilAhead (int milliseconds)
 {
     Lock lock (mutex);
+    if (runtime.isRender)
+        showState(); // at the same beats each time
     lookAhead();
     return changed.wait_for (lock, std::chrono::milliseconds (milliseconds), [this] {
-        return transport == Transport::stopped
+        return transport == Transport::stopped || (runtime.isRender && firstFailure.isNotEmpty())
                || (transport == Transport::playing && (! hasScript || look.isAhead (playhead(), tracks.beatsIn (aheadSeconds))));
     });
 }

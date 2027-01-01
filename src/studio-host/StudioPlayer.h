@@ -4,6 +4,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,18 @@ struct PlannedEvent
     int note;
     juce::String control; // of a change, as the track's patch names it
     float value;          // a velocity above 0 and up to 1, or the value the control moves to
+};
+
+/// Something that a track did, as a render lists it.
+struct PlayedEvent
+{
+    const char* kind;
+    juce::String track;
+    int frame;                  // of its block
+    int note;
+    juce::String control;       // empty for a note
+    std::optional<float> value; // a velocity, or where the control moves to
+    int rampFrames;
 };
 
 /// Plays the tracks of a studio: each one's patch, what is scheduled for it on its exact frame, and the live track's
@@ -64,6 +77,16 @@ public:
     /// Gives the live track a message from a MIDI input, to be heard in the next block.
     void playKey (const juce::MidiMessage& message);
 
+    /// Told of everything that is played, on the thread that renders. For a render, as it may take its time.
+    struct Listener
+    {
+        virtual ~Listener() = default;
+        virtual void trackPlayed (std::size_t track, const juce::AudioBuffer<float>& audio) = 0; // after its level
+        virtual void eventHappened (const PlayedEvent& event) = 0;
+    };
+    /// Call it while nothing is rendered.
+    void setListener (Listener* toTell) { listener = toTell; }
+
     void prepare (double sampleRate);
     void render (juce::AudioBuffer<float>& output) noexcept;
 
@@ -86,6 +109,7 @@ private:
     void renderPart (juce::AudioBuffer<float>& output, int start, int frames) noexcept;
     void give (const note_scheduler::Output& event) noexcept;
     void applyMoves() noexcept;
+    void report (const note_scheduler::Output& event, int start) const;
 
     std::vector<std::unique_ptr<Track>> tracks;
     int liveTrack = -1;
@@ -106,6 +130,7 @@ private:
     std::array<Move, mostMoves> moves {};
     juce::MidiMessageCollector keys;
     juce::MidiBuffer keyMidi;
+    Listener* listener = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioPlayer)
 };

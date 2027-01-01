@@ -161,6 +161,7 @@ export default studio({ span: s => { if (s.from > 0 && !waited) { waited = true;
     const auto heard = open.hear (4 * beat);
     const auto late = open.session->player().status().lateNotes;
     require (late >= 1 && late <= 2, "the missed notes are counted: " + juce::String (late));
+    open.waitToBeTold (late == 1 ? "1 event was late" : "2 events were late");
     const auto found = starts (heard);
     // This began at beat 2.5, so the whole beats are half a beat in.
     require (std::find (found.begin(), found.end(), 3 * beat + beat / 2) != found.end(), "later ones are on their frame");

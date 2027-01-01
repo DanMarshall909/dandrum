@@ -30,18 +30,23 @@ set_tests_properties(studio-tests studio-clippy PROPERTIES TIMEOUT 1200)
 set(STUDIO_HOST_SOURCES
     src/studio-host/StudioDescription.cpp
     src/studio-host/StudioPlayer.cpp
+    src/studio-host/StudioRender.cpp
     src/studio-host/StudioSession.cpp)
 function(dandrum_configure_studio_host target)
     dandrum_configure_patch_player(${target} ${ARGN})
     target_sources(${target} PRIVATE ${STUDIO_HOST_SOURCES})
     target_include_directories(${target} PRIVATE src/studio-host)
-    target_link_libraries(${target} PRIVATE dandrum_studio)
+    target_link_libraries(${target} PRIVATE dandrum_studio juce::juce_dsp)
 endfunction()
 
 add_executable(dandrum-studio-player-test tests/cpp/StudioPlayerTest.cpp)
 dandrum_configure_studio_host(dandrum-studio-player-test)
 add_test(NAME studio-player COMMAND dandrum-studio-player-test)
 set_tests_properties(studio-player PROPERTIES TIMEOUT 120)
+
+add_executable(dandrum-studio-log-test tests/cpp/StudioLogTest.cpp)
+dandrum_configure_studio_host(dandrum-studio-log-test)
+add_test(NAME studio-log COMMAND dandrum-studio-log-test)
 
 # The spans a script is asked for. It needs nothing of the host's.
 add_executable(dandrum-look-ahead-test tests/cpp/LookAheadTest.cpp)
@@ -71,6 +76,14 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     target_compile_definitions(dandrum-studio PRIVATE ${STUDIO_RUNTIME_DEFINITIONS}
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:dandrum-studio,JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:dandrum-studio,JUCE_VERSION>")
+
+    # Renders by the app, read back from its files.
+    add_executable(dandrum-studio-render-test tests/cpp/StudioRenderTest.cpp)
+    dandrum_configure_studio_host(dandrum-studio-render-test)
+    target_compile_definitions(dandrum-studio-render-test PRIVATE DANDRUM_STUDIO_APP="$<TARGET_FILE:dandrum-studio>")
+    add_dependencies(dandrum-studio-render-test dandrum-studio)
+    add_test(NAME studio-render COMMAND dandrum-studio-render-test)
+    set_tests_properties(studio-render PROPERTIES TIMEOUT 120)
 
     # The app's parts with real web views, a test sound device and a test keyboard.
     add_executable(dandrum-studio-host-test tests/cpp/StudioHostTest.cpp src/studio-host/StudioHost.cpp)
