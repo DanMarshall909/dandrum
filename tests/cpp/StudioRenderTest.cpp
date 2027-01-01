@@ -316,6 +316,39 @@ void nodeIsMissing()
         require (help.code == 0 && help.output.contains (juce::String ("dandrum-studio ") + command), "every command is listed: " + help.output);
 }
 
+/// What the system gives the program reaches the history as it was written, which the library's own tests cannot see.
+void wordsOfAnyLanguage()
+{
+    const Studio studio;
+    studio.write ("script/main.ts", "import { studio } from '@dandrum/studio';\nexport default studio({ span: () => [] });\n");
+    const auto text = [] (const char* utf8) { return juce::String::fromUTF8 (utf8); };
+    const auto message = text ("Gr\xc3\xb6\xc3\x9f" "erer Bass"), sample = text ("kit/\xc3\x9c" "berton.wav");
+    const auto place = newFolder (text ("Caf\xc3\xa9-"));
+    require (place.createDirectory() && studio.folder.copyDirectoryTo (place.getChildFile ("mine")), "a studio in a folder named so");
+    const auto folder = place.getChildFile ("mine");
+    makeRepository (folder);
+    const auto file = folder.getChildFile (sample);
+    require (file.create() && file.replaceWithText ("sound"), "with a sample");
+
+    const auto before = juce::File::getCurrentWorkingDirectory();
+    place.setAsCurrentWorkingDirectory();
+    const auto saved = run ({ "save", "mine", message }); // named from the folder that the musician is in
+    const auto listed = run ({ "versions", "mine" });
+    before.setAsCurrentWorkingDirectory();
+    require (saved.code == 0 && listed.output.contains (message), saved.output + listed.output);
+
+    const auto version = saved.output.fromFirstOccurrenceOf ("Saved as ", false, false).upToFirstOccurrenceOf (".", false, false);
+    file.deleteFile();
+    const auto path = folder.getFullPathName();
+    const auto restored = run ({ "restore", path, version, sample });
+    require (restored.code == 0 && file.loadFileAsString() == "sound", "one file is brought back: " + restored.output);
+    const auto forgotten = run ({ "forget", path, sample, sample });
+    require (forgotten.code == 0 && forgotten.output.contains (sample + " was taken out of"), forgotten.output);
+    const auto rendered = run ({ "render", path, "--bars", "1" });
+    require (rendered.code == 0, "it is rendered: " + rendered.output);
+    place.deleteRecursively();
+}
+
 void wrongWords()
 {
     for (const auto& words : { juce::StringArray { "render" }, { "render", "/nowhere", "--bars", "x" }, { "render", "/nowhere", "--bar", "2" },
@@ -343,6 +376,7 @@ int main()
         { "a cloned studio", aClonedStudio },
         { "the guide's own command renders", theGuidesOwnCommandRenders },
         { "node is missing", nodeIsMissing },
+        { "words of any language", wordsOfAnyLanguage },
         { "wrong words", wrongWords },
     };
     return studio_checks::run (tests);

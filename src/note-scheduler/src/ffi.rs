@@ -108,6 +108,11 @@ pub unsafe extern "C" fn note_scheduler_set_tempo(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn note_scheduler_give_ramps(handle: *mut NoteScheduler) -> bool {
+    unsafe { &mut (*handle).control }.give_ramps()
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn note_scheduler_clear(
     handle: *mut NoteScheduler,
     track: u32,

@@ -13,6 +13,7 @@ use crate::binding::Binding;
 use crate::binding_runner::{Action, Block, Midi, Place, Runner, Standing, runner};
 use crate::check::{Host, check};
 use crate::command;
+use crate::git::{bytes_of, text_of};
 use crate::process::Process;
 use crate::recorder::Recorder;
 
@@ -27,6 +28,8 @@ fn give_text(answer: Result<String, String>) -> StudioText {
     let is_error = answer.is_err();
     // C's text ends at the first 0. YAML may hold one.
     let text = answer.unwrap_or_else(|reason| reason).replace('\0', "\\0");
+    // A name that is no text goes back as it came.
+    let text = bytes_of(&text);
     StudioText {
         is_error,
         text: CString::new(text).unwrap_or_default().into_raw(),
@@ -157,9 +160,9 @@ pub unsafe extern "C" fn studio_command(words: *const *const c_char, count: usiz
     let words = unsafe { slice(words, count) };
     let words: Vec<_> = words
         .iter()
-        .map(|word| unsafe { CStr::from_ptr(*word) }.to_string_lossy())
+        .map(|word| text_of(unsafe { CStr::from_ptr(*word) }.to_bytes()))
         .collect();
-    let words: Vec<&str> = words.iter().map(|word| &**word).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
     command::run(&words).map_or(
         StudioText {
             is_error: true,

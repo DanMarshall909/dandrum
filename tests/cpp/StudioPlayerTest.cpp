@@ -172,10 +172,49 @@ void whatPlaysGoesOnWithAnotherSoundCard()
     require (player->status().isPlaying, "it plays on");
     const auto heard = listen (*player, 3 * fasterBeat);
     const auto next = fasterBeat * 3 / 2;
+    requireNear (heard[1000], 0.25f, "the note that sounded goes on");
+    requireNear (heard[fasterBeat / 2 - 1], 0.25f, "until it is due");
+    requireNear (heard[fasterBeat / 2 + 1], 0.0f, "and no longer");
     requireNear (heard[static_cast<std::size_t> (next) - 1], 0.0f, "nothing before the next note");
     requireNear (heard[static_cast<std::size_t> (next) + 1000], 0.25f, "which is on its beat at the new rate");
     requireNear (heard[static_cast<std::size_t> (next + fasterBeat) + 1], 0.0f, "and ends on its own");
-    require (player->takeProblems().isEmpty(), "nothing is wrong");
+    require (player->silentTracks().isEmpty(), "nothing is wrong");
+}
+
+void aKeyEndsWhereItBegan()
+{
+    const auto down = juce::MidiMessage::noteOn (1, 64, 1.0f), up = juce::MidiMessage::noteOff (1, 64);
+    for (const auto& change : { juce::String ("live: bass"), juce::String ("live: drums\nbindings:\n  - { from: { note: 64 }, through: toggle, to: { mute: bass } }") })
+        for (const auto isStruckAgain : { false, true })
+        {
+            const Studio studio;
+            auto player = studio.open();
+            press (*player, down);
+            requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "a key is held");
+            studio.write ("studio.yaml", Studio::yaml.replace ("live: drums", change));
+            require (player->setTracks (read (studio)).error.isEmpty(), "another is saved under it");
+            requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "it is held still");
+            if (isStruckAgain)
+            {
+                press (*player, down);
+                requireNear (listen (*player, oneBlock, oneBlock).back(), change == "live: bass" ? bassLevel : 0.0f, "struck again it is the new one's alone: " + change);
+            }
+            press (*player, up);
+            requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "let go, nothing sounds: " + change);
+        }
+}
+
+void aRampGoesOnWhenItsPatchIsSaved()
+{
+    const Studio studio;
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 4.0), note ("bass", 2.5, 4.0, 62), change ("bass", 0.0, "level", 1.0f, 4.0) }));
+    player->play();
+    listen (*player, 2 * beat, 480);
+    require (player->reloadPatch ("bass").isEmpty(), "the patch is saved in the middle of it");
+    const auto heard = listen (*player, 3 * beat, 480);
+    requireNear (heard[static_cast<std::size_t> (beat)], 0.85f, "it goes on its way", 2.0e-3);
+    requireNear (heard[static_cast<std::size_t> (2 * beat) + 100], 1.0f, "and arrives");
 }
 
 void aKeyLetGoWhileNothingPlaysIsEnded()
@@ -199,29 +238,6 @@ void aKeyLetGoWhileNothingPlaysIsEnded()
     requireNear (listen (*player, oneBlock, shortBlock).back(), 0.0f, "let go while the sound card stood still");
 }
 
-/// Writes a second of a steady level as a sample, and a patch that plays it.
-void writeSampler (const Studio& studio, double rate)
-{
-    juce::AudioBuffer<float> steadySample (1, static_cast<int> (rate));
-    juce::FloatVectorOperations::fill (steadySample.getWritePointer (0), 0.5f, steadySample.getNumSamples());
-    const auto file = studio.folder.getChildFile ("patches/steady.wav");
-    studio.write ("patches/drums.yaml", R"(ports:
-  - { name: master, direction: output, signal: audio, channels: 1, maps_from: mixer.mix }
-modules:
-  - { id: midi, type: midi_input }
-  - { id: sampler, type: sampler, static: { sample: { kind: sample, path: steady.wav } } }
-  - { id: mixer, type: audio_mixer }
-connections:
-  - { from: midi.events, to: sampler.trigger }
-  - { from: sampler.audio, to: mixer.inputs }
-)");
-    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
-    juce::WavAudioFormat format;
-    const std::unique_ptr<juce::AudioFormatWriter> writer (format.createWriterFor (stream.get(), rate, 1, 16, {}, 0));
-    stream.release(); // it is the writer's
-    require (writer->writeFromAudioSampleBuffer (steadySample, 0, steadySample.getNumSamples()), "the sample is written");
-}
-
 void aPatchIsJudgedAtTheSoundCardsRate()
 {
     constexpr double cardRate = 44100.0;
@@ -235,9 +251,8 @@ void aPatchIsJudgedAtTheSoundCardsRate()
 
     player.audioDeviceStopped();
     player.prepare (sampleRate);
-    const auto problems = player.takeProblems();
-    require (problems.size() == 1 && problems[0].contains ("drums") && problems[0].contains ("48000"), "it is told: " + problems.joinIntoString (" | "));
-    require (player.takeProblems().isEmpty(), "once");
+    const auto silent = player.silentTracks();
+    require (silent.size() == 1 && silent[0].contains ("drums") && silent[0].contains ("48000"), "it is told: " + silent.joinIntoString (" | "));
     requireNear (strike().back(), 0.0f, "and silent rather than out of tune");
     require (player.schedule ({ note ("bass", 0.0) }));
     player.play();
@@ -247,7 +262,7 @@ void aPatchIsJudgedAtTheSoundCardsRate()
     player.prepare (cardRate);
     player.stop();
     listen (player, static_cast<int> (cardRate));
-    require (strike().back() > 0.1f, "with the first card it is back");
+    require (strike().back() > 0.1f && player.silentTracks().isEmpty(), "with the first card it is back");
 }
 
 void theFadeIsALineToItsEnd()
@@ -583,6 +598,8 @@ int main()
         { "a key plays the live track in the next block", aKeyPlaysTheLiveTrackInTheNextBlock },
         { "a tempo is kept when the rate changes", aTempoIsKeptWhenTheRateChanges },
         { "what plays goes on with another sound card", whatPlaysGoesOnWithAnotherSoundCard },
+        { "a key ends where it began", aKeyEndsWhereItBegan },
+        { "a ramp goes on when its patch is saved", aRampGoesOnWhenItsPatchIsSaved },
         { "a key let go while nothing plays is ended", aKeyLetGoWhileNothingPlaysIsEnded },
         { "a patch is judged at the sound card's rate", aPatchIsJudgedAtTheSoundCardsRate },
         { "the fade is a line to its end", theFadeIsALineToItsEnd },

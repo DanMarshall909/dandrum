@@ -166,6 +166,7 @@ private:
     StudioDescription studio; // as it was last applied
     std::map<juce::String, juce::String> mistakes; // of saved files that are not applied, by their paths
     std::map<juce::String, float> values; // that bindings have given the script, by their names
+    juce::StringArray silent; // why tracks are, as long as they are
     std::set<juce::String> scriptProblems; // that were told of
     std::set<juce::String> missingOutputs; // as well, until a device comes or goes
     StudioSongs songs;

@@ -83,9 +83,10 @@ public:
     /// refused, when the old one goes on. A file that shapes nothing is none of its business.
     juce::String reloadScript (const juce::File& file);
     bool isScript (const juce::File& file) const;
-    /// What went wrong since the last call in the engine scripts of patches and bindings, where the sound goes on, and
-    /// with patches that the sound card's rate does not suit, which are silent.
-    juce::StringArray takeProblems();
+    /// What went wrong in the engine scripts of patches and bindings since the last call. The sound goes on.
+    juce::StringArray takeProblems() const;
+    /// Why each track is silent whose patch the sound card's rate does not suit.
+    juce::StringArray silentTracks() const;
 
     /// Which binding is to a control that its track's patch does not have, with those it has, or nothing.
     juce::String bindingError() const;
@@ -211,7 +212,6 @@ private:
     const Tracks* playing = nullptr; // audio callback only
     bool isNewSet = false, isFadeOver = false; // as well
     bool canRender = false;          // whether the audio callback may be running
-    juce::StringArray notReady;      // why patches are silent since the rate has changed
     Scheduler scheduler;
     double rate, tempo = 0.0;
     std::vector<float> levels;
@@ -247,6 +247,8 @@ private:
     using Keys = std::array<std::uint64_t, 32>;
     std::array<std::atomic<std::uint64_t>, 32> keysDown {};
     Keys keysPlayed {}; // the audio callback's
+    static constexpr std::int16_t noSlot = -1;
+    std::array<std::int16_t, 2048> keySlots; // the track that plays each key as a live one, as well
     Listener* listener = nullptr;
 
     juce::var bindings; // of the current set

@@ -4134,8 +4134,9 @@ AC studio-host :: Devices are the host's :: A key on a MIDI keyboard
   test cpp:tests/cpp/StudioSessionTest.cpp
 
 AC studio-host :: Devices are the host's :: Another sound card while playing
-  fp 3067dacffea5
+  fp 8f34900635d9
   test cpp:tests/cpp/StudioPlayerTest.cpp
+  test cpp:tests/cpp/StudioSessionTest.cpp
   test rust:another_sample_rate_moves_nothing_off_its_beat
 
 AC studio-host :: Devices are the host's :: No sound card

@@ -80,7 +80,8 @@ struct NoteScheduler;
 
 /// Null if the rate is not a positive number of frames per second.
 NoteScheduler* note_scheduler_create (double sampleRate);
-/// Goes on at another rate with the next block, with everything on its beat. Only while the audio thread does not
+/// Goes on at another rate with the next block, with everything on its beat. What sounds is started once more, as the
+/// tracks are made anew for it. Only while the audio thread does not
 /// render. False, and nothing is changed, if the rate is not a positive number.
 bool note_scheduler_set_sample_rate (NoteScheduler* scheduler, double sampleRate);
 /// Only once no other call is running or will follow, the audio thread's included.
@@ -93,6 +94,8 @@ void note_scheduler_destroy (NoteScheduler* scheduler);
 bool note_scheduler_play (NoteScheduler* scheduler);
 bool note_scheduler_stop (NoteScheduler* scheduler);
 bool note_scheduler_set_tempo (NoteScheduler* scheduler, double beatsPerMinute);
+/// Gives what is left of every ramp once more, for a track that has been made anew.
+bool note_scheduler_give_ramps (NoteScheduler* scheduler);
 bool note_scheduler_clear (NoteScheduler* scheduler, std::uint32_t track, double fromBeat);
 /// Answers how many events were taken, counted from the first.
 std::size_t note_scheduler_schedule (NoteScheduler* scheduler, const note_scheduler::Event* events,

@@ -143,7 +143,7 @@ The host SHALL open the audio output and input, every MIDI input and the MIDI ou
 
 #### Scenario: Another sound card while playing
 - **WHEN** the sound card is replaced by one at another sample rate while the studio plays
-- **THEN** the music goes on from the same beat at the same tempo, every control stays where it was moved to, and a track whose samples do not have the new rate is silent and named in the log
+- **THEN** the music goes on from the same beat at the same tempo, the script's notes that sound are struck again, every control stays where it was moved to, and a track whose samples do not have the new rate is silent and named in the log
 
 #### Scenario: No sound card
 - **WHEN** the host could open no audio device

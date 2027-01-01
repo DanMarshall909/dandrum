@@ -4,6 +4,7 @@
 use std::path::{Component, Path};
 
 use crate::description::FILE;
+use crate::git::name_of;
 use crate::history::{Changes, History, Part, Snapshot, Version};
 
 /// The commands that `run` knows, with what each is given.
@@ -21,7 +22,7 @@ const INSTRUMENT: &str = "--instrument";
 /// The letters of a snapshot's name that are shown.
 const SHOWN: usize = 10;
 
-/// Does one command and gives what to print, or why it was not done. Nothing if it is none of
+/// Does one command, whose words are as `text_of` gives them, and gives what to print, or why it was not done. Nothing if it is none of
 /// these commands or is given the wrong words.
 pub fn run(words: &[&str]) -> Option<Result<String, String>> {
     Some(match *words {
@@ -55,7 +56,8 @@ pub fn run(words: &[&str]) -> Option<Result<String, String>> {
 
 /// The history of a studio, and of no other repository.
 fn open(folder: &str) -> Result<History, String> {
-    let folder = Path::new(folder);
+    let folder = name_of(folder);
+    let folder = Path::new(&folder);
     if folder.is_dir() && !folder.join(FILE).is_file() {
         return Err(format!(
             "{} is no studio, as it has no {FILE}.",
@@ -130,7 +132,7 @@ fn forget(folder: &str, path: &str, again: &str) -> Result<String, String> {
         counted(done.snapshots, "snapshot"),
         counted(done.versions, "version")
     );
-    if Path::new(folder).join(&path).exists() {
+    if Path::new(&name_of(folder)).join(name_of(&path)).exists() {
         told += " The file itself is still in the folder, and .gitignore now keeps it out of what is recorded.";
     }
     if done.is_held {

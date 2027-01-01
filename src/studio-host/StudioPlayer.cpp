@@ -18,6 +18,7 @@ constexpr int longestKey = 3;
 constexpr int notesPerWord = 64;
 constexpr std::size_t mostDropped = 2048 * 9; // every key let go at once
 std::size_t wordOf (const juce::MidiMessage& note) { return static_cast<std::size_t> ((note.getChannel() - 1) * 2 + note.getNoteNumber() / notesPerWord); }
+std::size_t numberOf (const juce::MidiMessage& note) { return static_cast<std::size_t> ((note.getChannel() - 1) * 128 + note.getNoteNumber()); }
 std::uint64_t bitOf (const juce::MidiMessage& note) { return std::uint64_t { 1 } << note.getNoteNumber() % notesPerWord; }
 constexpr std::size_t mostControls = 1024; // of one track, over all versions of its patch
 constexpr std::uint32_t noTrack = UINT32_MAX;
@@ -147,6 +148,7 @@ StudioPlayer::StudioPlayer (const StudioDescription& studio, double sampleRate)
     }
     auto* set = first.get();
     exchange (std::move (first));
+    keySlots.fill (noSlot);
     keyMidi.ensureSize (keyBytes + mostDropped);
     keys.ensureStorageAllocated (keyBytes);
     keys.reset (rate);
@@ -234,10 +236,20 @@ juce::String StudioPlayer::reloadScript (const juce::File& file)
     return {};
 }
 
-juce::StringArray StudioPlayer::takeProblems()
+juce::StringArray StudioPlayer::silentTracks() const
 {
     const std::scoped_lock lock (controlMutex);
-    auto problems = std::exchange (notReady, {});
+    juce::StringArray silent;
+    for (const auto& track : current().slots)
+        if (track != nullptr && ! track->isReady)
+            silent.add (track->error() + " It is silent at the sound card's " + juce::String (rate) + " Hz.");
+    return silent;
+}
+
+juce::StringArray StudioPlayer::takeProblems() const
+{
+    const std::scoped_lock lock (controlMutex);
+    juce::StringArray problems;
     for (const auto& track : current().slots)
         if (track != nullptr)
             if (const auto problem = track->processor.takeScriptProblem(); problem.isNotEmpty())
@@ -396,6 +408,7 @@ StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
             note_scheduler_clear (scheduler.get(), static_cast<std::uint32_t> (index), 0.0);
         }
     exchange (std::move (next));
+    note_scheduler_give_ramps (scheduler.get()); // for a track whose patch is another
     return changed;
 }
 
@@ -434,6 +447,7 @@ juce::String StudioPlayer::reloadPatch (const juce::String& name)
     next->slots[static_cast<std::size_t> (index)] = track;
     wrongBinding = bind (*next, bindings);
     exchange (std::move (next));
+    note_scheduler_give_ramps (scheduler.get()); // after the set, so that the new patch is there to take them
     return {};
 }
 
@@ -473,7 +487,6 @@ void StudioPlayer::prepare (double sampleRate)
         return; // all is ready, and goes on
     note_scheduler_set_sample_rate (scheduler.get(), sampleRate);
     rate = sampleRate;
-    notReady.clear();
     for (const auto& track : current().slots)
         if (track != nullptr)
         {
@@ -481,8 +494,6 @@ void StudioPlayer::prepare (double sampleRate)
                 track->lastValues = track->values();
             track->makeReady (rate);
             track->moveBack (track->lastValues);
-            if (! track->isReady)
-                notReady.add (track->error() + " It is silent at the sound card's " + juce::String (rate) + " Hz.");
         }
 }
 
@@ -863,13 +874,33 @@ void StudioPlayer::playKeysAndBindings (int frames) noexcept
                                       const_cast<Tracks*> (playing), &actionCount);
     for (std::size_t index = 0; index < actionCount; ++index)
         carryOut (actions[index]);
-    if (playing->live < 0)
-        return;
-    auto& live = playing->slots[static_cast<std::size_t> (playing->live)]->midi;
+    const auto sendTo = [this] (int slot, const auto& message) {
+        if (slot >= 0 && playing->slots[static_cast<std::size_t> (slot)] != nullptr)
+            playing->slots[static_cast<std::size_t> (slot)]->midi.addEvent (message.data, message.numBytes, message.samplePosition);
+    };
     heard = 0;
-    for (const auto message : keyMidi)
-        if (! canBeBound (message) || ! keysHeard[heard++].isBound)
-            live.addEvent (message.data, message.numBytes, message.samplePosition);
+    for (const auto metadata : keyMidi)
+    {
+        const auto isBound = canBeBound (metadata) && keysHeard[heard++].isBound;
+        const auto message = metadata.getMessage();
+        auto to = isBound ? noSlot : playing->live;
+        if (message.isNoteOnOrOff())
+        {
+            // A note ends where it began, also when another track is the live one by then, or a binding has the key.
+            auto& began = keySlots[numberOf (message)];
+            if (const auto before = std::exchange (began, message.isNoteOn() ? static_cast<std::int16_t> (to) : noSlot); before != noSlot)
+            {
+                if (message.isNoteOff())
+                    to = before;
+                else if (before != to)
+                {
+                    const auto end = juce::MidiMessage::noteOff (message.getChannel(), message.getNoteNumber());
+                    sendTo (before, juce::MidiMessageMetadata { end.getRawData(), end.getRawDataSize(), metadata.samplePosition });
+                }
+            }
+        }
+        sendTo (to, metadata);
+    }
 }
 
 void StudioPlayer::carryOut (const BindingAction& action) noexcept

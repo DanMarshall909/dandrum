@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::{char, env, thread};
+use std::{char, env, path, thread};
 
 use crate::process::outlive_others;
 
@@ -69,12 +69,12 @@ pub(crate) fn bytes_of(text: &str) -> Vec<u8> {
 }
 
 #[cfg(unix)]
-fn name_of(text: &str) -> OsString {
+pub(crate) fn name_of(text: &str) -> OsString {
     std::os::unix::ffi::OsStringExt::from_vec(bytes_of(text))
 }
 
 #[cfg(not(unix))] // where every name is text
-fn name_of(text: &str) -> OsString {
+pub(crate) fn name_of(text: &str) -> OsString {
     text.into()
 }
 
@@ -113,15 +113,17 @@ impl Git {
     }
 
     pub(crate) fn open_with(program: &str, folder: &Path) -> Result<Self, String> {
-        let mut git = Self {
-            program: program.to_owned(),
-            folder: folder.to_owned(),
-            dir: folder.join(".git"),
-            shared: PathBuf::new(),
-        };
         if !folder.is_dir() {
             return Err(format!("There is no folder {}.", folder.display()));
         }
+        // git runs in the folder, so that a path from anywhere else would lead it astray.
+        let folder = path::absolute(folder).map_err(reason)?;
+        let mut git = Self {
+            program: program.to_owned(),
+            dir: folder.join(".git"),
+            folder,
+            shared: PathBuf::new(),
+        };
         git.run(&["version"])?;
         if !git.dir.exists() {
             return Err(
@@ -133,10 +135,6 @@ impl Git {
         git.dir = name_of(&git.run(&["rev-parse", "--absolute-git-dir"])?).into();
         git.shared = git.path_of(&git.run(&["rev-parse", "--git-common-dir"])?);
         Ok(git)
-    }
-
-    pub fn folder(&self) -> &Path {
-        &self.folder
     }
 
     /// Where a file is that git names.
@@ -250,6 +248,45 @@ impl Git {
     pub fn find(&self, name: &str) -> Option<String> {
         let words = ["rev-parse", "--verify", "--quiet", "--end-of-options", name];
         self.run(&words).ok()
+    }
+
+    /// What git keeps for each folder that shares the repository, but for the one that it was made in.
+    fn worktrees(&self) -> Vec<PathBuf> {
+        let listed = fs::read_dir(self.shared_file("worktrees"));
+        let listed = listed.into_iter().flatten().flatten();
+        listed.map(|one| one.path()).collect()
+    }
+
+    /// The other folders that share the repository and are there.
+    pub fn others(&self) -> Vec<Self> {
+        // Each has a file that names the `.git` in its folder.
+        let named = self.worktrees().into_iter().filter_map(|one| {
+            let named = fs::read(one.join("gitdir")).ok()?;
+            Some(PathBuf::from(name_of(text_of(&named).trim_end())))
+        });
+        let places: Vec<_> = named.chain([self.shared.clone()]).collect();
+        let folders = places.iter().filter_map(|place| place.parent());
+        let opened = folders.filter_map(|folder| Self::open_with(&self.program, folder).ok());
+        opened
+            .filter(|other| other.dir != self.dir && other.shares(self))
+            .collect()
+    }
+
+    fn shares(&self, other: &Self) -> bool {
+        let of = |git: &Self| fs::canonicalize(&git.shared).ok();
+        of(self) == of(other)
+    }
+
+    /// Lets the next snapshot of every folder that shares the repository read all files anew, also of
+    /// one that is not there now.
+    pub fn clear_timelines(&self) -> Result<(), String> {
+        for dir in self.worktrees().into_iter().chain([self.shared.clone()]) {
+            match fs::remove_file(dir.join(Index::Timeline.file())) {
+                Err(error) if error.kind() != ErrorKind::NotFound => return Err(reason(error)),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// Forgets the list of files that `feed_apart` works on.

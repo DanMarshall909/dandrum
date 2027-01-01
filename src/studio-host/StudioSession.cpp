@@ -167,6 +167,7 @@ void StudioSession::showProblems()
     juce::StringArray shown;
     for (const auto& [file, mistake] : mistakes)
         shown.add (mistake);
+    shown.addArray (silent);
     shown.add (lastTold);
     shown.removeEmptyStrings();
     write (object ({ { "problem", shown.isEmpty() ? juce::var() : juce::var (shown.joinIntoString ("\n")) } }));
@@ -388,6 +389,14 @@ void StudioSession::send (const SentMidi& midi)
 
 void StudioSession::followScripts()
 {
+    if (const auto now = tracks.silentTracks(); now != silent)
+    {
+        for (const auto& track : now)
+            if (! silent.contains (track))
+                log (track);
+        silent = now;
+        showProblems();
+    }
     for (const auto& problem : tracks.takeProblems())
         if (scriptProblems.insert (problem).second)
             tell (problem);

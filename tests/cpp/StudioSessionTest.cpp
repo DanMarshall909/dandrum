@@ -890,6 +890,28 @@ void aPatchThatLoadsSlowlyHoldsNothingUp()
     require (wasSent && took < 1000, "the script hears of it and its answer goes out, after " + juce::String (took) + " ms");
 }
 
+void aTrackThatTheSoundCardSilencesIsNamed()
+{
+    constexpr double otherRate = 44100.0;
+    Open open (playsBass);
+    writeSampler (open.studio, sampleRate);
+    open.session->apply ({ "patches/drums.yaml" });
+    open.play();
+    open.hear (beat);
+    const auto count = [&] { juce::StringArray lines; lines.addLines (open.told()); lines.removeEmptyStrings();
+                             return static_cast<int> (std::count_if (lines.begin(), lines.end(), [] (const auto& line) { return line.contains ("drums") && line.contains ("silent at the sound card's 44100 Hz"); })); };
+    for (int time = 1; time <= 2; ++time)
+    {
+        open.session->player().prepare (otherRate);
+        for (int waited = 0; waited < patience && count() < time; waited += 5)
+            juce::Thread::sleep (5);
+        require (count() == time, "it is in the log each time: " + open.told());
+        requireStarts (open.hear (static_cast<int> (otherRate / 2)), { 0 }, "the script's notes go on, this time at the other rate");
+        open.session->player().prepare (sampleRate);
+        juce::Thread::sleep (100); // so that it is seen to be right again
+    }
+}
+
 void aNoteOfAReplacedScriptEndsWhenDue()
 {
     Open open ("export default studio({ span: s => beats(s).filter(beat => beat === 0).map(beat => ({ ...bass(beat), length: 3 })) });");
@@ -959,6 +981,7 @@ int main()
         { "a studio that is no repository plays on", aStudioThatIsNoRepositoryPlaysOn },
         { "the Node program dies", theNodeProgramDies },
         { "a patch that loads slowly holds nothing up", aPatchThatLoadsSlowlyHoldsNothingUp },
+        { "a track that the sound card silences is named", aTrackThatTheSoundCardSilencesIsNamed },
         { "a note of a replaced script ends when due", aNoteOfAReplacedScriptEndsWhenDue },
         { "without git it says so and plays on", withoutGitItSaysSoAndPlaysOn },
         { "MIDI at once", midiAtOnce },

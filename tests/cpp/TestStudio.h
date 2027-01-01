@@ -161,6 +161,29 @@ struct Studio
     const juce::File folder = newFolder ("studio-test-");
 };
 
+/// Writes a second of a steady level as a sample, and a patch that plays it.
+inline void writeSampler (const Studio& studio, double rate)
+{
+    juce::AudioBuffer<float> steadySample (1, static_cast<int> (rate));
+    juce::FloatVectorOperations::fill (steadySample.getWritePointer (0), 0.5f, steadySample.getNumSamples());
+    const auto file = studio.folder.getChildFile ("patches/steady.wav");
+    studio.write ("patches/drums.yaml", R"(ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: mixer.mix }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: sampler, type: sampler, static: { sample: { kind: sample, path: steady.wav } } }
+  - { id: mixer, type: audio_mixer }
+connections:
+  - { from: midi.events, to: sampler.trigger }
+  - { from: sampler.audio, to: mixer.inputs }
+)");
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    juce::WavAudioFormat format;
+    const std::unique_ptr<juce::AudioFormatWriter> writer (format.createWriterFor (stream.get(), rate, 1, 16, {}, 0));
+    stream.release(); // it is the writer's
+    require (writer->writeFromAudioSampleBuffer (steadySample, 0, steadySample.getNumSamples()), "the sample is written");
+}
+
 /// The left channel of the next `frames`, in blocks of a length that a beat does not divide into.
 inline std::vector<float> listen (StudioPlayer& player, int frames, int block = 511)
 {

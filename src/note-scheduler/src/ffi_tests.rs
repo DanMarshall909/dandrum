@@ -131,3 +131,12 @@ fn c_changes_the_sample_rate() {
         note_scheduler_destroy(handle);
     }
 }
+
+#[test]
+fn c_asks_for_ramps_once_more() {
+    let handle = note_scheduler_create(48_000.0);
+    unsafe {
+        assert!(note_scheduler_give_ramps(handle));
+        note_scheduler_destroy(handle);
+    }
+}

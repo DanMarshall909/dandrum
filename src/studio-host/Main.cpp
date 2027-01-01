@@ -36,12 +36,10 @@ constexpr const char* usage = "Give the folder of a studio:\n"
 constexpr const char *renderCommand = "render", *checkCommand = "check";
 
 /// Does one of the commands that Rust knows, all on a studio's history. Nothing if it is none of them.
-std::optional<int> changeHistory (const juce::StringArray& words)
+/// The words are as the system gave them, as a file's name need not be text.
+std::optional<int> changeHistory (const char* const* words, int count)
 {
-    std::vector<const char*> texts;
-    for (const auto& word : words)
-        texts.push_back (word.toRawUTF8());
-    const auto [isError, text] = studio_command (texts.data(), texts.size());
+    const auto [isError, text] = studio_command (words, static_cast<std::size_t> (count));
     if (text == nullptr)
         return std::nullopt;
     (isError ? std::cerr : std::cout) << text << std::endl;
@@ -230,14 +228,16 @@ private:
 
 int main (int argc, char** argv)
 {
-    const juce::StringArray words (argv + 1, argc - 1);
+    juce::StringArray words;
+    for (int index = 1; index < argc; ++index)
+        words.add (juce::String::fromUTF8 (argv[index])); // given as it is, JUCE takes each byte for a letter
     if (words[0] == "--help" || words[0] == "-h")
         return std::cout << allUsage() << std::endl, 0;
     if (words[0] == renderCommand)
         return render (words);
     if (words[0] == checkCommand)
         return check (words);
-    if (const auto code = changeHistory (words); code.has_value())
+    if (const auto code = changeHistory (argv + 1, argc - 1); code.has_value())
         return *code;
     juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* { return new Application(); };
     return juce::JUCEApplicationBase::main (argc, const_cast<const char**> (argv));

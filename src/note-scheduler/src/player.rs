@@ -59,6 +59,7 @@ struct Ramp {
 struct Sounding {
     track: u32,
     number: u8,
+    velocity: f32,
     end: f64,
     /// The first frame it may end on, as `Player::rendered` counts: even the
     /// shortest note sounds.
@@ -74,8 +75,10 @@ pub struct Player {
     level: Level,
     fade_frames: u64,
     return_frames: u64,
-    /// Or the sample rate.
-    is_tempo_new: bool,
+    /// Whether what is left of each ramp is to be given to the tracks.
+    are_ramps_due: bool,
+    /// Whether the tracks have been made anew and hold no note.
+    are_notes_due: bool,
     /// Frames rendered since it was made.
     rendered: u64,
     changes: WaitingList<Change>,
@@ -99,7 +102,8 @@ impl Player {
             level: Level::FULL,
             fade_frames: 0,
             return_frames: 0,
-            is_tempo_new: false,
+            are_ramps_due: false,
+            are_notes_due: false,
             rendered: 0,
             changes: WaitingList::with_capacity(CAPACITY),
             notes: WaitingList::with_capacity(CAPACITY),
@@ -114,12 +118,14 @@ impl Player {
     }
 
     /// Goes on at another rate from the next block on, with everything on its beat. For when a
-    /// sound card takes the place of another.
+    /// sound card takes the place of another. The tracks are made anew for that, so that notes
+    /// which sound are started once more.
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.transport.set_sample_rate(sample_rate);
         self.fade_frames = (FADE_SECONDS * sample_rate).round() as u64;
         self.return_frames = (RETURN_SECONDS * sample_rate).round() as u64;
-        self.is_tempo_new = true; // what is left of a ramp is another number of frames
+        self.are_notes_due = true;
+        self.are_ramps_due = true; // what is left of a ramp is another number of frames
     }
 
     /// Plays one block, as many frames as `levels` has room for. Answers what happens
@@ -169,8 +175,24 @@ impl Player {
                 self.take_command(command);
             }
         }
-        if std::mem::take(&mut self.is_tempo_new) {
-            self.fit_ramps_to_tempo();
+        if std::mem::take(&mut self.are_ramps_due) {
+            self.give_ramps();
+        }
+        if std::mem::take(&mut self.are_notes_due) && self.state == State::Playing {
+            self.give_notes();
+        }
+    }
+
+    fn give_notes(&mut self) {
+        for note in &self.sounding {
+            self.outputs.push(Output {
+                frame: 0,
+                kind: OutputKind::NoteStart,
+                track: note.track,
+                number: note.number.into(),
+                value: note.velocity,
+                ramp_frames: 0,
+            });
         }
     }
 
@@ -194,8 +216,9 @@ impl Player {
             Command::Clear { track, from } => self.clear(track, from),
             Command::Tempo(tempo) => {
                 self.transport.set_tempo(tempo);
-                self.is_tempo_new = true;
+                self.are_ramps_due = true;
             }
+            Command::Ramps => self.are_ramps_due = true,
             Command::Schedule(event) => self.take_event(event),
         }
     }
@@ -322,7 +345,7 @@ impl Player {
 
     /// The track moves the control evenly from the value it has, so giving it what is
     /// left of a ramp bends the ramp to the new tempo.
-    fn fit_ramps_to_tempo(&mut self) {
+    fn give_ramps(&mut self) {
         for ramp in &self.ramps {
             self.outputs.push(Output {
                 frame: 0,
@@ -380,6 +403,7 @@ impl Player {
         let note = Sounding {
             track,
             number: what.number,
+            velocity: what.velocity,
             end: start + what.length,
             earliest_end: self.rendered + frame + 1,
         };

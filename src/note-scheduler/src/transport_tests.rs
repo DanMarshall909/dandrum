@@ -131,7 +131,11 @@ fn another_sample_rate_moves_nothing_off_its_beat() {
     assert_eq!(rig.position(), 1.0);
     rig.run(4 * 48_000, 512);
     assert_eq!(rig.position(), 5.0, "a beat is 48,000 frames now");
-    assert_eq!(rig.starts(), [(0, 0, 60), (24_000 + 96_000, 0, 62)]);
+    assert_eq!(
+        rig.starts(),
+        [(0, 0, 60), (24_000, 0, 60), (24_000 + 96_000, 0, 62)],
+        "what sounds starts once more, as its track is made anew"
+    );
     assert_eq!(
         rig.ends(),
         [(24_000 + 48_000, 0, 60), (24_000 + 144_000, 0, 62)]
@@ -153,4 +157,17 @@ fn another_sample_rate_moves_nothing_off_its_beat() {
     rig.run(96_000, 512);
     let from = 24_000 + 4 * 48_000;
     assert_eq!(rig.levels[from + 24_000], 0.5, "half of half a second");
+}
+
+#[test]
+fn a_ramp_is_given_once_more_when_asked_for() {
+    let mut rig = Rig::playing();
+    rig.schedule(&[change(0, 0.0, 5, 1.0, 4.0), note(0, 0.0, 60, 4.0)]);
+    rig.run(48_000, 512); // two beats
+    assert!(rig.control.give_ramps());
+    rig.run(512, 512);
+    let (frame, given) = *rig.heard.last().unwrap();
+    assert_eq!((frame, given.kind), (48_000, OutputKind::Change));
+    assert_eq!((given.value, given.ramp_frames), (1.0, 48_000));
+    assert_eq!(rig.starts().len(), 1, "and no note");
 }

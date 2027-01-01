@@ -231,6 +231,45 @@ fn c_records_a_studio_and_asks_for_its_versions() {
 }
 
 #[test]
+#[cfg(unix)]
+fn c_gives_names_that_are_no_text() {
+    use std::os::unix::ffi::OsStrExt;
+    const ODD: &CStr = c"caf\xe9.wav";
+    let studio = TestFolder::new();
+    let made = git_command()
+        .args(["init", "--quiet"])
+        .current_dir(studio.path())
+        .status();
+    assert!(made.unwrap().success());
+    let odd = studio
+        .path()
+        .join(std::ffi::OsStr::from_bytes(ODD.to_bytes()));
+    std::fs::write(&odd, "sound").unwrap();
+    let folder = path(&studio);
+    let saved = command(&[c"save", &folder, c"Gr\u{f6}\u{df}erer Bass"]);
+    let saved = take(saved.text);
+    let version = saved
+        .split([' ', '\n'])
+        .nth(2)
+        .unwrap()
+        .trim_end_matches('.');
+    let version = CString::new(version).unwrap();
+    std::fs::remove_file(&odd).unwrap();
+    let back = command(&[c"restore", &folder, &version, ODD]);
+    assert!(!back.is_error);
+    let printed = unsafe { CStr::from_ptr(back.text) }.to_bytes().to_owned();
+    unsafe { studio_text_free(back.text) };
+    assert!(
+        printed.windows(8).any(|part| part == ODD.to_bytes()),
+        "the name is printed as it is"
+    );
+    assert!(odd.exists());
+    assert!(!command(&[c"forget", &folder, ODD, ODD]).is_error);
+    let listed = take(command(&[c"versions", &folder]).text);
+    assert!(listed.contains("Gr\u{f6}\u{df}erer Bass"), "{listed}");
+}
+
+#[test]
 fn c_is_told_which_commands_there_are() {
     assert!(command(&[c"dance"]).text.is_null());
     let usage = take(studio_command_usage().text);

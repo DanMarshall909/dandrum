@@ -984,7 +984,13 @@ fn what_was_interrupted_is_finished_by_the_same_again() {
         );
         fs::write(&program, script).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-        let failing = History::of(Git::open_with(program.to_str().unwrap(), folder).unwrap());
+        // Another test that starts a program just now holds what this one wrote open for a moment.
+        let open = || Git::open_with(program.to_str().unwrap(), folder);
+        let mut opened = open();
+        while opened.as_ref().is_err_and(|error| error.contains("busy")) {
+            opened = open();
+        }
+        let failing = History::of(opened.unwrap());
         let refusal = failing.forget("odd.wav").unwrap_err();
         assert_eq!(
             refusal.contains("same again"),
@@ -1021,4 +1027,135 @@ fn a_fresh_copy_of_an_older_version_says_that_there_is_a_newer() {
     let opened = History::open(&clone).unwrap().begin().unwrap();
     assert_eq!(opened.newer, Some(second));
     assert_eq!(files(&clone), before, "the files are left");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_folder_that_becomes_a_link_is_recorded_as_one() {
+    let (studio, history) = repository();
+    let elsewhere = TestFolder::new();
+    studio.save("kit/deep/a.wav", "sound");
+    let old = history.save("Before").unwrap().name;
+    let (kit, big) = (studio.path().join("kit"), elsewhere.path().join("big"));
+    fs::rename(&kit, &big).unwrap();
+    std::os::unix::fs::symlink(&big, &kit).unwrap();
+    assert_eq!(history.changes().unwrap().files, ["kit", "kit/deep/a.wav"]);
+    let linked = history.save("A link").unwrap().name;
+    studio.save(PATCH, "later");
+    assert!(history.record().unwrap().is_some(), "it goes on");
+
+    fs::write(big.join("deep/a.wav"), "changed there").unwrap();
+    history.restore(&old, Part::Everything).unwrap();
+    assert!(!kit.is_symlink());
+    assert_eq!(fs::read_to_string(kit.join("deep/a.wav")).unwrap(), "sound");
+    let there = fs::read_to_string(big.join("deep/a.wav")).unwrap();
+    assert_eq!(there, "changed there", "what the link led to is left");
+    history.restore(&linked, Part::Everything).unwrap();
+    assert!(kit.is_symlink());
+}
+
+#[test]
+fn what_is_forgotten_stays_out_though_another_rule_lets_it_in() {
+    for (rules, rule) in [
+        (".gitignore", "/kit/odd.wav\n!odd.wav\n"),
+        ("kit/.gitignore", "!odd.wav\n"),
+    ] {
+        let (studio, history) = repository();
+        studio.save(rules, rule);
+        studio.save("kit/odd.wav", "may not be shared");
+        studio.save("kit/other.wav", "may be");
+        // As the rule in the studio's folder is there already, with one after it that undoes it.
+        history.save("With a sample").unwrap();
+        assert!(!history.forget("kit/odd.wav").unwrap().is_held, "{rules}");
+        for change in ["one", "two"] {
+            studio.save(PATCH, change);
+            history.record().unwrap().unwrap();
+        }
+        let names = ["log", "--all", "--format=", "--name-only"];
+        let recorded = git(studio.path(), &names);
+        assert!(!recorded.contains("odd.wav"), "{rules}: {recorded}");
+        assert!(recorded.contains("kit/other.wav"), "{recorded}");
+        git(studio.path(), &["fsck", "--no-dangling"]);
+    }
+}
+
+#[test]
+fn recording_goes_on_in_every_folder_after_one_forgot_a_file() {
+    let (studio, first) = repository();
+    let place = TestFolder::new();
+    let folder = place.path().join("second");
+    let words = ["worktree", "add", "--quiet", folder.to_str().unwrap()];
+    git(studio.path(), &words);
+    let second = History::open(&folder).unwrap();
+    for (folder, history) in [(studio.path(), &first), (&folder, &second)] {
+        fs::write(folder.join("odd.wav"), "may not be shared").unwrap();
+        fs::write(folder.join("here.txt"), folder.to_str().unwrap()).unwrap();
+        history.save("With a sample").unwrap();
+    }
+    for (forgets, other, folder) in [
+        (&first, &second, &*folder),
+        (&second, &first, studio.path()),
+    ] {
+        if forgets.forget("odd.wav").is_err() {
+            continue; // the first has forgotten it for both
+        }
+        fs::write(folder.join("here.txt"), "changed").unwrap();
+        other.save("Goes on").unwrap();
+        forgets.save("So does this").unwrap();
+    }
+    let recorded = git(studio.path(), &["log", "--all", "--format=", "--name-only"]);
+    assert!(!recorded.contains("odd.wav"), "{recorded}");
+    git(studio.path(), &["fsck", "--no-dangling"]);
+}
+
+#[test]
+fn a_new_file_that_holds_the_same_is_still_recorded() {
+    let (studio, history, _) = with_sample();
+    studio.save("copy.wav", "may not be shared");
+    history.forget("odd.wav").unwrap();
+    history.record().unwrap().unwrap();
+    let held = git(studio.path(), &["show", &format!("{TIMELINE}:copy.wav")]);
+    assert_eq!(held, "may not be shared");
+}
+
+#[test]
+fn a_repository_that_is_in_the_way_is_named_as_one() {
+    let (studio, history) = repository();
+    studio.save("takes", "a file");
+    let old = history.save("Then").unwrap().name;
+    fs::remove_file(studio.path().join("takes")).unwrap();
+    studio.save("takes/deep/steps.yaml", "[1]");
+    git(&studio.path().join("takes/deep"), &["init", "--quiet"]);
+    let refusal = history.restore(&old, Part::Everything).unwrap_err();
+    assert!(
+        refusal.starts_with("takes/deep/ would be") && refusal.contains("repository of its own"),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn a_folder_is_named_from_where_one_is() {
+    let (studio, _) = repository();
+    let here = std::env::current_dir().unwrap();
+    let up = here.components().skip(1).map(|_| "..");
+    let relative: PathBuf = up.collect();
+    let relative = relative.join(studio.path().strip_prefix("/").unwrap());
+    assert!(relative.is_relative());
+    let history = History::open(&relative).unwrap();
+    history.save("From elsewhere").unwrap();
+    assert_eq!(history.versions().unwrap().len(), 1);
+}
+
+#[test]
+#[cfg(unix)]
+fn what_no_rule_keeps_out_is_not_forgotten() {
+    let (studio, history, blob) = with_sample();
+    let rules = studio.path().join(".gitignore");
+    fs::rename(&rules, studio.path().join("rules")).unwrap();
+    std::os::unix::fs::symlink("rules", &rules).unwrap(); // which git does not read
+    let refusal = history.forget("odd.wav").unwrap_err();
+    assert!(refusal.starts_with("Nothing was forgotten"), "{refusal}");
+    assert!(objects(studio.path()).contains(&blob), "all is as it was");
+    fs::remove_file(studio.path().join("odd.wav")).unwrap();
+    assert!(!history.forget("odd.wav").unwrap().is_held);
 }
