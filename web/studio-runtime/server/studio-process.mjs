@@ -2,7 +2,7 @@
 //
 // Its argument is JSON: { folder, script, cacheDir, hookLimit }. The host writes a line of JSON for each call of a hook,
 // { id, hook, args }, and reads one for each answer, { id, result } or { id, error: { hook, message } }. Between them come
-//   { ready: { pages } }        once, when pages are served; a script has loaded by then or has failed
+//   { ready: { pages, script } }  once, when pages are served; `script` says whether the script has loaded
 //   { failed: { message } }     a script could not be loaded
 //   { restarted: { message } }  a hook hung, and the script began anew
 //   { call: { name, args } }    the script asks something of the host
@@ -39,5 +39,5 @@ lines.on('close', async () => {
   await (await loading).end();
   await (await serving).close();
 });
-const [{ pages }] = await Promise.all([serving, loading]);
-say({ ready: { pages } });
+const [{ pages }, running] = await Promise.all([serving, loading]);
+say({ ready: { pages, script: running !== noScript } });

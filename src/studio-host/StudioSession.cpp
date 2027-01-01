@@ -1,0 +1,311 @@
+#include "StudioSession.h"
+
+namespace studio_host
+{
+namespace
+{
+constexpr int lookEveryMilliseconds = 10;
+const juce::String scriptProgram = "server/studio-process.mjs";
+
+// The hooks the host itself calls, as the studio API names them.
+const juce::String spanHook = "span", startHook = "start", stopHook = "stop", midiHook = "midi";
+
+juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
+{
+    auto* made = new juce::DynamicObject;
+    for (const auto& [name, value] : fields)
+        made->setProperty (name, value);
+    return made;
+}
+
+bool isNumber (const juce::var& value) { return value.isDouble() || value.isInt() || value.isInt64(); }
+
+/// An event that the span hook gave, or why it is none.
+juce::String readEvent (const juce::var& given, PlannedEvent& event)
+{
+    const auto shown = juce::JSON::toString (given, true);
+    const auto isNote = given.hasProperty ("note");
+    if (! given["track"].isString() || ! isNumber (given["beat"]) || isNote == given.hasProperty ("control"))
+        return "The span hook gave " + shown + ". An event has a track, a beat and either a note or a control.";
+    event = { isNote ? PlannedEvent::Kind::note : PlannedEvent::Kind::change, given["track"], given["beat"], 0.0, 0, {}, 0.0f };
+    const auto number = given[isNote ? "velocity" : "value"];
+    const auto length = given["length"];
+    if (isNote ? ! (isNumber (given["note"]) && isNumber (number) && isNumber (length))
+               : ! (given["control"].isString() && isNumber (number) && (length.isVoid() || isNumber (length))))
+        return "The span hook gave " + shown + ". " + (isNote ? "A note has a note, a velocity and a length."
+                                                            : "A change has a control, a value and for a ramp a length.");
+    event.value = static_cast<float> (number);
+    event.length = length;
+    event.note = isNote ? static_cast<int> (given["note"]) : 0;
+    event.control = isNote ? juce::String() : given["control"].toString();
+    return {};
+}
+} // namespace
+
+StudioSession::StudioSession (const StudioDescription& studio, StudioRuntime runtimeToUse, Log logToUse)
+    : juce::Thread ("Studio look-ahead"), tracks (studio), runtime (std::move (runtimeToUse)), folder (studio.folder),
+      script (studio.script), log (std::move (logToUse)), process (nullptr, &studio_process_end)
+{
+}
+
+StudioSession::~StudioSession()
+{
+    stopThread (-1);
+    Process ending { nullptr, &studio_process_end };
+    {
+        const Lock lock (mutex);
+        ending.swap (process); // it is still heard from while it ends
+    }
+}
+
+juce::String StudioSession::start()
+{
+    const auto settings = object ({ { "folder", folder.getFullPathName() }, { "script", script },
+                                    { "cacheDir", runtime.cache.getFullPathName() }, { "hookLimit", runtime.hookLimit } });
+    const auto program = runtime.folder.getChildFile (scriptProgram);
+    if (! program.existsAsFile())
+        return "The studio's runtime is not there: " + program.getFullPathName() + ".";
+    StudioText refusal { false, nullptr };
+    const Lock lock (mutex); // it may be heard from before this is over
+    process.reset (studio_process_start (runtime.node.toRawUTF8(), program.getFullPathName().toRawUTF8(),
+                                         juce::JSON::toString (settings, true).toRawUTF8(),
+                                         [] (void* context, const char* line) { static_cast<StudioSession*> (context)->hear (line); },
+                                         this, &refusal));
+    if (process == nullptr)
+    {
+        const auto reason = juce::String::fromUTF8 (refusal.text);
+        studio_text_free (refusal.text);
+        return "The studio's script and pages need Node. " + reason;
+    }
+    startThread();
+    return {};
+}
+
+bool StudioSession::waitUntilReady (int milliseconds)
+{
+    Lock lock (mutex);
+    return changed.wait_for (lock, std::chrono::milliseconds (milliseconds), [this] { return isReady; });
+}
+
+juce::String StudioSession::pages() const
+{
+    const Lock lock (mutex);
+    return pagesAddress;
+}
+
+void StudioSession::tell (const juce::String& message)
+{
+    if (message.isEmpty() || message == lastTold)
+        return; // a script that fails for every span says so once
+    lastTold = message;
+    log (message);
+}
+
+void StudioSession::play()
+{
+    const Lock lock (mutex);
+    tracks.stop(); // what the run before had scheduled is not this one's
+    look.begin();
+    transport = Transport::starting;
+    call (startHook, juce::Array<juce::var>(), {});
+    lookAhead();
+}
+
+void StudioSession::startPlaying()
+{
+    transport = Transport::playing;
+    startedAtBlock = tracks.blocksPlayed();
+    tracks.play();
+}
+
+void StudioSession::stop()
+{
+    const Lock lock (mutex);
+    tracks.stop();
+    if (std::exchange (transport, Transport::stopped) != Transport::stopped)
+        call (stopHook, juce::Array<juce::var>(), {});
+    changed.notify_all();
+}
+
+juce::String StudioSession::setTempo (double beatsPerMinute)
+{
+    if (tracks.setTempo (beatsPerMinute))
+        return {};
+    return "A tempo is from " + juce::String (note_scheduler::minimumTempo) + " to " + juce::String (note_scheduler::maximumTempo)
+           + " beats per minute, not " + juce::String (beatsPerMinute) + ".";
+}
+
+double StudioSession::playhead() const
+{
+    // Until Play has reached the audio thread the position is that of the run before.
+    if (transport != Transport::playing || tracks.blocksPlayed() < startedAtBlock + 2)
+        return 0.0;
+    return tracks.status().position;
+}
+
+void StudioSession::retake (double fromBeat, const juce::String& track)
+{
+    const Lock lock (mutex);
+    if (transport == Transport::stopped)
+        return; // nothing is scheduled, and Play asks for everything
+    if (transport == Transport::playing)
+        fromBeat = juce::jmax (fromBeat, playhead() + tracks.beatsIn (settledSeconds));
+    tracks.takeBack (track, fromBeat);
+    look.retake (fromBeat, track);
+    lookAhead();
+}
+
+void StudioSession::call (const juce::String& hook, const juce::var& arguments, Answered answered)
+{
+    const Lock lock (mutex);
+    const auto id = ++lastCall;
+    const auto line = juce::JSON::toString (object ({ { "id", id }, { "hook", hook }, { "args", arguments } }), true);
+    awaited[id] = std::move (answered);
+    if (process == nullptr || ! studio_process_send (process.get(), line.toRawUTF8()))
+    {
+        const auto failed = std::move (awaited[id]);
+        awaited.erase (id);
+        if (failed)
+            failed ({ {}, "The studio's Node program is not running." });
+    }
+}
+
+void StudioSession::receive (const juce::String& input, const juce::MidiMessage& message)
+{
+    tracks.playKey (message);
+    juce::Array<juce::var> bytes;
+    for (int index = 0; index < message.getRawDataSize(); ++index)
+        bytes.add (message.getRawData()[index]);
+    call (midiHook, juce::Array<juce::var> { object ({ { "input", input }, { "bytes", bytes } }) }, {});
+}
+
+void StudioSession::lookAhead()
+{
+    if (transport == Transport::stopped)
+        return;
+    if (! hasScript)
+    {
+        if (isReady && transport == Transport::starting)
+            startPlaying(); // keys and bindings play on without a script
+        return;
+    }
+    const auto span = look.next (playhead(), tracks.beatsIn (aheadSeconds));
+    if (! span.has_value())
+        return;
+    const auto arguments = juce::Array<juce::var> { object ({ { "from", span->from }, { "to", span->to } }) };
+    call (spanHook, arguments, [this, id = span->id] (const Answer& answer) { takeAnswer (id, answer); });
+}
+
+void StudioSession::takeAnswer (std::uint64_t id, const Answer& answer)
+{
+    const auto span = look.answered (id);
+    if (! span.has_value() || transport == Transport::stopped)
+        return;
+    std::vector<PlannedEvent> events;
+    if (answer.error.isEmpty() && ! answer.result.isVoid() && ! answer.result.isArray())
+        tell ("The span hook gave " + juce::JSON::toString (answer.result, true) + ". It gives a list of events.");
+    if (const auto* given = answer.result.getArray())
+        for (const auto& one : *given)
+        {
+            PlannedEvent event;
+            if (const auto reason = readEvent (one, event); reason.isNotEmpty())
+                tell (reason);
+            else if (! span->holds (event.beat))
+                tell ("The span hook was asked for beats " + juce::String (span->from) + " up to " + juce::String (span->to)
+                      + " and gave an event at beat " + juce::String (event.beat) + ", which is left out.");
+            else if (span->track.isEmpty() || span->track == event.track)
+                events.push_back (std::move (event));
+        }
+    for (const auto& reason : tracks.schedule (events))
+        tell (reason);
+    if (transport == Transport::starting)
+        startPlaying();
+}
+
+void StudioSession::hear (const char* line)
+{
+    const Lock lock (mutex);
+    if (line != nullptr)
+        hearMessage (juce::JSON::parse (juce::String::fromUTF8 (line)));
+    else
+    {
+        hasScript = false;
+        isReady = true;
+        tell ("The studio's Node program has ended. Keys still play; open the studio again to run its script.");
+    }
+    lookAhead();
+    changed.notify_all();
+}
+
+void StudioSession::hearMessage (const juce::var& message)
+{
+    if (message.hasProperty ("id"))
+    {
+        const auto found = awaited.find (static_cast<juce::int64> (message["id"]));
+        if (found == awaited.end())
+            return;
+        const auto answered = std::move (found->second);
+        awaited.erase (found);
+        const auto& error = message["error"];
+        if (error["askAgain"]) // the script was started again behind another hook, and every call that waited is lost
+            look.askAgain();
+        else if (error.isObject() && hasScript)
+            tell ("The hook \"" + error["hook"].toString() + "\" failed: " + error["message"].toString());
+        if (answered)
+            answered ({ message["result"], error["message"].toString() });
+    }
+    else if (message.hasProperty ("call"))
+        carryOut (message["call"]["name"], message["call"]["args"]);
+    else if (message.hasProperty ("log"))
+        log (message["log"]);
+    else if (message.hasProperty ("restarted"))
+        tell ("The script was started again: " + message["restarted"]["message"].toString());
+    else if (message.hasProperty ("failed"))
+    {
+        hasScript = false;
+        tell ("The script cannot run: " + message["failed"]["message"].toString());
+    }
+    else if (message.hasProperty ("ready"))
+    {
+        pagesAddress = message["ready"]["pages"];
+        hasScript = message["ready"]["script"];
+        isReady = true;
+    }
+}
+
+void StudioSession::carryOut (const juce::String& name, const juce::var& arguments)
+{
+    if (name == "play")
+        play();
+    else if (name == "stop")
+        stop();
+    else if (name == "setTempo")
+        tell (setTempo (arguments[0]));
+    else if (name == "setLevel")
+        tell (tracks.setLevel (arguments[0], arguments[1]));
+    else if (name == "retake")
+        retake (arguments[0], arguments[1]);
+}
+
+bool StudioSession::waitUntilAhead (int milliseconds)
+{
+    Lock lock (mutex);
+    lookAhead();
+    return changed.wait_for (lock, std::chrono::milliseconds (milliseconds), [this] {
+        return transport == Transport::stopped
+               || (transport == Transport::playing && (! hasScript || look.isAhead (playhead(), tracks.beatsIn (aheadSeconds))));
+    });
+}
+
+void StudioSession::run()
+{
+    while (! threadShouldExit())
+    {
+        {
+            const Lock lock (mutex);
+            lookAhead();
+        }
+        wait (lookEveryMilliseconds);
+    }
+}
+} // namespace studio_host

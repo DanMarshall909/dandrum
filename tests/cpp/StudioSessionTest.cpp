@@ -1,0 +1,302 @@
+// Studios whose scripts run in a real Node program, heard through their tracks.
+#include <set>
+
+#include "StudioSession.h"
+#include "TestStudio.h"
+
+namespace
+{
+using namespace studio_host;
+using namespace studio_checks;
+
+constexpr int patience = 10000;
+constexpr int hookLimit = 400;
+constexpr int block = 480;
+
+const juce::String imports = "import { studio, play, retake, setLevel, setTempo, stop } from '@dandrum/studio';\n";
+/// A half-beat note on every whole beat, worked out from the beats alone.
+const juce::String everyBeat = R"(
+const beats = ({ from, to }) => { const all = []; for (let beat = Math.ceil(from); beat < to; beat++) all.push(beat); return all; };
+const bass = beat => ({ track: 'bass', beat, note: 60, velocity: 1, length: 0.5 });
+)";
+
+/// A studio with a script, open and ready.
+struct Open
+{
+    explicit Open (const juce::String& script)
+    {
+        studio.write ("script/main.ts", imports + everyBeat + script);
+        session = std::make_unique<StudioSession> (std::get<StudioDescription> (readStudio (studio.folder)),
+                                                   StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
+                                                   [this] (const auto& line) { const std::scoped_lock lock (mutex); log.add (line); });
+        session->player().prepare (sampleRate);
+        const auto refusal = session->start();
+        require (refusal.isEmpty(), refusal);
+        require (session->waitUntilReady (patience), "the studio is ready");
+    }
+    ~Open()
+    {
+        session.reset();
+        cache.deleteRecursively();
+    }
+
+    void play()
+    {
+        session->play();
+        require (session->waitUntilAhead (patience), "the first beats are answered: " + told());
+    }
+
+    /// What is heard of the next `frames`, with the script given the time it needs before each block.
+    std::vector<float> hear (int frames)
+    {
+        std::vector<float> heard;
+        for (int start = 0; start < frames; start += block)
+        {
+            require (session->waitUntilAhead (patience), "the script answers: " + told());
+            const auto part = listen (session->player(), juce::jmin (block, frames - start), block);
+            heard.insert (heard.end(), part.begin(), part.end());
+        }
+        return heard;
+    }
+
+    /// What is heard in as long as it takes to play, as from a sound card, whatever the script does.
+    std::vector<float> hearInTime (int frames)
+    {
+        std::vector<float> heard;
+        const auto began = juce::Time::getMillisecondCounterHiRes();
+        for (int start = 0; start < frames; start += block)
+        {
+            while (juce::Time::getMillisecondCounterHiRes() < began + start * 1000.0 / sampleRate)
+                juce::Thread::sleep (1);
+            const auto part = listen (session->player(), juce::jmin (block, frames - start), block);
+            heard.insert (heard.end(), part.begin(), part.end());
+        }
+        return heard;
+    }
+
+    juce::var call (const juce::String& hook, const juce::Array<juce::var>& arguments)
+    {
+        juce::WaitableEvent done;
+        StudioSession::Answer answer;
+        session->call (hook, arguments, [&] (const auto& given) { answer = given; done.signal(); });
+        require (done.wait (patience), hook + " is answered");
+        return answer.error.isEmpty() ? answer.result : juce::var ("error: " + answer.error);
+    }
+
+    juce::String told() const { const std::scoped_lock lock (mutex); return log.joinIntoString ("\n"); }
+    void waitToBeTold (const juce::String& part) const
+    {
+        for (int waited = 0; waited < patience; waited += 5)
+        {
+            if (told().contains (part))
+                return;
+            juce::Thread::sleep (5);
+        }
+        require (false, "\"" + part + "\" is told, and not only: " + told());
+    }
+
+    Studio studio;
+    const juce::File cache = newFolder ("studio-cache-");
+    mutable std::mutex mutex;
+    juce::StringArray log;
+    std::unique_ptr<StudioSession> session;
+};
+
+/// The frames on which the sound starts.
+std::vector<int> starts (const std::vector<float>& heard)
+{
+    std::vector<int> found;
+    for (std::size_t frame = 0; frame < heard.size(); ++frame)
+        if (heard[frame] > 0.01f && (frame == 0 || heard[frame - 1] <= 0.01f))
+            found.push_back (static_cast<int> (frame));
+    return found;
+}
+
+void requireStarts (const std::vector<float>& heard, const std::vector<int>& expected, const juce::String& reason)
+{
+    juce::String found;
+    for (const auto frame : starts (heard))
+        found << frame << " ";
+    require (starts (heard) == expected, reason + ", heard at " + found);
+}
+
+void aNoteOnEveryBeat()
+{
+    Open open ("export default studio({ span: s => beats(s).map(bass) });");
+    open.play();
+    const auto heard = open.hear (8 * beat);
+    requireStarts (heard, { 0, beat, 2 * beat, 3 * beat, 4 * beat, 5 * beat, 6 * beat, 7 * beat }, "each on its frame");
+    requireNear (heard[beat / 4], bassLevel, "once: two would be twice as loud");
+    require (open.session->player().status().lateNotes == 0, "none is late");
+    require (open.told().isEmpty(), open.told());
+}
+
+void aScriptWithOneHookIsToldNothingElse()
+{
+    Open open ("export default studio({ span: s => beats(s).map(bass) });");
+    open.session->receive ("Keys", juce::MidiMessage::noteOn (1, 64, 1.0f));
+    open.play();
+    requireNear (open.hear (beat)[beat / 4], bassLevel + drumLevel, "its events happen, and the key sounds");
+    require (open.told().isEmpty(), open.told());
+}
+
+void aSlowScriptIsNotHeard()
+{
+    Open open (R"(const wait = ms => { const end = performance.now() + ms; while (performance.now() < end); };
+export default studio({ span: s => { if (s.from > 0) wait(100); return beats(s).map(bass); } });)");
+    open.play();
+    requireStarts (open.hearInTime (4 * beat), { 0, beat, 2 * beat, 3 * beat }, "every event is on its frame");
+    require (open.session->player().status().lateNotes == 0, "none is late");
+}
+
+void aVerySlowScriptIsLateAndGoesOn()
+{
+    Open open (R"(const wait = ms => { const end = performance.now() + ms; while (performance.now() < end); };
+let waited = false;
+export default studio({ span: s => { if (s.from > 0 && !waited) { waited = true; wait(380); } return beats(s).map(bass); } });)");
+    open.play();
+    open.hearInTime (beat / 2);
+    // The sound card runs on while the script waits: two and a half beats in no time.
+    listen (open.session->player(), 2 * beat, block);
+    const auto heard = open.hear (4 * beat);
+    const auto late = open.session->player().status().lateNotes;
+    require (late >= 1 && late <= 2, "the missed notes are counted: " + juce::String (late));
+    const auto found = starts (heard);
+    // This began at beat 2.5, so the whole beats are half a beat in.
+    require (std::find (found.begin(), found.end(), 3 * beat + beat / 2) != found.end(), "later ones are on their frame");
+}
+
+void aHookThatFailsIsNamedAndTheOthersGoOn()
+{
+    Open open (R"(export default studio({ span: s => beats(s).map(bass),
+  requests: { toggle: () => { throw new Error('no such step'); } } });)");
+    open.play();
+    open.hear (beat);
+    require (open.call ("request", { juce::var ("toggle"), 3 }).toString().contains ("no such step"), "the caller is told");
+    open.waitToBeTold ("The hook \"request\" failed: script/main.ts:");
+    requireStarts (open.hear (2 * beat), { 0, beat }, "the span hook's events go on");
+}
+
+void aStepIsTurnedOn()
+{
+    Open open (R"(let on = false;
+export default studio({
+  span: s => beats(s).filter(beat => beat % 4 === 0 || (on && beat % 4 === 3)).map(bass),
+  requests: { turnOn: () => { on = true; retake(0); } },
+});)");
+    open.play();
+    requireStarts (open.hear (2 * beat + beat / 2), { 0 }, "one note in the bar");
+    open.call ("request", { "turnOn", {} });
+    // From beat 2.5: the step on beat 3 is further off than the look-ahead.
+    requireStarts (open.hear (6 * beat), { beat / 2, beat + beat / 2, 4 * beat + beat / 2, 5 * beat + beat / 2 }, "3, 4, 7 and 8, each once");
+    require (open.session->player().status().lateNotes == 0, "none is late");
+}
+
+void oneTrackIsTakenBackAndTheOtherKeepsItsNotes()
+{
+    Open open (R"(let on = true; let asked = 0;
+export default studio({
+  span: s => { asked++; return beats(s).flatMap(beat => [...(on ? [bass(beat)] : []), { ...bass(beat), track: 'drums' }]); },
+  requests: { off: () => { on = false; retake(0, 'bass'); } },
+});)");
+    open.play();
+    requireNear (open.hear (beat)[beat / 4], bassLevel + drumLevel, "both");
+    open.call ("request", { "off", {} });
+    const auto heard = open.hear (3 * beat);
+    for (const auto at : { beat + beat / 4, 2 * beat + beat / 4 })
+        requireNear (heard[static_cast<std::size_t> (at)], drumLevel, "the drums alone, each once, at " + juce::String (at));
+}
+
+void anEndlessLoopIsEndedAndKeysWorkMeanwhile()
+{
+    Open open (R"(export default studio({ span: s => beats(s).map(bass), requests: { hang: () => { for (;;); } } });)");
+    open.play();
+    open.hear (beat / 2);
+    open.session->call ("request", juce::Array<juce::var> { "hang", {} }, {});
+    open.session->receive ("Keys", juce::MidiMessage::noteOn (1, 64, 1.0f).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    const auto heard = open.hearInTime (beat);
+    requireNear (heard[beat / 4], drumLevel, "a key plays while the script hangs");
+    open.waitToBeTold ("did not answer within 400 ms");
+    open.waitToBeTold ("The script was started again");
+    requireNear (open.hear (2 * beat + beat / 4).back(), drumLevel, "the key is still held, between two beats");
+    const auto after = open.hear (4 * beat);
+    require (*std::max_element (after.begin(), after.end()) > bassLevel, "the script plays again");
+}
+
+void playPressedAgainStartsAgain()
+{
+    Open open ("export default studio({ span: s => beats(s).filter(beat => beat === 1).map(bass) });");
+    open.play();
+    requireStarts (open.hear (beat / 2), {}, "not yet");
+    open.play();
+    requireStarts (open.hear (3 * beat), { beat }, "from beat 0 again, and nothing of the run before");
+}
+
+void theScriptDrivesTheTransport()
+{
+    Open open (R"(export default studio({ span: s => beats(s).map(bass),
+  requests: { go: () => { setTempo(60); setLevel('bass', 0.5); play(); }, halt: () => stop(), wrong: () => { setTempo(5); setLevel('base', 1); } } });)");
+    open.call ("request", { "go", {} });
+    require (open.session->waitUntilAhead (patience), "it plays");
+    const auto heard = open.hear (3 * beat);
+    requireStarts (heard, { 0, 2 * beat }, "a beat is a second");
+    requireNear (heard[beat / 2], bassLevel / 2, "at half the level");
+    open.call ("request", { "halt", {} });
+    listen (open.session->player(), beat + block, block);
+    require (! open.session->player().status().isPlaying, "it has stopped");
+    open.call ("request", { "wrong", {} });
+    open.waitToBeTold ("from 20 to 300");
+    open.waitToBeTold ("bass, drums");
+}
+
+void whatCannotBePlayedIsTold()
+{
+    Open open (R"(export default studio({ span: s => s.from > 0 ? [] : [bass(0), { ...bass(0), track: 'base' }, { ...bass(90) },
+  { track: 'bass', beat: 0, control: 'cutoff', value: 1 }, { track: 'bass', beat: 0, note: 60 }, { beat: 0 }, 7] });)");
+    open.play();
+    requireNear (open.hear (beat)[beat / 4], bassLevel, "the good one plays");
+    for (const auto* part : { "\"base\". The tracks are: bass, drums", "at beat 90, which is left out", "no control \"cutoff\". It has: level",
+                              "A note has a note, a velocity and a length", "An event has a track, a beat", "gave 7" })
+        open.waitToBeTold (part);
+}
+
+void aStudioWhoseScriptIsWrongStillPlaysKeys()
+{
+    Open open ("export default studio({ spam: 1 });");
+    open.waitToBeTold ("The script cannot run");
+    open.play();
+    open.session->receive ("Keys", juce::MidiMessage::noteOn (1, 64, 1.0f).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    juce::Thread::sleep (20);
+    requireNear (open.hear (beat).back(), drumLevel, "the live track sounds");
+}
+
+void withoutNodeItSaysWhatIsMissing()
+{
+    const Studio studio;
+    StudioSession session (std::get<StudioDescription> (readStudio (studio.folder)),
+                           { "no-such-node", juce::File (DANDRUM_STUDIO_RUNTIME), studio.folder, hookLimit }, [] (const auto&) {});
+    const auto reason = session.start();
+    require (reason.contains ("need Node") && reason.contains ("no-such-node"), reason);
+}
+} // namespace
+
+int main()
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    const std::pair<const char*, std::function<void()>> tests[] = {
+        { "a note on every beat", aNoteOnEveryBeat },
+        { "a script with one hook is told nothing else", aScriptWithOneHookIsToldNothingElse },
+        { "a slow script is not heard", aSlowScriptIsNotHeard },
+        { "a very slow script is late and goes on", aVerySlowScriptIsLateAndGoesOn },
+        { "a hook that fails is named and the others go on", aHookThatFailsIsNamedAndTheOthersGoOn },
+        { "a step is turned on", aStepIsTurnedOn },
+        { "one track is taken back and the other keeps its notes", oneTrackIsTakenBackAndTheOtherKeepsItsNotes },
+        { "an endless loop is ended and keys work meanwhile", anEndlessLoopIsEndedAndKeysWorkMeanwhile },
+        { "play pressed again starts again", playPressedAgainStartsAgain },
+        { "the script drives the transport", theScriptDrivesTheTransport },
+        { "what cannot be played is told", whatCannotBePlayedIsTold },
+        { "a studio whose script is wrong still plays keys", aStudioWhoseScriptIsWrongStillPlaysKeys },
+        { "without Node it says what is missing", withoutNodeItSaysWhatIsMissing },
+    };
+    return run (tests);
+}

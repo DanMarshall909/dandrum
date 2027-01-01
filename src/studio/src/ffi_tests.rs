@@ -63,6 +63,7 @@ fn start(
         studio_process_start(
             program.as_ptr(),
             c"-".as_ptr(),
+            c"-".as_ptr(),
             keep,
             context,
             &raw mut refusal,

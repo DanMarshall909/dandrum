@@ -21,10 +21,10 @@ struct StudioProcess;
 /// Is given each line a program prints and then null once, on a thread of its own. The text lasts for the call.
 using StudioHearLine = void (*) (void* context, const char* line);
 
-/// Starts `program` with one argument, or gives null and why in `refusal`. `context` must be usable on another
+/// Starts `program` with a file and one argument for it, or gives null and why in `refusal`. `context` must be usable on another
 /// thread until `studio_process_end` has returned.
-StudioProcess* studio_process_start (const char* program, const char* argument, StudioHearLine hear, void* context,
-                                     StudioText* refusal);
+StudioProcess* studio_process_start (const char* program, const char* file, const char* argument, StudioHearLine hear,
+                                     void* context, StudioText* refusal);
 /// Hands over a line without waiting. False if the program has ended or is far behind in reading.
 bool studio_process_send (const StudioProcess* process, const char* line);
 /// Ends the program and waits until nothing more is heard from it. Not to be called from `hear`.

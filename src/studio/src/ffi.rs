@@ -71,12 +71,13 @@ impl Hearer {
     }
 }
 
-/// Starts `program` with one argument. Null if it cannot be started; `refusal` then
+/// Starts `program` with a file and one argument for it. Null if it cannot be started; `refusal` then
 /// holds why. `context` must be usable on another thread until `studio_process_end`
-/// has returned. Both texts end in 0 and are UTF-8.
+/// has returned. The texts end in 0 and are UTF-8.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn studio_process_start(
     program: *const c_char,
+    file: *const c_char,
     argument: *const c_char,
     hear: HearLine,
     context: *mut c_void,
@@ -84,9 +85,8 @@ pub unsafe extern "C" fn studio_process_start(
 ) -> *mut Process {
     let text = |text| unsafe { CStr::from_ptr(text) }.to_string_lossy();
     let hearer = Hearer { hear, context };
-    let started = Process::start(&text(program), &[&*text(argument)], move |line| {
-        hearer.give(line);
-    });
+    let arguments = [&*text(file), &*text(argument)];
+    let started = Process::start(&text(program), &arguments, move |line| hearer.give(line));
     match started {
         Ok(process) => Box::into_raw(Box::new(process)),
         Err(reason) => {

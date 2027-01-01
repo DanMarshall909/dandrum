@@ -29,7 +29,8 @@ set_tests_properties(studio-tests studio-clippy PROPERTIES TIMEOUT 1200)
 
 set(STUDIO_HOST_SOURCES
     src/studio-host/StudioDescription.cpp
-    src/studio-host/StudioPlayer.cpp)
+    src/studio-host/StudioPlayer.cpp
+    src/studio-host/StudioSession.cpp)
 function(dandrum_configure_studio_host target)
     dandrum_configure_patch_player(${target} ${ARGN})
     target_sources(${target} PRIVATE ${STUDIO_HOST_SOURCES})
@@ -42,7 +43,23 @@ dandrum_configure_studio_host(dandrum-studio-player-test)
 add_test(NAME studio-player COMMAND dandrum-studio-player-test)
 set_tests_properties(studio-player PROPERTIES TIMEOUT 120)
 
+# The spans a script is asked for. It needs nothing of the host's.
+add_executable(dandrum-look-ahead-test tests/cpp/LookAheadTest.cpp)
+target_include_directories(dandrum-look-ahead-test PRIVATE src/studio-host)
+target_compile_definitions(dandrum-look-ahead-test PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_link_libraries(dandrum-look-ahead-test PRIVATE juce::juce_core juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+add_test(NAME studio-look-ahead COMMAND dandrum-look-ahead-test)
+
 if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
+    # Real scripts in a real Node program, and what is heard of them.
+    add_executable(dandrum-studio-session-test tests/cpp/StudioSessionTest.cpp)
+    dandrum_configure_studio_host(dandrum-studio-session-test)
+    target_compile_definitions(dandrum-studio-session-test PRIVATE DANDRUM_NODE="${DANDRUM_NODE_EXECUTABLE}"
+        DANDRUM_STUDIO_RUNTIME="${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime")
+    add_test(NAME studio-session COMMAND dandrum-studio-session-test)
+    set_tests_properties(studio-session PROPERTIES TIMEOUT 120)
+
     # Shows a page in a real web view and prints its text, for the tests of what a person would see.
     add_executable(dandrum-studio-page-viewer tests/cpp/StudioPageViewer.cpp)
     target_compile_definitions(dandrum-studio-page-viewer PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=1)

@@ -61,7 +61,9 @@ test('a hook is called with what the host gives and its answer comes back', asyn
   const { next, call } = await open(t, `${importing}
     let count = 0;
     export default studio({ span: ({ from, to }) => [{ track: 'bass', beat: from, note: count++, velocity: 1, length: to - from }] });`);
-  assert.match((await next(message => message.ready)).ready.pages, /^http:\/\/127\.0\.0\.1:\d+\/pages\/$/);
+  const { ready } = await next(message => message.ready);
+  assert.match(ready.pages, /^http:\/\/127\.0\.0\.1:\d+\/pages\/$/);
+  assert.equal(ready.script, true);
   assert.deepEqual((await call('span', { from: 2, to: 2.5 })).result, [{ track: 'bass', beat: 2, note: 0, velocity: 1, length: 0.5 }]);
   assert.equal((await call('span', span)).result[0].note, 1, 'the script keeps what it knows between calls');
 });
@@ -145,6 +147,42 @@ test('calls that waited behind a hook that hangs are answered as failed', { time
   const [hung, behind] = await Promise.all([call('midi', {}), call('span', span)]);
   assert.match(hung.error.message, /300 ms/);
   assert.match(behind.error.message, /started again/);
+  assert.deepEqual([hung.error.askAgain, behind.error.askAgain], [undefined, true]);
+});
+
+test('a call made while the script starts again is not lost', { timeout: 20_000 }, async t => {
+  const { next, call } = await open(t, `${importing}
+    export default studio({ span: ({ from }) => [from], midi: () => { for (;;) {} } });`);
+  await next(message => message.ready);
+  let hung = false;
+  const hanging = call('midi', {}).then(() => { hung = true; });
+  const answers = [];
+  for (let from = 0; !hung || answers.length < 3; from++) {
+    const answer = await call('span', { from, to: from + 1 });
+    if (!answer.error) answers.push([from, answer.result]);
+    else assert.equal(answer.error.askAgain, true, answer.error.message);
+  }
+  await hanging;
+  for (const [from, result] of answers) assert.deepEqual(result, [from]);
+});
+
+for (const [how, act] of [['ends itself', 'process.exit(3)'], ['fails outside a hook', "throw new Error('lost the beat')"]])
+  test(`a script that ${how} is started again`, { timeout: 20_000 }, async t => {
+    const { next, call } = await open(t, `${importing}
+      let count = 0;
+      export default studio({ span: () => [count++], midi: () => { setTimeout(() => { ${act}; }, 1); } });`);
+    assert.deepEqual((await call('span', span)).result, [0]);
+    await call('midi', {});
+    assert.match((await next(message => message.restarted)).restarted.message, /lost the beat|ended itself/);
+    assert.deepEqual((await call('span', span)).result, [0]);
+  });
+
+test('a script that fails every time it starts is given up', { timeout: 20_000 }, async t => {
+  const { next, call } = await open(t, `${importing}
+    setTimeout(() => { throw new Error('lost the beat'); }, 20);
+    export default studio({ span: () => [] });`);
+  assert.match((await next(message => message.failed)).failed.message, /lost the beat/);
+  assert.match((await call('span', span)).error.message, /no script/i);
 });
 
 for (const [what, script, pattern] of [
@@ -158,6 +196,7 @@ for (const [what, script, pattern] of [
   test(`a script that ${what} is refused, and the process goes on`, async t => {
     const { next, call, child } = await open(t, script);
     assert.match((await next(message => message.failed)).failed.message, pattern);
+    assert.equal((await next(message => message.ready)).ready.script, false);
     assert.match((await call('span', span)).error.message, /no script/i);
     assert.equal(child.exitCode, null);
   });

@@ -1,0 +1,108 @@
+#pragma once
+
+#include <condition_variable>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include "LookAhead.h"
+#include "StudioBindings.h"
+#include "StudioPlayer.h"
+
+namespace studio_host
+{
+/// What a studio is served with, which is not the studio's own.
+struct StudioRuntime
+{
+    juce::String node;  // the program, by its path or its name
+    juce::File folder;  // Dandrum's web/studio-runtime
+    juce::File cache;   // what it keeps between runs, outside the studio
+    int hookLimit = 2000; // how long a hook of the script has to answer, in milliseconds
+};
+
+/// One studio that is open: its tracks, and its script in a Node program beside the host. It keeps what the script
+/// plays scheduled ahead of the playhead, and does what the script asks. Any thread but the audio callback's may call it.
+class StudioSession final : private juce::Thread
+{
+public:
+    /// Given each thing that a musician or their agent should know. Called from several threads, one at a time.
+    using Log = std::function<void (const juce::String&)>;
+    /// The answer of a hook, or why there is none.
+    struct Answer
+    {
+        juce::var result;
+        juce::String error;
+    };
+    using Answered = std::function<void (const Answer&)>;
+
+    StudioSession (const StudioDescription& studio, StudioRuntime runtime, Log log);
+    ~StudioSession() override;
+
+    /// Starts the script. Gives why it could not be, when the tracks can still be played by keys.
+    juce::String start();
+    /// Waits until the script has loaded or was refused and pages are served. False if that takes too long.
+    bool waitUntilReady (int milliseconds);
+    /// The address that the name of a page is added to, once the session is ready.
+    juce::String pages() const;
+
+    /// Plays from beat 0, once the script has answered for the first beats.
+    void play();
+    void stop();
+    /// Why the tempo was refused, or nothing.
+    juce::String setTempo (double beatsPerMinute);
+    /// Takes back what the script answered from a beat on, for one track or with an empty name for all.
+    void retake (double fromBeat, const juce::String& track);
+
+    /// Calls a hook of the script. `answered` is called once, from a thread of the session's, and may be empty.
+    void call (const juce::String& hook, const juce::var& arguments, Answered answered);
+    /// A message came from a MIDI input: the live track plays it, and the script is told.
+    void receive (const juce::String& input, const juce::MidiMessage& message);
+
+    /// Waits until all that can be asked of the script by now has been answered. False if that takes too long.
+    bool waitUntilAhead (int milliseconds);
+
+    StudioPlayer& player() noexcept { return tracks; }
+
+    /// How far past the playhead is kept scheduled.
+    static constexpr double aheadSeconds = 0.25;
+    /// What starts sooner than this may have started by the time it would be taken back.
+    static constexpr double settledSeconds = 0.05;
+
+private:
+    enum class Transport { stopped, starting, playing };
+    using Process = std::unique_ptr<StudioProcess, decltype (&studio_process_end)>;
+    using Lock = std::unique_lock<std::recursive_mutex>;
+
+    void run() override;
+    void hear (const char* line);
+    void hearMessage (const juce::var& message);
+    void carryOut (const juce::String& name, const juce::var& arguments);
+    void lookAhead();
+    void takeAnswer (std::uint64_t id, const Answer& answer);
+    void startPlaying();
+    double playhead() const;
+    void tell (const juce::String& message);
+
+    StudioPlayer tracks;
+    const StudioRuntime runtime;
+    const juce::File folder;
+    const juce::String script;
+    const Log log;
+
+    mutable std::recursive_mutex mutex; // over all below
+    std::condition_variable_any changed;
+    LookAhead look;
+    Transport transport = Transport::stopped;
+    std::uint64_t startedAtBlock = 0;
+    bool isReady = false, hasScript = false;
+    juce::String pagesAddress, lastTold;
+    std::map<juce::int64, Answered> awaited;
+    juce::int64 lastCall = 0;
+    Process process; // last, as it is heard from until it has ended
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioSession)
+};
+} // namespace studio_host

@@ -5,6 +5,7 @@ namespace studio_host
 namespace
 {
 constexpr double startRate = 48000.0;
+constexpr double startTempo = 120.0; // the scheduler's
 constexpr int noteChannel = 1;
 constexpr double levelGlideSeconds = 0.01; // as a knob's
 // Every output the scheduler can give one block, each with a note message and what MidiBuffer keeps beside it.
@@ -130,6 +131,12 @@ bool StudioPlayer::takeBack (const juce::String& track, double fromBeat)
     return note_scheduler_clear (scheduler.get(), index < 0 ? note_scheduler::allTracks : static_cast<std::uint32_t> (index), fromBeat);
 }
 
+double StudioPlayer::beatsIn (double seconds) const
+{
+    const std::scoped_lock lock (controlMutex);
+    return seconds * (tempo > 0.0 ? tempo : startTempo) / 60.0;
+}
+
 note_scheduler::Status StudioPlayer::status() const
 {
     const std::scoped_lock lock (controlMutex);
@@ -232,6 +239,7 @@ void StudioPlayer::render (juce::AudioBuffer<float>& output) noexcept
     output.clear();
     for (int start = 0; start < output.getNumSamples(); start += longestPart)
         renderPart (output, start, juce::jmin (longestPart, output.getNumSamples() - start));
+    ++blocks;
 }
 
 void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int frames) noexcept

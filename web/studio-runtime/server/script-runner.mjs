@@ -17,13 +17,15 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
   const removeFile = () => rm(place, { recursive: true, force: true });
 
   let worker, timer;
+  let isProven = false; // it has answered a call since it was last started
+  let settled = Promise.resolve(); // once no restart is under way
   let calls = new Map(); // by id, in the order they were made
 
   const tooSlow = what => `${what} did not answer within ${hookLimit} ms.`;
-  const answerAll = message => {
+  const answerAll = error => {
     const unanswered = calls;
     calls = new Map();
-    for (const { hook, resolve } of unanswered.values()) resolve({ error: { hook, message } });
+    for (const { hook, resolve } of unanswered.values()) resolve({ error: { hook, ...error } });
   };
   const end = async () => {
     clearTimeout(timer);
@@ -37,37 +39,59 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
       workerData: { folder, file }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
     });
     worker = made;
+    isProven = false;
+    let isLoaded = false;
     const fail = message => end().then(() => reject(new Error(message)));
+    const lose = message => {
+      if (worker !== made) return undefined; // it is being stopped
+      return isLoaded ? restart(undefined, message) : fail(message);
+    };
     timer = setTimeout(() => fail(tooSlow('The script')), hookLimit);
     for (const stream of [made.stdout, made.stderr])
       stream.setEncoding('utf8').on('data', text => say({ log: text.replace(/\n$/, '') }));
-    made.on('error', error => (worker === made ? fail(error.message).then(() => restart(undefined, error.message)) : undefined));
+    made.on('error', error => lose(error.message));
+    made.on('exit', () => lose('The script ended itself.'));
     made.on('message', message => {
       if (worker !== made) return; // from a thread that is being stopped
-      if (message.call) return say(message);
-      if (message.loaded) return clearTimeout(timer), resolve();
-      if (message.failed) return fail(message.failed);
-      if (message.began) return (timer = setTimeout(() => restart(message.began, tooSlow(`The hook "${calls.get(message.began).hook}"`)), hookLimit));
-      clearTimeout(timer);
-      const { id, ...answer } = message;
-      calls.get(id).resolve(answer);
-      calls.delete(id);
-      return undefined;
+      if (message.call) {
+        say(message);
+      } else if (message.loaded) {
+        clearTimeout(timer);
+        isLoaded = true;
+        resolve();
+      } else if (message.failed) {
+        fail(message.failed);
+      } else if (message.began) {
+        const { hook } = calls.get(message.began);
+        timer = setTimeout(() => restart(message.began, tooSlow(`The hook "${hook}"`)), hookLimit);
+      } else {
+        clearTimeout(timer);
+        isProven = true;
+        const { id, ...answer } = message;
+        calls.get(id).resolve(answer);
+        calls.delete(id);
+      }
     });
   });
 
-  const restart = async (id, message) => {
-    await end();
+  /** Starts it anew after `message`, for which the call `id` is to blame if it is given. */
+  const restart = (id, message) => {
+    const ending = end();
     const guilty = calls.get(id);
     calls.delete(id);
     guilty?.resolve({ error: { hook: guilty.hook, message } });
-    answerAll(again);
-    try {
-      await start();
-      say({ restarted: { message } });
-    } catch (error) {
-      say({ failed: { message: error.message } });
-    }
+    answerAll({ message: again, askAgain: true });
+    settled = ending.then(async () => {
+      // One that fails by itself before it has done anything would do so for ever.
+      if (!guilty && !isProven) return say({ failed: { message } });
+      try {
+        await start();
+        say({ restarted: { message } });
+      } catch (error) {
+        say({ failed: { message: error.message } });
+      }
+      return undefined;
+    });
   };
 
   await start().catch(async error => {
@@ -75,15 +99,19 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
     throw error;
   });
   return {
-    call: (id, hook, args) => new Promise(resolve => {
-      if (!worker) return resolve({ error: { hook, message: stopped } });
-      calls.set(id, { hook, resolve });
-      return worker.postMessage({ id, hook, args });
-    }),
+    async call(id, hook, args) {
+      await settled;
+      if (!worker) return { error: { hook, message: stopped } };
+      return new Promise(resolve => {
+        calls.set(id, { hook, resolve });
+        worker.postMessage({ id, hook, args });
+      });
+    },
     async end() {
+      await settled;
       await end();
       await removeFile();
-      answerAll(stopped);
+      answerAll({ message: stopped });
     },
   };
 }

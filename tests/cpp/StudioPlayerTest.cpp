@@ -1,105 +1,13 @@
 // Plays studios from folders of their own, as the host does, and measures what is heard.
-#include <cmath>
-#include <functional>
-#include <iostream>
-#include <stdexcept>
-
 #include "AllocationCounter.h"
-#include "StudioPlayer.h"
+#include "TestStudio.h"
 
 namespace
 {
 using namespace studio_host;
+using namespace studio_checks;
+using studio_checks::require; // or the one below would hide it
 using Kind = PlannedEvent::Kind;
-
-constexpr double sampleRate = 48000.0;
-constexpr int beat = 24000; // frames at the 120 beats per minute a studio starts with
-constexpr float bassLevel = 0.4f, drumLevel = 0.1f;
-constexpr int fade = 24000;
-
-void require (bool condition, const juce::String& reason)
-{
-    if (! condition)
-        throw std::runtime_error (reason.toStdString());
-}
-
-void requireNear (double actual, double expected, const juce::String& reason, double tolerance = 1.0e-4)
-{
-    require (std::abs (actual - expected) <= tolerance,
-             reason + ": expected " + juce::String (expected, 6) + ", got " + juce::String (actual, 6));
-}
-
-// A voice that gives exactly 1 while its note is held, so that what is heard says which notes sound.
-const juce::String heldVoice = R"(module_definitions:
-  - type: held
-    ports:
-      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: one.out }
-    modules:
-      - { id: envelope, type: adsr, defaults: { attack: 0, decay: 0, sustain: 1, release: 0 } }
-      - { id: one, type: control_to_audio }
-    connections:
-      - { from: voice.gate, to: envelope.gate }
-      - { from: envelope.value, to: one.in }
-)";
-
-/// A patch that gives its level while a note is held.
-juce::String steady (float level)
-{
-    return R"(ports:
-  - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }
-  - { name: level, direction: input, signal: control, channels: 1, default: )" + juce::String (level) + R"(, min: 0, max: 1, maps_to: out.gain }
-  - { name: master, direction: output, signal: audio, channels: 1, maps_from: out.audio_out }
-)" + heldVoice + R"(modules:
-  - { id: voices, type: poly, static: { definition: held, max_voices: 4, allocation: oldest-steal } }
-  - { id: out, type: gain }
-connections:
-  - { from: voices.audio, to: out.audio_in }
-)";
-}
-
-/// The same, heard once more a second later.
-juce::String echoing()
-{
-    return R"(ports:
-  - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }
-  - { name: master, direction: output, signal: audio, channels: 1, maps_from: echo.audio_out }
-)" + heldVoice + R"(modules:
-  - { id: voices, type: poly, static: { definition: held, max_voices: 4, allocation: oldest-steal } }
-  - { id: echo, type: echo, static: { channels: 1 }, defaults: { time_left_ms: 0.5, time_right_ms: 0.5, damping_cutoff: 1, feedback: 0, wet: 1, dry: 1 } }
-connections:
-  - { from: voices.audio, to: echo.audio_in }
-)";
-}
-
-struct Studio
-{
-    Studio() { write ("script/main.ts", ""); write ("pages/steps/main.tsx", ""); write ("patches/bass.yaml", steady (bassLevel));
-               write ("patches/drums.yaml", steady (drumLevel)); write ("studio.yaml", yaml); }
-    ~Studio() { folder.deleteRecursively(); }
-
-    void write (const juce::String& name, const juce::String& text) const
-    {
-        const auto file = folder.getChildFile (name);
-        file.getParentDirectory().createDirectory();
-        file.replaceWithText (text, false, false, "\n");
-    }
-
-    std::unique_ptr<StudioPlayer> open() const
-    {
-        const auto studio = readStudio (folder);
-        if (const auto* refusal = std::get_if<juce::String> (&studio))
-            throw std::runtime_error (refusal->toStdString());
-        auto player = std::make_unique<StudioPlayer> (std::get<StudioDescription> (studio));
-        require (player->error().isEmpty(), player->error());
-        player->prepare (sampleRate);
-        return player;
-    }
-
-    static inline const juce::String yaml = "studio: 1\ntitle: Test\nscript: script/main.ts\nlive: drums\ntracks:\n"
-                                            "  - { name: bass, patch: patches/bass.yaml }\n"
-                                            "  - { name: drums, patch: patches/drums.yaml }\n";
-    const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("studio-player-test", {});
-};
 
 PlannedEvent note (const juce::String& track, double at, double length = 1.0, int number = 60)
 {
@@ -109,19 +17,6 @@ PlannedEvent note (const juce::String& track, double at, double length = 1.0, in
 PlannedEvent change (const juce::String& track, double at, const juce::String& control, float value, double length = 0.0)
 {
     return { Kind::change, track, at, length, 0, control, value };
-}
-
-/// The left channel of the next `frames`, in blocks of a length that a beat does not divide into.
-std::vector<float> listen (StudioPlayer& player, int frames, int block = 511)
-{
-    std::vector<float> heard;
-    while (static_cast<int> (heard.size()) < frames)
-    {
-        juce::AudioBuffer<float> output (StudioPlayer::outputChannels, juce::jmin (block, frames - static_cast<int> (heard.size())));
-        player.render (output);
-        heard.insert (heard.end(), output.getReadPointer (0), output.getReadPointer (0) + output.getNumSamples());
-    }
-    return heard;
 }
 
 void require (const juce::StringArray& refused) { require (refused.isEmpty(), refused.joinIntoString (" ")); }
@@ -290,19 +185,5 @@ int main()
         { "a refused studio says why", aRefusedStudioSaysWhy },
         { "rendering does not allocate", renderingDoesNotAllocate },
     };
-    auto failures = 0;
-    for (const auto& [name, test] : tests)
-    {
-        try
-        {
-            test();
-            std::cout << "ok   " << name << '\n';
-        }
-        catch (const std::exception& error)
-        {
-            ++failures;
-            std::cout << "FAIL " << name << ": " << error.what() << '\n';
-        }
-    }
-    return failures == 0 ? 0 : 1;
+    return run (tests);
 }

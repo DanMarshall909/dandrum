@@ -49,6 +49,9 @@ public:
     juce::String setLevel (const juce::String& track, float level);
     float level (const juce::String& track) const;
     note_scheduler::Status status() const;
+    /// How many blocks have been played. What is asked for is done once two more have been.
+    std::uint64_t blocksPlayed() const noexcept { return blocks.load(); }
+    double beatsIn (double seconds) const;
 
     /// Gives the live track a message from a MIDI input, to be heard in the next block.
     void playKey (const juce::MidiMessage& message);
@@ -81,6 +84,7 @@ private:
     Scheduler scheduler;
     double rate = 0.0, tempo = 0.0;
     std::vector<float> levels;
+    std::atomic<std::uint64_t> blocks { 0 };
     juce::MidiMessageCollector keys;
     juce::MidiBuffer keyMidi;
 
