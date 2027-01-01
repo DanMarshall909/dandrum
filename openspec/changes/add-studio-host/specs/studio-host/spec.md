@@ -284,15 +284,34 @@ The host SHALL list what has changed since the last version: each changed file, 
 - **WHEN** a note is added to an earlier version
 - **THEN** the version lists with the note, and every version's identity is as it was
 
-### Requirement: A studio keeps its data in files
-The script SHALL read and write named data as plain files in the studio's data folder through the host. A write SHALL replace the whole file or leave it as it was. Data files SHALL be part of every snapshot and version. A data file saved from outside SHALL be given to the script; the script's own writes SHALL NOT be.
+### Requirement: A studio holds songs
+A song SHALL be a named folder of data files in the studio, holding no code and no patches. The host SHALL list the songs, make a new one, and open one at a time; it SHALL remember which is open. Opening a song while playing SHALL give the script that song's data without stopping the transport. A song SHALL be brought back from a version or snapshot without changing the instrument or any other song.
+
+#### Scenario: Another song while playing
+- **WHEN** a second song is opened while the first plays
+- **THEN** the script is told, the events from then on are the second song's, and the output has no gap
 
 #### Scenario: Opened where it was left
-- **WHEN** a script writes its steps as data, the host is closed and the studio is opened again
-- **THEN** the script reads the same steps and schedules them
+- **WHEN** a song's steps are changed, the host is closed and the studio is opened again
+- **THEN** the same song is open and the script schedules the changed steps
+
+#### Scenario: One song goes back
+- **WHEN** one song is brought back from an earlier version after the script and another song have changed
+- **THEN** that song's files are as they were in that version, and the script and the other song are as they were before the restore
+
+#### Scenario: The instrument goes back
+- **WHEN** the script and patches are brought back from an earlier version
+- **THEN** every song's files are as they were before the restore
+
+### Requirement: Data is kept in files
+The script SHALL read and write named data as plain files through the host: the open song's in its folder, and the instrument's own in the studio's data folder. A write SHALL replace the whole file or leave it as it was. Data files SHALL be part of every snapshot and version. A data file saved from outside SHALL be given to the script; the script's own writes SHALL NOT be.
+
+#### Scenario: An interrupted write
+- **WHEN** a write of a data file is cut off half way
+- **THEN** the file holds what it held before
 
 #### Scenario: Edited from outside
-- **WHEN** a data file is saved by another program while the studio plays
+- **WHEN** a data file of the open song is saved by another program while the studio plays
 - **THEN** the script is given the new data and what it schedules next follows it
 
 #### Scenario: The script's own write

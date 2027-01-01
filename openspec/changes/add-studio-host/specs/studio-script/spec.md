@@ -6,7 +6,7 @@ worked examples to build a sequencer from.
 ## ADDED Requirements
 
 ### Requirement: A script is a set of hooks
-A studio's script SHALL give the host named hooks: the events of a span of beats, a MIDI message received, a named request from a page, a bound value changed, changed data, and the transport starting and stopping. A hook that is left out SHALL do nothing. A hook that fails SHALL show its error in every window and the log and SHALL NOT stop the studio or the other hooks.
+A studio's script SHALL give the host named hooks: the events of a span of beats, a MIDI message received, a named request from a page, a bound value changed, changed data, a song opened, and the transport starting and stopping. A hook that is left out SHALL do nothing. A hook that fails SHALL show its error in every window and the log and SHALL NOT stop the studio or the other hooks.
 
 #### Scenario: A script with one hook
 - **WHEN** a script gives only the hook for a span of beats

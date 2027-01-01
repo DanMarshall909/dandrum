@@ -31,7 +31,8 @@ my-studio/
   patches/*.yaml     one per track
   script/main.ts     the hooks
   pages/<name>/      one page per window
-  data/*.yaml        what the script keeps between sessions
+  songs/<name>/      one folder per song, data only
+  data/*.yaml        what the instrument itself keeps: settings that are not a song
   starter/           only in a new studio
   AGENTS.md, .agents/skills/   the guide, the owner's to change
   .gitignore         log/, render/
@@ -43,6 +44,20 @@ my-studio/
 - `studio.yaml` starts with `studio: 1`. Tracks are named, and names are unique.
 - **React is the starter, not the contract.** A page is anything that reads state and sends requests over the
   studio API; the starter and the guide use React because it is quick to change.
+
+### Songs
+
+The owner: "this can be used to manage songs as well as studio setups", and chose songs as folders inside the
+studio. A song and the instrument it is played on change for different reasons, so they are kept apart:
+
+- A song is a folder under `songs/` holding only data files: steps, knob positions, a song order. No code, no
+  patches. The instrument is everything else.
+- One song is open at a time. The script reads and writes the open song's data, is told when another is opened,
+  and takes back what it scheduled. Which song is open is remembered in `data/`.
+- Bringing back one song's folder from any snapshot or version leaves the instrument and the other songs as they
+  are; bringing back the instrument leaves the songs. A version's message says which it concerns.
+- A song holds only data so that it can later be lifted into a repository of its own and shared apart from the
+  instrument, naming the studio version it needs. Not built here.
 
 ### Timing, in three tiers
 
@@ -220,10 +235,4 @@ For the owner; none blocks sections 1 to 5.
 
 1. None on git: one history, tags for versions.
 2. The first set of binding parts, and the hook and call names.
-3. Songs (owner: "this can be used to manage songs as well as studio setups"). The same history serves both, but
-   a song and the instrument it is played on change for different reasons, and going back on one should not undo
-   the other. *Proposed:* a song is a folder under `songs/` in the studio, holding only data; the studio opens one
-   at a time; bringing back one song's folder leaves the instrument and the other songs alone; a version's
-   message says which it concerns. A song in a repository of its own, opened by a studio and naming the studio
-   version it needs, is the later step for sharing songs apart from instruments.
-4. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
+3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
