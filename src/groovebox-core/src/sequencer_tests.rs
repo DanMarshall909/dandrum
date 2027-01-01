@@ -1016,3 +1016,28 @@ fn a_song_opens_with_room_for_its_arrangement_and_where_it_was_left() {
     }
     assert_eq!(sequencer.song().arrangement.as_ptr(), room);
 }
+
+#[test]
+fn a_play_added_to_the_playing_section_is_played() {
+    let mut sequencer = following(arranged(&[(0, 1)]));
+    run(&mut sequencer, STEP, &[]);
+    sequencer.command(Command::AddSection);
+    let events = run(&mut sequencer, LOOP * 3, &[]);
+    assert_eq!(
+        starts(&events, 0),
+        [(LOOP - STEP, KEY)],
+        "once more, then the end"
+    );
+    assert!(!sequencer.is_playing());
+}
+
+#[test]
+fn play_starts_the_arrangement_whatever_pattern_was_waiting() {
+    let mut sequencer = playing(arranged(&[(0, 2), (3, 1)]));
+    sequencer.command(Command::SelectPattern(6));
+    sequencer.command(Command::FollowArrangement(true));
+    sequencer.command(Command::Play);
+    assert_eq!(sequencer.queued(), None);
+    let events = run(&mut sequencer, LOOP * 2 + 1, &[]);
+    assert_eq!(starts(&events, 0), [(0, KEY), (LOOP, KEY), (LOOP * 2, 60)]);
+}

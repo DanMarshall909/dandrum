@@ -292,6 +292,10 @@ fn a_mistake_in_the_arrangement_is_refused_with_its_section() {
             "{ pattern: 3, repeats: 65 }",
             "section 1: repeats is 65, but must be 1 to 64",
         ),
+        (
+            "{ pattern: 3, repeats: 300 }",
+            "section 1: repeats is 300, but must be 1 to 64",
+        ),
         ("{ pattern: 3, times: 2 }", "unknown field `times`"),
         (
             many.as_str(),

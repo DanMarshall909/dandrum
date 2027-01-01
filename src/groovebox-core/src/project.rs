@@ -90,7 +90,7 @@ struct FileSection {
     pattern: usize,
     /// How many times the pattern plays.
     #[serde(default = "default_repeats", skip_serializing_if = "is_once")]
-    repeats: u8,
+    repeats: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -175,10 +175,10 @@ fn is_one_step(length: &f64) -> bool {
 fn is_first(number: &usize) -> bool {
     *number == default_number()
 }
-fn is_once(repeats: &u8) -> bool {
+fn is_once(repeats: &usize) -> bool {
     *repeats == default_repeats()
 }
-fn default_repeats() -> u8 {
+fn default_repeats() -> usize {
     1
 }
 fn default_number() -> usize {
@@ -286,7 +286,7 @@ impl Project {
                 .iter()
                 .map(|section| FileSection {
                     pattern: usize::from(section.pattern) + 1,
-                    repeats: section.repeats,
+                    repeats: section.repeats.into(),
                 })
                 .collect(),
             tracks,
@@ -324,7 +324,7 @@ impl Project {
             let place = format!("section {}", index + 1);
             project.song.arrangement.push(Section {
                 pattern: check(&place, "pattern", section.pattern, 1, PATTERNS)? as u8 - 1,
-                repeats: check(&place, "repeats", section.repeats, 1, MAX_REPEATS)?,
+                repeats: check(&place, "repeats", section.repeats, 1, MAX_REPEATS.into())? as u8,
             });
         }
         let mut used = Vec::new();

@@ -416,6 +416,8 @@ impl Sequencer {
         self.playing = true;
         self.section = None;
         if self.following && !self.song.arrangement.is_empty() {
+            // The arrangement decides what follows, not a pattern chosen before.
+            self.queued = None;
             self.start_section(0);
         }
         if self.recording {
