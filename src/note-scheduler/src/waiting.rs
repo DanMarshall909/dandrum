@@ -71,4 +71,31 @@ impl<T> WaitingList<T> {
             .then(|| self.events.pop())
             .flatten()
     }
+
+    /// Drops the events for which `is_dropped` holds, and answers how many.
+    pub fn drop_where(&mut self, is_dropped: impl Fn(&Waiting<T>) -> bool) -> usize {
+        let before = self.events.len();
+        self.events.retain(|event| !is_dropped(event));
+        before - self.events.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_are_told_apart_by_beat_and_then_by_arrival() {
+        let event = |beat, arrival| Waiting {
+            track: 0,
+            beat,
+            arrival,
+            what: (),
+        };
+        assert!(event(1.0, 1) == event(1.0, 1));
+        assert!(event(1.0, 1) != event(1.0, 2));
+        assert!(event(1.0, 1) != event(2.0, 1));
+        assert!(event(1.0, 2) > event(2.0, 1), "the earlier beat is on top");
+        assert!(event(1.0, 1) > event(1.0, 2), "then the earlier arrival");
+    }
 }

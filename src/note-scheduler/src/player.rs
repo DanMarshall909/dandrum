@@ -1,16 +1,30 @@
 //! What the audio thread runs. Nothing here allocates or waits once it is made.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use rtrb::Consumer;
 
 use crate::control::{Command, Shared};
-use crate::transport::Transport;
+use crate::level::Level;
+use crate::transport::{Transport, is_at_or_past};
 use crate::waiting::{Waiting, WaitingList};
-use crate::{Action, CAPACITY, Event, Output, OutputKind};
+use crate::{ALL_TRACKS, Action, CAPACITY, Event, Output, OutputKind};
 
-/// An event gives at most two outputs in one block: a note's start and its end.
-const OUTPUTS: usize = 2 * CAPACITY;
+/// An event gives at most two outputs in one block: a note's start and its end. One
+/// more says that the fade is over.
+const OUTPUTS: usize = 2 * CAPACITY + 1;
+/// How long Stop takes to silence, and Play to return from a fade without a click.
+const FADE_SECONDS: f64 = 0.5;
+const RETURN_SECONDS: f64 = 0.005;
+
+#[derive(Clone, Copy, PartialEq)]
+enum State {
+    Stopped,
+    Playing,
+    /// After Stop: playback stands still and what sounds is held.
+    Fading,
+}
 
 struct Note {
     number: u8,
@@ -46,7 +60,10 @@ pub struct Player {
     commands: Consumer<Command>,
     shared: Arc<Shared>,
     transport: Transport,
-    is_playing: bool,
+    state: State,
+    level: Level,
+    fade_frames: u64,
+    return_frames: u64,
     is_tempo_new: bool,
     /// Frames rendered since it was made.
     rendered: u64,
@@ -63,7 +80,10 @@ impl Player {
             commands,
             shared,
             transport: Transport::new(sample_rate),
-            is_playing: false,
+            state: State::Stopped,
+            level: Level::FULL,
+            fade_frames: (FADE_SECONDS * sample_rate).round() as u64,
+            return_frames: (RETURN_SECONDS * sample_rate).round() as u64,
             is_tempo_new: false,
             rendered: 0,
             changes: WaitingList::with_capacity(CAPACITY),
@@ -74,17 +94,24 @@ impl Player {
         }
     }
 
-    /// Plays one block, as many frames as `levels` has room for, and answers what
-    /// happens in it.
+    /// Plays one block, as many frames as `levels` has room for. Answers what happens
+    /// in it, in order, and fills in what each frame is to be multiplied by.
     pub fn render(&mut self, levels: &mut [f32]) -> &[Output] {
         self.outputs.clear();
-        self.take_commands();
-        if self.is_playing {
-            self.play_through(levels.len());
+        if self.state == State::Stopped {
+            // After a fade: the host has reset its tracks since the last block.
+            self.level = Level::FULL;
         }
+        self.take_commands();
+        match self.state {
+            State::Stopped => {}
+            State::Playing => self.play_through(levels.len()),
+            State::Fading => self.fade_through(levels.len()),
+        }
+        self.level.fill(levels);
         self.rendered += levels.len() as u64;
         self.shared
-            .publish(self.transport.position(), self.is_playing);
+            .publish(self.transport.position(), self.state == State::Playing);
         &self.outputs
     }
 
@@ -106,10 +133,20 @@ impl Player {
         match command {
             Command::Play => {
                 self.end_notes(0, |_| true);
-                self.ramps.clear();
+                self.end_ramps(|_| true);
                 self.transport.rewind();
-                self.is_playing = true;
+                self.level.move_to(1.0, self.return_frames);
+                self.state = State::Playing;
             }
+            Command::Stop => {
+                self.clear(ALL_TRACKS, 0.0);
+                self.end_ramps(|_| true);
+                if self.state == State::Playing {
+                    self.level.move_to(0.0, self.fade_frames);
+                    self.state = State::Fading;
+                }
+            }
+            Command::Clear { track, from } => self.clear(track, from),
             Command::Tempo(tempo) => {
                 self.transport.set_tempo(tempo);
                 self.is_tempo_new = true;
@@ -119,33 +156,61 @@ impl Player {
     }
 
     fn take_event(&mut self, event: Event) {
+        let Event { track, beat, .. } = event;
         match event.action {
             Action::Note {
-                note,
+                note: number,
                 velocity,
                 length,
-            } => self.notes.add(
-                event.track,
-                event.beat,
-                Note {
-                    number: note,
+            } => {
+                let note = Note {
+                    number,
                     velocity,
                     length,
-                },
-            ),
+                };
+                self.notes.add(track, beat, note);
+            }
             Action::Change {
                 control,
                 value,
                 length,
-            } => self.changes.add(
-                event.track,
-                event.beat,
-                Change {
+            } => {
+                let change = Change {
                     control,
                     value,
                     length,
-                },
-            ),
+                };
+                self.changes.add(track, beat, change);
+            }
+        }
+    }
+
+    fn clear(&mut self, track: u32, from: f64) {
+        let is_cleared =
+            |on: u32, beat: f64| (track == ALL_TRACKS || track == on) && is_at_or_past(beat, from);
+        let dropped = self
+            .notes
+            .drop_where(|event| is_cleared(event.track, event.beat))
+            + self
+                .changes
+                .drop_where(|event| is_cleared(event.track, event.beat));
+        self.shared.release(dropped);
+    }
+
+    fn fade_through(&mut self, frames: usize) {
+        let over = self.level.frames_left();
+        if over < frames as u64 {
+            self.end_notes(over, |_| true);
+            self.outputs.push(Output {
+                frame: over as u32,
+                kind: OutputKind::FadeOver,
+                track: ALL_TRACKS,
+                number: 0,
+                value: 0.0,
+                ramp_frames: 0,
+            });
+            self.transport.rewind();
+            self.state = State::Stopped;
         }
     }
 
@@ -166,8 +231,21 @@ impl Player {
             }
         }
         self.transport.advance(frames);
+        let before = self.ramps.len();
         self.ramps
             .retain(|ramp| self.transport.frames_until(ramp.end) > 0);
+        self.shared.release(before - self.ramps.len());
+    }
+
+    /// The beat an event's length counts from: its own, or for one that came after its
+    /// frame had been rendered, which is counted as late, the beat it happens on.
+    fn start_beat(&self, beat: f64, late: &AtomicU64) -> f64 {
+        if self.transport.has_passed(beat) {
+            late.fetch_add(1, Relaxed);
+            self.transport.position()
+        } else {
+            beat
+        }
     }
 
     /// The next frame on which anything happens, counted from the block's start.
@@ -200,12 +278,19 @@ impl Player {
     }
 
     fn start_change(&mut self, frame: u64, event: Waiting<Change>) {
-        let Waiting { track, what, .. } = event;
-        self.ramps
-            .retain(|ramp| (ramp.track, ramp.control) != (track, what.control));
+        let Waiting {
+            track, beat, what, ..
+        } = event;
+        let late = if what.length > 0.0 {
+            &self.shared.late_ramps
+        } else {
+            &self.shared.late_changes
+        };
+        let start = self.start_beat(beat, late);
+        self.end_ramps(|ramp| (ramp.track, ramp.control) == (track, what.control));
         let mut frames = 0;
         if what.length > 0.0 {
-            let end = event.beat + what.length;
+            let end = start + what.length;
             frames = ramp_frames(self.transport.frames_until(end).saturating_sub(frame));
             self.ramps.push(Ramp {
                 track,
@@ -213,6 +298,8 @@ impl Player {
                 value: what.value,
                 end,
             });
+        } else {
+            self.shared.release(1);
         }
         self.outputs.push(Output {
             frame: frame as u32,
@@ -225,14 +312,17 @@ impl Player {
     }
 
     fn start_note(&mut self, frame: u64, event: Waiting<Note>) {
-        let Waiting { track, what, .. } = event;
+        let Waiting {
+            track, beat, what, ..
+        } = event;
+        let start = self.start_beat(beat, &self.shared.late_notes);
         self.end_notes(frame, |sounding| {
             sounding.track == track && sounding.number == what.number
         });
         self.sounding.push(Sounding {
             track,
             number: what.number,
-            end: event.beat + what.length,
+            end: start + what.length,
             earliest_end: self.rendered + frame + 1,
         });
         self.outputs.push(Output {
@@ -243,6 +333,14 @@ impl Player {
             value: what.velocity,
             ramp_frames: 0,
         });
+    }
+
+    /// Forgets ramps that no longer follow the tempo. The track still carries out what
+    /// it was given.
+    fn end_ramps(&mut self, is_ended: impl Fn(&Ramp) -> bool) {
+        let before = self.ramps.len();
+        self.ramps.retain(|ramp| !is_ended(ramp));
+        self.shared.release(before - self.ramps.len());
     }
 
     fn end_due_notes(&mut self, frame: u64) {
@@ -264,6 +362,7 @@ impl Player {
 
     fn end_note(&mut self, frame: u64, index: usize) {
         let note = self.sounding.swap_remove(index);
+        self.shared.release(1);
         self.outputs.push(Output {
             frame: frame as u32,
             kind: OutputKind::NoteEnd,

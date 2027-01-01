@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check strict Rust engine line coverage against an explicit uncovered-line allowlist."""
+"""Check strict Rust line coverage of the measured crates against an explicit uncovered-line allowlist."""
 
 from __future__ import annotations
 
@@ -9,10 +9,11 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "src" / "rust-engine" / "Cargo.toml"
+# The quickest first, so that a gap there is reported without waiting for the engine.
+CRATES = ("src/note-scheduler", "src/rust-engine")
 POLICY = ROOT / "coverage-allowlist.txt"
 
-# Coverage targets the engine library and its unit tests. Historical parity
+# Coverage targets each crate's library and its unit tests. Historical parity
 # assertions also live in that test build. The `bin/*` executables (CLI, demo,
 # stepseq, render-kick) are tools around the engine and do not count toward the
 # engine gate.
@@ -25,33 +26,20 @@ def main() -> int:
         print(f"coverage policy has no strict files: {POLICY}", file=sys.stderr)
         return 2
 
-    result = subprocess.run(
-        [
-            str(ROOT / "scripts" / "cargo"),
-            "llvm-cov",
-            "--manifest-path",
-            str(MANIFEST),
-            "--lib",
-            "--ignore-filename-regex",
-            NON_ENGINE_REGEX,
-            "--show-missing-lines",
-            "--summary-only",
-        ],
-        cwd=ROOT,
-        stdout=subprocess.PIPE,
-        stderr=sys.stderr,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        return result.returncode
-
-    try:
-        measured = parse_measured_files(result.stdout)
-        uncovered = parse_missing_lines(result.stdout)
-    except PolicyError as error:
-        print(f"coverage report error: {error}", file=sys.stderr)
-        return 2
+    measured: dict[str, int] = {}
+    uncovered: dict[str, set[int]] = {}
+    for crate in CRATES:
+        if not any(path.startswith(f"{crate}/") for path in strict_files):
+            continue
+        result = measure(crate)
+        if result.returncode != 0:
+            return result.returncode
+        try:
+            measured |= parse_measured_files(result.stdout, crate)
+            uncovered |= parse_missing_lines(result.stdout)
+        except PolicyError as error:
+            print(f"coverage report error for {crate}: {error}", file=sys.stderr)
+            return 2
     failures: list[str] = []
     stale_allowlist: list[str] = []
 
@@ -85,8 +73,29 @@ def main() -> int:
                 print(f"- {entry}")
         return 1
 
-    print("Coverage check passed for strict engine files.")
+    print("Coverage check passed for strict files.")
     return 0
+
+
+def measure(crate: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            str(ROOT / "scripts" / "cargo"),
+            "llvm-cov",
+            "--manifest-path",
+            str(ROOT / crate / "Cargo.toml"),
+            "--lib",
+            "--ignore-filename-regex",
+            NON_ENGINE_REGEX,
+            "--show-missing-lines",
+            "--summary-only",
+        ],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=sys.stderr,
+        text=True,
+        check=False,
+    )
 
 
 def read_policy(path: Path) -> tuple[set[str], dict[tuple[str, int], str]]:
@@ -116,7 +125,7 @@ def read_policy(path: Path) -> tuple[set[str], dict[tuple[str, int], str]]:
     return strict_files, allowed
 
 
-def parse_measured_files(output: str) -> dict[str, int]:
+def parse_measured_files(output: str, crate: str) -> dict[str, int]:
     lines = output.splitlines()
     if len(lines) < 4 or not lines[0].startswith("Filename ") or not lines[1].startswith("-"):
         raise PolicyError("missing LLVM coverage summary table")
@@ -134,7 +143,7 @@ def parse_measured_files(output: str) -> dict[str, int]:
             break
         if len(columns) < 10 or not columns[8].isdigit():
             raise PolicyError(f"malformed LLVM coverage file row: {line}")
-        path = f"src/rust-engine/src/{columns[0]}"
+        path = f"{crate}/src/{columns[0]}"
         if path in measured:
             raise PolicyError(f"duplicate LLVM coverage file row: {path}")
         measured[path] = int(columns[8])

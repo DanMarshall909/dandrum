@@ -8,6 +8,14 @@
 # Before splitting a large Rust file, add each new extracted file here as strict,
 # run scripts/check-rust-coverage, then add tests until it is fully covered.
 
+strict src/note-scheduler/src/control.rs
+strict src/note-scheduler/src/event.rs
+strict src/note-scheduler/src/ffi.rs
+strict src/note-scheduler/src/level.rs
+strict src/note-scheduler/src/player.rs
+strict src/note-scheduler/src/transport.rs
+strict src/note-scheduler/src/waiting.rs
+
 strict src/rust-engine/src/held_notes.rs
 strict src/rust-engine/src/accent_sweep.rs
 strict src/rust-engine/src/drift.rs

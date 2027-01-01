@@ -67,6 +67,83 @@ class RustCoverageGateTest(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("uncovered lines 1", output)
 
+    def run_crates(self, strict_paths, reports):
+        """Runs the gate with one report, or none for a failed run, for each crate measured."""
+        measured = []
+
+        def measure(command, **_):
+            crate = Path(command[command.index("--manifest-path") + 1]).parent.name
+            measured.append(crate)
+            report = reports[crate]
+            return SimpleNamespace(returncode=0 if report else 5, stdout=report or "")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for path in strict_paths:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text("fn example() {}\n")
+            policy = root / "coverage-allowlist.txt"
+            policy.write_text("".join(f"strict {path}\n" for path in strict_paths))
+            reports = {
+                crate: report and report.replace("ROOT", str(root)) for crate, report in reports.items()
+            }
+            output = io.StringIO()
+            with (
+                mock.patch.object(checker, "ROOT", root),
+                mock.patch.object(checker, "POLICY", policy),
+                mock.patch.object(checker.subprocess, "run", side_effect=measure),
+                contextlib.redirect_stdout(output),
+            ):
+                return checker.main(), output.getvalue(), measured
+
+    @staticmethod
+    def report(name, missed_at=None):
+        missed = 1 if missed_at else 0
+        return (
+            "Filename Regions Missed Regions Cover Functions Missed Functions Executed "
+            "Lines Missed Lines Cover Branches Missed Branches Cover\n"
+            "--------------------------------\n"
+            f"{name} 1 0 100.00% 1 0 100.00% 1 {missed} 100.00% 0 0 -\n"
+            f"TOTAL 1 0 100.00% 1 0 100.00% 1 {missed} 100.00% 0 0 -\n"
+            "Uncovered Lines:\n" + (f"{missed_at}: 1\n" if missed_at else "")
+        )
+
+    ENGINE = "src/rust-engine/src/lib.rs"
+    SCHEDULER = "src/note-scheduler/src/lib.rs"
+
+    def test_every_crate_with_strict_files_is_measured(self):
+        result, _, measured = self.run_crates(
+            [self.ENGINE, self.SCHEDULER],
+            {"rust-engine": self.report("lib.rs"), "note-scheduler": self.report("lib.rs")},
+        )
+        self.assertEqual((result, sorted(measured)), (0, ["note-scheduler", "rust-engine"]))
+
+    def test_an_uncovered_line_is_named_in_its_own_crate(self):
+        result, output, _ = self.run_crates(
+            [self.ENGINE, self.SCHEDULER],
+            {
+                "rust-engine": self.report("lib.rs"),
+                "note-scheduler": self.report("lib.rs", missed_at=f"ROOT/{self.SCHEDULER}"),
+            },
+        )
+        self.assertEqual(result, 1)
+        self.assertIn(f"{self.SCHEDULER}: uncovered lines 1", output)
+        self.assertNotIn(self.ENGINE, output)
+
+    def test_a_crate_whose_tests_fail_fails_the_gate(self):
+        result, _, _ = self.run_crates(
+            [self.ENGINE, self.SCHEDULER],
+            {"rust-engine": self.report("lib.rs"), "note-scheduler": None},
+        )
+        self.assertEqual(result, 5)
+
+    def test_a_strict_file_in_a_crate_that_is_not_measured_fails_closed(self):
+        result, output, _ = self.run_crates(
+            [self.ENGINE, "src/other/src/lib.rs"], {"rust-engine": self.report("lib.rs")}
+        )
+        self.assertEqual(result, 1)
+        self.assertIn("src/other/src/lib.rs: strict file is absent from the coverage report", output)
+
     def test_empty_measurement_cannot_pass_as_full_coverage(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

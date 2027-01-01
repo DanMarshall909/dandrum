@@ -12,6 +12,8 @@ pub(crate) struct Rig {
     pub player: Player,
     /// Everything that happened, with its frame counted from the first block.
     pub heard: Vec<(u64, Output)>,
+    /// The level of every frame.
+    pub levels: Vec<f32>,
     frames: u64,
 }
 
@@ -23,6 +25,7 @@ impl Rig {
             control,
             player,
             heard: Vec::new(),
+            levels: Vec::new(),
             frames: 0,
         }
     }
@@ -45,6 +48,7 @@ impl Rig {
                 self.heard
                     .push((self.frames + u64::from(output.frame), *output));
             }
+            self.levels.extend(&levels[..size]);
             self.frames += size as u64;
             left -= size;
         }

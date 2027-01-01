@@ -60,6 +60,9 @@ pub enum OutputKind {
     NoteEnd = 0,
     NoteStart = 1,
     Change = 2,
+    /// The fade after Stop is over: reset every track before the next block, or its
+    /// tails come back with the level. It concerns no track of its own.
+    FadeOver = 3,
 }
 
 /// What happens on one frame of a block. Outputs come in the order they happen.

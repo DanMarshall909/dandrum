@@ -6,6 +6,8 @@
 
 mod control;
 mod event;
+pub mod ffi;
+mod level;
 mod player;
 mod transport;
 mod waiting;
@@ -13,7 +15,15 @@ mod waiting;
 #[cfg(test)]
 mod change_tests;
 #[cfg(test)]
+mod clear_tests;
+#[cfg(test)]
+mod ffi_tests;
+#[cfg(test)]
 mod note_tests;
+#[cfg(test)]
+mod report_tests;
+#[cfg(test)]
+mod stop_tests;
 #[cfg(test)]
 mod test_rig;
 #[cfg(test)]

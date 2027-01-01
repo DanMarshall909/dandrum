@@ -12,6 +12,11 @@ const BEAT_ROUNDING: f64 = 1.0e-9;
 
 const SECONDS_PER_MINUTE: f64 = 60.0;
 
+/// Whether `beat` is at or past `other`, give or take the rounding.
+pub(crate) fn is_at_or_past(beat: f64, other: f64) -> bool {
+    beat >= other - BEAT_ROUNDING
+}
+
 pub(crate) struct Transport {
     sample_rate: f64,
     tempo: f64,
@@ -20,6 +25,8 @@ pub(crate) struct Transport {
     /// block size cannot move it.
     base: f64,
     frames: u64,
+    /// The beat of the last frame rendered since Play, if there is one.
+    last: Option<f64>,
 }
 
 impl Transport {
@@ -29,12 +36,22 @@ impl Transport {
             tempo: START_TEMPO,
             base: 0.0,
             frames: 0,
+            last: None,
         }
     }
 
     /// The beat of the next frame to render.
     pub fn position(&self) -> f64 {
-        self.base + self.frames as f64 * self.tempo / (SECONDS_PER_MINUTE * self.sample_rate)
+        self.position_at(self.frames)
+    }
+
+    fn position_at(&self, frames: u64) -> f64 {
+        self.base + frames as f64 * self.tempo / (SECONDS_PER_MINUTE * self.sample_rate)
+    }
+
+    /// Whether the frame of `beat` has been rendered.
+    pub fn has_passed(&self, beat: f64) -> bool {
+        self.last.is_some_and(|last| is_at_or_past(last, beat))
     }
 
     /// How many frames from the next one to the first at or past `beat`. A beat that
@@ -49,6 +66,7 @@ impl Transport {
     pub fn rewind(&mut self) {
         self.base = 0.0;
         self.frames = 0;
+        self.last = None;
     }
 
     pub fn set_tempo(&mut self, tempo: f64) {
@@ -58,6 +76,9 @@ impl Transport {
     }
 
     pub fn advance(&mut self, frames: usize) {
-        self.frames += frames as u64;
+        if frames > 0 {
+            self.frames += frames as u64;
+            self.last = Some(self.position_at(self.frames - 1));
+        }
     }
 }

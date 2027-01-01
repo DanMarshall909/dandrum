@@ -852,6 +852,7 @@ juce_add_gui_app(dandrum-groovebox
     NEEDS_WEB_BROWSER ${DANDRUM_BROWSER_ENABLED}
     PRODUCT_NAME "Dandrum Groovebox")
 include(cmake/GrooveboxTargets.cmake)
+include(cmake/NoteSchedulerTargets.cmake)
 
 juce_add_plugin(dandrum-sampler-plugin
     PLUGIN_MANUFACTURER_CODE Dndr
