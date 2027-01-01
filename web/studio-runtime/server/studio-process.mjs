@@ -9,8 +9,12 @@
 //   { call: { name, args } }    the script or a page asks something of the host
 //   { log }                     the script printed something
 // The host also writes { host } with what it holds and { problem } with a mistake or null, for every page to show.
+// After a save it writes { changed: { files, script } }, and reads for each file that is the script's or a page's
+//   { applied: { file, isScript, mistake } }  with `mistake` if it is not applied and what was there goes on
 // It ends when its input does. In a render no pages are served, and the script's random numbers are the same each time.
 import { randomInt } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { bundleScript } from './script-bundle.mjs';
 import { runScript } from './script-runner.mjs';
@@ -20,7 +24,8 @@ const { folder, script, cacheDir, hookLimit, isRender } = JSON.parse(process.arg
 const write = message => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 const renderSeed = 1;
-const noPages = { pages: '', show() {}, async close() {} };
+const noPages = { pages: '', show() {}, mistakeIn: async () => undefined, async close() {} };
+let hostState;
 let pageRequests = 0;
 // What a script asks goes to the host, all but what it publishes, which only pages are shown.
 function say(message) {
@@ -29,19 +34,60 @@ function say(message) {
 }
 
 const noScript = { call: async (id, hook) => ({ error: { hook, message: 'There is no script running.' } }), show() {}, async end() {} };
+const isScriptFile = file => /\.(?:[cm]?[jt]sx?|json)$/.test(file);
+const isPageFile = file => /\.(?:[cm]?[jt]sx?|css)$/.test(file);
+
+let running = noScript;
+let wasRefused = false; // what was saved last has a mistake
+let bundled = { code: null, files: [] };
+const start = ({ code }) => runScript({
+  folder, code, cacheDir, hookLimit, say, seed: isRender ? renderSeed : randomInt(2 ** 32), hostState,
+});
 async function load() {
   try {
-    const { code } = await bundleScript(folder, script);
-    return await runScript({ folder, code, cacheDir, hookLimit, say, seed: isRender ? renderSeed : randomInt(2 ** 32) });
+    const made = await bundleScript(folder, script);
+    running = await start(made);
+    bundled = made;
   } catch (error) {
     say({ failed: { message: error.message } });
-    return noScript;
+  }
+}
+
+/** Puts the saved script in the place of the one that runs, which goes on if the saved one has a mistake. */
+async function replaceScript(file) {
+  try {
+    const made = await bundleScript(folder, file);
+    if (made.code !== bundled.code) {
+      const next = await start(made);
+      const old = running;
+      running = next; // from here on every call is the new one's
+      bundled = made;
+      await old.end({ askAgain: true });
+    }
+    wasRefused = false;
+    write({ applied: { file, isScript: true } });
+  } catch (error) {
+    wasRefused = true;
+    write({ applied: { file, isScript: true, mistake: error.message } });
+  }
+}
+
+async function applyChanged({ files, script: file }) {
+  const isOfScript = name => name === file || bundled.files.includes(name);
+  // While the script has a mistake, what it is made of is not known.
+  const hasScriptChanged = files.some(name => isOfScript(name) || (running === noScript || wasRefused) && isScriptFile(name) && !name.startsWith('pages/'));
+  if (hasScriptChanged) await replaceScript(file);
+  for (const name of files) {
+    if (!name.startsWith('pages/') || !isPageFile(name) || !existsSync(join(folder, name))) continue;
+    const mistake = await (await serving).mistakeIn(name);
+    write({ applied: { file: name, isScript: false, mistake } });
   }
 }
 
 const loading = load();
+let applying = loading; // one save after another
 // What is given to the script goes to it in the order it came in.
-const answer = (id, hook, args) => loading.then(running => running.call(id, hook, args));
+const answer = (id, hook, args) => loading.then(() => running.call(id, hook, args));
 const serving = isRender ? Promise.resolve(noPages) : startStudioServer({
   folder,
   cacheDir,
@@ -57,12 +103,17 @@ const lines = createInterface({ input: process.stdin });
 lines.on('line', async line => {
   const { id, hook, args, ...shown } = JSON.parse(line);
   if (hook) return write({ id, ...(await answer(id, hook, args)) });
-  if (shown.host) loading.then(running => running.show(shown.host));
+  if (shown.changed) return (applying = applying.then(() => applyChanged(shown.changed)));
+  if (shown.host) {
+    hostState = shown.host;
+    loading.then(() => running.show(hostState));
+  }
   return (await serving).show(shown);
 });
 lines.on('close', async () => {
-  await (await loading).end();
+  await applying;
+  await running.end();
   await (await serving).close();
 });
-const [{ pages }, running] = await Promise.all([serving, loading]);
+const [{ pages }] = await Promise.all([serving, loading]);
 say({ ready: { pages, script: running !== noScript } });

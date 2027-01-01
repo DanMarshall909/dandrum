@@ -30,6 +30,7 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ./demo starter-instrument             # Starter instrument product — a sine wave with an envelope from one patch, real Rust audio
 ./demo starter-effect                 # Starter effect product — a level control from one patch, real Rust audio
 ./demo starter-app                    # Starter app product — a sine wave with an envelope in a window of its own, real Rust audio
+./demo studio -- ~/Music/my-studio    # open a studio folder: patches, a script and pages, changed while it plays
 ./demo drums --list-midi-inputs
 ./demo drums --midi-input 0
 ./demo trigger -- --port 8324          # silent React shell in a browser
@@ -38,6 +39,8 @@ From this repository, run `./demo` or `./demo --list` to see demo names, descrip
 ```
 
 The launcher uses this checkout first, then registered Dandrum Git worktrees in pathname order. It prints the selected checkout, builds only the requested native target, and installs locked npm dependencies when missing or older than the package lock. Demos absent from all those checkouts are listed as unavailable. Native demos need the CMake/Cargo/JUCE prerequisites below; React previews also need a Node version supported by their package and npm.
+
+`studio` opens the folder you give it. `build/dandrum-studio_artefacts/dandrum-studio render <folder> --bars <number>` instead writes what that studio plays into its `render` folder, with no sound card or display. A studio needs Node at run time, and `npm ci --prefix web/studio-runtime` once; the launcher does that for you.
 
 Embedded WebView demos also need GTK3 and WebKitGTK development packages on Linux.
 
@@ -62,7 +65,7 @@ See the [React editor performance measurements](docs/resource-measurements/2026-
 
 [![Made with Slint](ui/advanced-sampler/assets/MadeWithSlint-logo-dark.svg)](https://slint.dev)
 
-Maintain demo registrations in [scripts/demos.json](scripts/demos.json) whenever a demo is added, renamed, moved or removed. Native entries can set `nativeOnly`, `buildDirectory`, and `cmakeOptions` (CMake definitions without the `-D` prefix); omitted fields preserve the normal build and React settings. Update launch tests and relevant documentation in the same change. CTest's `demo-launcher-inventory` check rejects unregistered JUCE standalone, console, GUI and direct CMake application targets, incorrect native artifact paths and unregistered local React dev packages. Run `python3 -m unittest discover -s tests/python -p 'test_demo_*.py'` for focused launcher checks.
+Maintain demo registrations in [scripts/demos.json](scripts/demos.json) whenever a demo is added, renamed, moved or removed. Native entries can set `nativeOnly`, `buildDirectory`, and `cmakeOptions` (CMake definitions without the `-D` prefix); omitted fields preserve the normal build and React settings. `servedFrom` names a package that the program runs from its sources, so it is installed and not built. Update launch tests and relevant documentation in the same change. CTest's `demo-launcher-inventory` check rejects unregistered JUCE standalone, console, GUI and direct CMake application targets, incorrect native artifact paths and unregistered local React dev packages. Run `python3 -m unittest discover -s tests/python -p 'test_demo_*.py'` for focused launcher checks.
 
 ## Direct Rust VST3 foundation
 

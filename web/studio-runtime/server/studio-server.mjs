@@ -53,7 +53,7 @@ export async function startStudioServer({ folder, cacheDir, port = 0, request = 
     resolve: { alias: [{ find: pageApiName, replacement: pageApiFile }, { find: apiName, replacement: apiFile }], dedupe: ['react', 'react-dom'] },
     // Named so that Vite does not find them on the first page, and then load that page a second time.
     optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'] },
-    server: { middlewareMode: true, hmr: { server: http }, fs: { strict: true, allow: [folder, runtimeFolder, cacheDir] } },
+    server: { middlewareMode: true, hmr: { server: http, overlay: false }, fs: { strict: true, allow: [folder, runtimeFolder, cacheDir] } },
   });
 
   // Vite's own connection to each page, which it gives to this computer's pages alone.
@@ -94,6 +94,18 @@ export async function startStudioServer({ folder, cacheDir, port = 0, request = 
     show(changed) {
       shown = { ...shown, ...changed };
       vite.ws.send('studio:shown', changed);
+    },
+    /** What is wrong with a saved file of a page, or nothing. */
+    async mistakeIn(file) {
+      const source = join(folder, file);
+      vite.moduleGraph.onFileChange(source);
+      try {
+        await vite.transformRequest(`/@fs${source}`);
+        return undefined;
+      } catch (error) {
+        const at = error.loc ? `:${error.loc.line}:${error.loc.column + 1}` : '';
+        return `${file}${at}: ${error.message.split('\n')[0].replaceAll(`${folder}/`, '')}`;
+      }
     },
     async close() {
       await vite.close();

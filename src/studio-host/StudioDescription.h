@@ -21,6 +21,8 @@ struct StudioDescription
         juce::String page, title;
     };
 
+    static constexpr const char* file = "studio.yaml";
+
     juce::File folder;
     juce::String title, script, live; // `live` is empty if keys play no track
     std::vector<Track> tracks;

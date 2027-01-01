@@ -23,10 +23,10 @@ public:
         bool holds (double beat) const noexcept { return beat >= from && beat < to; }
     };
 
-    /// Starts at beat 0 with nothing covered.
-    void begin()
+    /// Starts at a beat with nothing after it covered.
+    void begin (double beat = 0.0)
     {
-        covered = 0.0;
+        covered = beat;
         gaps.clear();
         asked.reset();
     }

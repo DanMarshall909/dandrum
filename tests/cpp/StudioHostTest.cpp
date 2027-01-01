@@ -74,7 +74,7 @@ struct Open
         description = std::get<StudioDescription> (readStudio (studio.folder));
         host = std::make_unique<StudioHost> (description, StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
                                              [this] (const auto& line) { const std::scoped_lock lock (mutex); log.add (line); }, devices.manager);
-        const auto refusal = host->start ([] (const auto&) { return juce::String(); });
+        const auto refusal = host->start ([] (const auto&) { return juce::String(); }, {});
         require (refusal.isEmpty(), refusal);
         require (host->session().waitUntilReady (patience), "the studio is ready");
     }
@@ -255,6 +255,23 @@ void readingTheDevices()
         require (devices[kind].isArray(), juce::String (kind) + " are listed");
 }
 
+void aPageIsSaved()
+{
+    Open open;
+    auto& window = open.window();
+    open.ask (window, "request('toggle', 2), ''");
+    open.requireShown (window, "steps", "2");
+    open.studio.write ("pages/steps/main.tsx", page.replace ("<main>", "<main><p id=\"new\">changed</p>"));
+    open.requireShown (window, "new", "changed");
+    open.requireShown (window, "steps", "2");
+    open.studio.write ("pages/steps/main.tsx", page + "\nconst = 3;\n");
+    open.requireShown (window, "dandrum-problem", "pages/steps/main.tsx:");
+    require (open.told().contains ("Not applied: pages/steps/main.tsx:"), open.told());
+    open.studio.write ("pages/steps/main.tsx", page);
+    require (waitFor ([&] { return open.tryAsk (window, "document.getElementById('steps') && !document.getElementById('dandrum-problem') ? 'yes' : ''", unloaded) == juce::String ("yes"); }),
+             "put right, it is shown and the mistake is gone");
+}
+
 void noSoundCard()
 {
     Open open (false);
@@ -291,6 +308,7 @@ private:
             { "a page shows the host's value", aPageShowsTheHostsValue },
             { "a key while the script is stalled", aKeyWhileTheScriptIsStalled },
             { "reading the devices", readingTheDevices },
+            { "a page is saved", aPageIsSaved },
             { "no sound card", noSoundCard },
         };
         tests.erase (std::remove_if (tests.begin(), tests.end(), [&] (const auto& test) { return ! juce::String (test.first).contains (part); }),

@@ -51,12 +51,10 @@ juce::String readEvent (const juce::var& given, PlannedEvent& event)
 }
 } // namespace
 
-StudioSession::StudioSession (const StudioDescription& studio, StudioRuntime runtimeToUse, Log logToUse)
-    : juce::Thread ("Studio look-ahead"), tracks (studio), runtime (std::move (runtimeToUse)), folder (studio.folder),
-      title (studio.title), script (studio.script), log (std::move (logToUse)), process (nullptr, &studio_process_end)
+StudioSession::StudioSession (const StudioDescription& description, StudioRuntime runtimeToUse, Log logToUse)
+    : juce::Thread ("Studio look-ahead"), tracks (description), runtime (std::move (runtimeToUse)), folder (description.folder),
+      log (std::move (logToUse)), studio (description), process (nullptr, &studio_process_end)
 {
-    for (const auto& window : studio.windows)
-        windowPages.add (window.page);
 }
 
 StudioSession::~StudioSession()
@@ -72,7 +70,7 @@ StudioSession::~StudioSession()
 
 juce::String StudioSession::start()
 {
-    const auto settings = object ({ { "folder", folder.getFullPathName() }, { "script", script },
+    const auto settings = object ({ { "folder", folder.getFullPathName() }, { "script", studio.script },
                                     { "cacheDir", runtime.cache.getFullPathName() }, { "hookLimit", runtime.hookLimit }, { "isRender", runtime.isRender } });
     const auto program = runtime.folder.getChildFile (scriptProgram);
     if (! program.existsAsFile())
@@ -106,13 +104,95 @@ juce::String StudioSession::pages() const
     return pagesAddress;
 }
 
+std::vector<StudioDescription::Window> StudioSession::windows() const
+{
+    const Lock lock (mutex);
+    return studio.windows;
+}
+
 void StudioSession::tell (const juce::String& message)
 {
     if (message.isEmpty() || message == lastTold)
         return; // a script that fails for every span says so once
     lastTold = message;
     log (message);
-    write (object ({ { "problem", message } }));
+    showProblems();
+}
+
+void StudioSession::showProblems()
+{
+    juce::StringArray shown;
+    for (const auto& [file, mistake] : mistakes)
+        shown.add (mistake);
+    shown.add (lastTold);
+    shown.removeEmptyStrings();
+    write (object ({ { "problem", shown.isEmpty() ? juce::var() : juce::var (shown.joinIntoString ("\n")) } }));
+}
+
+void StudioSession::settle (const juce::String& file, const juce::String& mistake)
+{
+    if (mistake.isEmpty())
+    {
+        mistakes.erase (file);
+        lastTold.clear(); // what went wrong before may well be put right by this
+        log (file + " was applied.");
+    }
+    else
+    {
+        // The mistake mostly begins with the file already.
+        const auto told = mistake.contains (file) ? mistake : file + ": " + mistake;
+        mistakes[file] = told;
+        log ("Not applied: " + told);
+    }
+    showProblems();
+}
+
+void StudioSession::apply (const juce::StringArray& changed)
+{
+    const Lock lock (mutex);
+    if (changed.contains (StudioDescription::file))
+        applyDescription();
+    applyPatches (changed);
+    juce::Array<juce::var> files;
+    for (const auto& file : changed)
+        files.add (file);
+    write (object ({ { "changed", object ({ { "files", files }, { "script", studio.script } }) } }));
+    showState();
+}
+
+void StudioSession::applyDescription()
+{
+    const auto read = readStudio (folder);
+    if (const auto* refusal = std::get_if<juce::String> (&read))
+        return settle (StudioDescription::file, *refusal);
+    const auto& next = std::get<StudioDescription> (read);
+    const auto made = tracks.setTracks (next);
+    if (made.error.isNotEmpty())
+        return settle (StudioDescription::file, made.error);
+    studio = next;
+    settle (StudioDescription::file, {});
+    for (const auto& [track, dropped] : made.removed)
+        log ("Track \"" + track + "\" was removed, and " + juce::String (dropped) + (dropped == 1 ? " event" : " events") + " that waited for it dropped.");
+    if (app.windowsChanged)
+        app.windowsChanged (studio.windows);
+    if (transport != Transport::stopped)
+        retake (0.0, {}); // for the tracks that are new
+}
+
+void StudioSession::applyPatches (const juce::StringArray& changed)
+{
+    juce::StringArray others;
+    for (const auto& file : changed)
+        if (std::none_of (studio.tracks.begin(), studio.tracks.end(), [&] (const auto& track) { return track.patch == folder.getChildFile (file); }))
+            others.add (file.fromLastOccurrenceOf ("/", false, false));
+    for (const auto& track : studio.tracks)
+    {
+        const auto file = track.patch.getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+        // A sample or a module that the patch names is part of it.
+        const auto text = changed.contains (file) ? juce::String() : track.patch.loadFileAsString();
+        if (changed.contains (file) || std::any_of (others.begin(), others.end(), [&] (const auto& name) { return text.contains (name); }))
+            settle (file, tracks.reloadPatch (track.name));
+    }
 }
 
 void StudioSession::fail (const juce::String& message)
@@ -147,6 +227,9 @@ void StudioSession::showState()
 {
     const auto status = tracks.status();
     tellOfLateEvents (status);
+    juce::Array<juce::var> pages;
+    for (const auto& window : studio.windows)
+        pages.add (window.page);
     juce::var shownTracks (new juce::DynamicObject);
     for (const auto& name : tracks.trackNames())
     {
@@ -157,11 +240,11 @@ void StudioSession::showState()
     }
     const auto state = object ({
         { "apiVersion", apiVersion },
-        { "title", title },
+        { "title", studio.title },
         { "transport", object ({ { "isPlaying", transport != Transport::stopped }, { "beat", playhead() },
                                  { "tempo", tracks.beatsPerMinute() }, { "lateNotes", static_cast<juce::int64> (status.lateNotes) } }) },
         { "tracks", shownTracks },
-        { "windows", windowPages },
+        { "windows", pages },
         { "devices", app.devices ? app.devices() : noDevices() },
     });
     auto text = juce::JSON::toString (state, true);
@@ -341,7 +424,26 @@ void StudioSession::hearMessage (const juce::var& message)
     else if (message.hasProperty ("failed"))
     {
         hasScript = false;
-        fail ("The script cannot run: " + message["failed"]["message"].toString());
+        const auto told = "The script cannot run: " + message["failed"]["message"].toString();
+        mistakes[studio.script] = told; // until it is put right
+        if (firstFailure.isEmpty())
+            firstFailure = told;
+        log (told);
+        showProblems();
+    }
+    else if (message.hasProperty ("applied"))
+    {
+        const auto& applied = message["applied"];
+        const auto mistake = applied["mistake"].toString();
+        settle (applied["file"], mistake);
+        if (mistake.isEmpty() && applied["isScript"])
+        {
+            firstFailure.clear();
+            if (std::exchange (hasScript, true))
+                retake (0.0, {});
+            else if (transport != Transport::stopped)
+                look.begin (playhead());
+        }
     }
     else if (message.hasProperty ("ready"))
     {

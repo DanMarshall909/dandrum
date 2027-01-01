@@ -76,7 +76,9 @@ public:
                                              [this] (const auto& line) { tell (line); log->add (line); }, devices);
         if (const auto error = host->session().player().error(); error.isNotEmpty())
             return log->add (error), refuse (error);
-        const auto error = host->start ([this] (const auto& page) { return askForWindow (page); });
+        const auto error = host->start ([this] (const auto& page) { return askForWindow (page); }, [this] (const auto& described) {
+            juce::MessageManager::callAsync ([this, described] { follow (described); });
+        });
         if (error.isNotEmpty())
             return refuse (error);
         waitForPages();
@@ -109,11 +111,28 @@ private:
             show (window);
     }
 
+    /// Opens the windows that a changed `studio.yaml` adds, closes those it no longer has and names the others anew.
+    void follow (const std::vector<StudioDescription::Window>& described)
+    {
+        const auto before = std::exchange (studio.windows, described);
+        const auto isIn = [] (const auto& list, const juce::String& page) {
+            return std::any_of (list.begin(), list.end(), [&] (const auto& window) { return window.page == page; });
+        };
+        for (const auto& window : before)
+            if (! isIn (described, window.page))
+                windows.erase (window.page);
+        for (const auto& window : described)
+            if (const auto shown = windows.find (window.page); shown != windows.end())
+                shown->second->setName (window.title);
+            else if (! isIn (before, window.page))
+                show (window);
+    }
+
     /// Called from any thread.
     juce::String askForWindow (const juce::String& page)
     {
         juce::StringArray pages;
-        for (const auto& window : studio.windows)
+        for (const auto& window : host->session().windows())
         {
             if (window.page == page)
                 return juce::MessageManager::callAsync ([this, window] { show (window); }), juce::String();

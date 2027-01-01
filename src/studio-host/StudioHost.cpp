@@ -18,12 +18,13 @@ constexpr double levelSteps = 100.0; // so that a quiet input is not a change to
 } // namespace
 
 StudioHost::StudioHost (const StudioDescription& studio, StudioRuntime runtime, StudioSession::Log log, juce::AudioDeviceManager& devicesToUse)
-    : manager (devicesToUse), open (studio, std::move (runtime), std::move (log))
+    : folder (studio.folder), manager (devicesToUse), open (studio, std::move (runtime), std::move (log))
 {
 }
 
 StudioHost::~StudioHost()
 {
+    watcher.reset();
     if (! isStarted)
         return;
     midiChanges.reset();
@@ -33,7 +34,7 @@ StudioHost::~StudioHost()
     manager.closeAudioDevice();
 }
 
-juce::String StudioHost::start (OpenWindow openWindow)
+juce::String StudioHost::start (OpenWindow openWindow, WindowsChanged windowsChanged)
 {
     problem = manager.initialise (inputChannels, StudioPlayer::outputChannels, nullptr, true);
     if (problem.isNotEmpty())
@@ -50,7 +51,8 @@ juce::String StudioHost::start (OpenWindow openWindow)
     });
     isStarted = true;
     look();
-    open.setApp ({ [this] { return devices(); }, std::move (openWindow) });
+    open.setApp ({ [this] { return devices(); }, std::move (openWindow), std::move (windowsChanged) });
+    watcher = std::make_unique<StudioWatcher> (folder, [this] (const auto& changed) { open.apply (changed); });
     return open.start();
 }
 

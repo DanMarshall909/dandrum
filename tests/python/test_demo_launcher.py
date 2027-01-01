@@ -307,6 +307,17 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertIn("-DDANDRUM_TRIGGER_REACT=ON", configure)
         self.assertIn("-DDANDRUM_NATIVE_ONLY=OFF", configure)
 
+    def test_studio_installs_what_it_is_served_with_and_opens_the_folder_given(self):
+        self.native_fixture("studio")
+        runtime = self.web_fixture("web/studio-runtime")
+        commands = []
+        with self.recorded_tools(commands):
+            code, _, error = self.invoke("studio", "--", "/music/my studio")
+        self.assertEqual(code, 0, error)
+        npm = [(command, options["cwd"]) for command, options in commands if command[0] == "npm"]
+        self.assertEqual(npm, [(["npm", "ci"], runtime)], "installed, and not built")
+        self.assertEqual(json.loads((self.root / "launched.json").read_text())[1], ["/music/my studio"])
+
     def test_native_build_metadata_is_generic_and_skips_browser_dependencies(self):
         catalog = self.root / "scripts/demos.json"
         demos = json.loads(catalog.read_text())

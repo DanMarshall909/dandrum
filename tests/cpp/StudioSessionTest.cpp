@@ -2,6 +2,7 @@
 #include <set>
 
 #include "StudioSession.h"
+#include "StudioWatcher.h"
 #include "TestStudio.h"
 
 namespace
@@ -36,6 +37,7 @@ struct Open
     }
     ~Open()
     {
+        watcher.reset();
         session.reset();
         cache.deleteRecursively();
     }
@@ -99,7 +101,22 @@ struct Open
     const juce::File cache = newFolder ("studio-cache-");
     mutable std::mutex mutex;
     juce::StringArray log;
+    /// Applies what is saved from now on, as the host does.
+    void watch()
+    {
+        watcher = std::make_unique<StudioWatcher> (studio.folder, [this] (const auto& changed) { session->apply (changed); });
+    }
+    /// Saves a file while the studio plays in time, and gives what is heard until a second later.
+    std::vector<float> save (const juce::String& file, const juce::String& text, const juce::String& told, double beats = 2.0)
+    {
+        studio.write (file, text);
+        const auto heard = hearInTime (static_cast<int> (beats * beat));
+        require (this->told().contains (told), "within that time it says \"" + told + "\", and not only: " + this->told());
+        return heard;
+    }
+
     std::unique_ptr<StudioSession> session;
+    std::unique_ptr<StudioWatcher> watcher;
 };
 
 /// The frames on which the sound starts.
@@ -279,6 +296,113 @@ void withoutNodeItSaysWhatIsMissing()
     const auto reason = session.start();
     require (reason.contains ("need Node") && reason.contains ("no-such-node"), reason);
 }
+/// The drums hold one note throughout, so that any gap is heard.
+const juce::String heldDrums = "const drums = s => s.from > 0 ? [] : [{ track: 'drums', beat: 0, note: 36, velocity: 1, length: 64 }];\n";
+
+void requireNoGap (const std::vector<float>& heard)
+{
+    require (*std::min_element (heard.begin(), heard.end()) > drumLevel - 1.0e-4f, "the held note on the other track has no gap");
+}
+
+void aPatchIsSaved()
+{
+    Open open (heldDrums + "export default studio({ span: s => [...drums(s), ...beats(s).map(bass)] });");
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    const auto heard = open.save ("patches/bass.yaml", steady (0.2f), "patches/bass.yaml was applied");
+    requireNoGap (heard);
+    requireNear (heard[beat / 4], bassLevel + drumLevel, "the old sound until then");
+    const auto after = open.hear (2 * beat);
+    requireNoGap (after);
+    for (const auto at : { beat / 4, beat + beat / 4 })
+        requireNear (after[static_cast<std::size_t> (at)], 0.2 + drumLevel, "the new sound on every beat");
+    require (open.session->player().status().lateNotes == 0, "none is late");
+}
+
+void aMovedControlIsKept()
+{
+    Open open ("export default studio({ span: s => beats(s).map(bass), start: () => {} });");
+    open.watch();
+    require (open.session->player().setControl ("bass", "level", 0.3f).isEmpty(), "it is moved");
+    open.play();
+    open.hear (beat);
+    open.save ("patches/bass.yaml", steady (0.2f), "patches/bass.yaml was applied");
+    requireNear (open.hear (beat)[beat / 4], 0.3, "where the musician left it, and not the patch's default");
+}
+
+void theScriptIsSaved()
+{
+    Open open (heldDrums + "export default studio({ span: s => [...drums(s), ...beats(s).map(bass)] });");
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    auto heard = open.save ("script/main.ts", imports + everyBeat + R"(
+export default studio({ span: ({ from, to }) => beats({ from: from - 0.75, to: to - 0.75 }).map(beat => bass(beat + 0.75)) });)",
+                            "script/main.ts was applied");
+    requireNoGap (heard);
+    const auto after = open.hear (2 * beat);
+    heard.insert (heard.end(), after.begin(), after.end());
+    juce::Array<double> found; // the beats, counted from when it was saved
+    for (std::size_t frame = 1; frame < heard.size(); ++frame)
+        if (heard[frame] > bassLevel && heard[frame - 1] < bassLevel)
+            found.add (static_cast<double> (frame) / beat);
+    auto isNew = false;
+    juce::String shown;
+    for (int at = 0; at < found.size(); ++at)
+    {
+        shown << found[at] << " ";
+        const auto part = found[at] - std::floor (found[at]);
+        require (juce::approximatelyEqual (part, 0.75) || (! isNew && juce::approximatelyEqual (part, 0.0)), "never both, and not back: " + shown);
+        isNew = isNew || part > 0.5;
+        require (at == 0 || found[at] - found[at - 1] < 2.0, "never neither: " + shown);
+    }
+    require (isNew, "the new pattern plays: " + shown);
+}
+
+void aTrackIsAddedAndRemoved()
+{
+    Open open (heldDrums + R"(export default studio({ span: s => [...drums(s), ...beats(s).map(beat => ({ ...bass(beat), track: 'lead' })),
+  ...beats({ from: s.from * 16, to: s.to * 16 }).map(beat => ({ ...bass(beat / 16), length: 0.01, velocity: 0.01 }))] });)");
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    require (open.told().contains ("no track \"lead\""), "it is not there yet");
+    open.studio.write ("patches/lead.yaml", steady (0.05f));
+    const auto lead = juce::String ("  - { name: lead, patch: patches/lead.yaml }\n");
+    requireNoGap (open.save ("studio.yaml", Studio::yaml + lead, "studio.yaml was applied"));
+    const auto with = open.hear (beat);
+    require (with[beat / 4] > drumLevel + 0.04f, "the new track plays what the script gives for it");
+    requireNoGap (open.save ("studio.yaml", (Studio::yaml + lead).replace ("  - { name: bass, patch: patches/bass.yaml }\n", ""), "Track \"bass\" was removed, and "));
+    const auto line = open.told().fromFirstOccurrenceOf ("was removed, and ", false, false);
+    require (line.getIntValue() > 0 && line.contains ("events that waited for it dropped"), "how many it had waiting: " + line);
+    requireNoGap (open.hear (beat));
+}
+
+void aSavedMistake()
+{
+    Open open ("export default studio({ span: s => beats(s).map(bass) });");
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    open.save ("script/main.ts", "export default studio({\n  span: s => [\n", "Not applied: script/main.ts:");
+    open.save ("patches/bass.yaml", "modules: 3\n", "Not applied: patches/bass.yaml");
+    open.save ("studio.yaml", Studio::yaml + "windos: []\n", "windos");
+    requireStarts (open.hear (2 * beat), { 0, beat }, "the events go on");
+    open.save ("script/main.ts", imports + everyBeat + "export default studio({ span: s => beats(s).map(bass).slice(0, 0) });", "script/main.ts was applied");
+    requireStarts (open.hear (2 * beat), {}, "put right, it is applied");
+}
+
+void aScriptThatNeverWorkedIsPutRight()
+{
+    Open open ("export default studio({");
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    open.save ("script/main.ts", imports + everyBeat + "export default studio({ span: s => beats(s).map(bass) });", "script/main.ts was applied", 3.0);
+    requireStarts (open.hear (2 * beat), { 0, beat }, "it plays from where the playhead is");
+    require (open.session->player().status().lateNotes == 0, "and not what has passed");
+}
 } // namespace
 
 int main()
@@ -297,6 +421,12 @@ int main()
         { "the script drives the transport", theScriptDrivesTheTransport },
         { "what cannot be played is told", whatCannotBePlayedIsTold },
         { "a studio whose script is wrong still plays keys", aStudioWhoseScriptIsWrongStillPlaysKeys },
+        { "a patch is saved", aPatchIsSaved },
+        { "a moved control is kept", aMovedControlIsKept },
+        { "the script is saved", theScriptIsSaved },
+        { "a track is added and removed", aTrackIsAddedAndRemoved },
+        { "a saved mistake", aSavedMistake },
+        { "a script that never worked is put right", aScriptThatNeverWorkedIsPutRight },
         { "without Node it says what is missing", withoutNodeItSaysWhatIsMissing },
     };
     return run (tests);

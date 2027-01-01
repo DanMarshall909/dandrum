@@ -8,7 +8,7 @@ const again = 'The script was started again before this was answered.';
 const stopped = 'There is no script running.';
 
 /** Starts `code`, and answers once it has loaded. `say` is given what it prints, asks and suffers meanwhile. */
-export async function runScript({ folder, code, cacheDir, hookLimit, seed, say }) {
+export async function runScript({ folder, code, cacheDir, hookLimit, seed, hostState, say }) {
   // Node says where in the source an error was only for code that it loaded from a file.
   await mkdir(cacheDir, { recursive: true });
   const place = await mkdtemp(join(cacheDir, 'script-'));
@@ -19,7 +19,6 @@ export async function runScript({ folder, code, cacheDir, hookLimit, seed, say }
   let worker, timer;
   let isProven = false; // it has answered a call since it was last started
   let settled; // while a restart is under way, when it is over
-  let hostState;
   let calls = new Map(); // by id, in the order they were made
 
   const tooSlow = what => `${what} did not answer within ${hookLimit} ms.`;
@@ -113,11 +112,13 @@ export async function runScript({ folder, code, cacheDir, hookLimit, seed, say }
       hostState = state;
       worker?.postMessage({ host: state });
     },
-    async end() {
+    /** With `askAgain`, what it has not answered is to be asked of the one that takes its place. */
+    async end({ askAgain = false } = {}) {
       await settled;
-      await end();
+      const ending = end();
+      answerAll(askAgain ? { message: again, askAgain } : { message: stopped });
+      await ending;
       await removeFile();
-      answerAll({ message: stopped });
     },
   };
 }

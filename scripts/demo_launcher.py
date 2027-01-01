@@ -91,6 +91,8 @@ def launch(demo, root, args):
         package = root / demo["reactPackage"]
         prepare_package(package)
         run(["npm", "run", demo.get("reactBuildScript", "build")], package)
+    if demo.get("servedFrom"):
+        prepare_package(root / demo["servedFrom"])
     if sampler.is_file() and not demo.get("nativeOnly"):
         prepare_package(sampler.parent)
     build = root / demo.get("buildDirectory", "build/demo-webview" if demo.get("react") else "build")

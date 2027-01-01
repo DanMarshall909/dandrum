@@ -5,6 +5,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "StudioSession.h"
+#include "StudioWatcher.h"
 
 namespace studio_host
 {
@@ -16,13 +17,16 @@ public:
     static constexpr int inputChannels = 2;
     using OpenWindow = std::function<juce::String (const juce::String& page)>;
 
+    /// Given the windows of a changed `studio.yaml`, from a thread of its own.
+    using WindowsChanged = std::function<void (const std::vector<StudioDescription::Window>&)>;
+
     /// `devices` must outlive this object.
     StudioHost (const StudioDescription& studio, StudioRuntime runtime, StudioSession::Log log, juce::AudioDeviceManager& devices);
     ~StudioHost() override;
 
-    /// Opens the devices and starts the script. Without an audio device the studio is open all the same, and its
+    /// Opens the devices, starts the script and applies what is saved in the folder from then on. Without an audio device the studio is open all the same, and its
     /// devices say why. Gives why the script and the pages cannot be there, or nothing.
-    juce::String start (OpenWindow openWindow);
+    juce::String start (OpenWindow openWindow, WindowsChanged windowsChanged);
     StudioSession& session() noexcept { return open; }
 
     /// The devices, as the studio API's `Devices`.
@@ -36,6 +40,7 @@ private:
     void openMidiInputs();
     void look();
 
+    const juce::File folder;
     juce::AudioDeviceManager& manager;
     StudioSession open;
     juce::AudioDeviceManager::LevelMeter::Ptr inputLevel;
@@ -44,6 +49,7 @@ private:
     juce::var found;     // what `devices` gives but for the input's level
     juce::String problem;
     bool isStarted = false;
+    std::unique_ptr<StudioWatcher> watcher; // last, so that it ends before what it changes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioHost)
 };

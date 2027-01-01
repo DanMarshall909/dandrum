@@ -48,6 +48,8 @@ public:
     bool waitUntilReady (int milliseconds);
     /// The address that the name of a page is added to, once the session is ready.
     juce::String pages() const;
+    /// The windows of `studio.yaml` as it was last applied.
+    std::vector<StudioDescription::Window> windows() const;
 
     /// Why what is heard is not what the script means, or nothing: it could not run, or a hook failed.
     juce::String failure() const;
@@ -65,11 +67,16 @@ public:
     {
         std::function<juce::var()> devices;                                  // as the API's `Devices`
         std::function<juce::String (const juce::String& page)> openWindow; // why it was not opened, or nothing
+        std::function<void (const std::vector<StudioDescription::Window>&)> windowsChanged;
     };
     /// Call it before `start`.
     void setApp (App toUse) { app = std::move (toUse); }
     /// Tells the script that `App::devices` has changed.
     void devicesChanged();
+
+    /// Applies what was saved in the studio's folder, given by paths within it, while it plays. A file with a mistake
+    /// is not applied: the log and every window say what is wrong until it is put right, and what worked plays on.
+    void apply (const juce::StringArray& changed);
 
     /// Calls a hook of the script. `answered` is called once, from a thread of the session's, and may be empty.
     void call (const juce::String& hook, const juce::var& arguments, Answered answered);
@@ -103,6 +110,11 @@ private:
     void tell (const juce::String& message);
     /// The same of something that `failure` gives.
     void fail (const juce::String& message);
+    void applyDescription();
+    void applyPatches (const juce::StringArray& changed);
+    /// Says that a file was applied or, with what is wrong with it, that it was not.
+    void settle (const juce::String& file, const juce::String& mistake);
+    void showProblems();
     void showState();
     void tellOfLateEvents (const note_scheduler::Status& status);
     bool write (const juce::var& message);
@@ -110,13 +122,13 @@ private:
     StudioPlayer tracks;
     const StudioRuntime runtime;
     const juce::File folder;
-    const juce::String title, script;
-    juce::Array<juce::var> windowPages;
     const Log log;
     App app;
 
     mutable std::recursive_mutex mutex; // over all below
     std::condition_variable_any changed;
+    StudioDescription studio; // as it was last applied
+    std::map<juce::String, juce::String> mistakes; // of saved files that are not applied, by their paths
     LookAhead look;
     Transport transport = Transport::stopped;
     std::uint64_t startedAtBlock = 0, lateEvents = 0;

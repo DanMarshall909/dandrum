@@ -49,6 +49,24 @@ public:
     explicit StudioPlayer (const StudioDescription& studio);
     ~StudioPlayer() override;
 
+    /// What came of a change to the tracks.
+    struct Changed
+    {
+        juce::String error; // why nothing was changed, or nothing
+        struct Removed
+        {
+            juce::String track;
+            int eventsDropped;
+        };
+        std::vector<Removed> removed;
+    };
+    /// Plays the tracks of a changed `studio.yaml` from the next block on. One that is still there with the same patch
+    /// plays on untouched.
+    Changed setTracks (const StudioDescription& studio);
+    /// Plays a track's patch as it is in its file now, from the next block on. Its notes and tails are cut; what is
+    /// scheduled for it and where its controls were moved to are kept. Gives why it was refused, when the old one plays on.
+    juce::String reloadPatch (const juce::String& track);
+
     /// Why a patch could not be loaded, or nothing. The studio is not to be played then.
     juce::String error() const;
 
@@ -111,9 +129,23 @@ private:
     void applyMoves() noexcept;
     void report (const note_scheduler::Output& event, int start) const;
 
-    std::vector<std::unique_ptr<Track>> tracks;
-    int liveTrack = -1;
-    mutable std::mutex controlMutex; // the scheduler is called from one thread at a time
+    /// The tracks by the numbers the scheduler knows them by. A number is never given to another track, so that what
+    /// still comes for a removed one reaches nothing.
+    struct Tracks
+    {
+        std::vector<std::shared_ptr<Track>> slots; // empty where a track was removed
+        int live = -1;
+    };
+    const Tracks& current() const { return *sets.back(); } // with the control mutex held
+    void exchange (std::unique_ptr<Tracks> next);
+    juce::String prepareTrack (Track& track) const;
+
+    mutable std::recursive_mutex controlMutex; // over all but the audio callback's own
+    // The newest is the current one. The audio callback takes it up at the start of a block, and those before the one
+    // it plays are freed by the next change.
+    std::vector<std::unique_ptr<Tracks>> sets;
+    std::atomic<const Tracks*> newest { nullptr }, inUse { nullptr };
+    const Tracks* playing = nullptr; // audio callback only
     Scheduler scheduler;
     double rate = 0.0, tempo = 0.0;
     std::vector<float> levels;
@@ -121,7 +153,7 @@ private:
     /// A control that is moved now and not on a beat.
     struct Move
     {
-        std::size_t track;
+        std::size_t track; // its number
         std::uint32_t control; // its number, as in the scheduler's events
         float value;
     };

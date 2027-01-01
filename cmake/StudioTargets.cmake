@@ -44,6 +44,10 @@ dandrum_configure_studio_host(dandrum-studio-player-test)
 add_test(NAME studio-player COMMAND dandrum-studio-player-test)
 set_tests_properties(studio-player PROPERTIES TIMEOUT 120)
 
+add_executable(dandrum-studio-watcher-test tests/cpp/StudioWatcherTest.cpp)
+dandrum_configure_studio_host(dandrum-studio-watcher-test)
+add_test(NAME studio-watcher COMMAND dandrum-studio-watcher-test)
+
 add_executable(dandrum-studio-log-test tests/cpp/StudioLogTest.cpp)
 dandrum_configure_studio_host(dandrum-studio-log-test)
 add_test(NAME studio-log COMMAND dandrum-studio-log-test)
