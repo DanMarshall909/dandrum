@@ -5,6 +5,7 @@ namespace studio_host
 namespace
 {
 constexpr int lookEveryMilliseconds = 10;
+constexpr int sendEveryMilliseconds = 1;
 constexpr int looksPerShow = 4; // so that a page sees the beat move 25 times a second
 const juce::String patchEnding = ".yaml";
 constexpr int apiVersion = 1;    // as web/studio-runtime/api/index.ts has it
@@ -33,13 +34,43 @@ juce::var noDevices()
 
 bool isNumber (const juce::var& value) { return value.isDouble() || value.isInt() || value.isInt64(); }
 
+/// The MIDI message that a list of bytes is, or nothing if it is none.
+std::optional<juce::MidiMessage> readMidi (const juce::var& given)
+{
+    juce::MemoryBlock bytes;
+    for (int index = 0; index < given.size(); ++index)
+    {
+        const auto& byte = given[index];
+        const auto isStatus = index == 0, isEnd = index > 0 && index == given.size() - 1 && static_cast<int> (given[0]) == 0xf0;
+        if (! isNumber (byte) || (isEnd ? static_cast<int> (byte) != 0xf7 : ! juce::Range<int> (isStatus ? 0x80 : 0, isStatus ? 0x100 : 0x80).contains (static_cast<int> (byte))))
+            return std::nullopt;
+        const auto value = static_cast<juce::uint8> (static_cast<int> (byte));
+        bytes.append (&value, 1);
+    }
+    if (bytes.isEmpty() || static_cast<juce::uint8> (bytes[0]) == 0xf7) // the end of one that never began
+        return std::nullopt;
+    const auto isExclusive = static_cast<juce::uint8> (bytes[0]) == 0xf0;
+    if (isExclusive ? bytes.getSize() < 2 : static_cast<int> (bytes.getSize()) != juce::MidiMessage::getMessageLengthFromFirstByte (static_cast<juce::uint8> (bytes[0])))
+        return std::nullopt;
+    return juce::MidiMessage (bytes.getData(), static_cast<int> (bytes.getSize()));
+}
+
 /// An event that the span hook gave, or why it is none.
 juce::String readEvent (const juce::var& given, PlannedEvent& event)
 {
     const auto shown = juce::JSON::toString (given, true);
+    if (given.hasProperty ("output"))
+    {
+        const auto midi = readMidi (given["bytes"]);
+        if (! given["output"].isString() || ! isNumber (given["beat"]) || ! midi.has_value() || midi->getRawDataSize() > static_cast<int> (event.bytes.size()))
+            return "The span hook gave " + shown + ". A MIDI message has an output, a beat and the one to three bytes of a message.";
+        event = { PlannedEvent::Kind::midi, given["output"], given["beat"], 0.0, 0, {}, 0.0f };
+        std::copy_n (midi->getRawData(), midi->getRawDataSize(), event.bytes.begin());
+        return {};
+    }
     const auto isNote = given.hasProperty ("note");
     if (! given["track"].isString() || ! isNumber (given["beat"]) || isNote == given.hasProperty ("control"))
-        return "The span hook gave " + shown + ". An event has a track, a beat and either a note or a control.";
+        return "The span hook gave " + shown + ". An event has a track, a beat and either a note or a control, or else a MIDI output, a beat and bytes.";
     event = { isNote ? PlannedEvent::Kind::note : PlannedEvent::Kind::change, given["track"], given["beat"], 0.0, 0, {}, 0.0f };
     const auto number = given[isNote ? "velocity" : "value"];
     const auto length = given["length"];
@@ -63,6 +94,7 @@ StudioSession::StudioSession (const StudioDescription& description, StudioRuntim
 
 StudioSession::~StudioSession()
 {
+    midiSender.stopThread (-1);
     stopThread (-1);
     Process ending { nullptr, &studio_process_end };
     {
@@ -92,7 +124,10 @@ juce::String StudioSession::start()
         return "The studio's script and pages need Node. " + reason;
     }
     if (! runtime.isRender)
+    {
         startThread();
+        midiSender.startThread (Priority::high);
+    }
     return {};
 }
 
@@ -315,6 +350,28 @@ void StudioSession::followBindings()
     }
 }
 
+void StudioSession::MidiSender::run()
+{
+    while (! threadShouldExit())
+    {
+        for (const auto& midi : session.tracks.takeMidi())
+            session.send (midi);
+        wait (sendEveryMilliseconds);
+    }
+}
+
+void StudioSession::send (const SentMidi& midi)
+{
+    if (runtime.isRender || ! app.sendMidi)
+        return;
+    const auto reason = app.sendMidi (midi); // without the mutex, which may be held for as long as a patch takes to load
+    if (reason.isEmpty())
+        return;
+    const Lock lock (mutex);
+    if (missingOutputs.insert (midi.output).second)
+        tell (reason);
+}
+
 void StudioSession::followScripts()
 {
     for (const auto& problem : tracks.takeScriptProblems())
@@ -325,6 +382,7 @@ void StudioSession::followScripts()
 void StudioSession::devicesChanged()
 {
     const Lock lock (mutex);
+    missingOutputs.clear();
     showState();
     call (devicesHook, juce::Array<juce::var> { app.devices() }, {});
 }
@@ -441,7 +499,7 @@ void StudioSession::takeAnswer (std::uint64_t id, const Answer& answer)
             else if (! span->holds (event.beat))
                 tell ("The span hook was asked for beats " + juce::String (span->from) + " up to " + juce::String (span->to)
                       + " and gave an event at beat " + juce::String (event.beat) + ", which is left out.");
-            else if (span->track.isEmpty() || span->track == event.track)
+            else if (span->track.isEmpty() || (event.kind != PlannedEvent::Kind::midi && span->track == event.track))
                 events.push_back (std::move (event));
         }
     for (const auto& reason : tracks.schedule (events))
@@ -542,6 +600,13 @@ void StudioSession::carryOut (const juce::String& name, const juce::var& argumen
         retake (arguments[0], arguments[1]);
     else if (name == "setControl")
         tell (tracks.setControl (arguments[0], arguments[1], arguments[2]));
+    else if (name == "sendMidi")
+    {
+        if (const auto midi = readMidi (arguments[1]); midi.has_value())
+            send ({ arguments[0], *midi, juce::Time::getMillisecondCounterHiRes() });
+        else
+            tell ("sendMidi was given " + juce::JSON::toString (arguments[1], true) + ", which is not the bytes of one MIDI message.");
+    }
     else if (name == "openSong")
         openSong (arguments[0]);
     else if (name == "newSong")

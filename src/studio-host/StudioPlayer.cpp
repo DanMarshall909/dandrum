@@ -27,6 +27,13 @@ bool isIn (const juce::var& list, const juce::var& wanted)
     return false;
 }
 
+/// The MIDI message in a number that the scheduler gave.
+juce::MidiMessage messageOf (std::uint32_t number)
+{
+    const juce::uint8 bytes[] { static_cast<juce::uint8> (number >> 16), static_cast<juce::uint8> (number >> 8), static_cast<juce::uint8> (number) };
+    return { bytes, juce::MidiMessage::getMessageLengthFromFirstByte (bytes[0]) };
+}
+
 void startNote (juce::MidiBuffer& midi, std::uint32_t note, float velocity, int frame) noexcept
 {
     // Even the softest note is one: MIDI takes a velocity of 0 for a note's end.
@@ -440,8 +447,46 @@ note_scheduler::Status StudioPlayer::status() const
     return note_scheduler_status (scheduler.get());
 }
 
+std::uint32_t StudioPlayer::numberOfMidi (const PlannedEvent& planned)
+{
+    auto found = std::find (outputNames.begin(), outputNames.end(), planned.track);
+    if (found == outputNames.end())
+    {
+        if (outputNames.size() == mostOutputs - 1) // the last number would make one that stands for none
+            return note_scheduler::allTracks;
+        found = outputNames.insert (found, planned.track);
+    }
+    const auto& [status, first, second] = planned.bytes;
+    return static_cast<std::uint32_t> (found - outputNames.begin()) << 24 | juce::ByteOrder::makeInt (second, first, status, 0);
+}
+
+void StudioPlayer::sendMidi (std::uint32_t number, int frame) noexcept
+{
+    const auto space = waitingMidi.write (1);
+    if (space.blockSize1 + space.blockSize2 > 0)
+        dueMidi[static_cast<std::size_t> (space.blockSize1 > 0 ? space.startIndex1 : space.startIndex2)] = { number, blockBegan + frame * 1000.0 / rate };
+}
+
+std::vector<SentMidi> StudioPlayer::takeMidi()
+{
+    std::vector<SentMidi> taken;
+    if (waitingMidi.getNumReady() == 0)
+        return taken;
+    const std::scoped_lock lock (controlMutex);
+    waitingMidi.read (waitingMidi.getNumReady()).forEach ([&] (int index) {
+        const auto& [number, time] = dueMidi[static_cast<std::size_t> (index)];
+        taken.push_back ({ outputNames[number >> 24], messageOf (number), time });
+    });
+    return taken;
+}
+
 juce::String StudioPlayer::toSchedulerEvent (const PlannedEvent& planned, note_scheduler::Event& event)
 {
+    if (planned.kind == PlannedEvent::Kind::midi)
+    {
+        event = { note_scheduler::EventKind::change, midiTrack, planned.beat, 0.0, numberOfMidi (planned), 0.0f };
+        return event.number == note_scheduler::allTracks ? juce::String ("Too many MIDI outputs are named.") : juce::String();
+    }
     const auto index = indexOf (planned.track);
     if (index < 0)
         return unknownTrack (planned.track);
@@ -472,7 +517,7 @@ juce::StringArray StudioPlayer::schedule (const std::vector<PlannedEvent>& event
                      + juce::String (note_scheduler::capacity) + " events wait or sound at once.";
         if (reason.isNotEmpty())
             refused.add (reason);
-        else
+        else if (event.track != midiTrack)
             current().slots[event.track]->planned.push_back (planned.beat);
     }
     // What has been played is no longer planned.
@@ -577,7 +622,7 @@ void StudioPlayer::playKey (const juce::MidiMessage& message)
     keys.addMessageToQueue (message);
 }
 
-void StudioPlayer::give (const note_scheduler::Output& event) noexcept
+void StudioPlayer::give (const note_scheduler::Output& event, int start) noexcept
 {
     using Kind = note_scheduler::OutputKind;
     if (event.kind == Kind::fadeOver)
@@ -587,6 +632,8 @@ void StudioPlayer::give (const note_scheduler::Output& event) noexcept
                 track->processor.reset(); // at the start of its next block; the rest of this one is silent
         return;
     }
+    if (event.track == midiTrack)
+        return sendMidi (event.number, start + static_cast<int> (event.frame));
     if (playing->slots[event.track] == nullptr)
         return; // it was removed
     auto& track = *playing->slots[event.track];
@@ -613,7 +660,18 @@ void StudioPlayer::give (const note_scheduler::Output& event) noexcept
 void StudioPlayer::report (const note_scheduler::Output& event, int start) const
 {
     using Kind = note_scheduler::OutputKind;
-    if (event.kind == Kind::fadeOver || playing->slots[event.track] == nullptr)
+    if (event.kind == Kind::fadeOver)
+        return;
+    if (event.track == midiTrack)
+    {
+        const auto message = messageOf (event.number);
+        juce::Array<juce::var> bytes;
+        for (int index = 0; index < message.getRawDataSize(); ++index)
+            bytes.add (message.getRawData()[index]);
+        const std::scoped_lock lock (controlMutex);
+        return listener->eventHappened ({ "midi", outputNames[event.number >> 24], start + static_cast<int> (event.frame), 0, {}, {}, 0, bytes });
+    }
+    if (playing->slots[event.track] == nullptr)
         return;
     const auto& track = *playing->slots[event.track];
     const auto isNote = event.kind == Kind::noteStart || event.kind == Kind::noteEnd;
@@ -627,6 +685,7 @@ void StudioPlayer::report (const note_scheduler::Output& event, int start) const
 
 void StudioPlayer::render (juce::AudioBuffer<float>& output) noexcept
 {
+    blockBegan = juce::Time::getMillisecondCounterHiRes();
     const auto* before = std::exchange (playing, newest.load());
     inUse = playing;
     output.clear();
@@ -646,7 +705,7 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
     const auto* events = note_scheduler_render (scheduler.get(), levels.data(), static_cast<std::uint32_t> (frames), &count);
     for (std::size_t index = 0; index < count; ++index)
     {
-        give (events[index]);
+        give (events[index], start);
         if (listener != nullptr)
             report (events[index], start);
     }

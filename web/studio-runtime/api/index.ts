@@ -28,6 +28,13 @@ export interface Change {
   length?: number;
 }
 
+/** A message to a MIDI output, such as a light on a controller, sent when the beat is played. `bytes` are one to three. */
+export interface Message {
+  output: string;
+  beat: number;
+  bytes: readonly number[];
+}
+
 /** A message from a MIDI input. */
 export interface MidiMessage {
   readonly input: string;
@@ -47,7 +54,7 @@ export interface Hooks {
    * The events of a span of beats. The host asks for every beat once, a little ahead of what is heard. Work out what
    * falls in the span from the beats alone, and not from how often this was called: spans have any length.
    */
-  span?(span: Span): Answer<Array<Note | Change>>;
+  span?(span: Span): Answer<Array<Note | Change | Message>>;
   /** A message came from a MIDI input. Keys play the live track without this. */
   midi?(message: MidiMessage): Answer<void>;
   /** What pages can ask for, by name. A page is given the answer. */
@@ -144,6 +151,11 @@ export const publish = (state: Plain): void => ask('publish', state);
 export const readData = <T = Plain>(name: string): T | undefined => link('readData').read(name);
 /** Replaces a data file, named as for `readData`, by plain data: what JSON can hold. */
 export const writeData = (name: string, data: Plain): void => link('writeData').write(name, data);
+/**
+ * Sends a MIDI message at once to one of `host().devices.midiOutputs`, such as `sendMidi('Launchpad', [0x90, 60, 127])`.
+ * Give a `Message` from the span hook to send it in time.
+ */
+export const sendMidi = (output: string, bytes: readonly number[]): void => ask('sendMidi', output, bytes);
 /** Opens one of the studio's songs. The `song` hook is called, and the transport goes on. */
 export const openSong = (name: string): void => ask('openSong', name);
 /** Makes a song with no data yet and opens it. */

@@ -19,26 +19,36 @@ namespace studio_host
 /// Something a studio wants to happen on a beat counted from Play.
 struct PlannedEvent
 {
-    enum class Kind { note, change };
+    enum class Kind { note, change, midi };
     Kind kind;
-    juce::String track;
+    juce::String track;   // or the MIDI output that a message is for
     double beat;
     double length;        // in beats; above 0 for a note, and 0 for a change that is no ramp
     int note;
     juce::String control; // of a change, as the track's patch names it
     float value;          // a velocity above 0 and up to 1, or the value the control moves to
+    std::array<juce::uint8, 3> bytes {}; // of a MIDI message, which is no longer than this
+};
+
+/// A MIDI message on its way to an output.
+struct SentMidi
+{
+    juce::String output;
+    juce::MidiMessage message;
+    double time; // when it is due, as juce::Time::getMillisecondCounterHiRes() counts
 };
 
 /// Something that a track did, as a render lists it.
 struct PlayedEvent
 {
     const char* kind;
-    juce::String track;
+    juce::String track;         // or the output of a MIDI message
     int frame;                  // of its block
     int note;
     juce::String control;       // empty for a note
     std::optional<float> value; // a velocity, or where the control moves to
     int rampFrames;
+    juce::var bytes {};         // of a MIDI message
 };
 
 /// Plays the tracks of a studio: each one's patch, what is scheduled for it on its exact frame, and the live track's
@@ -106,6 +116,8 @@ public:
         float value;
     };
     std::vector<Bound> takeBound();
+    /// The planned MIDI messages whose frames have been played since the last call, for one thread to ask for.
+    std::vector<SentMidi> takeMidi();
     double beatsPerMinute() const;
     note_scheduler::Status status() const;
     /// How many blocks have been played. What is asked for is done once two more have been.
@@ -145,7 +157,9 @@ private:
     juce::String unknownTrack (const juce::String& track) const;
     juce::String toSchedulerEvent (const PlannedEvent& planned, note_scheduler::Event& event);
     void renderPart (juce::AudioBuffer<float>& output, int start, int frames) noexcept;
-    void give (const note_scheduler::Output& event) noexcept;
+    void give (const note_scheduler::Output& event, int start) noexcept;
+    std::uint32_t numberOfMidi (const PlannedEvent& planned);
+    void sendMidi (std::uint32_t number, int frame) noexcept;
     void applyMoves() noexcept;
     void playKeysAndBindings (int frames) noexcept;
     void carryOut (const BindingAction& action) noexcept;
@@ -205,6 +219,19 @@ private:
     static constexpr int mostMoves = 1024; // that wait for one block
     juce::AbstractFifo waitingMoves { mostMoves };
     std::array<Move, mostMoves> moves {};
+    // What the scheduler knows of a planned MIDI message: a change on a track that no patch plays. The number of the
+    // control holds the message, its output's number first and then its three bytes.
+    static constexpr std::uint32_t midiTrack = note_scheduler::allTracks - 1;
+    static constexpr std::size_t mostOutputs = 256;
+    std::vector<juce::String> outputNames;
+    struct DueMidi
+    {
+        std::uint32_t number;
+        double time;
+    };
+    juce::AbstractFifo waitingMidi { mostMoves };
+    std::array<DueMidi, mostMoves> dueMidi {};
+    double blockBegan = 0.0; // in milliseconds, for the audio callback only
     juce::MidiMessageCollector keys;
     juce::MidiBuffer keyMidi;
     Listener* listener = nullptr;

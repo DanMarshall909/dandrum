@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <memory>
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -38,17 +39,20 @@ private:
     void handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message) override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void openMidiInputs();
+    juce::String send (const SentMidi& midi);
     void look();
 
     const juce::File folder;
     juce::AudioDeviceManager& manager;
-    StudioSession open;
     juce::AudioDeviceManager::LevelMeter::Ptr inputLevel;
     juce::MidiDeviceListConnection midiChanges;
+    std::mutex outputsMutex;
+    std::map<juce::String, std::unique_ptr<juce::MidiOutput>> outputs; // that were sent to, by their names; null if it is not there
     mutable std::mutex mutex;
     juce::var found;     // what `devices` gives but for the input's level
     juce::String problem;
     bool isStarted = false;
+    StudioSession open; // after all that it asks for from its threads, so that it ends before they are gone
     std::unique_ptr<StudioWatcher> watcher; // last, so that it ends before what it changes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioHost)

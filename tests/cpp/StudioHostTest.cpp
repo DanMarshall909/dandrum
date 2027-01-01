@@ -17,7 +17,7 @@ constexpr int unloaded = 300; // a question asked before a page has loaded is ne
 constexpr int block = product_app_checks::blockSize;
 
 const juce::String script = R"(
-import { host, openWindow, play, publish, retake, setControl, studio } from '@dandrum/studio';
+import { host, openWindow, play, publish, retake, sendMidi, setControl, studio } from '@dandrum/studio';
 let steps: number[] = [];
 let note = 'none';
 const show = () => publish({ steps, note });
@@ -27,6 +27,7 @@ export default studio({
     toggle: (step: number) => { steps = steps.includes(step) ? steps.filter(other => other !== step) : [...steps, step]; show(); retake(0); return steps.length; },
     fail: () => { throw new Error('the step is stuck'); },
     hang: () => { for (;;); },
+    light: (output: string) => sendMidi(output, [0x90, 60, 100]),
     device: () => host().devices.audio?.name ?? host().devices.problem,
   },
   midi: ({ input, bytes }) => { note = input + ' ' + bytes.join(' '); show(); },
@@ -193,7 +194,7 @@ void whatFailsIsShownInEveryWindow()
     require (waitFor ([&] { return open.ask (first, "document.title").contains ("the step is stuck"); }), "the page that asked is told");
     require (open.told().contains ("script/main.ts:") && open.told().contains ("\"request\" failed"), open.told());
     open.ask (first, "request('toggel', 1).catch(error => document.title = error.message), ''");
-    require (waitFor ([&] { return open.ask (first, "document.title").contains ("toggle, fail, hang, device"); }), open.ask (first, "document.title"));
+    require (waitFor ([&] { return open.ask (first, "document.title").contains ("toggle, fail, hang, light, device"); }), open.ask (first, "document.title"));
     open.ask (first, "document.getElementById('dandrum-problem').click(), ''");
     require (open.text (first, "dandrum-problem").isEmpty(), "it is hidden by a click");
 }
@@ -306,6 +307,47 @@ void requireSaid (Open& open, StudioWindow& window, const juce::String& wanted)
     require (isSaid, "\"" + wanted + "\" is said, and not only: " + last + open.told());
 }
 
+void sendingToAnOutput()
+{
+    Open open;
+    auto& window = open.window();
+    const auto port = juce::String ("Studio test port");
+    struct Heard final : juce::MidiInputCallback
+    {
+        void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message) override
+        {
+            const std::scoped_lock lock (mutex);
+            messages.add (message.getDescription());
+        }
+        std::mutex mutex;
+        juce::StringArray messages;
+    } heard;
+    open.ask (window, "request('light', '" + port + "'), request('light', '" + port + "'), ''");
+    require (waitFor ([&] { return open.told().contains ("There is no MIDI output \"" + port + "\""); }), open.told());
+    const auto input = juce::MidiInput::createNewDevice (port, &heard);
+    if (input == nullptr)
+    {
+        std::cout << "skip sending to a real MIDI port, as this computer has no MIDI\n";
+        return;
+    }
+    input->start();
+    juce::String name;
+    const auto find = [&] {
+        for (const auto& device : juce::MidiOutput::getAvailableDevices())
+            if (device.name.contains (port))
+                name = device.name;
+        return name.isNotEmpty();
+    };
+    if (! waitFor (find))
+    {
+        std::cout << "skip sending to a real MIDI port, as it is not listed as an output\n";
+        return;
+    }
+    open.requireShown (window, "devices", name);
+    open.ask (window, "request('light', '" + name + "'), ''");
+    require (waitFor ([&] { const std::scoped_lock lock (heard.mutex); return heard.messages.size() == 1; }), "it arrives: " + open.told());
+}
+
 void aNewStudioShowsWhatIsConnected()
 {
     const ScaffoldedStudio made;
@@ -392,6 +434,7 @@ private:
             { "a bound knob is shown", aBoundKnobIsShown },
             { "a page is saved", aPageIsSaved },
             { "no sound card", noSoundCard },
+            { "sending to an output", sendingToAnOutput },
             { "a new studio shows what is connected", aNewStudioShowsWhatIsConnected },
             { "a new studio with no sound card", aNewStudioWithNoSoundCard },
             { "the example is deleted", theExampleIsDeleted },

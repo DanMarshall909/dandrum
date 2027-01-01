@@ -73,6 +73,8 @@ public:
         std::function<juce::var()> devices;                                  // as the API's `Devices`
         std::function<juce::String (const juce::String& page)> openWindow; // why it was not opened, or nothing
         std::function<void (const std::vector<StudioDescription::Window>&)> windowsChanged;
+        /// Sends a message when it is due. Gives why it cannot, or nothing. Called from several threads.
+        std::function<juce::String (const SentMidi&)> sendMidi;
     };
     /// Call it before `start`.
     void setApp (App toUse) { app = std::move (toUse); }
@@ -126,10 +128,19 @@ private:
     void showProblems();
     void showState();
     void followBindings();
+    void send (const SentMidi& midi);
     /// Tells of what went wrong in engine scripts, each thing once until something is applied.
     void followScripts();
     void tellOfLateEvents (const note_scheduler::Status& status);
     bool write (const juce::var& message);
+
+    /// Hands on what the tracks' player sends, whatever the session is busy with.
+    struct MidiSender final : juce::Thread
+    {
+        explicit MidiSender (StudioSession& sessionToSend) : juce::Thread ("Studio MIDI out"), session (sessionToSend) {}
+        void run() override;
+        StudioSession& session;
+    };
 
     StudioPlayer tracks;
     const StudioRuntime runtime;
@@ -143,6 +154,7 @@ private:
     std::map<juce::String, juce::String> mistakes; // of saved files that are not applied, by their paths
     std::map<juce::String, float> values; // that bindings have given the script, by their names
     std::set<juce::String> scriptProblems; // that were told of
+    std::set<juce::String> missingOutputs; // as well, until a device comes or goes
     StudioSongs songs;
     LookAhead look;
     Transport transport = Transport::stopped;
@@ -151,6 +163,7 @@ private:
     juce::String pagesAddress, lastTold, lastShown, firstFailure;
     std::map<juce::int64, Answered> awaited;
     juce::int64 lastCall = 0;
+    MidiSender midiSender { *this };
     Process process; // last, as it is heard from until it has ended
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioSession)

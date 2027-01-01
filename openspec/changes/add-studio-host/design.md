@@ -27,7 +27,7 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 
 ```
 my-studio/
-  studio.yaml        version, title, tracks, windows, bindings, MIDI outputs, the live track
+  studio.yaml        version, title, tracks, windows, bindings, the live track
   patches/*.yaml     one per track
   script/main.ts     the hooks
   pages/<name>/      one page per window
@@ -230,7 +230,10 @@ things are still saved. tags could be set every major change."
 - **There is always an open song**, so a script need not ask: a studio with none yet has `first`, whose folder is made
   by the first write. `data/open-song.txt` names the open one; a change to it from outside opens that song.
 - **MIDI out:** handed to the output stamped with the time of its frame. Lights lead or trail the sound by the
-  devices' latencies; not corrected here.
+  devices' latencies; not corrected here. A planned message is an answer of the span hook like a note, and travels
+  through the same scheduler, so that taking back and Stop hold for it too; `sendMidi` sends one at once. An output is
+  opened when a message first names it, so `studio.yaml` has no list of them. A thread of its own hands them on, as
+  the session may be busy loading a patch. Planned messages are of one to three bytes; longer ones go only at once.
 - **Trust:** the API refuses paths outside the studio, and the host's server answers only this computer. Keeping a
   script or page from the network is not enforced yet and is not claimed.
 - **Set-up** (owner: "a setup skill could install the right components rather than a full-on installer"):

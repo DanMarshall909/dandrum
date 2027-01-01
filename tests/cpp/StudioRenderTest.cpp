@@ -174,9 +174,10 @@ void aRenderWritesNoData()
 {
     const Studio studio;
     studio.write ("songs/verse/count.yaml", "1\n");
-    studio.write ("script/main.ts", everyBeat.replace ("import { studio,", "import { studio, newSong, readData, writeData,") + R"(
+    studio.write ("script/main.ts", everyBeat.replace ("import { studio,", "import { studio, newSong, readData, sendMidi, writeData,") + R"(
       export default studio({ start: () => newSong('other'),
-        span: s => { writeData('count', (readData('count') ?? 0) + 1); writeData('data/last', s); return readData('count') > 1 ? beats(s).map(bass) : []; } });)");
+        span: s => { writeData('count', (readData('count') ?? 0) + 1); writeData('data/last', s); sendMidi('Nowhere', [0x90, 1, 1]);
+          return readData('count') > 1 ? beats(s).flatMap(beat => [bass(beat), { output: 'Nowhere', beat, bytes: [0x90, 2, 3] }]) : []; } });)");
     const auto files = [&] {
         juce::StringArray all;
         for (const auto& file : studio.folder.findChildFiles (juce::File::findFilesAndDirectories, true))
@@ -188,6 +189,10 @@ void aRenderWritesNoData()
     const auto before = files();
     const Rendered rendered (studio.folder, 2);
     require (rendered.noteFrames().size() > 2, "the script reads what it wrote");
+    const auto midi = rendered.events[0]; // before the note on its frame
+    require (midi["kind"] == "midi" && midi["output"] == "Nowhere" && juce::JSON::toString (midi["bytes"], true) == "[144, 2, 3]" && midi["frame"] == rendered.events[1]["frame"],
+             "a planned message is listed: " + juce::JSON::toString (midi));
+    require (! rendered.ran.output.contains ("Nowhere"), "and not sent: " + rendered.ran.output);
     require (files() == before, "and the studio is as it was: " + files());
 }
 

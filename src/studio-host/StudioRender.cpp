@@ -107,9 +107,11 @@ public:
         auto* written = new juce::DynamicObject;
         written->setProperty ("frame", played + event.frame);
         written->setProperty ("beat", rounded (beat + event.frame * beatsPerFrame, 1.0e6));
-        written->setProperty ("track", event.track);
+        written->setProperty (event.bytes.isArray() ? "output" : "track", event.track);
         written->setProperty ("kind", event.kind);
-        if (event.control.isEmpty())
+        if (event.bytes.isArray())
+            written->setProperty ("bytes", event.bytes);
+        else if (event.control.isEmpty())
             written->setProperty ("note", event.note);
         else
             written->setProperty ("control", event.control);

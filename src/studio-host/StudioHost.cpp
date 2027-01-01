@@ -46,12 +46,17 @@ juce::String StudioHost::start (OpenWindow openWindow, WindowsChanged windowsCha
     manager.addChangeListener (this);
     midiChanges = juce::MidiDeviceListConnection::make ([this] {
         openMidiInputs();
+        {
+            const std::scoped_lock lock (outputsMutex);
+            outputs.clear(); // one that came back is another device
+        }
         look();
         open.devicesChanged();
     });
     isStarted = true;
     look();
-    open.setApp ({ [this] { return devices(); }, std::move (openWindow), std::move (windowsChanged) });
+    open.setApp ({ [this] { return devices(); }, std::move (openWindow), std::move (windowsChanged),
+                   [this] (const auto& midi) { return send (midi); } });
     watcher = std::make_unique<StudioWatcher> (folder, [this] (const auto& changed) { open.apply (changed); });
     return open.start();
 }
@@ -60,6 +65,33 @@ void StudioHost::openMidiInputs()
 {
     for (const auto& input : juce::MidiInput::getAvailableDevices())
         manager.setMidiInputDeviceEnabled (input.identifier, true);
+}
+
+juce::String StudioHost::send (const SentMidi& midi)
+{
+    const std::scoped_lock lock (outputsMutex);
+    const auto [known, isNew] = outputs.try_emplace (midi.output);
+    auto& output = known->second;
+    if (output == nullptr)
+    {
+        const auto missing = "There is no MIDI output \"" + midi.output + "\" to send to.";
+        if (! isNew)
+            return missing; // until a device comes or goes
+        juce::StringArray names;
+        for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        {
+            names.add (device.name);
+            if (device.name == midi.output && output == nullptr)
+                output = juce::MidiOutput::openDevice (device.identifier);
+        }
+        if (output == nullptr)
+            return missing + " The outputs are: " + (names.isEmpty() ? "none" : names.joinIntoString (", ")) + ".";
+        output->startBackgroundThread();
+    }
+    juce::MidiBuffer one;
+    one.addEvent (midi.message, 0);
+    output->sendBlockOfMessages (one, midi.time, 1000.0);
+    return {};
 }
 
 void StudioHost::look()
