@@ -12,6 +12,23 @@ const WAITING_LINES: usize = 4096;
 const FINISH: Duration = Duration::from_secs(1);
 const LOOK: Duration = Duration::from_millis(5);
 
+/// Lets this program live on when one that it writes to ends. Rust sees to that where `main` is its own, and the
+/// host's is not.
+pub(crate) fn outlive_others() {
+    #[cfg(unix)]
+    {
+        const SIGPIPE: i32 = 13;
+        const SIG_IGN: usize = 1;
+        unsafe extern "C" {
+            fn signal(number: i32, handler: usize) -> usize;
+        }
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            unsafe { signal(SIGPIPE, SIG_IGN) };
+        });
+    }
+}
+
 /// Dropping it ends the program's input, and then the program if it does not finish.
 pub struct Process {
     child: Child,
@@ -27,6 +44,7 @@ impl Process {
         arguments: &[&str],
         mut hear: impl FnMut(Option<&str>) + Send + 'static,
     ) -> Result<Self, String> {
+        outlive_others();
         let mut child = Command::new(program)
             .args(arguments)
             .stdin(Stdio::piped())

@@ -3,6 +3,7 @@
 
 use std::path::{Component, Path};
 
+use crate::description::FILE;
 use crate::history::{Changes, History, Part, Snapshot, Version};
 
 /// The commands that `run` knows, with what each is given.
@@ -23,7 +24,6 @@ const SHOWN: usize = 10;
 /// Does one command and gives what to print, or why it was not done. Nothing if it is none of
 /// these commands or is given the wrong words.
 pub fn run(words: &[&str]) -> Option<Result<String, String>> {
-    let open = |folder: &str| History::open(Path::new(folder));
     Some(match *words {
         ["save", folder] => open(folder).and_then(|history| save(&history, "")),
         ["save", folder, message] => open(folder).and_then(|history| save(&history, message)),
@@ -53,6 +53,18 @@ pub fn run(words: &[&str]) -> Option<Result<String, String>> {
     })
 }
 
+/// The history of a studio, and of no other repository.
+fn open(folder: &str) -> Result<History, String> {
+    let folder = Path::new(folder);
+    if folder.is_dir() && !folder.join(FILE).is_file() {
+        return Err(format!(
+            "{} is no studio, as it has no {FILE}.",
+            folder.display()
+        ));
+    }
+    History::open(folder)
+}
+
 /// A path as git has it: from the studio's folder, with `/` between its parts.
 fn within(folder: &str, path: &str) -> Result<String, String> {
     let inner = Path::new(path)
@@ -74,11 +86,22 @@ fn within(folder: &str, path: &str) -> Result<String, String> {
 
 fn save(history: &History, message: &str) -> Result<String, String> {
     let version = history.save(message)?;
-    Ok(format!("Saved as {}.", version.name))
+    let mut told = format!("Saved as {}.", version.name);
+    for folder in history.repositories_within()? {
+        told += &format!("\n{}", not_held(&folder));
+    }
+    Ok(told)
+}
+
+/// What there is to know of a repository within the studio.
+pub fn not_held(folder: &str) -> String {
+    format!(
+        "{folder} is a git repository of its own, so no snapshot and no version of the studio holds what is in it."
+    )
 }
 
 fn restore(folder: &str, which: &str, part: Part) -> Result<String, String> {
-    let changed = History::open(Path::new(folder))?.restore(which, part)?;
+    let changed = open(folder)?.restore(which, part)?;
     if changed.is_empty() {
         return Ok(format!("All is as it was in {which} already."));
     }
@@ -101,7 +124,7 @@ fn forget(folder: &str, path: &str, again: &str) -> Result<String, String> {
         ));
     }
     let path = within(folder, path)?;
-    let done = History::open(Path::new(folder))?.forget(&path)?;
+    let done = open(folder)?.forget(&path)?;
     let mut told = format!(
         "{path} was taken out of {} and {}.",
         counted(done.snapshots, "snapshot"),
@@ -110,8 +133,10 @@ fn forget(folder: &str, path: &str, again: &str) -> Result<String, String> {
     if Path::new(folder).join(&path).exists() {
         told += " The file itself is still in the folder, and .gitignore now keeps it out of what is recorded.";
     }
-    if done.is_in_branch {
-        told += " A branch of your own or another of git's names still holds it, which Dandrum does not change.";
+    if done.is_held {
+        told += " STILL IN GIT: something that Dandrum does not change holds the same content. That is a commit or tag of \
+                 your own, something staged or stashed, git's record of where a branch once was (its reflog), a pack marked \
+                 to be kept, or another file with the same content. Do not share this repository before that is gone too.";
     }
     told += " Copies of the studio elsewhere still have it.";
     Ok(told)

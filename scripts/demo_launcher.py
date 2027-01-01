@@ -106,9 +106,14 @@ class ProgramEnded(subprocess.CalledProcessError):
         return f"{Path(self.cmd[0]).name} ended with exit code {self.returncode}."
 
 
-def run_program(command, root):
+def folder_of_run(demo, root):
+    """Where a demo runs: one that is given paths takes them from where the person is, and others find their files in root."""
+    return Path.cwd() if demo.get("runsInCallersFolder") else root
+
+
+def run_program(command, folder):
     try:
-        run(command, root)
+        run(command, folder)
     except subprocess.CalledProcessError as error:
         raise ProgramEnded(error.returncode, command) from error
 
@@ -118,7 +123,7 @@ def launch_built(demo, root, args):
     program = built_program(demo, build_folder(demo, root)) if demo["kind"] == "native" else None
     if program is None:
         raise RuntimeError(f"{demo['name']} is not built. Run ./demo {demo['name']} in {root} once.")
-    run_program([program, *args], root)
+    run_program([program, *args], folder_of_run(demo, root))
 
 
 def launch(demo, root, args):
@@ -155,7 +160,7 @@ def launch(demo, root, args):
     executable = built_program(demo, build)
     if executable is None:
         raise RuntimeError(f"Built {demo['target']} but missing artifact: {build / demo['artifact']}")
-    run_program([executable, *args], root)
+    run_program([executable, *args], folder_of_run(demo, root))
 
 
 def invoke(args, root):

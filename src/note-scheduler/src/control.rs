@@ -69,10 +69,14 @@ pub struct Control {
     refused: u64,
 }
 
+pub(crate) fn is_rate(sample_rate: f64) -> bool {
+    sample_rate.is_finite() && sample_rate > 0.0
+}
+
 /// Both halves of a stopped scheduler, or nothing if the rate is not a positive
 /// number of frames per second.
 pub fn scheduler(sample_rate: f64) -> Option<(Control, Player)> {
-    if !(sample_rate.is_finite() && sample_rate > 0.0) {
+    if !is_rate(sample_rate) {
         return None;
     }
     let (commands, arriving) = RingBuffer::new(CAPACITY + COMMANDS);

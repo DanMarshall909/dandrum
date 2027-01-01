@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use crate::binding_runner::{ActionKind, Block, Midi, Place};
 use crate::ffi::*;
-use crate::test_folder::TestFolder;
+use crate::test_folder::{TestFolder, git_command};
 
 fn read(folder: *const c_char) -> (bool, String) {
     let StudioText { is_error, text } = unsafe { studio_read(folder) };
@@ -201,7 +201,7 @@ fn command(words: &[&CStr]) -> StudioText {
 #[test]
 fn c_records_a_studio_and_asks_for_its_versions() {
     let studio = TestFolder::new();
-    let made = std::process::Command::new("git")
+    let made = git_command()
         .args(["init", "--quiet"])
         .current_dir(studio.path())
         .status();

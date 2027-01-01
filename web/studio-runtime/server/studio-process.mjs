@@ -65,9 +65,14 @@ async function replaceScript(file) {
   try {
     const made = await bundleScript(folder, file);
     if (made.code !== bundled.code) {
-      const songAtStart = song;
+      let known = song;
       const next = await start(made);
-      if (song !== songAtStart) await next.call('opened meanwhile', 'song', [song]);
+      // What has changed while it started was told to the old one alone.
+      while (song !== known) {
+        known = song;
+        await next.call('opened meanwhile', 'song', [known]);
+      }
+      if (hostState) next.show(hostState);
       const old = running;
       running = next; // from here on every call is the new one's
       bundled = made;

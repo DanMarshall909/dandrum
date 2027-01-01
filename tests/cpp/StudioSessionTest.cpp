@@ -1,5 +1,11 @@
 // Studios whose scripts run in a real Node program, heard through their tracks.
+#include <atomic>
 #include <set>
+#include <thread>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "ScaffoldedStudio.h"
 #include "StudioSession.h"
@@ -214,8 +220,8 @@ void aNoteOnEveryBeat()
 void aScriptWithOneHookIsToldNothingElse()
 {
     Open open ("export default studio({ span: s => beats(s).map(bass) });");
-    open.session->receive ("Keys", juce::MidiMessage::noteOn (1, 64, 1.0f));
     open.play();
+    open.press (juce::MidiMessage::noteOn (1, 64, 1.0f)); // only now, as a key is dropped if nothing plays for long after it
     requireNear (open.hear (beat)[beat / 4], bassLevel + drumLevel, "its events happen, and the key sounds");
     require (open.told().isEmpty(), open.told());
 }
@@ -244,6 +250,7 @@ export default studio({ span: s => { if (s.from > 0 && !waited) { waited = true;
     open.waitToBeTold (late == 1 ? "1 event was late" : "2 events were late");
     const auto found = starts (heard);
     // This began at beat 2.5, so the whole beats are half a beat in.
+    require (! found.empty() && found.front() < block, "a late one sounds at once");
     require (std::find (found.begin(), found.end(), 3 * beat + beat / 2) != found.end(), "later ones are on their frame");
 }
 
@@ -827,6 +834,90 @@ void aStudioThatIsNoRepositoryPlaysOn()
     open.play();
     requireStarts (open.hear (2 * beat), { 0, beat }, "it plays on");
 }
+
+void theNodeProgramDies()
+{
+    Open open (playsBass + "", { "{ from: { control: 74 }, to: { track: bass, control: level } }" });
+    open.studio.write ("script/main.ts", imports + everyBeat + "export default studio({ span: s => beats(s).map(bass), midi: () => process.kill(process.pid, 'SIGKILL') });");
+    open.session->apply ({ "script/main.ts" });
+    open.waitToBeTold ("script/main.ts was applied");
+    open.press (juce::MidiMessage::controllerEvent (1, 1, 1));
+    open.waitToBeTold ("ended");
+    for (int message = 0; message < 50; ++message) // with a pipe that nothing reads any more
+    {
+        open.press (juce::MidiMessage::controllerEvent (1, 1, message));
+        open.session->play();
+    }
+    open.session->stop();
+    listen (open.session->player(), 2 * fade);
+    open.press (juce::MidiMessage::noteOn (1, 64, 1.0f));
+    requireNear (listen (open.session->player(), 4800, block).back(), drumLevel, "the host lives on and a key plays");
+}
+
+void aPatchThatLoadsSlowlyHoldsNothingUp()
+{
+    Open open ("let heard = 0; export default studio({ midi: () => { heard++; sendMidi('Launchpad', [0x90, heard, 1]); } });");
+    const auto patch = open.folder.getChildFile ("patches/bass.yaml");
+    patch.deleteFile();
+    const auto path = patch.getFullPathName().toStdString();
+    require (::mkfifo (path.c_str(), 0600) == 0, "a file that gives its text when this test says so");
+    std::atomic<bool> isApplied { false }, isOver { false };
+    std::thread saving ([&] { open.session->apply ({ "patches/bass.yaml" }); isApplied = true; });
+    std::thread writing ([&] { // also if what follows would wait for ever
+        for (int waited = 0; waited < 3000 && ! isOver; waited += 10)
+            juce::Thread::sleep (10);
+        while (! isApplied)
+            if (const auto file = ::open (path.c_str(), O_WRONLY | O_NONBLOCK); file >= 0)
+                ::close (file);
+            else
+                juce::Thread::sleep (5);
+    });
+    juce::Thread::sleep (200);
+    const auto began = juce::Time::getMillisecondCounter();
+    open.press (juce::MidiMessage::noteOn (1, 64, 1.0f));
+    const auto isHeard = listen (open.session->player(), 4800, block).back();
+    const auto isSent = [&] { const std::scoped_lock lock (open.mutex); return ! open.sent.empty(); };
+    while (! isSent() && juce::Time::getMillisecondCounter() - began < 2000)
+        juce::Thread::sleep (2);
+    const auto took = juce::Time::getMillisecondCounter() - began;
+    const auto wasLoading = ! isApplied;
+    const auto wasSent = isSent();
+    isOver = true;
+    saving.join();
+    writing.join();
+    require (wasLoading, "the patch was still loading");
+    requireNear (isHeard, drumLevel, "the key sounds");
+    require (wasSent && took < 1000, "the script hears of it and its answer goes out, after " + juce::String (took) + " ms");
+}
+
+void aNoteOfAReplacedScriptEndsWhenDue()
+{
+    Open open ("export default studio({ span: s => beats(s).filter(beat => beat === 0).map(beat => ({ ...bass(beat), length: 3 })) });");
+    open.watch();
+    open.play();
+    auto heard = open.hearInTime (beat);
+    const auto after = open.save ("script/main.ts", "import { studio } from '@dandrum/studio'; export default studio({ span: () => [] });", "script/main.ts was applied", 3.0);
+    heard.insert (heard.end(), after.begin(), after.end());
+    requireStarts (heard, { 0 }, "it is not struck again");
+    requireNear (heard[3 * beat - 1], bassLevel, "it is held until beat 3");
+    requireNear (heard[3 * beat], 0.0f, "and no longer");
+}
+
+void withoutGitItSaysSoAndPlaysOn()
+{
+    Open open (playsBass);
+    open.session.reset();
+    open.log.clear();
+    const std::string path = std::getenv ("PATH");
+    ::setenv ("PATH", "/nowhere", 1);
+    open.begin();
+    open.call ("request", { "save", "Mine" });
+    open.waitToBeTold ("The studio was not saved. Keeping versions needs git, which is not installed.");
+    open.play();
+    requireStarts (open.hear (2 * beat), { 0, beat }, "it plays on");
+    open.session.reset();
+    ::setenv ("PATH", path.c_str(), 1);
+}
 } // namespace
 
 int main()
@@ -866,6 +957,10 @@ int main()
         { "an earlier patch is brought back while it plays", anEarlierPatchIsBroughtBackWhileItPlays },
         { "a studio saves itself", aStudioSavesItself },
         { "a studio that is no repository plays on", aStudioThatIsNoRepositoryPlaysOn },
+        { "the Node program dies", theNodeProgramDies },
+        { "a patch that loads slowly holds nothing up", aPatchThatLoadsSlowlyHoldsNothingUp },
+        { "a note of a replaced script ends when due", aNoteOfAReplacedScriptEndsWhenDue },
+        { "without git it says so and plays on", withoutGitItSaysSoAndPlaysOn },
         { "MIDI at once", midiAtOnce },
         { "an output that is not there", anOutputThatIsNotThere },
         { "a planned message that is none", aPlannedMessageThatIsNone },

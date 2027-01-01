@@ -21,11 +21,11 @@ public:
     /// Given the windows of a changed `studio.yaml`, from a thread of its own.
     using WindowsChanged = std::function<void (const std::vector<StudioDescription::Window>&)>;
 
-    /// `devices` must outlive this object.
+    /// Opens the sound card. `devices` must outlive this object.
     StudioHost (const StudioDescription& studio, StudioRuntime runtime, StudioSession::Log log, juce::AudioDeviceManager& devices);
     ~StudioHost() override;
 
-    /// Opens the devices, starts the script and applies what is saved in the folder from then on. Without an audio device the studio is open all the same, and its
+    /// Plays to the devices, starts the script and applies what is saved in the folder from then on. Without an audio device the studio is open all the same, and its
     /// devices say why. Gives why the script and the pages cannot be there, or nothing.
     juce::String start (OpenWindow openWindow, WindowsChanged windowsChanged);
     StudioSession& session() noexcept { return open; }
@@ -39,6 +39,7 @@ private:
     void handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message) override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void openMidiInputs();
+    StudioRuntime atRateOf (StudioRuntime runtime) const;
     juce::String send (const SentMidi& midi);
     void look();
 

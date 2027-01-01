@@ -1,16 +1,15 @@
 use std::fs;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::history::{History, Part};
 use crate::recorder::{LARGE, Notice, Recorder};
-use crate::test_folder::TestFolder;
+use crate::test_folder::{TestFolder, git_command};
 
 const PATCH: &str = "patches/bass.yaml";
 
 fn repository() -> TestFolder {
     let studio = TestFolder::new();
-    let made = Command::new("git")
+    let made = git_command()
         .args(["init", "--quiet"])
         .current_dir(studio.path())
         .status();
@@ -138,4 +137,25 @@ fn a_studio_that_cannot_be_recorded_as_it_opens_is_told_of() {
         notice.text.starts_with("The change was not recorded."),
         "{notice:?}"
     );
+}
+
+#[test]
+fn a_repository_within_it_is_told_of_once() {
+    let studio = repository();
+    studio.save("songs/shared/steps.yaml", "[1]");
+    let made = git_command()
+        .args(["init", "--quiet", "songs/shared"])
+        .current_dir(studio.path())
+        .status();
+    assert!(made.unwrap().success());
+    let recorder = Recorder::start(studio.path());
+    let notice = next_notice(&recorder);
+    assert!(
+        notice.is_shown && notice.text.contains("songs/shared/"),
+        "{notice:?}"
+    );
+    recorder.record();
+    recorder.save("Mine");
+    let notice = next_notice(&recorder);
+    assert!(notice.text.starts_with("Saved as"), "{notice:?}");
 }

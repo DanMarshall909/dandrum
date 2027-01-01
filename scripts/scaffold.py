@@ -87,6 +87,7 @@ STUDIO_GIT = ("git", "-c", "user.name=Dandrum", "-c", "user.email=studio@dandrum
 STUDIO_BRANCH = "main"
 STUDIO_DANDRUM_PATH = ".dandrum"  # where Dandrum is on this computer, which git leaves out. The studio host writes it too
 FIRST_VERSION = "New studio"
+NOT_IN_A_STUDIO_PATH = "[#?]"
 VALUE_TYPES = ("boolean", "integer", "number", "text")
 ADDITIONS = ("call", "event", "control", "screen", "core")
 USAGE = """Usage: ./scaffold new <instrument|effect|app> <name> [--title TITLE] [--plugin-code CODE] [--description TEXT]
@@ -537,6 +538,8 @@ def studio_folder(root, given):
     folder = Path(given).expanduser().resolve()
     if folder.is_relative_to(root.resolve()):
         raise Refusal(f"{folder} is inside Dandrum's repository. A studio belongs in your own folder, such as ~/Music/{folder.name}")
+    if re.search(NOT_IN_A_STUDIO_PATH, str(folder)):
+        raise Refusal(f"{folder} has a # or a ? in it, and a web view cannot load pages from there; choose another path")
     if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
         raise Refusal(f"{folder} exists and is not an empty folder; choose another path")
     return folder
@@ -545,7 +548,9 @@ def studio_folder(root, given):
 def record_first_version(folder):
     """Makes the folder a git repository that holds its files as one version."""
     def git(*arguments):
-        subprocess.run([*STUDIO_GIT, *arguments], cwd=folder, check=True, capture_output=True, text=True)
+        # In a git hook, git's own variables would lead these to that repository.
+        env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        subprocess.run([*STUDIO_GIT, *arguments], cwd=folder, env=env, check=True, capture_output=True, text=True)
     git("init", "--initial-branch", STUDIO_BRANCH)
     git("add", "--all")
     git("commit", "--message", FIRST_VERSION)

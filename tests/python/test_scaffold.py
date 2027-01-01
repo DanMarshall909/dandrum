@@ -840,9 +840,11 @@ class StudioScaffoldTest(unittest.TestCase):
         (home / "hooks").mkdir()
         (home / "hooks/pre-commit").write_text("#!/bin/sh\nexit 1\n")
         (home / "hooks/pre-commit").chmod(0o755)
-        with patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": str(home)}):
+        hooks = {"GIT_DIR": str(home / "other.git"), "GIT_INDEX_FILE": str(home / "other-index")}  # as within a git hook
+        with patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": str(home), **hooks}):
             code, _, error = self.run_scaffold(self.studio)
         self.assertEqual(code, 0, error)
+        self.assertFalse((home / "other.git").exists())
         self.assertIn("pages/main/main.tsx", self.git("ls-files"))
         self.assertIn("Dandrum", self.git("log", "-1", "--format=%an"))
 
@@ -865,6 +867,7 @@ class StudioScaffoldTest(unittest.TestCase):
     def test_what_a_studio_cannot_have_is_refused(self):
         self.assert_refused([self.studio, "--plugin-code", "Dabc"], "not a plugin")
         self.assert_refused([self.studio, "--title", "a: b"], "--title")
+        self.assert_refused([self.studio.with_name("C# jams"), "--title", "Jams"], "C# jams", "choose another path")
         with patch.object(scaffold.shutil, "which", return_value=None):
             self.assert_refused([self.studio], "git, which is not installed")
         self.assertFalse(self.studio.exists())

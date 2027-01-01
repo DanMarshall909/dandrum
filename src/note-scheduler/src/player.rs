@@ -74,6 +74,7 @@ pub struct Player {
     level: Level,
     fade_frames: u64,
     return_frames: u64,
+    /// Or the sample rate.
     is_tempo_new: bool,
     /// Frames rendered since it was made.
     rendered: u64,
@@ -90,14 +91,14 @@ pub struct Player {
 
 impl Player {
     pub(crate) fn new(sample_rate: f64, commands: Consumer<Command>, shared: Arc<Shared>) -> Self {
-        Self {
+        let mut player = Self {
             commands,
             shared,
             transport: Transport::new(sample_rate),
             state: State::Stopped,
             level: Level::FULL,
-            fade_frames: (FADE_SECONDS * sample_rate).round() as u64,
-            return_frames: (RETURN_SECONDS * sample_rate).round() as u64,
+            fade_frames: 0,
+            return_frames: 0,
             is_tempo_new: false,
             rendered: 0,
             changes: WaitingList::with_capacity(CAPACITY),
@@ -107,7 +108,18 @@ impl Player {
             next_end: 0,
             outputs: Vec::with_capacity(OUTPUTS),
             clock: Clock::default(),
-        }
+        };
+        player.set_sample_rate(sample_rate);
+        player
+    }
+
+    /// Goes on at another rate from the next block on, with everything on its beat. For when a
+    /// sound card takes the place of another.
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
+        self.transport.set_sample_rate(sample_rate);
+        self.fade_frames = (FADE_SECONDS * sample_rate).round() as u64;
+        self.return_frames = (RETURN_SECONDS * sample_rate).round() as u64;
+        self.is_tempo_new = true; // what is left of a ramp is another number of frames
     }
 
     /// Plays one block, as many frames as `levels` has room for. Answers what happens
@@ -152,13 +164,12 @@ impl Player {
     /// Takes what had arrived when it was called, so that a busy sender cannot
     /// keep the audio thread here.
     fn take_commands(&mut self) {
-        self.is_tempo_new = false;
         for _ in 0..self.commands.slots() {
             if let Ok(command) = self.commands.pop() {
                 self.take_command(command);
             }
         }
-        if self.is_tempo_new {
+        if std::mem::take(&mut self.is_tempo_new) {
             self.fit_ramps_to_tempo();
         }
     }

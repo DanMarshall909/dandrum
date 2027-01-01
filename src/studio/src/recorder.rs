@@ -1,6 +1,7 @@
 //! Records an open studio on a thread of its own, one thing after another, so that nothing
 //! that plays or listens waits for git.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,6 +9,7 @@ use std::thread::{self, JoinHandle};
 
 use serde::Serialize;
 
+use crate::command::not_held;
 use crate::history::{History, Snapshot};
 
 /// From how many bytes on a file is told of, as git keeps every version of it whole.
@@ -120,6 +122,8 @@ impl Worker {
             }
             Err(reason) => self.was_not_recorded(&reason),
         }
+        let mut told = HashSet::new();
+        self.warn_of_repositories(&history, &mut told);
         for task in asked {
             match task {
                 Task::Record => match history.record() {
@@ -131,12 +135,23 @@ impl Worker {
                     Err(reason) => self.tell(format!("The studio was not saved. {reason}"), true),
                 },
             }
+            self.warn_of_repositories(&history, &mut told);
         }
         history.tidy();
     }
 
     fn was_not_recorded(&self, reason: &str) {
         self.tell(format!("The change was not recorded. {reason}"), true);
+    }
+
+    /// Once for each.
+    fn warn_of_repositories(&self, history: &History, told: &mut HashSet<String>) {
+        for folder in history.repositories_within().unwrap_or_default() {
+            let text = not_held(&folder);
+            if told.insert(folder) {
+                self.tell(text, true);
+            }
+        }
     }
 
     fn warn_of_large_files(&self, history: &History, recorded: Option<Snapshot>) {

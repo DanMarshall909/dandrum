@@ -71,3 +71,19 @@ impl Drop for TestFolder {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+pub(crate) fn git_command() -> process::Command {
+    command_of("git")
+}
+
+/// A program as a person runs it, and not as a hook of Dandrum's own repository does, which tells the
+/// programs that it runs of that repository.
+pub(crate) fn command_of(program: &str) -> process::Command {
+    let mut command = process::Command::new(program);
+    for (name, _) in env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+}

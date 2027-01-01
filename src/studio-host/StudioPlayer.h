@@ -56,7 +56,8 @@ struct PlayedEvent
 class StudioPlayer final : public juce::AudioIODeviceCallback
 {
 public:
-    explicit StudioPlayer (const StudioDescription& studio);
+    /// Makes the patches ready for a sample rate, as one with samples may be played at no other.
+    explicit StudioPlayer (const StudioDescription& studio, double sampleRate = 48000.0);
     ~StudioPlayer() override;
 
     /// What came of a change to the tracks.
@@ -82,8 +83,9 @@ public:
     /// refused, when the old one goes on. A file that shapes nothing is none of its business.
     juce::String reloadScript (const juce::File& file);
     bool isScript (const juce::File& file) const;
-    /// What went wrong in the engine scripts of patches and bindings since the last call. The sound goes on.
-    juce::StringArray takeScriptProblems() const;
+    /// What went wrong since the last call in the engine scripts of patches and bindings, where the sound goes on, and
+    /// with patches that the sound card's rate does not suit, which are silent.
+    juce::StringArray takeProblems();
 
     /// Which binding is to a control that its track's patch does not have, with those it has, or nothing.
     juce::String bindingError() const;
@@ -137,13 +139,14 @@ public:
     /// Call it while nothing is rendered.
     void setListener (Listener* toTell) { listener = toTell; }
 
+    /// What plays goes on where it was, at another rate if need be. Only while nothing is rendered.
     void prepare (double sampleRate);
     void render (juce::AudioBuffer<float>& output) noexcept;
 
     void audioDeviceIOCallbackWithContext (const float* const* inputs, int inputCount, float* const* outputs, int outputCount,
                                            int frames, const juce::AudioIODeviceCallbackContext& context) override;
     void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override;
 
     static constexpr int outputChannels = 2;
     /// Longer blocks are played in parts of this length.
@@ -161,6 +164,7 @@ private:
     std::uint32_t numberOfMidi (const PlannedEvent& planned);
     void sendMidi (std::uint32_t number, int frame) noexcept;
     void applyMoves() noexcept;
+    void takeKeys (int frames) noexcept;
     void playKeysAndBindings (int frames) noexcept;
     void carryOut (const BindingAction& action) noexcept;
     void mix (std::size_t index, juce::AudioBuffer<float>& output, int start, int frames) noexcept;
@@ -195,8 +199,9 @@ private:
     juce::String makeShapes (Tracks& set, const juce::var& next, const juce::File& folder) const;
     juce::String makeShape (Tracks::Shape& shape) const;
     const Tracks& current() const { return *sets.back(); } // with the control mutex held
+    /// A copy to change. Notes that the audio callback was given to end, and has ended, are not in it.
+    std::unique_ptr<Tracks> copyOfCurrent() const;
     void exchange (std::unique_ptr<Tracks> next);
-    juce::String prepareTrack (Track& track) const;
 
     mutable std::recursive_mutex controlMutex; // over all but the audio callback's own
     // The newest is the current one. The audio callback takes it up at the start of a block, and those before the one
@@ -204,9 +209,11 @@ private:
     std::vector<std::unique_ptr<Tracks>> sets;
     std::atomic<const Tracks*> newest { nullptr }, inUse { nullptr };
     const Tracks* playing = nullptr; // audio callback only
-    bool isNewSet = false;           // as well
+    bool isNewSet = false, isFadeOver = false; // as well
+    bool canRender = false;          // whether the audio callback may be running
+    juce::StringArray notReady;      // why patches are silent since the rate has changed
     Scheduler scheduler;
-    double rate = 0.0, tempo = 0.0;
+    double rate, tempo = 0.0;
     std::vector<float> levels;
     std::atomic<std::uint64_t> blocks { 0 };
     /// A control that is moved now and not on a beat.
@@ -223,6 +230,7 @@ private:
     // control holds the message, its output's number first and then its three bytes.
     static constexpr std::uint32_t midiTrack = note_scheduler::allTracks - 1;
     static constexpr std::size_t mostOutputs = 256;
+    mutable std::mutex outputNamesMutex; // its own, as a message that is due does not wait for a patch to load
     std::vector<juce::String> outputNames;
     struct DueMidi
     {
@@ -234,6 +242,11 @@ private:
     double blockBegan = 0.0; // in milliseconds, for the audio callback only
     juce::MidiMessageCollector keys;
     juce::MidiBuffer keyMidi;
+    /// A bit for each note of each channel: whether its key is down, and whether the audio callback has played it. The
+    /// queue drops what waits for long, as while a sound card is changed, and a key let go then must not sound for ever.
+    using Keys = std::array<std::uint64_t, 32>;
+    std::array<std::atomic<std::uint64_t>, 32> keysDown {};
+    Keys keysPlayed {}; // the audio callback's
     Listener* listener = nullptr;
 
     juce::var bindings; // of the current set

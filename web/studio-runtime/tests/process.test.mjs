@@ -245,6 +245,20 @@ test('another song has its own data, also once the script is started again', { t
   assert.deepEqual((await call('span', span)).result, ['third'], 'a song with no data yet');
 });
 
+test('a script that takes the place of another knows what the host told while it started', { timeout: 20_000 }, async t => {
+  const script = `import { studio, host } from '@dandrum/studio';\n export default studio({ span: () => [host().tempo] });`;
+  const { child, call, next, saved, studio } = await open(t, script);
+  const tell = tempo => child.stdin.write(`${JSON.stringify({ host: { tempo } })}\n`);
+  tell(100);
+  assert.deepEqual((await call('span', span)).result, [100]);
+  await studio.save(scriptFile, `${script}\n for (const end = Date.now() + 250; Date.now() < end;) {}`);
+  saved(scriptFile);
+  await new Promise(resolve => setTimeout(resolve, 120)); // it is starting now
+  tell(140);
+  await next(message => message.applied);
+  assert.deepEqual((await call('span', span)).result, [140]);
+});
+
 test('data saved by something else is given to the script, and its own is not', async t => {
   const { call, saved, studio, next } = await open(t, withData);
   const steps = 'songs/first/steps.yaml';

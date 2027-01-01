@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::check::{Host, Report, check};
-use crate::test_folder::TestFolder;
+use crate::test_folder::{TestFolder, command_of, git_command};
 
 /// A runtime that is installed, whose Node is a program that says this version.
 struct Computer(TestFolder);
@@ -44,7 +44,7 @@ impl Computer {
 }
 
 fn git(folder: &Path, words: &[&str]) {
-    let done = Command::new("git").args(words).current_dir(folder).status();
+    let done = git_command().args(words).current_dir(folder).status();
     assert!(done.unwrap().success());
 }
 
@@ -158,7 +158,7 @@ fn a_remote_without_the_timeline() {
     );
     assert_eq!(config(), before, "it changes nothing");
 
-    let ran = Command::new("sh").args(["-c", told[1].trim()]).status();
+    let ran = command_of("sh").args(["-c", told[1].trim()]).status();
     assert!(ran.unwrap().success());
     assert_eq!(warns(), [""; 0], "the command that it gives is enough");
 
@@ -202,12 +202,12 @@ fn the_timeline_travels_once_the_remote_is_set() {
         .begin()
         .unwrap();
     let text = computer.check(Some(folder)).text;
-    let ran = Command::new("sh")
+    let ran = command_of("sh")
         .args(["-c", text.lines().last().unwrap().trim()])
         .status();
     assert!(ran.unwrap().success());
     git(folder, &["push", "--quiet", "origin"]);
-    let held = Command::new("git")
+    let held = git_command()
         .arg("for-each-ref")
         .current_dir(&bare)
         .output()

@@ -12,6 +12,9 @@ pub const FILE: &str = "studio.yaml";
 /// The version of that file this host reads.
 pub const VERSION: u32 = 1;
 
+/// Letters that end the path in a page's address, whatever is done to write them.
+const NOT_IN_A_PATH: [char; 2] = ['#', '?'];
+
 /// A studio as its `studio.yaml` describes it. Paths are within its folder.
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -74,6 +77,12 @@ impl Description {
     /// Reads and checks the studio in a folder. A refusal says what is wrong and what
     /// would be accepted.
     pub fn read(folder: &Path) -> Result<Self, String> {
+        let path = folder.display().to_string();
+        if let Some(letter) = path.chars().find(|letter| NOT_IN_A_PATH.contains(letter)) {
+            return Err(format!(
+                "{path} has a {letter} in it, and a web view cannot load pages from there. Rename or move the folder."
+            ));
+        }
         let text = fs::read_to_string(folder.join(FILE)).map_err(|error| {
             let folder = folder.display();
             format!("{folder} is not a studio: its {FILE} cannot be read ({error}).")

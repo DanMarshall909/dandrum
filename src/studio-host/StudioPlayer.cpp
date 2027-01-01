@@ -1,18 +1,24 @@
 #include "StudioPlayer.h"
 
+#include <map>
+
 #include "ScriptProblem.h"
 
 namespace studio_host
 {
 namespace
 {
-constexpr double startRate = 48000.0;
 constexpr double startTempo = 120.0; // the scheduler's
 constexpr int noteChannel = 1;
 constexpr double levelGlideSeconds = 0.01; // as a knob's
 // Every output the scheduler can give one block, each with a note message and what MidiBuffer keeps beside it.
 constexpr std::size_t midiBytes = 2 * note_scheduler::capacity * 9;
 constexpr std::size_t keyBytes = 4096;
+constexpr int longestKey = 3;
+constexpr int notesPerWord = 64;
+constexpr std::size_t mostDropped = 2048 * 9; // every key let go at once
+std::size_t wordOf (const juce::MidiMessage& note) { return static_cast<std::size_t> ((note.getChannel() - 1) * 2 + note.getNoteNumber() / notesPerWord); }
+std::uint64_t bitOf (const juce::MidiMessage& note) { return std::uint64_t { 1 } << note.getNoteNumber() % notesPerWord; }
 constexpr std::size_t mostControls = 1024; // of one track, over all versions of its patch
 constexpr std::uint32_t noTrack = UINT32_MAX;
 const juce::String controlTarget = "Control", noteTarget = "Note", muteTarget = "Mute", valueTarget = "Value", tempoTarget = "Tempo"; // as Rust names them
@@ -44,13 +50,55 @@ void startNote (juce::MidiBuffer& midi, std::uint32_t note, float velocity, int 
 
 struct StudioPlayer::Track
 {
-    Track (const StudioDescription::Track& described)
+    Track (const StudioDescription::Track& described, double sampleRate)
         : name (described.name), patch (described.patch), describedLevel (described.level), level (described.level), processor (patch_player::PatchPlayerProcessor::Kind::instrument)
     {
         controls.reserve (mostControls); // it never moves, as the audio thread reads it
-        midi.ensureSize (midiBytes + keyBytes);
+        midi.ensureSize (midiBytes + keyBytes + mostDropped);
         processor.setAutoReload (false); // the studio's own watcher sees to it
-        processor.openFile (described.patch);
+        makeReady (sampleRate);
+    }
+
+    /// Loads the patch for a sample rate.
+    void makeReady (double sampleRate)
+    {
+        rate = sampleRate;
+        processor.setRateAndBufferSizeDetails (rate, longestPart);
+        processor.prepareToPlay (rate, longestPart);
+        if (! isReady)
+            processor.openFile (patch); // for the first time, or as it did not suit the last rate
+        isReady = processor.errorText().isEmpty();
+        audio.setSize (juce::jmax (processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), longestPart);
+        gain.reset (rate, levelGlideSeconds);
+        gain.setCurrentAndTargetValue (level);
+    }
+
+    /// Where each control is, by its name.
+    std::vector<std::pair<juce::String, float>> values() const
+    {
+        std::vector<std::pair<juce::String, float>> all;
+        const auto inputs = processor.surface().controlInputs;
+        for (std::size_t input = 0; input < inputs.size(); ++input)
+        {
+            const auto& control = inputs[input].name;
+            const auto before = std::find_if (movedBack.begin(), movedBack.end(), [&] (const auto& moved) { return moved.first == control; });
+            // The patch itself says so once it has played a block.
+            all.emplace_back (control, before != movedBack.end() && ! hasPlayed ? before->second : processor.controlInputValue (input));
+        }
+        return all;
+    }
+
+    /// Moves the controls that something has moved to where they were. Only while nothing plays it.
+    void moveBack (const std::vector<std::pair<juce::String, float>>& before)
+    {
+        movedBack.clear();
+        for (const auto& [control, value] : before)
+            if (std::find (controls.begin(), controls.end(), control) != controls.end() && processor.controlError (control, value).isEmpty())
+            {
+                processor.setControlAt (control, value, 0);
+                movedBack.emplace_back (control, value);
+            }
+        hasPlayed = false;
     }
 
     juce::String error() const
@@ -70,6 +118,10 @@ struct StudioPlayer::Track
 
     const juce::String name;
     const juce::File patch;
+    double rate = 0.0;
+    bool isReady = false; // or else silent
+    std::vector<std::pair<juce::String, float>> lastValues, movedBack; // of when it was ready, and since it was made so
+    std::atomic<bool> hasPlayed { false }; // since then
     float describedLevel; // in `studio.yaml`
     std::vector<double> planned; // the beats of events that may wait
     std::atomic<float> level;
@@ -83,21 +135,21 @@ struct StudioPlayer::Track
     juce::MidiBuffer midi;
 };
 
-StudioPlayer::StudioPlayer (const StudioDescription& studio)
-    : scheduler (nullptr, &note_scheduler_destroy), levels (static_cast<std::size_t> (longestPart))
+StudioPlayer::StudioPlayer (const StudioDescription& studio, double sampleRate)
+    : scheduler (note_scheduler_create (sampleRate), &note_scheduler_destroy), rate (sampleRate), levels (static_cast<std::size_t> (longestPart))
 {
     auto first = std::make_unique<Tracks>();
     for (const auto& track : studio.tracks)
     {
-        first->slots.push_back (std::make_shared<Track> (track));
+        first->slots.push_back (std::make_shared<Track> (track, rate));
         if (track.name == studio.live)
             first->live = static_cast<int> (first->slots.size()) - 1;
     }
     auto* set = first.get();
     exchange (std::move (first));
-    keyMidi.ensureSize (keyBytes);
+    keyMidi.ensureSize (keyBytes + mostDropped);
     keys.ensureStorageAllocated (keyBytes);
-    prepare (startRate);
+    keys.reset (rate);
     wrongBinding = makeShapes (*set, studio.bindings, studio.folder); // nothing plays it yet
     if (const auto wrong = bind (*set, studio.bindings); wrongBinding.isEmpty())
         wrongBinding = wrong;
@@ -110,21 +162,18 @@ void StudioPlayer::exchange (std::unique_ptr<Tracks> next)
 {
     // One that the callback may have taken up since is newer than the one it says it plays, so it is kept.
     const auto used = std::find_if (sets.begin(), sets.end(), [this] (const auto& set) { return set.get() == inUse.load(); });
-    if (used != sets.end())
+    if (used != sets.end() || ! canRender)
         sets.erase (sets.begin(), used);
     sets.push_back (std::move (next));
     newest = sets.back().get();
 }
 
-juce::String StudioPlayer::prepareTrack (Track& track) const
+std::unique_ptr<StudioPlayer::Tracks> StudioPlayer::copyOfCurrent() const
 {
-    auto& processor = track.processor;
-    processor.setRateAndBufferSizeDetails (rate, longestPart);
-    processor.prepareToPlay (rate, longestPart);
-    track.audio.setSize (juce::jmax (processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), longestPart);
-    track.gain.reset (rate, levelGlideSeconds);
-    track.gain.setCurrentAndTargetValue (track.level);
-    return track.error();
+    auto copy = std::make_unique<Tracks> (current());
+    if (inUse.load() == &current())
+        copy->toEnd.clear();
+    return copy;
 }
 
 juce::String StudioPlayer::makeShape (Tracks::Shape& shape) const
@@ -176,7 +225,7 @@ bool StudioPlayer::isScript (const juce::File& file) const
 juce::String StudioPlayer::reloadScript (const juce::File& file)
 {
     const std::scoped_lock lock (controlMutex);
-    auto next = std::make_unique<Tracks> (current());
+    auto next = copyOfCurrent();
     for (auto& shape : next->shapes)
         if (shape.file == file)
             if (const auto refusal = makeShape (shape); refusal.isNotEmpty())
@@ -185,10 +234,10 @@ juce::String StudioPlayer::reloadScript (const juce::File& file)
     return {};
 }
 
-juce::StringArray StudioPlayer::takeScriptProblems() const
+juce::StringArray StudioPlayer::takeProblems()
 {
     const std::scoped_lock lock (controlMutex);
-    juce::StringArray problems;
+    auto problems = std::exchange (notReady, {});
     for (const auto& track : current().slots)
         if (track != nullptr)
             if (const auto problem = track->processor.takeScriptProblem(); problem.isNotEmpty())
@@ -253,24 +302,45 @@ juce::String StudioPlayer::bind (Tracks& set, const juce::var& next)
 
 StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
 {
+    // The patches are loaded first, as that may take long and nothing that plays waits for it.
+    const auto isNew = [this] (const auto& described) {
+        const auto index = indexOf (described.name);
+        return index < 0 || current().slots[static_cast<std::size_t> (index)]->patch != described.patch;
+    };
+    std::map<juce::String, std::shared_ptr<Track>> made;
+    double madeFor;
+    {
+        const std::scoped_lock lock (controlMutex);
+        madeFor = rate;
+        for (const auto& described : studio.tracks)
+            if (isNew (described))
+                made[described.name] = nullptr;
+    }
+    for (const auto& described : studio.tracks)
+        if (const auto found = made.find (described.name); found != made.end())
+            found->second = std::make_shared<Track> (described, madeFor);
+
     const std::scoped_lock lock (controlMutex);
     Changed changed;
     auto next = std::make_unique<Tracks>();
+    next->toEnd = copyOfCurrent()->toEnd;
     next->slots.resize (current().slots.size());
     for (const auto& described : studio.tracks)
     {
         const auto index = indexOf (described.name);
         auto track = index < 0 ? nullptr : current().slots[static_cast<std::size_t> (index)];
-        if (track == nullptr || track->patch != described.patch)
+        if (const auto found = made.find (described.name); found != made.end())
         {
-            const auto old = std::exchange (track, std::make_shared<Track> (described));
+            const auto old = std::exchange (track, found->second);
+            if (! juce::exactlyEqual (track->rate, rate))
+                track->makeReady (rate); // another sound card has come meanwhile
             if (old != nullptr)
             {
                 track->isMuted = old->isMuted.load();
                 track->controls = old->controls; // what is scheduled names them by their numbers
                 track->planned = old->planned;
             }
-            if (changed.error = prepareTrack (*track); changed.error.isNotEmpty())
+            if (changed.error = track->error(); changed.error.isNotEmpty())
                 return changed;
         }
         if (index < 0)
@@ -331,22 +401,36 @@ StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
 
 juce::String StudioPlayer::reloadPatch (const juce::String& name)
 {
+    const auto describe = [&]() -> std::optional<std::pair<StudioDescription::Track, double>> {
+        const std::scoped_lock lock (controlMutex);
+        const auto index = indexOf (name);
+        if (index < 0)
+            return std::nullopt;
+        const auto& track = *current().slots[static_cast<std::size_t> (index)];
+        return std::pair { StudioDescription::Track { track.name, track.patch, track.describedLevel }, rate };
+    };
+    const auto described = describe();
+    if (! described.has_value())
+        return unknownTrack (name);
+    // Without the mutex, as loading may take long and nothing that plays waits for it.
+    const auto track = std::make_shared<Track> (described->first, described->second);
+
     const std::scoped_lock lock (controlMutex);
     const auto index = indexOf (name);
     if (index < 0)
         return unknownTrack (name);
+    if (! juce::exactlyEqual (track->rate, rate))
+        track->makeReady (rate); // another sound card has come meanwhile
+    if (const auto error = track->error(); error.isNotEmpty())
+        return error;
     const auto& old = current().slots[static_cast<std::size_t> (index)];
-    const auto track = std::make_shared<Track> (StudioDescription::Track { old->name, old->patch, old->describedLevel });
     track->level = old->level.load();
+    track->gain.setCurrentAndTargetValue (track->level);
     track->isMuted = old->isMuted.load();
     track->planned = old->planned;
     track->controls = old->controls;
-    if (const auto error = prepareTrack (*track); error.isNotEmpty())
-        return error;
-    for (const auto& [control, value] : controlValues (name))
-        if (std::find (old->controls.begin(), old->controls.end(), control) != old->controls.end() && track->processor.controlError (control, value).isEmpty())
-            track->processor.setControlAt (control, value, 0); // nothing plays it yet
-    auto next = std::make_unique<Tracks> (current());
+    track->moveBack (old->values());
+    auto next = copyOfCurrent();
     next->slots[static_cast<std::size_t> (index)] = track;
     wrongBinding = bind (*next, bindings);
     exchange (std::move (next));
@@ -383,17 +467,23 @@ juce::String StudioPlayer::unknownTrack (const juce::String& name) const
 void StudioPlayer::prepare (double sampleRate)
 {
     const std::scoped_lock lock (controlMutex);
-    if (! juce::exactlyEqual (rate, sampleRate))
-    {
-        scheduler.reset (note_scheduler_create (sampleRate));
-        if (tempo > 0.0)
-            note_scheduler_set_tempo (scheduler.get(), tempo);
-    }
-    rate = sampleRate;
+    canRender = true;
     keys.reset (sampleRate);
+    if (juce::exactlyEqual (rate, sampleRate))
+        return; // all is ready, and goes on
+    note_scheduler_set_sample_rate (scheduler.get(), sampleRate);
+    rate = sampleRate;
+    notReady.clear();
     for (const auto& track : current().slots)
         if (track != nullptr)
-            prepareTrack (*track);
+        {
+            if (track->isReady)
+                track->lastValues = track->values();
+            track->makeReady (rate);
+            track->moveBack (track->lastValues);
+            if (! track->isReady)
+                notReady.add (track->error() + " It is silent at the sound card's " + juce::String (rate) + " Hz.");
+        }
 }
 
 bool StudioPlayer::play()
@@ -405,6 +495,9 @@ bool StudioPlayer::play()
 bool StudioPlayer::stop()
 {
     const std::scoped_lock lock (controlMutex);
+    for (const auto& track : current().slots)
+        if (track != nullptr)
+            track->planned.clear();
     return note_scheduler_stop (scheduler.get());
 }
 
@@ -449,6 +542,7 @@ note_scheduler::Status StudioPlayer::status() const
 
 std::uint32_t StudioPlayer::numberOfMidi (const PlannedEvent& planned)
 {
+    const std::scoped_lock lock (outputNamesMutex);
     auto found = std::find (outputNames.begin(), outputNames.end(), planned.track);
     if (found == outputNames.end())
     {
@@ -472,7 +566,7 @@ std::vector<SentMidi> StudioPlayer::takeMidi()
     std::vector<SentMidi> taken;
     if (waitingMidi.getNumReady() == 0)
         return taken;
-    const std::scoped_lock lock (controlMutex);
+    const std::scoped_lock lock (outputNamesMutex);
     waitingMidi.read (waitingMidi.getNumReady()).forEach ([&] (int index) {
         const auto& [number, time] = dueMidi[static_cast<std::size_t> (index)];
         taken.push_back ({ outputNames[number >> 24], messageOf (number), time });
@@ -588,23 +682,17 @@ void StudioPlayer::applyMoves() noexcept
     const auto waiting = waitingMoves.read (waitingMoves.getNumReady());
     waiting.forEach ([this] (int at) {
         const auto& move = moves[static_cast<std::size_t> (at)];
-        if (const auto& track = playing->slots[move.track]; track != nullptr)
-            track->processor.setControlAt (track->controls[move.control], move.value, 0);
+        // A track or a control that came with a set of tracks the next block plays is none yet.
+        if (const auto* track = move.track < playing->slots.size() ? playing->slots[move.track].get() : nullptr; track != nullptr && move.control < track->controls.size())
+            playing->slots[move.track]->processor.setControlAt (track->controls[move.control], move.value, 0);
     });
 }
 
 std::vector<std::pair<juce::String, float>> StudioPlayer::controlValues (const juce::String& name) const
 {
     const std::scoped_lock lock (controlMutex);
-    std::vector<std::pair<juce::String, float>> values;
     const auto index = indexOf (name);
-    if (index < 0)
-        return values;
-    const auto& processor = current().slots[static_cast<std::size_t> (index)]->processor;
-    const auto inputs = processor.surface().controlInputs;
-    for (std::size_t input = 0; input < inputs.size(); ++input)
-        values.emplace_back (inputs[input].name, processor.controlInputValue (input));
-    return values;
+    return index < 0 ? std::vector<std::pair<juce::String, float>>() : current().slots[static_cast<std::size_t> (index)]->values();
 }
 
 juce::StringArray StudioPlayer::trackNames() const
@@ -619,7 +707,38 @@ juce::StringArray StudioPlayer::trackNames() const
 
 void StudioPlayer::playKey (const juce::MidiMessage& message)
 {
+    if (message.getRawDataSize() > longestKey)
+        return; // it is for the script alone
+    // A key is down before its message is there, and up only after, so that the callback never takes one for dropped.
+    if (message.isNoteOn())
+        keysDown[wordOf (message)] |= bitOf (message);
     keys.addMessageToQueue (message);
+    if (message.isNoteOff())
+        keysDown[wordOf (message)] &= ~bitOf (message);
+}
+
+void StudioPlayer::takeKeys (int frames) noexcept
+{
+    Keys down, started {};
+    std::copy (keysDown.begin(), keysDown.end(), down.begin());
+    keyMidi.clear();
+    keys.removeNextBlockOfMessages (keyMidi, frames);
+    for (const auto taken : keyMidi)
+        if (const auto message = taken.getMessage(); message.isNoteOnOrOff())
+        {
+            auto& played = keysPlayed[wordOf (message)];
+            played = message.isNoteOn() ? played | bitOf (message) : played & ~bitOf (message);
+            if (message.isNoteOn())
+                started[wordOf (message)] |= bitOf (message);
+        }
+    for (std::size_t word = 0; word < keysPlayed.size(); ++word)
+        if (const auto dropped = keysPlayed[word] & ~down[word] & ~started[word]; dropped != 0)
+        {
+            for (int bit = 0; bit < notesPerWord; ++bit)
+                if ((dropped >> bit & 1) != 0)
+                    keyMidi.addEvent (juce::MidiMessage::noteOff (static_cast<int> (word) / 2 + 1, static_cast<int> (word) % 2 * notesPerWord + bit), 0);
+            keysPlayed[word] &= ~dropped;
+        }
 }
 
 void StudioPlayer::give (const note_scheduler::Output& event, int start) noexcept
@@ -627,16 +746,16 @@ void StudioPlayer::give (const note_scheduler::Output& event, int start) noexcep
     using Kind = note_scheduler::OutputKind;
     if (event.kind == Kind::fadeOver)
     {
-        for (const auto& track : playing->slots)
-            if (track != nullptr)
-                track->processor.reset(); // at the start of its next block; the rest of this one is silent
+        isFadeOver = true;
         return;
     }
     if (event.track == midiTrack)
         return sendMidi (event.number, start + static_cast<int> (event.frame));
-    if (playing->slots[event.track] == nullptr)
-        return; // it was removed
+    if (event.track >= playing->slots.size() || playing->slots[event.track] == nullptr)
+        return; // it was removed, or comes with the next block
     auto& track = *playing->slots[event.track];
+    if ((event.kind == Kind::change || event.kind == Kind::rampEnd) && event.number >= track.controls.size())
+        return; // as does this control
     const auto frame = static_cast<int> (event.frame);
     switch (event.kind)
     {
@@ -668,10 +787,10 @@ void StudioPlayer::report (const note_scheduler::Output& event, int start) const
         juce::Array<juce::var> bytes;
         for (int index = 0; index < message.getRawDataSize(); ++index)
             bytes.add (message.getRawData()[index]);
-        const std::scoped_lock lock (controlMutex);
+        const std::scoped_lock lock (outputNamesMutex);
         return listener->eventHappened ({ "midi", outputNames[event.number >> 24], start + static_cast<int> (event.frame), 0, {}, {}, 0, bytes });
     }
-    if (playing->slots[event.track] == nullptr)
+    if (event.track >= playing->slots.size() || playing->slots[event.track] == nullptr)
         return;
     const auto& track = *playing->slots[event.track];
     const auto isNote = event.kind == Kind::noteStart || event.kind == Kind::noteEnd;
@@ -717,12 +836,16 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
     for (std::size_t index = 0; index < playing->slots.size(); ++index)
         if (playing->slots[index] != nullptr)
             mix (index, output, start, frames);
+    // Only now, as a patch does it at the start of a block, and this one has the end of the fade in it.
+    if (std::exchange (isFadeOver, false))
+        for (const auto& track : playing->slots)
+            if (track != nullptr)
+                track->processor.reset();
 }
 
 void StudioPlayer::playKeysAndBindings (int frames) noexcept
 {
-    keyMidi.clear();
-    keys.removeNextBlockOfMessages (keyMidi, frames);
+    takeKeys (frames);
     std::size_t heard = 0;
     const auto canBeBound = [&] (const auto& message) { return message.numBytes <= 3 && heard < keysHeard.size(); };
     for (const auto message : keyMidi)
@@ -786,7 +909,11 @@ void StudioPlayer::mix (std::size_t index, juce::AudioBuffer<float>& output, int
     auto& track = *playing->slots[index];
     juce::AudioBuffer<float> audio (track.audio.getArrayOfWritePointers(), track.audio.getNumChannels(), frames);
     audio.clear();
-    track.processor.processBlock (audio, track.midi);
+    if (track.isReady)
+    {
+        track.processor.processBlock (audio, track.midi);
+        track.hasPlayed = true;
+    }
     track.gain.setTargetValue (track.level);
     bool isMuted = track.isMuted;
     std::size_t next = 0;
@@ -824,5 +951,13 @@ void StudioPlayer::audioDeviceIOCallbackWithContext (const float* const*, int, f
 void StudioPlayer::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     prepare (device->getCurrentSampleRate());
+}
+
+void StudioPlayer::audioDeviceStopped()
+{
+    const std::scoped_lock lock (controlMutex);
+    canRender = false;
+    sets.back()->toEnd = copyOfCurrent()->toEnd; // what has been ended is not ended again
+    inUse = playing = nullptr; // so that what is saved meanwhile is not kept for it
 }
 } // namespace studio_host

@@ -1,8 +1,7 @@
 use std::fs;
-use std::process::Command;
 
 use crate::command::run;
-use crate::test_folder::TestFolder;
+use crate::test_folder::{TestFolder, git_command};
 
 const PATCH: &str = "patches/bass.yaml";
 
@@ -11,7 +10,7 @@ struct Terminal(TestFolder);
 impl Terminal {
     fn new() -> Self {
         let studio = TestFolder::new();
-        let made = Command::new("git")
+        let made = git_command()
             .args(["init", "--quiet"])
             .current_dir(studio.path())
             .status();
@@ -111,7 +110,7 @@ fn a_file_is_forgotten_once_it_is_confirmed() {
             && done.contains(".gitignore"),
         "{done}"
     );
-    assert!(!done.contains("branch"), "{done}");
+    assert!(!done.contains("STILL IN GIT"), "{done}");
 }
 
 #[test]
@@ -130,7 +129,7 @@ fn what_the_branch_holds_is_told() {
             "--message=Mine",
         ],
     ] {
-        let done = Command::new("git")
+        let done = git_command()
             .args(words)
             .current_dir(terminal.0.path())
             .status();
@@ -140,7 +139,7 @@ fn what_the_branch_holds_is_told() {
     fs::remove_file(terminal.0.path().join("take.wav")).unwrap();
     let done = terminal.says(&["forget", "take.wav", "take.wav"]);
     assert!(
-        done.contains("branch") && !done.contains(".gitignore"),
+        done.contains("STILL IN GIT") && !done.contains(".gitignore"),
         "{done}"
     );
 }
@@ -185,4 +184,35 @@ fn changes_are_since_the_beginning_without_a_version() {
     let changes = terminal.says(&["changes"]);
     assert!(changes.starts_with("Since the first snapshot"), "{changes}");
     assert!(changes.contains("  Changed patches/bass.yaml"), "{changes}");
+}
+
+#[test]
+fn a_folder_that_is_no_studio_is_left_alone() {
+    let terminal = Terminal::new();
+    fs::remove_file(terminal.0.path().join("studio.yaml")).unwrap();
+    for words in [
+        &["save"][..],
+        &["versions"],
+        &["forget", "a", "a"],
+        &["restore", "a"],
+    ] {
+        let refusal = terminal.refuses(words);
+        assert!(refusal.contains("no studio.yaml"), "{refusal}");
+    }
+}
+
+#[test]
+fn a_repository_within_it_is_told_of() {
+    let terminal = Terminal::new();
+    terminal.0.save("songs/shared/steps.yaml", "[1]");
+    let made = git_command()
+        .args(["init", "--quiet", "songs/shared"])
+        .current_dir(terminal.0.path())
+        .status();
+    assert!(made.unwrap().success());
+    let said = terminal.says(&["save"]);
+    assert!(
+        said.contains("songs/shared/ is a git repository of its own"),
+        "{said}"
+    );
 }

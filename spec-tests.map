@@ -4102,6 +4102,7 @@ AC studio-host :: An earlier state is brought back :: A fresh clone
   fp ca74793f3c1f
   test rust:an_older_version_says_that_there_is_a_newer
   test rust:an_older_version_is_told_of
+  test rust:a_fresh_copy_of_an_older_version_says_that_there_is_a_newer
 
 AC studio-host :: An earlier state is brought back :: An earlier patch
   fp 9673d265e175
@@ -4131,6 +4132,11 @@ AC studio-host :: Devices are the host's :: A key on a MIDI keyboard
   test cpp:tests/cpp/StudioHostTest.cpp
   test cpp:tests/cpp/StudioPlayerTest.cpp
   test cpp:tests/cpp/StudioSessionTest.cpp
+
+AC studio-host :: Devices are the host's :: Another sound card while playing
+  fp 3067dacffea5
+  test cpp:tests/cpp/StudioPlayerTest.cpp
+  test rust:another_sample_rate_moves_nothing_off_its_beat
 
 AC studio-host :: Devices are the host's :: No sound card
   fp 1e7049938c36

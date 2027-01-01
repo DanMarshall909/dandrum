@@ -14,12 +14,25 @@ juce::Array<juce::var> namesOf (const Devices& devices)
         names.add (device.name);
     return names;
 }
+/// Gives why there is no sound card, or nothing.
+juce::String openAudio (juce::AudioDeviceManager& manager)
+{
+    const auto problem = manager.initialise (StudioHost::inputChannels, StudioPlayer::outputChannels, nullptr, true);
+    return problem.isEmpty() ? problem : manager.initialise (0, StudioPlayer::outputChannels, nullptr, true); // a computer that only plays
+}
 constexpr double levelSteps = 100.0; // so that a quiet input is not a change to show each time
 } // namespace
 
 StudioHost::StudioHost (const StudioDescription& studio, StudioRuntime runtime, StudioSession::Log log, juce::AudioDeviceManager& devicesToUse)
-    : folder (studio.folder), manager (devicesToUse), open (studio, std::move (runtime), std::move (log))
+    : folder (studio.folder), manager (devicesToUse), problem (openAudio (manager)), open (studio, atRateOf (std::move (runtime)), std::move (log))
 {
+}
+
+StudioRuntime StudioHost::atRateOf (StudioRuntime runtime) const
+{
+    if (auto* device = manager.getCurrentAudioDevice())
+        runtime.sampleRate = device->getCurrentSampleRate();
+    return runtime;
 }
 
 StudioHost::~StudioHost()
@@ -36,9 +49,6 @@ StudioHost::~StudioHost()
 
 juce::String StudioHost::start (OpenWindow openWindow, WindowsChanged windowsChanged)
 {
-    problem = manager.initialise (inputChannels, StudioPlayer::outputChannels, nullptr, true);
-    if (problem.isNotEmpty())
-        problem = manager.initialise (0, StudioPlayer::outputChannels, nullptr, true); // a computer that only plays
     manager.addAudioCallback (&open.player());
     inputLevel = manager.getInputLevelGetter();
     openMidiInputs();

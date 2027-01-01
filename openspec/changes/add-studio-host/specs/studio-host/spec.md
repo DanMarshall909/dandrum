@@ -131,7 +131,7 @@ A binding that names a part the host does not have, a target its track does not 
 - **THEN** the studio does not open, and the message lists the shapings there are
 
 ### Requirement: Devices are the host's
-The host SHALL open the audio output and input, every MIDI input and the MIDI outputs a studio names. MIDI notes SHALL play the studio's live track without passing through the script, and the script SHALL be told of every MIDI message. Pages and the script SHALL be able to read the devices' names, sample rate, block size and input level, and SHALL be told when they change. With no audio device the studio SHALL still open and say so.
+The host SHALL open the audio output and input, every MIDI input and the MIDI outputs a studio names. MIDI notes SHALL play the studio's live track without passing through the script, and the script SHALL be told of every MIDI message. Pages and the script SHALL be able to read the devices' names, sample rate, block size and input level, and SHALL be told when they change. What plays SHALL go on when the sound card changes. With no audio device the studio SHALL still open and say so.
 
 #### Scenario: A key on a MIDI keyboard
 - **WHEN** a key is pressed on a MIDI input while the script is stalled
@@ -140,6 +140,10 @@ The host SHALL open the audio output and input, every MIDI input and the MIDI ou
 #### Scenario: Reading the devices
 - **WHEN** a page reads the devices of a host on a sound card at 48 kHz with one MIDI keyboard
 - **THEN** the answer names the sound card, its 48,000 Hz and its block size, and the keyboard
+
+#### Scenario: Another sound card while playing
+- **WHEN** the sound card is replaced by one at another sample rate while the studio plays
+- **THEN** the music goes on from the same beat at the same tempo, every control stays where it was moved to, and a track whose samples do not have the new rate is silent and named in the log
 
 #### Scenario: No sound card
 - **WHEN** the host could open no audio device

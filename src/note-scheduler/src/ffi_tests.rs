@@ -116,3 +116,18 @@ fn c_may_pass_nothing() {
         note_scheduler_destroy(handle);
     }
 }
+
+#[test]
+fn c_changes_the_sample_rate() {
+    let handle = note_scheduler_create(48_000.0);
+    unsafe {
+        assert!(note_scheduler_set_sample_rate(handle, 44_100.0));
+        assert!(!note_scheduler_set_sample_rate(handle, 0.0));
+        let mut levels = [0.0; 1];
+        let mut count = 0;
+        note_scheduler_play(handle);
+        note_scheduler_render(handle, levels.as_mut_ptr(), 1, &mut count);
+        assert_eq!(note_scheduler_clock(handle).beats_per_frame, 2.0 / 44_100.0);
+        note_scheduler_destroy(handle);
+    }
+}

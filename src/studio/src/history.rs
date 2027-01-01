@@ -2,13 +2,14 @@
 //! ever added to, and versions, which are tags on it. The studio's branch, its staging area
 //! and its remotes are never touched.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde::Serialize;
 
-use crate::git::{EMAIL, Git, reason};
+use crate::git::{EMAIL, Git, bytes_of, reason, text_of};
 
 /// Where the timeline is. Others could lie beside it.
 pub const TIMELINE: &str = "refs/studio/timeline/main";
@@ -24,6 +25,10 @@ const CLOCK: &str = "format-local:%Y-%m-%d %H:%M:%S";
 const TIDY_FROM: usize = 2000;
 /// The most files that a reason names.
 const NAMED_FILES: usize = 3;
+/// Beside git's own files while something is forgotten: every object that was recorded before, and after
+/// `FORGOTTEN` those that are what the forgotten file held. It is there after an interruption.
+const UNFINISHED: &str = "studio-forget";
+const FORGOTTEN: char = '!';
 /// The most words of a version's message in its name.
 const NAME_WORDS: usize = 5;
 
@@ -76,8 +81,8 @@ pub struct Changes {
 pub struct Forgotten {
     pub snapshots: usize,
     pub versions: usize,
-    /// Whether a branch or something else of the musician's own still holds it.
-    pub is_in_branch: bool,
+    /// Whether git still has it, as something that Dandrum does not change holds it.
+    pub is_held: bool,
 }
 
 /// What of an earlier state is brought back.
@@ -167,7 +172,7 @@ impl History {
         let found = git.run(&["ls-files", "-z", "--cached", "--others", rules])?;
         for file in found.split_inclusive('\0') {
             // A file that is a folder now, or a repository within the studio, which is not its own.
-            let path = git.folder().join(file.trim_end_matches(['/', '\0']));
+            let path = git.path_of(file.trim_end_matches(['/', '\0']));
             let is_folder = fs::symlink_metadata(path).is_ok_and(|found| found.is_dir());
             if is_folder { &mut folders } else { &mut files }.push_str(file);
         }
@@ -182,6 +187,14 @@ impl History {
         ];
         git.feed(&add, &files)?;
         git.run(&["write-tree"])
+    }
+
+    /// The folders that are repositories of their own, which no snapshot holds.
+    pub fn repositories_within(&self) -> Result<Vec<String>, String> {
+        let rules = "--exclude-per-directory=.gitignore";
+        let mut found = names(&self.git.run(&["ls-files", "-z", "--others", rules])?);
+        found.retain(|name| name.ends_with('/'));
+        Ok(found)
     }
 
     /// The files that are not in both trees, or not the same.
@@ -238,8 +251,15 @@ impl History {
         let message = &message;
         self.record_locked(&format!("Saved: {}", first_line(message)), None)?;
         let name = self.new_name(message)?;
-        self.git
-            .run(&["tag", "--annotate", "--message", message, &name, TIMELINE])?;
+        self.git.run(&[
+            "tag",
+            "--annotate",
+            "--cleanup=whitespace", // and no line taken for a comment
+            "--message",
+            message,
+            &name,
+            TIMELINE,
+        ])?;
         self.version(&name)
     }
 
@@ -275,10 +295,10 @@ impl History {
         Ok(free.expect("there is always another number"))
     }
 
-    /// The versions, newest first.
+    /// The versions, newest first. A tag that the musician made is none.
     pub fn versions(&self) -> Result<Vec<Version>, String> {
         let format = format!(
-            "--format=%(refname:strip=2)%00%(*objecttype)%00%(*objectname)%00%(objectname)%00%(taggerdate:unix)%00%(taggerdate:{CLOCK})%00%(contents)%1e"
+            "--format=%(refname:strip=2)%00%(taggeremail:trim)%00%(*objecttype)%00%(*objectname)%00%(objectname)%00%(taggerdate:unix)%00%(taggerdate:{CLOCK})%00%(contents)%1e"
         );
         let words = [
             "for-each-ref",
@@ -288,9 +308,9 @@ impl History {
             "refs/tags",
         ];
         let read = |record: &str| {
-            let mut fields = record.trim_start().splitn(7, '\0');
+            let mut fields = record.trim_start().splitn(8, '\0');
             let mut next = || fields.next().unwrap_or_default().trim().to_owned();
-            let (name, kind) = (next(), next());
+            let (name, maker, kind) = (next(), next(), next());
             let (snapshot, id, seconds) = (next(), next(), next());
             let version = Version {
                 name,
@@ -300,15 +320,20 @@ impl History {
                 message: next(),
                 note: String::new(),
             };
-            (kind == "commit").then_some((seconds, version)) // and not a mark without a message
+            (maker == EMAIL && kind == "commit").then_some((seconds, version))
         };
         let mut found: Vec<_> = records(&self.git.run(&words)?).filter_map(read).collect();
-        // Of those made within one second, the timeline knows which is newer.
-        let timeline = match self.git.find(TIMELINE) {
-            Some(head) => self.git.run(&["rev-list", "--first-parent", &head])?,
-            None => String::new(),
+        // Of those made within one second, what led to which says which is newer.
+        let ids = found.iter().map(|(_, version)| version.snapshot.as_str());
+        let words: Vec<&str> = ["rev-list", "--topo-order"]
+            .into_iter()
+            .chain(ids)
+            .collect();
+        let led = match found.is_empty() {
+            true => String::new(),
+            false => self.git.run(&words)?,
         };
-        let places: HashMap<_, _> = timeline.lines().zip(0..).collect();
+        let places: HashMap<_, _> = led.lines().zip(0_usize..).collect();
         let place = |version: &Version| places.get(version.snapshot.as_str()).copied();
         for one_second in found.chunk_by_mut(|one, next| one.0 == next.0) {
             one_second.sort_by_key(|(_, version)| place(version).unwrap_or(usize::MAX));
@@ -427,31 +452,44 @@ impl History {
 
     /// Refuses to write over a file that no snapshot holds, as the studio's rules leave it out.
     fn refuse_to_lose(&self, now: &str, wanted: &str) -> Result<(), String> {
-        let words = [
-            "diff-tree",
-            "-r",
-            "-z",
-            "--name-only",
-            "--diff-filter=A",
-            now,
-            wanted,
-        ];
-        let is_there = |file: &String| {
-            let found = fs::symlink_metadata(self.git.folder().join(file));
-            found.is_ok_and(|found| !found.is_dir())
-        };
-        let lost: Vec<_> = names(&self.git.run(&words)?)
-            .into_iter()
-            .filter(is_there)
-            .collect();
+        let held = self.git.run(&["ls-tree", "-r", "-z", "--name-only", now])?;
+        let held: HashSet<&str> = held.split('\0').collect();
+        let words = ["diff-tree", "-r", "-z", "--name-only", "--diff-filter=A"];
+        let mut lost = BTreeSet::new();
+        for file in names(&self.git.run(&[&words[..], &[now, wanted]].concat())?) {
+            // What is in its place: a file where one of its folders goes, itself, or all in a folder.
+            let is = |place: &str| fs::symlink_metadata(self.git.path_of(place)).ok();
+            let is_file = |place: &&str| is(place).is_some_and(|found| !found.is_dir());
+            let places = folders_of(&file).chain([file.as_str()]);
+            lost.extend(places.filter(is_file).map(str::to_owned));
+            if is(&file).is_some_and(|found| found.is_dir()) {
+                lost.extend(self.files_in(&file)?);
+            }
+        }
+        lost.retain(|file| !held.contains(file.as_str()));
         if lost.is_empty() {
             return Ok(());
         }
         Err(format!(
             "{} would be written over, and no snapshot holds it, as .gitignore leaves it out. \
              Move it away first.",
-            lost.join(", ")
+            lost.into_iter().collect::<Vec<_>>().join(", ")
         ))
+    }
+
+    /// Every file in a folder, also what the rules leave out.
+    fn files_in(&self, folder: &str) -> Result<Vec<String>, String> {
+        let mut files = Vec::new();
+        for entry in fs::read_dir(self.git.path_of(folder)).map_err(reason)? {
+            let entry = entry.map_err(reason)?;
+            let path = format!("{folder}/{}", text_of(entry.file_name().as_encoded_bytes()));
+            if entry.file_type().map_err(reason)?.is_dir() {
+                files.extend(self.files_in(&path)?);
+            } else {
+                files.push(path);
+            }
+        }
+        Ok(files)
     }
 
     /// The tree `now` with a part of it as it is in `earlier`.
@@ -478,7 +516,16 @@ impl History {
                 return Err(format!("There is no {:?} in {from}.", path));
             }
             let gone = git.feed_apart(&["ls-files", "-z", "--", &literal(path)], "")?;
-            git.feed_apart(&["update-index", "-z", "--force-remove", "--stdin"], &gone)?;
+            // A file may be where one of its folders goes.
+            let above: String = match found.is_empty() {
+                true => String::new(),
+                false => folders_of(path)
+                    .map(|folder| format!("\0{folder}"))
+                    .collect(),
+            };
+            let gone = gone + &above;
+            let gone = gone.trim_start_matches('\0');
+            git.feed_apart(&["update-index", "-z", "--force-remove", "--stdin"], gone)?;
             git.feed_apart(&["update-index", "-z", "--index-info"], &found)?;
         }
         let tree = git.feed_apart(&["write-tree"], "");
@@ -502,7 +549,7 @@ impl History {
     }
 
     /// Takes a file or a folder out of every snapshot and version, and out of git's store.
-    /// This alone rewrites what was recorded.
+    /// This alone rewrites what was recorded. If it is interrupted, the same again finishes it.
     pub fn forget(&self, path: &str) -> Result<Forgotten, String> {
         let _lock = self.git.lock()?;
         let git = &self.git;
@@ -518,12 +565,13 @@ impl History {
         let mut renamed: HashMap<String, String> = HashMap::new();
         let mut trees: HashMap<String, String> = HashMap::new();
         let mut done = Forgotten::default();
+        let mut held_by_it = BTreeSet::new();
         for line in printed.lines() {
             let (commit, parents) = line.split_once(' ').unwrap_or((line, ""));
             let tree = self.tree_of(commit)?;
             let without = match trees.get(&tree) {
                 Some(known) => known.clone(),
-                None => self.tree_without(&tree, path)?,
+                None => self.tree_without(&tree, path, &mut held_by_it)?,
             };
             trees.insert(tree.clone(), without.clone());
             if without != tree && ours.contains(commit) {
@@ -562,16 +610,18 @@ impl History {
             let made = git.feed(&["hash-object", "-t", "commit", "-w", "--stdin"], &text)?;
             renamed.insert(commit.to_owned(), made);
         }
+        let unfinished = git.shared_file(UNFINISHED);
         if trees.iter().all(|(before, after)| before == after) {
+            if unfinished.exists() {
+                return self.finish(path, done);
+            }
             return Err(format!("No snapshot and no version holds {path:?}."));
         }
         let mut moves = format!("start\nupdate {TIMELINE} {} {head}\n", renamed[&head]);
         let mut notes = Vec::new();
         for version in &versions {
-            if trees
-                .get(&self.tree_of(&version.snapshot)?)
-                .is_some_and(|after| self.tree_of(&version.snapshot).as_ref() != Ok(after))
-            {
+            let tree = self.tree_of(&version.snapshot)?;
+            if trees.get(&tree).is_some_and(|after| *after != tree) {
                 done.versions += 1;
             }
             let tag = git.run(&["cat-file", "tag", &version.id])?;
@@ -580,28 +630,50 @@ impl History {
             let made = git.feed(&["hash-object", "-t", "tag", "-w", "--stdin"], &text)?;
             moves += &format!("update refs/tags/{} {made} {}\n", version.name, version.id);
             if !version.note.is_empty() {
-                notes.push((version.id.clone(), made));
+                // Before the versions move, as one without its note would have lost it.
+                git.run(&["notes", NOTES, "copy", "--force", &version.id, &made])?;
+                notes.push(version.id.as_str());
             }
         }
+        self.keep_out(path)?;
+        let words = ["rev-list", "--objects", "--no-object-names"];
+        let mut list = fs::read_to_string(&unfinished).unwrap_or_default();
+        list += &git.run(&[&words[..], &old].concat())?;
+        for id in held_by_it {
+            list += &format!("\n{FORGOTTEN}{id}");
+        }
+        fs::write(unfinished, list + "\n").map_err(reason)?;
         // All of them or none.
         git.feed(&["update-ref", "--stdin"], &(moves + "prepare\ncommit\n"))?;
-        for (before, after) in notes {
-            git.run(&["notes", NOTES, "copy", "--force", &before, &after])?;
-            git.run(&["notes", NOTES, "remove", "--ignore-missing", &before])?;
+        for before in notes {
+            git.run(&["notes", NOTES, "remove", "--ignore-missing", before])?;
         }
-        self.keep_out(path)?;
+        self.finish(path, done)
+    }
+
+    /// Takes what no snapshot and no version holds any more out of git's store.
+    fn finish(&self, path: &str, mut done: Forgotten) -> Result<Forgotten, String> {
+        let git = &self.git;
+        let held = |error: String| {
+            format!(
+                "{error} It is out of every snapshot and version, and still in git's store. Do the same again to finish."
+            )
+        };
         self.read_files()?; // so that the timeline's own list has it no longer
-        self.erase(&old)?;
-        done.is_in_branch = !git
-            .run(&[
-                "log",
-                "--all",
-                "--max-count=1",
-                "--format=%H",
-                "--",
-                &literal(path),
-            ])?
-            .is_empty();
+        let unfinished = git.shared_file(UNFINISHED);
+        let list = fs::read_to_string(&unfinished).map_err(reason)?;
+        let (forgotten, before): (Vec<&str>, Vec<&str>) =
+            list.lines().partition(|line| line.starts_with(FORGOTTEN));
+        self.erase(&before).map_err(held)?;
+        let ids: Vec<&str> = forgotten
+            .iter()
+            .map(|id| &id[FORGOTTEN.len_utf8()..])
+            .collect();
+        let found = git.feed(&["cat-file", "--batch-check"], &(ids.join("\n") + "\n"))?;
+        let named = ["log", "--all", "--max-count=1", "--format=%H", "--"];
+        let named = git.run(&[&named[..], &[&literal(path)]].concat())?;
+        done.is_held = !named.is_empty() || found.lines().any(|line| !line.ends_with(" missing"));
+        fs::remove_file(unfinished).map_err(reason)?;
         Ok(done)
     }
 
@@ -612,7 +684,13 @@ impl History {
         Ok(self.git.run(&words)?.lines().map(str::to_owned).collect())
     }
 
-    fn tree_without(&self, tree: &str, path: &str) -> Result<String, String> {
+    /// Adds what the path holds there to `held`.
+    fn tree_without(
+        &self,
+        tree: &str,
+        path: &str,
+        held: &mut BTreeSet<String>,
+    ) -> Result<String, String> {
         let git = &self.git;
         git.clear_apart();
         git.feed_apart(&["read-tree", tree], "")?;
@@ -621,6 +699,13 @@ impl History {
             git.clear_apart();
             return Ok(tree.to_owned());
         }
+        // Each is `<mode> <id> <stage>`, a tab and the name.
+        let listed = git.feed_apart(&["ls-files", "-z", "--stage", "--", &literal(path)], "")?;
+        held.extend(
+            listed
+                .split('\0')
+                .filter_map(|line| Some(line.split(' ').nth(1)?.to_owned())),
+        );
         git.feed_apart(&["update-index", "-z", "--force-remove", "--stdin"], &gone)?;
         let without = git.feed_apart(&["write-tree"], "");
         git.clear_apart();
@@ -629,8 +714,7 @@ impl History {
 
     /// Leaves a path out of the snapshots to come, if it is still there.
     fn keep_out(&self, path: &str) -> Result<(), String> {
-        let folder = self.git.folder();
-        if fs::symlink_metadata(folder.join(path)).is_err() {
+        if fs::symlink_metadata(self.git.path_of(path)).is_err() {
             return Ok(());
         }
         let mut rule = String::from("/");
@@ -638,40 +722,48 @@ impl History {
             if "*?[\\ ".contains(letter) {
                 rule.push('\\');
             }
-            rule.push(letter);
+            // No rule holds the end of a line, and `?` stands for any letter.
+            rule.push(if matches!(letter, '\n' | '\r') {
+                '?'
+            } else {
+                letter
+            });
         }
-        let file = folder.join(".gitignore");
-        let mut rules = fs::read_to_string(&file).unwrap_or_default();
-        if rules.lines().any(|line| line == rule) {
+        let rule = bytes_of(&rule);
+        let file = self.git.folder().join(".gitignore");
+        let mut rules = match fs::read(&file) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+            read => read.map_err(reason)?,
+        };
+        if rules.split(|byte| *byte == b'\n').any(|line| line == rule) {
             return Ok(());
         }
-        if !rules.is_empty() && !rules.ends_with('\n') {
-            rules.push('\n');
+        if !rules.is_empty() && !rules.ends_with(b"\n") {
+            rules.push(b'\n');
         }
-        fs::write(file, format!("{rules}{rule}\n")).map_err(reason)
+        rules.extend([&rule[..], b"\n"].concat());
+        fs::write(file, rules).map_err(reason)
     }
 
-    /// Deletes from git's store what only these commits and tags hold, and nothing else that no
-    /// name leads to, such as a commit that the musician may still want to find.
-    fn erase(&self, old: &[&str]) -> Result<(), String> {
+    /// Deletes those of a list of objects that nothing leads to any more, and nothing else, such as a
+    /// commit that no name leads to and the musician may still want to find.
+    fn erase(&self, before: &[&str]) -> Result<(), String> {
         let git = &self.git;
-        let held = ["--not", "--all", "--reflog", "--indexed-objects"];
-        let words = [
-            &["rev-list", "--objects", "--no-object-names"][..],
-            old,
-            &held,
-        ]
-        .concat();
-        let gone = git.run(&words)?;
+        let words = ["rev-list", "--objects", "--no-object-names"];
+        let by = ["--all", "--reflog", "--indexed-objects"];
+        // Also by what the musician has staged, in this folder and in others of the same repository.
+        let held = git.run_on_own(&[&words[..], &by].concat())?;
+        let held: HashSet<&str> = held.lines().collect();
+        let gone: BTreeSet<_> = before.iter().filter(|id| !held.contains(**id)).collect();
         // A list of commits that git keeps to be quick, which would still name the old ones.
-        let lists =
-            ["commit-graph", "commit-graphs"].map(|name| git.own_file("objects/info").join(name));
+        let lists = ["commit-graph", "commit-graphs"]
+            .map(|name| git.shared_file("objects/info").join(name));
         let _ = (fs::remove_file(&lists[0]), fs::remove_dir_all(&lists[1]));
         // Out of the packs, where no single object can be deleted.
-        git.run(&["repack", "-A", "-d", "--quiet"])?;
-        for id in gone.lines() {
+        git.run_on_own(&["repack", "-A", "-d", "--quiet"])?;
+        for id in gone {
             let (folder, file) = id.split_at(2);
-            let path = git.own_file("objects").join(folder).join(file);
+            let path = git.shared_file("objects").join(folder).join(file);
             if path.exists() {
                 // git leaves them read-only, which some systems do not delete.
                 fs::remove_file(path).map_err(reason)?;
@@ -694,7 +786,7 @@ impl History {
             TIMELINE,
         ];
         let size = |file: String| {
-            let bytes = fs::metadata(self.git.folder().join(&file)).map_or(0, |found| found.len());
+            let bytes = fs::metadata(self.git.path_of(&file)).map_or(0, |found| found.len());
             (file, bytes)
         };
         Ok(names(&self.git.run(&words)?)
@@ -713,6 +805,11 @@ fn records(printed: &str) -> impl Iterator<Item = &str> {
 fn names(printed: &str) -> Vec<String> {
     let names = printed.split('\0').filter(|name| !name.is_empty());
     names.map(str::to_owned).collect()
+}
+
+/// The folders that a file is in, the outermost first.
+fn folders_of(file: &str) -> impl Iterator<Item = &str> {
+    file.match_indices('/').map(|(at, _)| &file[..at])
 }
 
 /// A path that git takes as it is written, whatever letters it has.

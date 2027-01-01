@@ -89,7 +89,7 @@ juce::var noDevices (const juce::StringArray& midiOutputs)
 }
 
 StudioSession::StudioSession (const StudioDescription& description, StudioRuntime runtimeToUse, Log logToUse)
-    : juce::Thread ("Studio look-ahead"), tracks (description), runtime (std::move (runtimeToUse)), folder (description.folder),
+    : juce::Thread ("Studio look-ahead"), tracks (description, runtimeToUse.sampleRate), runtime (std::move (runtimeToUse)), folder (description.folder),
       log (std::move (logToUse)), studio (description), songs (description.folder, runtime.isRender),
       recorder (nullptr, &studio_recorder_end), process (nullptr, &studio_process_end)
 {
@@ -174,6 +174,7 @@ void StudioSession::showProblems()
 
 void StudioSession::settle (const juce::String& file, const juce::String& mistake)
 {
+    const Lock lock (mutex);
     if (mistake.isEmpty())
     {
         mistakes.erase (file);
@@ -193,14 +194,16 @@ void StudioSession::settle (const juce::String& file, const juce::String& mistak
 
 void StudioSession::apply (const juce::StringArray& changed)
 {
-    const Lock lock (mutex);
+    // The mutex is not held while patches load, as that may take long and keys, MIDI and the script go on.
+    const std::scoped_lock one (applying);
     // A binding may be to a control that a patch has only now, or has no longer.
     applyPatches (changed);
     for (const auto& file : changed)
         if (const auto script = folder.getChildFile (file); tracks.isScript (script))
             settle (file, tracks.reloadScript (script));
-    if (changed.contains (StudioDescription::file) || mistakes.count (StudioDescription::file) > 0 || tracks.bindingError().isNotEmpty())
+    if (changed.contains (StudioDescription::file) || hasMistake (StudioDescription::file) || tracks.bindingError().isNotEmpty())
         applyDescription();
+    const Lock lock (mutex);
     if (const auto chosen = songs.look(); chosen.isNotEmpty())
         openSong (chosen);
     juce::Array<juce::var> files;
@@ -235,6 +238,7 @@ void StudioSession::applyDescription()
     const auto made = tracks.setTracks (next);
     if (made.error.isNotEmpty())
         return settle (StudioDescription::file, made.error);
+    const Lock lock (mutex);
     studio = next;
     for (auto mistake = mistakes.begin(); mistake != mistakes.end();) // of a patch that is no longer a track's
         mistake = mistake->first.endsWith (patchEnding) && ! isPatch (mistake->first) ? mistakes.erase (mistake) : std::next (mistake);
@@ -245,6 +249,12 @@ void StudioSession::applyDescription()
         app.windowsChanged (studio.windows);
     if (transport != Transport::stopped)
         retake (0.0, {}); // for the tracks that are new
+}
+
+bool StudioSession::hasMistake (const juce::String& file) const
+{
+    const Lock lock (mutex);
+    return mistakes.count (file) > 0;
 }
 
 bool StudioSession::isPatch (const juce::String& file) const
@@ -378,7 +388,7 @@ void StudioSession::send (const SentMidi& midi)
 
 void StudioSession::followScripts()
 {
-    for (const auto& problem : tracks.takeScriptProblems())
+    for (const auto& problem : tracks.takeProblems())
         if (scriptProblems.insert (problem).second)
             tell (problem);
 }
@@ -480,7 +490,24 @@ void StudioSession::receive (const juce::String& input, const juce::MidiMessage&
     juce::Array<juce::var> bytes;
     for (int index = 0; index < message.getRawDataSize(); ++index)
         bytes.add (message.getRawData()[index]);
-    call (midiHook, juce::Array<juce::var> { object ({ { "input", input }, { "bytes", bytes } }) }, {});
+    {
+        const std::scoped_lock lock (arrivedMutex);
+        arrived.push_back (object ({ { "input", input }, { "bytes", bytes } }));
+    }
+    // What holds the mutex may take a while, and the next key is not to wait for it.
+    if (const Lock lock (mutex, std::try_to_lock); lock.owns_lock())
+        handOverMidi();
+}
+
+void StudioSession::handOverMidi()
+{
+    std::vector<juce::var> taken;
+    {
+        const std::scoped_lock lock (arrivedMutex);
+        taken.swap (arrived);
+    }
+    for (const auto& message : taken)
+        call (midiHook, juce::Array<juce::var> { message }, {});
 }
 
 void StudioSession::lookAhead()
@@ -670,6 +697,7 @@ void StudioSession::run()
     {
         {
             const Lock lock (mutex);
+            handOverMidi();
             followBindings();
             followScripts();
             followRecorder();

@@ -1,6 +1,5 @@
 // A studio opened as a musician opens it: its windows are real web views, its sound goes to a test device and its keys
 // come from a test input. It needs a display, and exits with 77 where there is none.
-#include <csignal>
 #include <cstdlib>
 
 #include "ProductAppChecks.h"
@@ -251,6 +250,9 @@ void aKeyWhileTheScriptIsStalled()
 
 void readingTheDevices()
 {
+    // Another program's output is an input to this one, as a keyboard's is. None can be made where there is no sequencer.
+    const juce::String keyboardName = "Test keyboard";
+    const auto keyboard = juce::MidiOutput::createNewDevice (keyboardName);
     Open open;
     auto& window = open.window();
     open.requireShown (window, "devices", "\"audio\":{\"name\":\"" + juce::String (product_app_checks::deviceName) + "\",\"sampleRate\":48000,\"blockSize\":64}");
@@ -259,6 +261,10 @@ void readingTheDevices()
     const auto devices = open.host->devices();
     for (const auto* kind : { "midiInputs", "midiOutputs" })
         require (devices[kind].isArray(), juce::String (kind) + " are listed");
+    if (keyboard == nullptr)
+        std::cout << "skip a keyboard is named: this computer has no MIDI sequencer to make one with" << std::endl;
+    else
+        open.requireShown (window, "devices", keyboardName);
 }
 
 void aBoundKnobIsShown()
@@ -279,8 +285,17 @@ void aPageIsSaved()
     auto& window = open.window();
     open.ask (window, "request('toggle', 2), ''");
     open.requireShown (window, "steps", "2");
+    open.host->receive ("Pads", juce::MidiMessage::noteOn (1, 64, 1.0f).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    open.hear (4096);
     open.studio.write ("pages/steps/main.tsx", page.replace ("<main>", "<main><p id=\"new\">changed</p>"));
-    open.requireShown (window, "new", "changed");
+    std::vector<float> heard;
+    require (waitFor ([&] {
+        const auto part = open.hear (block);
+        heard.insert (heard.end(), part.begin(), part.end());
+        return open.tryAsk (window, "document.getElementById('new')?.textContent ?? ''", unloaded) == juce::String ("changed");
+    }), "the change is shown: " + open.told());
+    for (const auto sample : heard)
+        requireNear (sample, drumLevel, "a held note has no gap meanwhile");
     open.requireShown (window, "steps", "2");
     open.studio.write ("pages/steps/main.tsx", page + "\nconst = 3;\n");
     open.requireShown (window, "dandrum-problem", "pages/steps/main.tsx:");
@@ -453,7 +468,6 @@ int main (int argc, char** argv)
    #if JUCE_LINUX
     if (std::getenv ("DISPLAY") == nullptr)
         return noDisplay;
-    std::signal (SIGPIPE, SIG_IGN);
    #endif
     juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* { return new Checks(); };
     return juce::JUCEApplicationBase::main (argc, const_cast<const char**> (argv));

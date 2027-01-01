@@ -9,6 +9,7 @@
     reason = "the same rules hold for every function and are given above"
 )]
 
+use crate::control::is_rate;
 use crate::{Action, Clock, Control, Event, Output, Player, Status, scheduler};
 
 /// The halves are reached apart and never through a reference to the whole, as two
@@ -65,6 +66,19 @@ pub extern "C" fn note_scheduler_create(sample_rate: f64) -> *mut NoteScheduler 
     scheduler(sample_rate).map_or(std::ptr::null_mut(), |(control, player)| {
         Box::into_raw(Box::new(NoteScheduler { control, player }))
     })
+}
+
+/// False, and nothing is changed, if the rate is not a positive number of frames per second.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn note_scheduler_set_sample_rate(
+    handle: *mut NoteScheduler,
+    sample_rate: f64,
+) -> bool {
+    let is_usable = is_rate(sample_rate);
+    if is_usable {
+        unsafe { &mut (*handle).player }.set_sample_rate(sample_rate);
+    }
+    is_usable
 }
 
 /// Null is allowed.

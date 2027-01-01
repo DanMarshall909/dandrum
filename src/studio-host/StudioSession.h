@@ -26,6 +26,7 @@ struct StudioRuntime
     juce::File folder;  // Dandrum's web/studio-runtime
     juce::File cache;   // what it keeps between runs, outside the studio
     int hookLimit = 2000; // how long a hook of the script has to answer, in milliseconds
+    double sampleRate = 48000.0; // of the sound card, or what is rendered
     bool isRender = false; // nothing but what asks for blocks sets the pace, and no pages are served
 };
 
@@ -127,12 +128,15 @@ private:
     void applyPatches (const juce::StringArray& changed);
     /// Whether a file is the patch of a track.
     bool isPatch (const juce::String& file) const;
+    bool hasMistake (const juce::String& file) const;
     /// Says that a file was applied or, with what is wrong with it, that it was not.
     void settle (const juce::String& file, const juce::String& mistake);
     void showProblems();
     void showState();
     void followBindings();
     void send (const SentMidi& midi);
+    /// Tells the script what came from MIDI inputs, in its order.
+    void handOverMidi();
     /// Tells of what went wrong in engine scripts, each thing once until something is applied.
     void followScripts();
     /// Tells of what there is to know of the studio's history.
@@ -154,6 +158,9 @@ private:
     const Log log;
     App app;
 
+    std::mutex applying; // one save after another
+    std::mutex arrivedMutex;
+    std::vector<juce::var> arrived; // from MIDI inputs, until the script is told
     mutable std::recursive_mutex mutex; // over all below
     std::condition_variable_any changed;
     StudioDescription studio; // as it was last applied

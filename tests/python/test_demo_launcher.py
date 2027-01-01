@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,8 @@ class DemoLauncherTest(unittest.TestCase):
         self.root = Path(self.temp.name) / "checkout with spaces"
         (self.root / "scripts").mkdir(parents=True)
         shutil.copy(ROOT / "scripts/demos.json", self.root / "scripts/demos.json")
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
 
     def invoke(self, *args):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -112,6 +115,18 @@ class DemoLauncherTest(unittest.TestCase):
         self.assertEqual(code, 0, error)
         self.assertEqual(len(commands), 1, "the program alone is run")
         self.assertEqual(json.loads((self.root / "launched.json").read_text())[1], ["render", "/music/my studio", "--bars", "4"])
+
+    def test_a_path_given_to_a_studio_is_from_where_the_person_is(self):
+        self.native_fixture("studio")
+        here = self.root / "my studio"
+        here.mkdir()
+        os.chdir(here)
+        for words in [(launcher.BUILT, "studio"), ("studio",)]:
+            with self.recorded_tools([]):
+                code, _, error = self.invoke(*words, "--", "versions", ".")
+            self.assertEqual(code, 0, error)
+            self.assertEqual(json.loads((here / "launched.json").read_text()), [str(here), ["versions", "."]])
+            (here / "launched.json").unlink()
 
     def test_what_is_not_built_says_how_to_build_it(self):
         self.native_fixture("studio").unlink()

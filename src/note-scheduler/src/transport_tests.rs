@@ -117,3 +117,40 @@ fn a_block_says_where_it_lies() {
         "it stands still while it fades"
     );
 }
+
+#[test]
+fn another_sample_rate_moves_nothing_off_its_beat() {
+    let mut rig = Rig::playing();
+    rig.schedule(&[
+        note(0, 0.0, 60, 2.0),
+        note(0, 3.0, 62, 1.0),
+        change(0, 0.0, 5, 1.0, 4.0),
+    ]);
+    rig.run(24_000, 512); // a beat
+    rig.player.set_sample_rate(96_000.0);
+    assert_eq!(rig.position(), 1.0);
+    rig.run(4 * 48_000, 512);
+    assert_eq!(rig.position(), 5.0, "a beat is 48,000 frames now");
+    assert_eq!(rig.starts(), [(0, 0, 60), (24_000 + 96_000, 0, 62)]);
+    assert_eq!(
+        rig.ends(),
+        [(24_000 + 48_000, 0, 60), (24_000 + 144_000, 0, 62)]
+    );
+    let ramps = rig
+        .heard
+        .iter()
+        .filter(|(_, output)| output.kind == OutputKind::Change);
+    let ramps: Vec<_> = ramps
+        .map(|(frame, output)| (*frame, output.ramp_frames))
+        .collect();
+    assert_eq!(
+        ramps,
+        [(0, 96_000), (24_000, 144_000)],
+        "what is left of it is fitted"
+    );
+
+    rig.control.stop();
+    rig.run(96_000, 512);
+    let from = 24_000 + 4 * 48_000;
+    assert_eq!(rig.levels[from + 24_000], 0.5, "half of half a second");
+}

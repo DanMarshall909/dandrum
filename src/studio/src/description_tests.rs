@@ -236,3 +236,13 @@ fn a_script_that_shapes_is_a_file_in_the_studio() {
     folder.save("shapes/square.rhai", "");
     assert!(bind("shapes/square.rhai").is_ok());
 }
+
+#[test]
+fn a_folder_that_no_page_loads_from_is_refused() {
+    let folder = TestFolder::new();
+    for name in ["C# jams", "who?"] {
+        folder.save(&format!("{name}/{FILE}"), "studio: 1");
+        let refusal = Description::read(&folder.path().join(name)).unwrap_err();
+        assert_says(&refusal, &[name, "Rename or move"]);
+    }
+}

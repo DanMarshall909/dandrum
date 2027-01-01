@@ -204,9 +204,16 @@ void aRenderWritesNoData()
 
 void theSequencerIsRendered()
 {
+    const auto dandrum = [] {
+        juce::ChildProcess program;
+        require (program.start (juce::StringArray { "git", "-C", juce::File (DANDRUM_SCAFFOLD).getParentDirectory().getFullPathName(), "status", "--porcelain" }), "git starts");
+        return program.readAllProcessOutput();
+    };
+    const auto before = dandrum();
     const ScaffoldedStudio made;
     made.takeExample();
     const Rendered rendered (made.folder, 4);
+    require (dandrum() == before, "Dandrum's repository is unchanged");
     juce::Array<int> kicks, basses;
     for (const auto& event : *rendered.events.getArray())
         if (event["kind"] == "note" && static_cast<int> (event["frame"]) < 4 * beat)

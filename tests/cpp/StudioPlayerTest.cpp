@@ -21,6 +21,25 @@ PlannedEvent change (const juce::String& track, double at, const juce::String& c
 
 void require (const juce::StringArray& refused) { require (refused.isEmpty(), refused.joinIntoString (" ")); }
 
+StudioDescription read (const Studio& studio)
+{
+    const auto description = readStudio (studio.folder);
+    if (const auto* refusal = std::get_if<juce::String> (&description))
+        throw std::runtime_error (refusal->toStdString());
+    return std::get<StudioDescription> (description);
+}
+
+/// Longer than a block takes a sound card, so that a message before it is heard from early in the next one.
+constexpr int pressMilliseconds = 30;
+
+/// Gives a message from a pad or a knob, to be heard in the next block.
+void press (StudioPlayer& player, const juce::MidiMessage& message)
+{
+    player.playKey (message.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    juce::Thread::sleep (pressMilliseconds);
+}
+constexpr int oneBlock = 1024; // a control and a level have glided to their value by its end
+
 void eachTrackPlaysItsOwnPatch()
 {
     const Studio studio;
@@ -131,6 +150,144 @@ void aTempoIsKeptWhenTheRateChanges()
     requireNear (heard[96000], bassLevel, "at the new rate");
 }
 
+void whatPlaysGoesOnWithAnotherSoundCard()
+{
+    constexpr int fasterBeat = 2 * beat;
+    const Studio studio;
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 2.0), note ("bass", 3.0, 1.0) }));
+    player->setControl ("bass", "level", 0.25f);
+    player->play();
+    listen (*player, beat);
+
+    player->audioDeviceStopped();
+    player->prepare (sampleRate);
+    requireNear (listen (*player, beat / 2).back(), 0.25f, "the same rate: the note is still held, and the control where it was");
+
+    player->audioDeviceStopped();
+    player->prepare (44100.0); // a card that goes again before it has played
+    player->audioDeviceStopped();
+    player->prepare (2.0 * sampleRate); // at beat 1.5
+    requireNear (player->controlValues ("bass").front().second, 0.25f, "a control stays where it was moved to");
+    require (player->status().isPlaying, "it plays on");
+    const auto heard = listen (*player, 3 * fasterBeat);
+    const auto next = fasterBeat * 3 / 2;
+    requireNear (heard[static_cast<std::size_t> (next) - 1], 0.0f, "nothing before the next note");
+    requireNear (heard[static_cast<std::size_t> (next) + 1000], 0.25f, "which is on its beat at the new rate");
+    requireNear (heard[static_cast<std::size_t> (next + fasterBeat) + 1], 0.0f, "and ends on its own");
+    require (player->takeProblems().isEmpty(), "nothing is wrong");
+}
+
+void aKeyLetGoWhileNothingPlaysIsEnded()
+{
+    constexpr int shortBlock = 64;
+    const Studio studio;
+    auto player = studio.open();
+    const auto key = [&] (bool isDown) {
+        player->playKey ((isDown ? juce::MidiMessage::noteOn (1, 64, 1.0f) : juce::MidiMessage::noteOff (1, 64)).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    };
+    key (true);
+    requireNear (listen (*player, oneBlock, shortBlock).back(), drumLevel, "a key is held");
+    player->audioDeviceStopped();
+    key (false);
+    player->prepare (sampleRate);
+    requireNear (listen (*player, oneBlock, shortBlock).back(), 0.0f, "let go while the sound card was changed");
+    key (true);
+    requireNear (listen (*player, oneBlock, shortBlock).back(), drumLevel, "it plays again");
+    key (false);
+    juce::Thread::sleep (200); // longer than the queue keeps a message for blocks as short as these
+    requireNear (listen (*player, oneBlock, shortBlock).back(), 0.0f, "let go while the sound card stood still");
+}
+
+/// Writes a second of a steady level as a sample, and a patch that plays it.
+void writeSampler (const Studio& studio, double rate)
+{
+    juce::AudioBuffer<float> steadySample (1, static_cast<int> (rate));
+    juce::FloatVectorOperations::fill (steadySample.getWritePointer (0), 0.5f, steadySample.getNumSamples());
+    const auto file = studio.folder.getChildFile ("patches/steady.wav");
+    studio.write ("patches/drums.yaml", R"(ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: mixer.mix }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: sampler, type: sampler, static: { sample: { kind: sample, path: steady.wav } } }
+  - { id: mixer, type: audio_mixer }
+connections:
+  - { from: midi.events, to: sampler.trigger }
+  - { from: sampler.audio, to: mixer.inputs }
+)");
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    juce::WavAudioFormat format;
+    const std::unique_ptr<juce::AudioFormatWriter> writer (format.createWriterFor (stream.get(), rate, 1, 16, {}, 0));
+    stream.release(); // it is the writer's
+    require (writer->writeFromAudioSampleBuffer (steadySample, 0, steadySample.getNumSamples()), "the sample is written");
+}
+
+void aPatchIsJudgedAtTheSoundCardsRate()
+{
+    constexpr double cardRate = 44100.0;
+    const Studio studio;
+    writeSampler (studio, cardRate);
+    StudioPlayer player (std::get<StudioDescription> (readStudio (studio.folder)), cardRate);
+    require (player.error().isEmpty(), "its samples have the card's rate: " + player.error());
+    player.prepare (cardRate);
+    const auto strike = [&] { press (player, juce::MidiMessage::noteOn (1, 60, 1.0f)); return listen (player, oneBlock, oneBlock); };
+    require (strike().back() > 0.1f, "it sounds");
+
+    player.audioDeviceStopped();
+    player.prepare (sampleRate);
+    const auto problems = player.takeProblems();
+    require (problems.size() == 1 && problems[0].contains ("drums") && problems[0].contains ("48000"), "it is told: " + problems.joinIntoString (" | "));
+    require (player.takeProblems().isEmpty(), "once");
+    requireNear (strike().back(), 0.0f, "and silent rather than out of tune");
+    require (player.schedule ({ note ("bass", 0.0) }));
+    player.play();
+    requireNear (listen (player, oneBlock, oneBlock).back(), bassLevel, "the others play");
+
+    player.audioDeviceStopped();
+    player.prepare (cardRate);
+    player.stop();
+    listen (player, static_cast<int> (cardRate));
+    require (strike().back() > 0.1f, "with the first card it is back");
+}
+
+void theFadeIsALineToItsEnd()
+{
+    for (const auto blockSize : { 64, 511, 512, 1024, 4096 })
+    {
+        const Studio studio;
+        auto player = studio.open();
+        require (player->schedule ({ note ("bass", 0.0, 64.0) }));
+        player->play();
+        listen (*player, 5000, blockSize);
+        player->stop();
+        const auto heard = listen (*player, 2 * fade, blockSize);
+        for (int frame = 0; frame < 2 * fade; ++frame)
+            requireNear (heard[static_cast<std::size_t> (frame)], bassLevel * juce::jmax (0.0, 1.0 - frame / static_cast<double> (fade)),
+                         "blocks of " + juce::String (blockSize) + ", frame " + juce::String (frame), 1.0e-5);
+    }
+}
+
+void aNoteIsEndedOnce()
+{
+    const Studio studio;
+    const juce::String held = "{ from: { note: 40 }, to: { track: drums, note: 50 } }",
+                       knobbed = "{ from: { control: 74 }, to: { track: bass, control: level } }";
+    studio.bind ({ held });
+    auto player = studio.open();
+    press (*player, juce::MidiMessage::noteOn (1, 40, 1.0f));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "a pad holds a note");
+    studio.bind ({});
+    require (player->setTracks (read (studio)).error.isEmpty(), "its binding goes");
+    studio.bind ({ knobbed });
+    require (player->setTracks (read (studio)).error.isEmpty(), "and another comes before a block was played");
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "the note is ended all the same");
+    press (*player, juce::MidiMessage::noteOn (1, 50, 1.0f)); // of the live track
+    requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "the same note again");
+    studio.bind ({});
+    require (player->setTracks (read (studio)).error.isEmpty(), "with each later change");
+    requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "it is held");
+}
+
 void aPatchThatCannotLoadIsNamed()
 {
     const Studio studio;
@@ -147,27 +304,10 @@ void aRefusedStudioSaysWhy()
     require (std::holds_alternative<juce::String> (answer) && std::get<juce::String> (answer).contains ("two tracks"), "it is refused");
 }
 
-/// Longer than a block takes a sound card, so that a message before it is heard from early in the next one.
-constexpr int pressMilliseconds = 30;
-
-/// Gives a message from a pad or a knob, to be heard in the next block.
-void press (StudioPlayer& player, const juce::MidiMessage& message)
-{
-    player.playKey (message.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
-    juce::Thread::sleep (pressMilliseconds);
-}
 const auto knob = [] (int value) { return juce::MidiMessage::controllerEvent (1, 74, value); };
 const auto hit = [] (float velocity = 1.0f) { return juce::MidiMessage::noteOn (1, 36, velocity); };
 const auto letGo = [] { return juce::MidiMessage::noteOff (1, 36); };
-constexpr int oneBlock = 1024; // a control and a level have glided to their value by its end
 
-StudioDescription read (const Studio& studio)
-{
-    const auto description = readStudio (studio.folder);
-    if (const auto* refusal = std::get_if<juce::String> (&description))
-        throw std::runtime_error (refusal->toStdString());
-    return std::get<StudioDescription> (description);
-}
 
 void aKnobMovesAControlInItsBlock()
 {
@@ -323,7 +463,7 @@ const juce::String square = "fn process(ctx) { let value = ctx.controls.value; c
 float endOfBlock (StudioPlayer& player)
 {
     const auto last = listen (player, oneBlock, oneBlock).back();
-    const auto problems = player.takeScriptProblems();
+    const auto problems = player.takeProblems();
     require (problems.isEmpty(), problems.joinIntoString ("; "));
     return last;
 }
@@ -352,13 +492,13 @@ void aScriptShapesABinding()
     require (player->reloadScript (file).isEmpty(), "it is good");
     press (*player, knob (127));
     requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "the new one shapes");
-    require (player->takeScriptProblems().isEmpty(), "nothing went wrong");
+    require (player->takeProblems().isEmpty(), "nothing went wrong");
 
     studio.write ("shapes/square.rhai", "fn process(ctx) { loop {} }");
     require (player->reloadScript (file).isEmpty(), "it can be made ready");
     press (*player, knob (64));
     requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "one that fails moves nothing");
-    const auto problems = player->takeScriptProblems();
+    const auto problems = player->takeProblems();
     require (problems.size() == 1 && problems[0].contains ("square.rhai") && problems[0].contains ("10000"), problems.joinIntoString ("\n"));
 }
 
@@ -393,7 +533,7 @@ void aPatchsScriptPlaysAndFailsAlone()
     requireNear (endOfBlock (*player), 3 * drumLevel, "three notes start in the block of the hit");
     press (*player, juce::MidiMessage::noteOn (1, 61, 1.0f));
     requireNear (listen (*player, oneBlock, oneBlock).back(), 3 * drumLevel, "the other sound goes on");
-    const auto problems = player->takeScriptProblems();
+    const auto problems = player->takeProblems();
     require (problems.size() == 1 && problems[0].contains ("\"drums\"") && problems[0].contains ("'chord'") && problems[0].contains ("10000"),
              problems.joinIntoString ("\n"));
     press (*player, juce::MidiMessage::noteOff (1, 60));
@@ -442,6 +582,11 @@ int main()
         { "what waits is taken back", whatWaitsIsTakenBack },
         { "a key plays the live track in the next block", aKeyPlaysTheLiveTrackInTheNextBlock },
         { "a tempo is kept when the rate changes", aTempoIsKeptWhenTheRateChanges },
+        { "what plays goes on with another sound card", whatPlaysGoesOnWithAnotherSoundCard },
+        { "a key let go while nothing plays is ended", aKeyLetGoWhileNothingPlaysIsEnded },
+        { "a patch is judged at the sound card's rate", aPatchIsJudgedAtTheSoundCardsRate },
+        { "the fade is a line to its end", theFadeIsALineToItsEnd },
+        { "a note is ended once", aNoteIsEndedOnce },
         { "a patch that cannot load is named", aPatchThatCannotLoadIsNamed },
         { "a refused studio says why", aRefusedStudioSaysWhy },
         { "a script shapes a binding", aScriptShapesABinding },
