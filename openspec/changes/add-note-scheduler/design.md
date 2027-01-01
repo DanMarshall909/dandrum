@@ -52,8 +52,9 @@ host app; following a DAW's transport.
 - **Refused is counted from the first that does not fit or makes no sense**, such as a negative beat or a velocity of
   0. The answer is always how many were taken, counted from the first.
 - **A ramp is handed to the track once**, with its length in frames. When the tempo changes on the way the track is
-  given the same value again with the frames that are left, and so still arrives on its beat. Play and Stop leave a
-  ramp to end by itself in the patch.
+  given the same value again with the frames that are left, and so still arrives on its beat. Stop and Play
+  end a ramp at once and leave the control where it is (owner: "just plain kill it"), so a sweep never runs into the
+  next Play. A control whose knob has taken over is not ramping, and is left alone.
 - **Starting again with new events** is `stop`, `schedule`, `play`. A block may fall between any two calls, so events
   scheduled before `stop` would play in the old run.
 - **Playback stands still during the fade**, and after it the level stays at 0 to the end of that block, as a host can
@@ -88,8 +89,5 @@ On `54b76ea4`, 2027-01-01:
 - An independent review passed the exact code.
 
 ## Open Questions
-
-- **For the owner:** a ramp under way goes on after Stop, and into the next Play, until its length is over. Should Stop
-  hold the control where it is instead?
 
 - The list's size (4,096) and the 5 ms return are proposals; neither blocks a task.

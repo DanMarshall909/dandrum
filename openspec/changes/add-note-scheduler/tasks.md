@@ -7,10 +7,12 @@
 - [x] 1.5 [frontier] Handing events over from another thread, late events and a full list. Done when the scenarios of "Late and refused events are reported" pass and a test shows that playing neither allocates nor locks.
 - [x] 1.6 [standard] Stop and the fade's level. Done when the scenarios of "Stop fades out" pass with the level asserted frame by frame.
 - [x] 1.7 [standard] The C interface and the CMake target. Done when a C++ test drives the crate through it and the Rust coverage gate covers the crate.
+- [x] 1.8 [standard] Stop and Play end a ramp under way (owner, 2027-01-01). Done when the scenario "A ramp under way" passes.
 
 ## 2. Patch Player
 
 - [x] 2.1 [frontier] Characterise `fillControl` as it is with tests, then add control events at a frame and ramps. Done when the scenarios of "A control input is set from a frame" pass with measured output, and the existing Patch Player tests pass unchanged.
+- [x] 2.2 [standard] End a ramp from a frame. Done when the scenario "A ramp is ended" passes with measured output.
 
 ## 3. Closing
 

@@ -39,6 +39,8 @@ enum class OutputKind : std::uint32_t
     change = 2,
     /// Reset every track before the next block, or its tails come back with the level.
     fadeOver = 3,
+    /// A control that is under way on a ramp stays where it is from this frame on.
+    rampEnd = 4,
 };
 
 struct Output

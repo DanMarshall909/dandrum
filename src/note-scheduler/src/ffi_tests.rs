@@ -66,7 +66,14 @@ fn c_plays_notes_and_changes_and_stops() {
         assert!(note_scheduler_stop(handle));
         let (outputs, levels) = render(handle, 30_000);
         let kinds: Vec<_> = outputs.iter().map(|output| output.kind).collect();
-        assert_eq!(kinds, [OutputKind::NoteEnd, OutputKind::FadeOver]);
+        assert_eq!(
+            kinds,
+            [
+                OutputKind::RampEnd,
+                OutputKind::NoteEnd,
+                OutputKind::FadeOver
+            ]
+        );
         assert_eq!((levels[12_000], levels[24_000]), (0.5, 0.0));
         note_scheduler_destroy(handle);
     }

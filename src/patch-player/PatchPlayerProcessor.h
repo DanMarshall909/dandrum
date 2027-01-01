@@ -148,6 +148,9 @@ public:
     /// audio thread, before `processBlock`. It answers false for what `controlError` refuses, for a negative frame
     /// or length, when no more changes fit, and while the patch is being exchanged, when the block is silent too.
     bool setControlAt (const juce::String& name, float value, int frame, int rampFrames = 0) noexcept;
+    /// Ends a ramp of `setControlAt` from a frame of the next block on. The control stays where it is then. One that
+    /// does not ramp, as when its knob has taken over, is left alone. Called and refused as `setControlAt` is.
+    bool endRampAt (const juce::String& name, int frame) noexcept;
 
     Kind kind() const noexcept { return pluginKind; }
     bool isProduct() const noexcept { return product.has_value(); }

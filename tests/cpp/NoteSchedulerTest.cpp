@@ -116,6 +116,17 @@ void everythingHappensOnItsFrame()
     }
 }
 
+void stopEndsARamp()
+{
+    Host host (512);
+    host.schedule ({ { EventKind::change, 2, 0.0, 4.0, 300, 1.0f } });
+    note_scheduler_play (host.scheduler.get());
+    host.run (beat);
+    note_scheduler_stop (host.scheduler.get());
+    host.run (512);
+    host.expect (1, beat, OutputKind::rampEnd, 2, 300, 0.0f);
+}
+
 void refusedAndLateEventsAreReported()
 {
     Host host (512);
@@ -148,6 +159,7 @@ int main()
 {
     const std::pair<const char*, void (*)()> tests[] {
         { "everything happens on its frame", everythingHappensOnItsFrame },
+        { "stop ends a ramp", stopEndsARamp },
         { "refused and late events are reported", refusedAndLateEventsAreReported },
     };
     auto failures = 0;

@@ -2606,6 +2606,10 @@ AC note-scheduler :: Scheduled notes start on their frame :: Two tracks
   fp 5c1c5028ef6e
   test rust:each_track_starts_only_its_own_note
 
+AC note-scheduler :: Stop fades out :: A ramp under way
+  fp 8ed5b53cb2d5
+  test rust:stop_and_play_end_a_ramp_where_it_is
+
 AC note-scheduler :: Stop fades out :: Play during the fade
   fp 56ad0c5016ad
   test rust:play_during_the_fade_starts_at_once_and_brings_the_level_back
@@ -2748,6 +2752,10 @@ AC patch-player :: A control input is set from a frame :: A knob takes over
 
 AC patch-player :: A control input is set from a frame :: A ramp
   fp 7e6e07971c1e
+  test cpp:tests/cpp/PatchPlayerTest.cpp
+
+AC patch-player :: A control input is set from a frame :: A ramp is ended
+  fp 903d9f02998f
   test cpp:tests/cpp/PatchPlayerTest.cpp
 
 AC patch-player :: A control input is set from a frame :: An unknown control

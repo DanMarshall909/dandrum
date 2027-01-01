@@ -89,11 +89,15 @@ An event scheduled for a beat that has passed SHALL happen in the next block and
 - **THEN** it starts at frame 0
 
 ### Requirement: Stop fades out
-Stop SHALL drop the waiting events at once and report a level that falls evenly from 1 to 0 over half a second, with sounding notes held. It SHALL then end every sounding note, report that the fade is over, and set the position to 0. Play during the fade SHALL end the notes, return the level to 1 within 5 ms and start from beat 0.
+Stop SHALL drop the waiting events at once and report a level that falls evenly from 1 to 0 over half a second, with sounding notes held. Stop and Play SHALL end every ramp under way, leaving its control where it is. After the fade it SHALL end every sounding note, report that the fade is over, and set the position to 0. Play during the fade SHALL end the notes, return the level to 1 within 5 ms and start from beat 0.
 
 #### Scenario: Stop
 - **WHEN** Stop is pressed while a scheduled note sounds and others wait
 - **THEN** the waiting events never happen, the level falls evenly to 0 over 24,000 frames at 48 kHz, the note then ends, the fade is reported over, and the position is 0
+
+#### Scenario: A ramp under way
+- **WHEN** Stop is pressed half way through a ramp from 0 to 1
+- **THEN** the track is told on that frame that the ramp is over, and the control stays at 0.5 through the fade and the next Play
 
 #### Scenario: Play during the fade
 - **WHEN** Play is pressed 100 ms after Stop

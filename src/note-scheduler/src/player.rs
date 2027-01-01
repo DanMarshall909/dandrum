@@ -137,14 +137,14 @@ impl Player {
         match command {
             Command::Play => {
                 self.end_notes(0, |_| true);
-                self.end_ramps(|_| true);
+                self.stop_ramps();
                 self.transport.rewind();
                 self.level.move_to(1.0, self.return_frames);
                 self.state = State::Playing;
             }
             Command::Stop => {
                 self.clear(ALL_TRACKS, 0.0);
-                self.end_ramps(|_| true);
+                self.stop_ramps();
                 if self.state == State::Playing {
                     self.level.move_to(0.0, self.fade_frames);
                     self.state = State::Fading;
@@ -354,8 +354,22 @@ impl Player {
         });
     }
 
-    /// Forgets ramps that no longer follow the tempo. The track still carries out what
-    /// it was given.
+    /// Tells the tracks to leave every control that is on a ramp where it is.
+    fn stop_ramps(&mut self) {
+        for ramp in &self.ramps {
+            self.outputs.push(Output {
+                frame: 0,
+                kind: OutputKind::RampEnd,
+                track: ramp.track,
+                number: ramp.control,
+                value: 0.0,
+                ramp_frames: 0,
+            });
+        }
+        self.end_ramps(|_| true);
+    }
+
+    /// Forgets ramps that are over, or that another change takes the place of.
     fn end_ramps(&mut self, is_ended: impl Fn(&Ramp) -> bool) {
         let before = self.ramps.len();
         self.ramps.retain(|ramp| !is_ended(ramp));

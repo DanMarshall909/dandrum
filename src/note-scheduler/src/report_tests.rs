@@ -260,7 +260,11 @@ fn playing_does_not_allocate() {
     rig.control.clear(ALL_TRACKS, 0.0);
     assert_eq!(render(&mut rig, &mut levels), half as usize, "the ramps");
     rig.control.stop();
-    assert_eq!(render(&mut rig, &mut levels), 0);
+    assert_eq!(
+        render(&mut rig, &mut levels),
+        half as usize,
+        "the ramps end"
+    );
     rig.control.play();
     assert_eq!(
         render(&mut rig, &mut levels),

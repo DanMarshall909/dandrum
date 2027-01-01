@@ -167,14 +167,3 @@ fn what_is_scheduled_during_the_fade_waits_for_the_next_play() {
     assert_eq!(rig.starts(), [(3 * BEAT, 1, 60)]);
     assert_eq!(rig.control.status().late_notes, 0);
 }
-
-#[test]
-fn a_ramp_is_not_fitted_to_a_tempo_set_after_stop() {
-    let mut rig = Rig::playing();
-    rig.schedule(&[change(1, 0.0, 7, 1.0, 4.0)]);
-    rig.run(512, 512);
-    rig.control.stop();
-    rig.control.set_tempo(60.0);
-    rig.run(512, 512);
-    assert_eq!(rig.heard.len(), 1);
-}

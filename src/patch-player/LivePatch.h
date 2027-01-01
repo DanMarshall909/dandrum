@@ -37,6 +37,8 @@ public:
     void jumpTo (float value) noexcept;
     void glideTo (float value) noexcept;
     void rampTo (float value, int frames) noexcept;
+    /// Stays where a ramp has come to. A glide goes on to its end.
+    void endRamp() noexcept;
     float next() noexcept;
 
     static constexpr double smoothingSeconds = 0.01;
@@ -114,6 +116,8 @@ public:
     const ControlInput* findControl (const juce::String& controlName) const noexcept;
     /// See PatchPlayerProcessor::setControlAt. The frame counts from the next `render`.
     bool setControlAt (const juce::String& controlName, float value, int frame, int rampFrames) noexcept;
+    /// See PatchPlayerProcessor::endRampAt. The frame counts from the next `render`.
+    bool endRampAt (const juce::String& controlName, int frame) noexcept;
 
     /// Silences the patch at once and forgets its notes.
     void reset() noexcept;
@@ -132,7 +136,7 @@ public:
     /// Outgoing MIDI stops here for one block, so that no buffer grows. JUCE's
     /// VST3 wrapper reserves the same size. What was left out is sent next.
     static constexpr int midiOutBytes = 2048;
-    /// The most changes `setControlAt` holds, as many as the note scheduler can give at once.
+    /// The most `setControlAt` and `endRampAt` hold together, as many as the note scheduler can give at once.
     static constexpr int controlEventCapacity = 4096;
 
 private:
@@ -147,6 +151,18 @@ private:
     void sendNotes (const juce::uint8* data, int size, std::size_t offset) noexcept;
     void fillControl (ControlInput& control, int start, int frames, const juce::MidiBuffer& midiIn,
                       const KnobValues& knobs, const MidiState& midiState) noexcept;
+    /// What `setControlAt` or `endRampAt` was given.
+    struct ControlEvent
+    {
+        enum class Kind { change, rampEnd };
+        Kind kind;
+        const ControlInput* control;
+        float value;
+        int frame;
+        int rampFrames;
+    };
+
+    bool addControlEvent (const ControlEvent& added) noexcept;
     void forgetControlEventsBefore (int frame) noexcept;
     static void readInput (AudioInput& input, const HostAudio& host, int start, int frames) noexcept;
     static void addOutput (const AudioOutput& output, HostAudio& host, int start, int frames) noexcept;
@@ -159,14 +175,6 @@ private:
     bool started = false;
     std::array<bool, controllerCount> heldNotes {};
 
-    /// A change that `setControlAt` was given.
-    struct ControlEvent
-    {
-        const ControlInput* control;
-        float value;
-        int frame;
-        int rampFrames;
-    };
     std::vector<ControlEvent> controlEvents; // by frame, with room for all it may hold
 
     // The engine numbers audio and control ports of one direction together.

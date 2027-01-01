@@ -385,6 +385,27 @@ void aRampGoesOnFromWhereTheControlIs()
     requireNear (values[1999], 1.0f, "to its own value");
 }
 
+void aRampEndsWhereItIs()
+{
+    for (const auto block : { 64, 511, 4096 })
+    {
+        LevelHost host (true);
+        host.set (1.0f, 0, 48000);
+        require (host.processor.endRampAt ("level", 24000), "the ramp is ended");
+        const auto values = levels (host, 50000, block);
+        requireNear (values[23999], 23999.0f / 48000.0f, "it moves up to the frame before", 1.0e-6f);
+        for (const auto frame : { 24000, 24001, 48000, 49999 })
+            requireNear (values[static_cast<std::size_t> (frame)], 0.5f, "then it stays", 1.0e-6f);
+    }
+
+    LevelHost host;
+    host.set (1.5f, 0);
+    require (host.processor.endRampAt ("level", 100), "a control that does not ramp can be told so too");
+    requireGlide (levels (host, 1000), 0, 0.5f, 1.5f, "but a glide goes on to its end");
+    require (! host.processor.endRampAt ("levle", 0), "an unknown control is refused");
+    require (! host.processor.endRampAt ("level", -1), "so is a frame before the block");
+}
+
 void aKnobTakesAControlBack()
 {
     LevelHost host;
@@ -830,6 +851,7 @@ void theCallbackDoesNotAllocate()
         countAllocations = true;
         const auto isSet = host.processor.setControlAt (cutoff, 0.5f, 20)
                            && host.processor.setControlAt (cutoff, 0.6f, 10, 1000)
+                           && host.processor.endRampAt (cutoff, 30)
                            && ! host.processor.setControlAt (cutoff, -1.0f, 0);
         host.processor.processBlock (host.buffer, host.midi);
         countAllocations = false;
@@ -1179,6 +1201,7 @@ int main (int argc, char** argv)
         { "a control set from a frame glides there", aControlSetFromAFrameGlidesThere },
         { "a control ramps evenly across blocks", aControlRampsEvenlyAcrossBlocks },
         { "a ramp goes on from where the control is", aRampGoesOnFromWhereTheControlIs },
+        { "a ramp ends where it is", aRampEndsWhereItIs },
         { "a knob takes a control back", aKnobTakesAControlBack },
         { "a MIDI controller takes a control back", aMidiControllerTakesAControlBack },
         { "a control that cannot be set is refused", aControlThatCannotBeSetIsRefused },

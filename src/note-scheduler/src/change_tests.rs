@@ -18,8 +18,13 @@ fn value_at(rig: &Rig, frame: u64) -> f32 {
             }
     };
     for (changed, output) in rig.heard.iter().filter(|(changed, _)| *changed <= frame) {
-        assert_eq!((output.kind, output.number), (OutputKind::Change, CUTOFF));
+        assert_eq!(output.number, CUTOFF);
         from = at(from, value, start, frames, *changed);
+        if output.kind == OutputKind::RampEnd {
+            (value, start, frames) = (from, *changed, 0);
+            continue;
+        }
+        assert_eq!(output.kind, OutputKind::Change);
         (value, start, frames) = (output.value, *changed, output.ramp_frames);
     }
     at(from, value, start, frames, frame)
@@ -135,18 +140,42 @@ fn a_later_change_of_the_same_control_replaces_a_ramp() {
 }
 
 #[test]
-fn play_again_leaves_a_ramp_to_end_by_itself() {
+fn stop_and_play_end_a_ramp_where_it_is() {
+    let ways: [fn(&mut Control) -> bool; 2] = [Control::stop, Control::play];
+    for way in ways {
+        for block in BLOCK_SIZES {
+            let mut rig = Rig::playing();
+            rig.schedule(&[change(3, 0.0, CUTOFF, 1.0, 4.0)]);
+            rig.run(2 * BEAT as usize, block);
+            assert!(way(&mut rig.control));
+            rig.run(BEAT as usize / 2, block);
+            rig.control.play();
+            rig.control.set_tempo(60.0);
+            rig.run(6 * BEAT as usize, block);
+            let ends: Vec<_> = rig.heard[1..].to_vec();
+            let end = Output {
+                frame: 0,
+                kind: OutputKind::RampEnd,
+                track: 3,
+                number: CUTOFF,
+                value: 0.0,
+                ramp_frames: 0,
+            };
+            assert_eq!(ends, [(2 * BEAT, end)], "once, in blocks of {block}");
+            assert_eq!(value_at(&rig, 2 * BEAT), 0.5);
+            assert_eq!(value_at(&rig, 8 * BEAT), 0.5);
+        }
+    }
+}
+
+#[test]
+fn a_ramp_that_is_over_is_not_ended_again() {
     let mut rig = Rig::playing();
-    rig.schedule(&[change(1, 0.0, CUTOFF, 1.0, 4.0)]);
+    rig.schedule(&[change(1, 0.0, CUTOFF, 1.0, 1.0)]);
+    rig.run(BEAT as usize, 512);
+    rig.control.stop();
     rig.run(512, 512);
-    rig.control.play();
-    rig.control.set_tempo(60.0);
-    rig.run(512, 512);
-    assert_eq!(
-        rig.heard.len(),
-        1,
-        "its beats were counted from the old Play"
-    );
+    assert_eq!(rig.heard.len(), 1);
 }
 
 #[test]

@@ -588,6 +588,12 @@ bool PatchPlayerProcessor::setControlAt (const juce::String& name, float value, 
     return tryLock.isLocked() && patch != nullptr && patch->setControlAt (name, value, frame, rampFrames);
 }
 
+bool PatchPlayerProcessor::endRampAt (const juce::String& name, int frame) noexcept
+{
+    const juce::SpinLock::ScopedTryLockType tryLock (patchLock);
+    return tryLock.isLocked() && patch != nullptr && patch->endRampAt (name, frame);
+}
+
 juce::AudioProcessorEditor* PatchPlayerProcessor::createEditor()
 {
     if (isProduct() && product->screen)

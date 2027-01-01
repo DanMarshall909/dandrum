@@ -77,9 +77,14 @@ void ControlMotion::jumpTo (float value) noexcept
 
 void ControlMotion::glideTo (float value) noexcept
 {
+    endRamp();
+    glide.setTargetValue (value);
+}
+
+void ControlMotion::endRamp() noexcept
+{
     if (rampDone != rampFrames)
         jumpTo (now());
-    glide.setTargetValue (value);
 }
 
 void ControlMotion::rampTo (float value, int frames) noexcept
@@ -268,12 +273,23 @@ const LivePatch::ControlInput* LivePatch::findControl (const juce::String& contr
 bool LivePatch::setControlAt (const juce::String& controlName, float value, int frame, int rampFrames) noexcept
 {
     const auto* control = findControl (controlName);
-    if (control == nullptr || ! control->range.contains (value) || frame < 0 || rampFrames < 0
-        || controlEvents.size() == static_cast<std::size_t> (controlEventCapacity))
+    return control != nullptr && control->range.contains (value) && rampFrames >= 0
+           && addControlEvent ({ ControlEvent::Kind::change, control, value, frame, rampFrames });
+}
+
+bool LivePatch::endRampAt (const juce::String& controlName, int frame) noexcept
+{
+    const auto* control = findControl (controlName);
+    return control != nullptr && addControlEvent ({ ControlEvent::Kind::rampEnd, control, 0.0f, frame, 0 });
+}
+
+bool LivePatch::addControlEvent (const ControlEvent& added) noexcept
+{
+    if (added.frame < 0 || controlEvents.size() == static_cast<std::size_t> (controlEventCapacity))
         return false;
-    const auto later = std::upper_bound (controlEvents.begin(), controlEvents.end(), frame,
+    const auto later = std::upper_bound (controlEvents.begin(), controlEvents.end(), added.frame,
                                          [] (int wanted, const auto& event) { return wanted < event.frame; });
-    controlEvents.insert (later, { control, value, frame, rampFrames });
+    controlEvents.insert (later, added);
     return true;
 }
 
@@ -404,7 +420,9 @@ void LivePatch::fillControl (ControlInput& control, int start, int frames, const
             if (event->control != &control)
                 continue;
             fillTo (event->frame - start);
-            if (event->rampFrames > 0)
+            if (event->kind == ControlEvent::Kind::rampEnd)
+                control.motion.endRamp();
+            else if (event->rampFrames > 0)
                 control.motion.rampTo (event->value, event->rampFrames);
             else
                 control.motion.glideTo (event->value);
