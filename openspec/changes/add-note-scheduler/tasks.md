@@ -21,11 +21,14 @@
 - [ ] 4.1 [frontier] Running the script where 1.1 decided, with its hooks and the look-ahead. Done when the scenarios of "A script is a set of hooks" and "The host keeps events ahead of the playhead" pass, including the slow scripts.
 - [ ] 4.2 [standard] Published state and page messages, with a React hook for each. Done when the scenarios of "State goes to pages and messages come back" pass in a real web view.
 - [ ] 4.3 [standard] Reload on save for the script, pages and patches, and mistakes shown. Done when the scenarios of "A saved file takes effect while the studio plays" pass, with no event lost or doubled across a script reload.
+- [ ] 4.5 [standard] Data files and the changed-data hook. Done when the scenarios of "A studio keeps its data in files" pass, with an interrupted write leaving the old file.
+- [ ] 4.6 [standard] MIDI out from the script, at once and at a beat. Done when the scenarios of "The script sends MIDI" pass on a test output with exact frames.
 - [ ] 4.4 [standard] The patterns: steps, loop and swing, each with tests and an example. Done when the scenarios of "Ready-made patterns" pass.
 
 ## 5. Git
 
 - [ ] 5.1 [standard] Save, versions and restore through the `git` program, from the host and as calls for pages. Done when the scenarios of "Git is the save" pass in a temporary studio, including a computer without git, and a test shows no remote is ever touched.
+- [ ] 5.2 [frontier] Snapshots before and after every applied change, kept off the branch and gathered by a save. Done when the scenarios of "A snapshot before and after every change" pass and the branch's history holds only saved versions.
 
 ## 6. The starter
 

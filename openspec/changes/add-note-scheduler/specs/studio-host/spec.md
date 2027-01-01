@@ -51,7 +51,7 @@ Each window SHALL show one page. A page SHALL see the state the script publishes
 - **THEN** both windows show the new state
 
 ### Requirement: Devices are the host's
-The host SHALL open the audio output and input and every MIDI input. MIDI notes SHALL play the studio's live track without passing through the script, and the script SHALL be told of every MIDI message. Pages and the script SHALL be able to read the devices' names, sample rate, block size and input level, and SHALL be told when they change. With no audio device the studio SHALL still open and say so.
+The host SHALL open the audio output and input, every MIDI input and the MIDI outputs a studio names. MIDI notes SHALL play the studio's live track without passing through the script, and the script SHALL be told of every MIDI message. Pages and the script SHALL be able to read the devices' names, sample rate, block size and input level, and SHALL be told when they change. With no audio device the studio SHALL still open and say so.
 
 #### Scenario: A key on a MIDI keyboard
 - **WHEN** a key is pressed on a MIDI input while the script is busy
@@ -94,3 +94,44 @@ A studio SHALL be a git repository. Saving SHALL record every change in the fold
 #### Scenario: No git
 - **WHEN** the studio is saved on a computer without git
 - **THEN** a message says that git is needed to save, and the studio plays on
+
+### Requirement: A snapshot before and after every change
+Before the host applies a change to a studio (a saved file it reloads, a patch chosen for a track, a version brought back) it SHALL record a snapshot of the folder as it is, and once the change is applied it SHALL record another. Any snapshot SHALL be brought back like a version. Snapshots SHALL NOT appear among the saved versions, and a save SHALL gather those since the last save into its one version.
+
+#### Scenario: Stepping back from a change
+- **WHEN** a patch file is saved twice with different sounds and the snapshot from before the second is brought back
+- **THEN** the track has the first sound and the file holds it
+
+#### Scenario: A change that fails
+- **WHEN** a saved script has a mistake and is not applied
+- **THEN** the snapshot from before it can be brought back, and the folder then holds the working script
+
+#### Scenario: Saving gathers the snapshots
+- **WHEN** five changes are applied and the studio is then saved
+- **THEN** the saved versions gain exactly one, holding all five changes
+
+### Requirement: A studio keeps its data in files
+The script SHALL read and write named data as plain files in the studio's folder through the host. A write SHALL replace the whole file or leave it as it was. Data files SHALL be part of every snapshot and version. A data file saved from outside SHALL be given to the script. A name that would leave the data folder SHALL be refused.
+
+#### Scenario: Opened where it was left
+- **WHEN** a script writes its steps as data, the host is closed and the studio is opened again
+- **THEN** the script reads the same steps and plays them
+
+#### Scenario: Edited from outside
+- **WHEN** a data file is saved by another program while the studio plays
+- **THEN** the script is given the new data and what it schedules next follows it
+
+#### Scenario: A name outside the folder
+- **WHEN** a script writes data under a name that points above the data folder
+- **THEN** the write is refused with a message naming it, and no file is written
+
+### Requirement: The script sends MIDI
+The script SHALL send a MIDI message to a MIDI output by name, at once or at a beat, where it SHALL leave on the frame of that beat. Pages and the script SHALL be able to read the outputs' names. A message for an output that is not there SHALL be reported once and SHALL NOT stop the studio.
+
+#### Scenario: A light follows the step
+- **WHEN** a script schedules a note message to an output on every beat
+- **THEN** the output receives each on the frame of its beat
+
+#### Scenario: An output that is not there
+- **WHEN** a script sends many messages to an output that is not connected
+- **THEN** one message names the output, and the studio plays on

@@ -63,6 +63,21 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
   into the folder as a new change, so history is never rewritten and a restore can itself be undone. The host calls
   the `git` program; without it, saving says so and the studio still plays. The host never pushes, pulls or changes
   a remote.
+- **Snapshots around every change** (owner: "a git commit should be made before you select the next patch. once
+  it's chosen and applied then make another commit", and "automatic, squashed on save"). Before the host applies a
+  change (a saved file it is about to reload, a patch chosen for a track, a restore) it records the folder as it
+  is; once the change is applied and working it records it again. *Proposed:* snapshots are commits kept under the
+  studio's own ref (`refs/studio/snapshots`), not on the branch, so the branch holds only saved versions. Save
+  makes one commit on the branch and starts a new run of snapshots; this is the squash, with no history rewritten.
+  A change that fails to apply gets no second snapshot, and the first is the way back.
+- **Data files.** The script reads and writes plain YAML files under `data/` through two calls, by name. Writes are
+  whole-file and atomic. They are part of every snapshot and version, and an agent may edit them directly: a saved
+  data file is given to the script as a changed-data hook.
+- **MIDI out.** The script sends a MIDI message to a named output, now or at a beat through the scheduler. An
+  output that is not there is reported once, not on every message.
+- **The agent works from a terminal beside the studio** (owner). The host has no prompt box; it only watches the
+  folder. Skills teach the agent the folder, the hooks and the checks.
+- **Node is required for now** (owner). The host starts Vite from Dandrum's installation.
 - **Trust.** A script and a page can reach only the studio API: no files outside the studio, no network beyond the
   host's own loopback server.
 - **The starter deletes cleanly.** The diagnostics page, the test phrase and the synth-with-delay patch live in
@@ -74,7 +89,7 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 - A hidden web view may not keep time. Mitigation: measured first; the Node fallback is designed for.
 - Node is required. Accepted for now; a host with its own bundler is a later change.
 - A script that stalls makes events late. Mitigation: a bar of look-ahead by default, and the late counts.
-- Two sequencers exist for a while, this and the groovebox's.
+- The groovebox is frozen, so its known crash on closing stays until it is retired.
 - The change is named for the scheduler but now covers the host. The name is kept so the history stays in one place.
 
 ## Open Questions
@@ -82,6 +97,5 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 None block the first tasks. For the owner, when convenient:
 
 1. The hook names and the three first patterns, above.
-2. Whether Save should also be automatic (a commit on every file save) or only when asked. Proposed: only when
-   asked, so history stays readable.
-3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
+2. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
+3. How long snapshots are kept once a save has gathered them. Proposed: until the next save, then dropped.
