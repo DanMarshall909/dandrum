@@ -853,6 +853,7 @@ juce_add_gui_app(dandrum-groovebox
     PRODUCT_NAME "Dandrum Groovebox")
 include(cmake/GrooveboxTargets.cmake)
 include(cmake/NoteSchedulerTargets.cmake)
+include(cmake/StudioTargets.cmake)
 
 juce_add_plugin(dandrum-sampler-plugin
     PLUGIN_MANUFACTURER_CODE Dndr

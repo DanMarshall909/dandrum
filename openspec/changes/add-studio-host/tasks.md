@@ -2,8 +2,8 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 1. Prove the risky parts
 
-- [ ] 1.1 [frontier] Measure a web view that is never shown, on Linux: a script in it answers a message every 50 ms for two minutes, with no window, with a busy visible page, and with the message thread blocked for 200 ms. Done when the longest gaps are recorded and the design names what runs the script live, the hidden web view or a Node process, with those figures as the reason.
-- [ ] 1.2 [frontier] Serve a page and a script in TypeScript from a folder outside the repository, with React and the studio API resolved from `web/studio-runtime`, no `package.json` in the folder, Vite's cache outside it, and the API's types visible to an editor. Done when a test saves a change in a temporary folder and a web view shows it without a build, and the folder holds no file it did not start with.
+- [x] 1.1 [frontier] Measure a web view that is never shown, on Linux: a script in it answers a message every 50 ms for two minutes, with no window, with a busy visible page, and with the message thread blocked for 200 ms. Done when the longest gaps are recorded and the design names what runs the script live, the hidden web view or a Node process, with those figures as the reason.
+- [x] 1.2 [frontier] Serve a page and a script in TypeScript from a folder outside the repository, with React and the studio API resolved from `web/studio-runtime`, no `package.json` in the folder, Vite's cache outside it, and the API's types visible to an editor. Done when a test saves a change in a temporary folder and a web view shows it without a build, and the folder holds no file it did not start with.
 
 ## 2. A studio that plays
 

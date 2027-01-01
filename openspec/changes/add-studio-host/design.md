@@ -35,11 +35,13 @@ my-studio/
   data/*.yaml        what the instrument itself keeps: settings that are not a song
   starter/           only in a new studio
   AGENTS.md, .agents/skills/   the guide, the owner's to change
-  .gitignore         log/, render/
+  tsconfig.json      lets an editor find the API's types; left out of git, as it names where Dandrum is
+  .gitignore         log/, render/, tsconfig.json
 ```
 
 - A studio has no `package.json` and no `node_modules`. React, Vite and the studio API come from Dandrum's
-  `web/studio-runtime`, and Vite's cache is kept outside the studio. "Installed" means, for this change, a built
+  `web/studio-runtime`, and Vite's cache is kept outside the studio: Vite's root is the runtime package, and a studio's files are served to it
+  by their paths. A page is `pages/<name>/main.tsx`; the host gives it its HTML. "Installed" means, for this change, a built
   Dandrum checkout.
 - `studio.yaml` starts with `studio: 1`. Tracks are named, and names are unique.
 - **React is the starter, not the contract.** A page is anything that reads state and sends requests over the
@@ -109,8 +111,18 @@ studio's TypeScript for what is not time-critical.
 
 ### The script
 
-- Runs with no window. *Proposed:* in a web view that is never shown, with the fallback of a Node process, decided
-  by task 1.1's measurements. A studio's files are the same either way.
+- Runs with no window, in a **Node process** beside the host, which a thread of its own talks to over pipes. Task 1.1
+  decided this. Asked every 50 ms for two minutes on Linux (2027-01-01), by one program under one load:
+
+  | Longest time without an answer | Web view never shown | Node |
+  |---|---|---|
+  | nothing else going on | 51 ms | 51 ms |
+  | a busy page in a window | 275 ms, as the window opened | 50 ms |
+  | and the message thread blocked for 200 ms at a time | 250 ms (answers took up to 200 ms) | 50 ms |
+
+  All a web view answers passes through the message thread, so opening a window alone can use up the quarter of a
+  second scheduled ahead. Node also runs the render and serves the pages, so there is one runner and not two, and a
+  script that hangs is stopped by ending its process.
 - `studio({...})` gives the hooks: `span(from, to)`, `midi`, `request(name, value)`, `value(name, v)` for a bound
   value, `data(name)`, `start`, `stop`. Calls: `publish(state)`, `retake(fromBeat)`, `setLevel`, `play`, `stop`,
   `setTempo`, `readData`, `writeData`, `sendMidi`, `random()`, `apiVersion`.
@@ -139,7 +151,7 @@ so release tails and echoes do not come back at full level. Keys played during t
 ### Render and log
 
 - `dandrum-studio render <folder> --bars N` needs no sound card and no display. It runs the hooks in Node
-  (*proposed*, whatever task 1.1 decides for live use), in lockstep: it never renders past a beat the script has
+  as they run live, in lockstep: it never renders past a beat the script has
   not answered. It writes each track and the mix, figures over time and every event's frame into `render/`.
 - A render sends no MIDI and writes no data files. `random()` is seeded, so a script that uses it renders the same
   twice.
@@ -217,12 +229,10 @@ things are still saved. tags could be set every major change."
 
 ## Risks / Trade-offs
 
-- A hidden web view may keep poor time or stall when the message thread is busy. Measured first; Node is the
-  fallback.
 - The slice is large. Tasks are ordered so something plays after section 3, and sections 6 to 8 can each be cut
   off into a later change without changing a studio's files.
 - The timeline between two versions is invisible to ordinary git tools unless asked for; the versions are not.
-- One WebKit process per window and one for the script.
+- One WebKit process per window, and one Node process for the script.
 - A studio kept in a folder that a cloud service syncs can have its `.git` corrupted; the check warns of it.
 - Git merges YAML as text and can produce a patch that reads well and is broken. Merging is a later change, done
   by an agent and checked with the render.

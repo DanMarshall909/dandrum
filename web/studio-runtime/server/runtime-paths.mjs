@@ -1,0 +1,8 @@
+// Where the parts that a studio is served with lie. A studio holds none of them.
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const runtimeFolder = dirname(dirname(fileURLToPath(import.meta.url)));
+export const apiName = '@dandrum/studio';
+export const apiFile = join(runtimeFolder, 'api/index.ts');
+export const packagesFolder = join(runtimeFolder, 'node_modules');
