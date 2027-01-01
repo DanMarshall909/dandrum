@@ -40,7 +40,7 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 7. The timeline
 
-- [ ] 7.1 [frontier] After the owner has settled where the timeline lives: snapshots on open, after each applied change and around the host's own changes, kept for good. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
+- [ ] 7.1 [frontier] After the owner has settled how often the timeline records: snapshots on its own ref, on open, after each applied change and around the host's own changes, kept for good. Done when the scenarios of "A timeline of every applied change" pass, and a test shows no snapshot is ever rewritten or dropped.
 
 ## 8. Set-up
 

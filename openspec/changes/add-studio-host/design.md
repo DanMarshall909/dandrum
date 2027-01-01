@@ -140,9 +140,9 @@ so release tails and echoes do not come back at full level. Keys played during t
   studio opens, one after each applied change, and one before and after anything the host itself changes (a
   restore). A saved file is already on disk when the host sees it, so "before" for those is the snapshot after the
   previous change. Every snapshot is kept for good.
-- *Proposed, for the owner:* the timeline is its own ref (`refs/studio/timeline`), written with its own index, so
+- **Decided by the owner:** the timeline is its own ref (`refs/studio/timeline`), written with its own index, so
   the host never touches the branch, the staging area or a merge the agent has in progress. The cost: `git push`
-  does not send it unless told to. The alternative, ordinary commits on the branch, collides with the agent's own
+  does not send it unless told to, so the scaffold sets the studio's repository up to push it. The alternative, ordinary commits on the branch, collides with the agent's own
   git use in ways that cannot be undone once history is "kept for good".
 - Host commits use a fixed identity, run no hooks and are never signed, on a background worker, one at a time.
 
@@ -172,6 +172,8 @@ so release tails and echoes do not come back at full level. Keys played during t
 
 For the owner; none blocks sections 1 to 5.
 
-1. The timeline on its own ref, or on the branch.
+1. How often the timeline records: every applied change, or changes gathered over a short time (owner raised
+   staging in place of a commit each time; staging alone keeps only the latest state, so it cannot be the
+   timeline by itself).
 2. The first set of binding parts, and the hook and call names.
 3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
