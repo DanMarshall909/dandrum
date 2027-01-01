@@ -220,4 +220,10 @@ For the owner; none blocks sections 1 to 5.
 
 1. None on git: one history, tags for versions.
 2. The first set of binding parts, and the hook and call names.
-3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
+3. Songs (owner: "this can be used to manage songs as well as studio setups"). The same history serves both, but
+   a song and the instrument it is played on change for different reasons, and going back on one should not undo
+   the other. *Proposed:* a song is a folder under `songs/` in the studio, holding only data; the studio opens one
+   at a time; bringing back one song's folder leaves the instrument and the other songs alone; a version's
+   message says which it concerns. A song in a repository of its own, opened by a studio and naming the studio
+   version it needs, is the later step for sharing songs apart from instruments.
+4. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
