@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const runtimeFolder = dirname(dirname(fileURLToPath(import.meta.url)));
+export const dandrumFolder = dirname(dirname(runtimeFolder));
 export const apiName = '@dandrum/studio';
 export const apiFile = join(runtimeFolder, 'api/index.ts');
 export const pageApiName = `${apiName}/page`;

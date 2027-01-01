@@ -1,0 +1,77 @@
+# One voice for each drum, which an event_filter gives its own note: kick 36, snare 38 and hat 42.
+metadata:
+  name: Drums
+ports:
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: mixer.mix }
+module_definitions:
+  - type: kick
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: velocity.audio_out }
+    modules:
+      - { id: tone, type: oscillator, static: { channels: 1 }, defaults: { pitch: 0.25 } } # of 220 Hz
+      - { id: envelope, type: adsr, defaults: { attack: 1, decay: 180, sustain: 0, release: 30 } }
+      - { id: amp, type: gain, static: { channels: 1 } }
+      - { id: velocity, type: gain, static: { channels: 1 } }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: tone.audio, to: amp.audio_in }
+      - { from: envelope.value, to: amp.gain }
+      - { from: amp.audio_out, to: velocity.audio_in }
+      - { from: voice.velocity, to: velocity.gain }
+  - type: snare
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: velocity.audio_out }
+    modules:
+      - { id: noise, type: noise, static: { channels: 1, seed: 38 } }
+      - { id: filter, type: filter, static: { channels: 1, algorithm: biquad, mode: lowpass }, defaults: { cutoff: 0.8, resonance: 0.2 } }
+      - { id: envelope, type: adsr, defaults: { attack: 1, decay: 120, sustain: 0, release: 30 } }
+      - { id: amp, type: gain, static: { channels: 1 } }
+      - { id: velocity, type: gain, static: { channels: 1 } }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: noise.audio, to: filter.audio_in }
+      - { from: filter.audio_out, to: amp.audio_in }
+      - { from: envelope.value, to: amp.gain }
+      - { from: amp.audio_out, to: velocity.audio_in }
+      - { from: voice.velocity, to: velocity.gain }
+  - type: hat
+    ports:
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: velocity.audio_out }
+    modules:
+      - { id: noise, type: noise, static: { channels: 1, seed: 42 } }
+      - { id: filter, type: filter, static: { channels: 1, algorithm: biquad, mode: highpass }, defaults: { cutoff: 0.87, resonance: 0.2 } }
+      - { id: envelope, type: adsr, defaults: { attack: 1, decay: 40, sustain: 0, release: 20 } }
+      - { id: amp, type: gain, static: { channels: 1 } }
+      - { id: velocity, type: gain, static: { channels: 1 } }
+    connections:
+      - { from: voice.gate, to: envelope.gate }
+      - { from: noise.audio, to: filter.audio_in }
+      - { from: filter.audio_out, to: amp.audio_in }
+      - { from: envelope.value, to: amp.gain }
+      - { from: amp.audio_out, to: velocity.audio_in }
+      - { from: voice.velocity, to: velocity.gain }
+modules:
+  - { id: midi, type: midi_input }
+  - { id: kick_notes, type: event_filter, static: { selector: note, note: 36 } }
+  - { id: snare_notes, type: event_filter, static: { selector: note, note: 38 } }
+  - { id: hat_notes, type: event_filter, static: { selector: note, note: 42 } }
+  - { id: kicks, type: poly, static: { definition: kick, max_voices: 2, allocation: oldest-steal } }
+  - { id: snares, type: poly, static: { definition: snare, max_voices: 2, allocation: oldest-steal } }
+  - { id: hats, type: poly, static: { definition: hat, max_voices: 4, allocation: oldest-steal } }
+  - { id: kick_level, type: gain, static: { channels: 1 }, defaults: { gain: 0.5 } }
+  - { id: snare_level, type: gain, static: { channels: 1 }, defaults: { gain: 0.25 } }
+  - { id: hat_level, type: gain, static: { channels: 1 }, defaults: { gain: 0.15 } }
+  - { id: mixer, type: audio_mixer, static: { channels: 1 } }
+connections:
+  - { from: midi.events, to: kick_notes.events_in }
+  - { from: midi.events, to: snare_notes.events_in }
+  - { from: midi.events, to: hat_notes.events_in }
+  - { from: kick_notes.events_out, to: kicks.notes }
+  - { from: snare_notes.events_out, to: snares.notes }
+  - { from: hat_notes.events_out, to: hats.notes }
+  - { from: kicks.audio, to: kick_level.audio_in }
+  - { from: kick_level.audio_out, to: mixer.inputs }
+  - { from: snares.audio, to: snare_level.audio_in }
+  - { from: snare_level.audio_out, to: mixer.inputs }
+  - { from: hats.audio, to: hat_level.audio_in }
+  - { from: hat_level.audio_out, to: mixer.inputs }

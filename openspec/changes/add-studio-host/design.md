@@ -36,7 +36,8 @@ my-studio/
   starter/           only in a new studio
   AGENTS.md, .agents/skills/   the guide, the owner's to change
   tsconfig.json      lets an editor find the API's types; left out of git, as it names where Dandrum is
-  .gitignore         log/, render/, tsconfig.json
+  .dandrum           where Dandrum is on this computer, for an agent's commands; left out of git as well
+  .gitignore         log/, render/, tsconfig.json, .dandrum, half-written data files
 ```
 
 - A studio has no `package.json` and no `node_modules`. React, Vite and the studio API come from Dandrum's

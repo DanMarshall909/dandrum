@@ -17,6 +17,7 @@ import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { writeEditorSettings } from './editor-types.mjs';
 import { bundleScript } from './script-bundle.mjs';
 import { runScript } from './script-runner.mjs';
 import { isDataFile } from './studio-data.mjs';
@@ -95,6 +96,7 @@ async function applyChanged({ files, script: file }) {
   }
 }
 
+await writeEditorSettings(folder).catch(error => say({ log: `The editor's settings could not be written: ${error.message}` }));
 const loading = load();
 let applying = loading; // one save after another
 // What is given to the script goes to it in the order it came in.

@@ -181,7 +181,7 @@ void aRenderWritesNoData()
     const auto files = [&] {
         juce::StringArray all;
         for (const auto& file : studio.folder.findChildFiles (juce::File::findFilesAndDirectories, true))
-            if (const auto name = file.getRelativePathFrom (studio.folder); ! name.startsWith (renderFolder))
+            if (const auto name = file.getRelativePathFrom (studio.folder); ! name.startsWith (renderFolder) && name != "tsconfig.json" && name != ".dandrum") // which git leaves out
                 all.add (name + (file.isDirectory() ? juce::String() : ": " + file.loadFileAsString()));
         all.sort (false);
         return all.joinIntoString ("\n");
@@ -194,6 +194,49 @@ void aRenderWritesNoData()
              "a planned message is listed: " + juce::JSON::toString (midi));
     require (! rendered.ran.output.contains ("Nowhere"), "and not sent: " + rendered.ran.output);
     require (files() == before, "and the studio is as it was: " + files());
+}
+
+void theSequencerIsRendered()
+{
+    const ScaffoldedStudio made;
+    made.takeExample();
+    const Rendered rendered (made.folder, 4);
+    juce::Array<int> kicks, basses;
+    for (const auto& event : *rendered.events.getArray())
+        if (event["kind"] == "note" && static_cast<int> (event["frame"]) < 4 * beat)
+        {
+            if (static_cast<int> (event["note"]) == 36)
+                kicks.add (event["frame"]);
+            else if (event["track"] == "bass")
+                basses.add (event["frame"]);
+        }
+    constexpr int step = beat / 4;
+    require (kicks == juce::Array<int> { 0, 4 * step, 8 * step, 12 * step }, "the kick's steps");
+    require (basses == juce::Array<int> { 0, 2 * step, 3 * step, 4 * step, 6 * step, 7 * step, 8 * step, 10 * step, 11 * step, 12 * step, 14 * step, 15 * step }, "the bass's steps");
+
+    const auto& brightness = rendered.figures["tracks"]["bass"]["brightness"];
+    constexpr int figuresPerBar = 4 * beat / figureFrames;
+    const auto at = [&] (int bar) { return static_cast<double> (brightness[bar * figuresPerBar + 1]); }; // in the note on its first beat
+    for (const int bar : { 0, 2 })
+        require (at (bar + 1) > 1.4 * at (bar), "the filter opens over bar " + juce::String (bar + 1) + ": " + juce::String (at (bar)) + " to " + juce::String (at (bar + 1)));
+    require (at (2) < 0.8 * at (1), "and closes over the next");
+    const double peak = rendered.figures["mix"]["peak"];
+    require (peak > 0.2 && peak < 1.0, "it is heard and has room to spare: " + juce::String (peak));
+    require (static_cast<double> (rendered.figures["tracks"]["drums"]["peak"]) > 0.1, "so are the drums");
+}
+
+/// A clone has the guide and the examples, and plays the same.
+void aClonedStudio()
+{
+    const ScaffoldedStudio made;
+    const auto cloned = newFolder ("studio-clone-");
+    made.git ("clone --quiet " + made.folder.getFullPathName() + " " + cloned.getFullPathName());
+    for (const auto* file : { "AGENTS.md", "CLAUDE.md", ".agents/skills/studio-sequencer/SKILL.md", ".agents/skills/studio-sequencer/example/script/loop.ts" })
+        require (cloned.getChildFile (file).hasIdenticalContentTo (made.folder.getChildFile (file)), juce::String (file) + " is in the clone");
+    const Rendered original (made.folder, 2), copy (cloned, 2);
+    for (const auto* file : { mixFile, eventsFile, figuresFile })
+        require (original.folder.getChildFile (file).hasIdenticalContentTo (copy.folder.getChildFile (file)), juce::String (file) + " is the same");
+    cloned.deleteRecursively();
 }
 
 void wrongWords()
@@ -218,6 +261,8 @@ int main()
         { "a refusal is told", aRefusalIsTold },
         { "the test sound and its echo", theTestSoundAndItsEcho },
         { "a render writes no data", aRenderWritesNoData },
+        { "the sequencer is rendered", theSequencerIsRendered },
+        { "a cloned studio", aClonedStudio },
         { "wrong words", wrongWords },
     };
     return studio_checks::run (tests);

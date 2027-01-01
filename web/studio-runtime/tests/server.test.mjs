@@ -81,9 +81,9 @@ test('a page is served to this computer alone', async t => {
 });
 
 test('an editor sees the types of the API and of React', { timeout: patience * 2 }, async () => {
-  assert.deepEqual(typeErrors(studio.folder), []);
+  assert.deepEqual(await typeErrors(studio.folder), []);
   await studio.save('script/wrong.ts', "import { studio } from '@dandrum/studio';\nexport default studio({ spam: () => [] });\n");
-  const errors = typeErrors(studio.folder).filter(error => error.includes('wrong.ts'));
+  const errors = (await typeErrors(studio.folder)).filter(error => error.includes('wrong.ts'));
   assert.equal(errors.length, 1);
   assert.match(errors[0], /'spam' does not exist/);
 });

@@ -44,6 +44,12 @@ struct ScaffoldedStudio
         require (before - lines.size() == 1, name + " uses the example in one line");
         file.replaceWithText (lines.joinIntoString ("\n"), false, false, "\n");
     }
+    /// Makes it the step sequencer of its own guide, as the guide says to.
+    void takeExample() const
+    {
+        require (folder.getChildFile (".agents/skills/studio-sequencer/example").copyDirectoryTo (folder), "the example is copied");
+        deleteExample();
+    }
     void deleteExample() const { require (folder.getChildFile ("starter").deleteRecursively(), "the example is one folder"); }
 
     const juce::File folder = newFolder ("studio-new-");

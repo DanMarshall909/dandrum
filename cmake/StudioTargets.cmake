@@ -65,7 +65,8 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     add_executable(dandrum-studio-session-test tests/cpp/StudioSessionTest.cpp)
     dandrum_configure_studio_host(dandrum-studio-session-test)
     target_compile_definitions(dandrum-studio-session-test PRIVATE DANDRUM_NODE="${DANDRUM_NODE_EXECUTABLE}"
-        DANDRUM_STUDIO_RUNTIME="${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime")
+        DANDRUM_STUDIO_RUNTIME="${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime"
+        DANDRUM_SCAFFOLD="${CMAKE_CURRENT_SOURCE_DIR}/scaffold")
     add_test(NAME studio-session COMMAND dandrum-studio-session-test)
     set_tests_properties(studio-session PROPERTIES TIMEOUT 120)
 
@@ -109,6 +110,9 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     add_test(NAME studio-script-process
         COMMAND ${DANDRUM_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime/tests/process.test.mjs)
     set_tests_properties(studio-script-process PROPERTIES TIMEOUT 120)
+    add_test(NAME studio-examples
+        COMMAND ${DANDRUM_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime/tests/examples.test.mjs)
+    set_tests_properties(studio-examples PROPERTIES TIMEOUT 120)
     set_tests_properties(studio-runtime PROPERTIES LABELS "runtime" TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT
         "DANDRUM_STUDIO_PAGE_VIEWER=$<TARGET_FILE:dandrum-studio-page-viewer>;NO_AT_BRIDGE=1")
 endif()

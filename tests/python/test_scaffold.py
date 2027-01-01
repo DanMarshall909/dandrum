@@ -828,7 +828,8 @@ class StudioScaffoldTest(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain"), "", "nothing is unsaved")
         self.assertEqual(self.git("rev-list", "--count", "--all"), "1")
         self.assertRegex(self.git("tag", "--list"), r"^\d{4}-\d\d-\d\d-new-studio$")
-        self.assertEqual(self.git("ls-files").splitlines(), files)
+        self.assertEqual(self.git("ls-files").splitlines(), [file for file in files if file != scaffold.STUDIO_DANDRUM_PATH])
+        self.assertEqual((self.studio / scaffold.STUDIO_DANDRUM_PATH).read_text().strip(), str(self.root))
 
     def test_the_first_version_needs_nothing_of_the_persons_git(self):
         home = Path(self.temp.name) / "home"

@@ -31,7 +31,7 @@ Begin only when `add-note-scheduler` is complete.
 - [x] 5.2 [standard] The synth-with-delay patch, the test phrase and the diagnostics page, all in the starter's folder, and deleting them. Done when the scenarios of "The starter studio is a diagnostics window", with the echo measured, and of "The starter's example is removed by deleting its folder" pass.
 - [x] 5.3 [standard] Songs as folders, data files for a song and for the instrument, and the hooks for changed data and an opened song. Done when the scenarios of "Data is kept in files" pass, and those of "A studio holds songs" that need no history; the two restore scenarios pass with section 7.
 - [x] 5.4 [standard] MIDI out from the script, at once and at a beat. Done when the scenarios of "The script sends MIDI" pass on a test output.
-- [ ] 5.5 [frontier] The guide the scaffold writes into a studio, with the worked examples as tested files. Done when the scenarios of "Worked examples an agent builds from", "The examples make a step sequencer" and "A studio carries its own guide" pass.
+- [x] 5.5 [frontier] The guide the scaffold writes into a studio, with the worked examples as tested files. Done when the scenarios of "Worked examples an agent builds from", "The examples make a step sequencer" and "A studio carries its own guide" pass.
 - [ ] 5.6 [frontier] Acceptance run, not a test: a fresh agent given only a new studio's folder is asked for the step sequencer of "Done means". Done when it succeeds, and every gap it hit is fixed in the guide or the host and recorded on the issue.
 
 ## 6. The timeline
@@ -40,7 +40,7 @@ Begin only when `add-note-scheduler` is complete.
 
 ## 7. Versions
 
-- [ ] 7.1 [standard] Save as a tag, the list of versions, and bringing back a version, a snapshot or one file. Done when the scenarios of "A save marks a version" and "An earlier state is brought back" pass in a temporary studio, and a test shows no remote and no branch is ever touched.
+- [ ] 7.1 [standard] Save as a tag, with the guide's section on saving, the list of versions, and bringing back a version, a snapshot or one file. Done when the scenarios of "A save marks a version" and "An earlier state is brought back" pass in a temporary studio, and a test shows no remote and no branch is ever touched.
 - [ ] 7.3 [frontier] What a snapshot holds, the large-file warning, and removing a path from all history. Done when the scenarios of "What a snapshot holds" and "A file is removed from all history" pass, the second compared file by file across every snapshot.
 - [ ] 7.2 [standard] `dandrum-studio changes`, saves with no message, and notes on a version. Done when the scenarios of "A save says what changed" pass.
 

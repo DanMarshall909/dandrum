@@ -125,5 +125,6 @@ the last good version plays on. The musician can turn knobs while you edit.
 
 ## Limits
 
-Script modules cannot play live in Patch Player, a patch cannot send notes, and feedback needs a `feedback_delay`.
+A script module plays live, but only notes that reach it through a `midi_input` module pass through it
+(`docs/script-modules.md`). A patch cannot send notes to another, and feedback needs a `feedback_delay`.
 If a sound needs a module that does not exist, follow "When Dandrum cannot do it" in `dandrum-instrument`.

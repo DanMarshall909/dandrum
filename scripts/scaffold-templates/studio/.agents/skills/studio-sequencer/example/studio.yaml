@@ -1,0 +1,11 @@
+studio: 1
+title: Step sequencer
+script: script/main.ts
+live: bass
+tracks:
+  - { name: drums, patch: patches/drums.yaml, level: 0.8 }
+  - { name: bass, patch: patches/bass.yaml, level: 0.6 }
+windows:
+  - { page: main, title: Step sequencer }
+bindings:
+  - { from: { control: 74 }, through: { range: [0.2, 0.9] }, to: { track: bass, control: cutoff } }

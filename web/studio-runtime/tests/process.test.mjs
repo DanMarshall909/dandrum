@@ -9,6 +9,8 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { dandrumPathFile, editorSettingsFile } from '../server/editor-types.mjs';
+import { dandrumFolder } from '../server/runtime-paths.mjs';
 import { replaceFile } from '../server/studio-data.mjs';
 import { makeStudio, scriptFile } from './studio-folder.mjs';
 
@@ -62,12 +64,14 @@ async function open(t, script, given = {}) {
 const importing = `import { studio, play, retake, setLevel, setTempo, stop } from '@dandrum/studio';\n`;
 
 test('a hook is called with what the host gives and its answer comes back', async t => {
-  const { next, call } = await open(t, `${importing}
+  const { next, call, studio } = await open(t, `${importing}
     let count = 0;
     export default studio({ span: ({ from, to }) => [{ track: 'bass', beat: from, note: count++, velocity: 1, length: to - from }] });`);
   const { ready } = await next(message => message.ready);
   assert.match(ready.pages, /^http:\/\/127\.0\.0\.1:\d+\/pages\/$/);
   assert.equal(ready.script, true);
+  for (const file of [editorSettingsFile, dandrumPathFile])
+    assert.ok((await readFile(join(studio.folder, file), 'utf8')).includes(dandrumFolder), `${file} says where Dandrum is`);
   assert.deepEqual((await call('span', { from: 2, to: 2.5 })).result, [{ track: 'bass', beat: 2, note: 0, velocity: 1, length: 0.5 }]);
   assert.equal((await call('span', span)).result[0].note, 1, 'the script keeps what it knows between calls');
 });
@@ -283,7 +287,8 @@ test('data outside the studio is refused and not touched', async t => {
 });
 
 test('a render writes no data, and its script still reads what it wrote', async t => {
-  const { call, studio } = await open(t, withData, { isRender: true, files: { 'songs/first/steps.yaml': '[1]' } });
+  const { call, studio, next } = await open(t, withData, { isRender: true, files: { 'songs/first/steps.yaml': '[1]' } });
+  await next(message => message.ready);
   const before = await studio.files();
   await call('request', 'write', ['steps', [2]]);
   await call('request', 'write', ['data/new', 5]);

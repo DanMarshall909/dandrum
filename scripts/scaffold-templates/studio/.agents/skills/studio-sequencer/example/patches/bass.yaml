@@ -1,0 +1,31 @@
+# A saw through a low-pass filter. Cutoff runs from 0 to 1 over 20 Hz to 20 kHz.
+metadata:
+  name: Bass
+ports:
+  - { name: notes, direction: input, signal: event, channels: 1, maps_to: voices.notes }
+  - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.3, min: 0, max: 1, maps_to: voices.cutoff }
+  - { name: resonance, direction: input, signal: control, channels: 1, default: 0.3, min: 0, max: 0.9, maps_to: voices.resonance }
+  - { name: master, direction: output, signal: audio, channels: 1, maps_from: voices.audio }
+module_definitions:
+  - type: bass_voice
+    ports:
+      - { name: cutoff, direction: input, signal: control, channels: 1, default: 0.3, maps_to: filter.cutoff }
+      - { name: resonance, direction: input, signal: control, channels: 1, default: 0.3, maps_to: filter.resonance }
+      - { name: audio, direction: output, signal: audio, channels: 1, maps_from: velocity.audio_out }
+    modules:
+      - { id: osc, type: oscillator, static: { waveform: saw, channels: 1 } }
+      - { id: filter, type: filter, static: { algorithm: moog, channels: 1 } }
+      - { id: envelope, type: adsr, defaults: { attack: 2, decay: 150, sustain: 0.6, release: 40 } }
+      - { id: amp, type: gain, static: { channels: 1 } }
+      - { id: velocity, type: gain, static: { channels: 1 } }
+    connections:
+      - { from: voice.note, to: osc.pitch }
+      - { from: voice.gate, to: envelope.gate }
+      - { from: osc.audio, to: filter.audio_in }
+      - { from: filter.audio_out, to: amp.audio_in }
+      - { from: envelope.value, to: amp.gain }
+      - { from: amp.audio_out, to: velocity.audio_in }
+      - { from: voice.velocity, to: velocity.gain }
+modules:
+  - { id: voices, type: poly, static: { definition: bass_voice, max_voices: 2, allocation: oldest-steal } }
+connections: []

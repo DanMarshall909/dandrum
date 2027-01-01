@@ -21,6 +21,13 @@ after, NOT how do I make this like everything else." Read `docs/vision.md` once.
   inside the repository. Adding one is a change to Dandrum, made by someone maintaining it with the skill
   `dandrum-new-product`. Say so, and ask before leaving the musician's folder to do it.
 
+## A studio, or a groovebox project
+
+- **A studio** is the musician's own instrument: a folder with sounds, a script that decides what plays, pages and
+  bindings for knobs, pads and keys, all changed while it plays. Make one with `./scaffold new studio <path>` and then
+  follow the `AGENTS.md` inside it. Choose it for a sequencer, a screen or a way of playing of their own.
+- **A groovebox project** is a file of patterns for the groovebox app as it is. The steps below are for it.
+
 ## The steps and their skills
 
 1. `dandrum-set-up`: get from a clone to a first sound.
@@ -52,15 +59,15 @@ open an issue on the Dandrum repository with those requests, and do it only if t
 
 Know these before you promise anything:
 
-- How an instrument is played (which pad or knob does what, modes, lights) is fixed inside the groovebox app. You
-  cannot yet declare it in a file.
-- A screen can only start and end notes on the selected track and read which track is selected and whether the
-  groovebox plays or records (`web/groovebox/README.md`). The drum pad screen is built this way. A screen cannot yet
-  be added without changing Dandrum, and cannot turn knobs, choose patterns or edit steps. A product's own screen
+- How the groovebox app is played (which pad or knob does what, modes, lights) is fixed inside it. In a studio you
+  decide all of that in files.
+- The groovebox's screen can only start and end notes on the selected track and read which track is selected and whether the
+  groovebox plays or records (`web/groovebox/README.md`). The drum pad screen is built this way. A screen cannot
+  be added to it without changing Dandrum, and cannot turn knobs, choose patterns or edit steps. A product's own screen
   (`dandrum-new-product`) can play notes and move its patch's controls, and is a change to Dandrum.
 - `dandrum-cli validate` is not implemented. Rendering is the check.
 - A groovebox project cannot name a patch file. See `dandrum-make-a-groove` for the manual step.
-- No tool renders a whole project to a sound file. You can hear one patch at a time.
+- No tool renders a whole groovebox project to a sound file. A studio can be rendered whole.
 - Time signatures other than 4/4.
 
 ## Finish

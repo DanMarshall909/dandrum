@@ -2,3 +2,4 @@ log/
 render/
 tsconfig.json
 .*.part
+.dandrum

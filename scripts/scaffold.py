@@ -85,6 +85,7 @@ BUILD_ARGUMENTS = ("NAME", "KIND", "TITLE", "PLUGIN_CODE", "PATCH", "SCREEN", "C
 STUDIO_GIT = ("git", "-c", "user.name=Dandrum", "-c", "user.email=studio@dandrum.invalid", "-c", "commit.gpgSign=false",
               "-c", "tag.gpgSign=false", "-c", f"core.hooksPath={os.devnull}", "-c", f"core.excludesFile={os.devnull}")
 STUDIO_BRANCH = "main"
+STUDIO_DANDRUM_PATH = ".dandrum"  # where Dandrum is on this computer, which git leaves out. The studio host writes it too
 FIRST_VERSION = "New studio"
 VALUE_TYPES = ("boolean", "integer", "number", "text")
 ADDITIONS = ("call", "event", "control", "screen", "core")
@@ -568,6 +569,7 @@ def new_studio(root, options):
         try:
             for path, text in files.items():
                 write_file(path, text)
+            write_file(folder / STUDIO_DANDRUM_PATH, f"{root}\n")
             record_first_version(folder)
         except (OSError, subprocess.CalledProcessError) as failure:
             # All that is in it was written here.
@@ -577,7 +579,7 @@ def new_studio(root, options):
                 folder.rmdir()
             raise Refusal(f"{getattr(failure, 'stderr', None) or failure}".strip() + ". Nothing was made") from failure
     print("Would create:" if options.dry_run else "Created:")
-    for path in files:
+    for path in [*files, folder / STUDIO_DANDRUM_PATH]:
         print(f"  {path}")
     if options.dry_run:
         print("Nothing was written.")

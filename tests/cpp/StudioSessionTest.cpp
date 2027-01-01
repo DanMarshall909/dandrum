@@ -1,9 +1,9 @@
 // Studios whose scripts run in a real Node program, heard through their tracks.
 #include <set>
 
+#include "ScaffoldedStudio.h"
 #include "StudioSession.h"
 #include "StudioWatcher.h"
-#include "TestStudio.h"
 
 namespace
 {
@@ -34,13 +34,20 @@ struct Open
         studio.write ("script/main.ts", imports + everyBeat + script);
         start();
     }
+    /// A studio that is there already, with a MIDI output.
+    explicit Open (const juce::File& other) : folder (other) { start(); }
+
     void start()
     {
-        session = std::make_unique<StudioSession> (std::get<StudioDescription> (readStudio (studio.folder)),
+        session = std::make_unique<StudioSession> (std::get<StudioDescription> (readStudio (folder)),
                                                    StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
                                                    [this] (const auto& line) { const std::scoped_lock lock (mutex); log.add (line); });
         session->player().prepare (sampleRate);
-        session->setApp ({ {}, {}, {}, [this] (const auto& midi) {
+        session->setApp ({ [] {
+                              auto* devices = new juce::DynamicObject;
+                              devices->setProperty ("midiOutputs", juce::Array<juce::var> { lights });
+                              return juce::var (devices);
+                          }, {}, {}, [this] (const auto& midi) {
                               const std::scoped_lock lock (mutex);
                               if (midi.output != lights)
                                   return ++refused, "There is no MIDI output \"" + midi.output + "\" to send to.";
@@ -120,10 +127,11 @@ struct Open
     }
 
     Studio studio;
+    const juce::File folder = studio.folder;
     const juce::File cache = newFolder ("studio-cache-");
     mutable std::mutex mutex;
     juce::StringArray log;
-    static inline const juce::String lights = "Lights"; // the one MIDI output there is
+    static inline const juce::String lights = "Launchpad"; // the one MIDI output there is
     std::vector<SentMidi> sent;
     int refused = 0;
     /// Applies what is saved from now on, as the host does.
@@ -624,8 +632,8 @@ std::vector<std::pair<double, double>> playInTime (Open& open, int frames)
 
 void aLightFollowsTheStep()
 {
-    Open open ("export default studio({ span: span => within(span, beat => [bass(beat), { output: 'Lights', beat: beat + 0.01, bytes: [0x90, 60 + beat, 127] }, "
-               "{ output: 'Lights', beat: beat + 0.5, bytes: [0xc0, 5] }]), requests: { send: bytes => sendMidi('Lights', bytes) } });");
+    Open open ("export default studio({ span: span => within(span, beat => [bass(beat), { output: 'Launchpad', beat: beat + 0.01, bytes: [0x90, 60 + beat, 127] }, "
+               "{ output: 'Launchpad', beat: beat + 0.5, bytes: [0xc0, 5] }]), requests: { send: bytes => sendMidi('Launchpad', bytes) } });");
     open.play();
     const auto blocks = playInTime (open, 4 * beat);
     const std::scoped_lock lock (open.mutex);
@@ -642,9 +650,42 @@ void aLightFollowsTheStep()
     }
 }
 
+void theSequencersLightsFollow()
+{
+    const ScaffoldedStudio made;
+    made.takeExample();
+    Open open (made.folder);
+    open.play();
+    constexpr int step = beat / 4, steps = 16;
+    const auto blocks = playInTime (open, steps * step);
+    {
+        const std::scoped_lock lock (open.mutex);
+        std::vector<SentMidi> lit;
+        for (const auto& sent : open.sent)
+            if (sent.message.isNoteOn())
+                lit.push_back (sent);
+        require (lit.size() == steps, "one light for each step, and not " + juce::String (lit.size()));
+        for (int index = 0; index < steps; ++index)
+        {
+            const auto& [output, message, time] = lit[static_cast<std::size_t> (index)];
+            const auto& [earliest, latest] = blocks[static_cast<std::size_t> (index * step / block)];
+            const auto within = index * step % block * 1000.0 / sampleRate;
+            require (message.getNoteNumber() == 36 + index && time >= earliest + within && time <= latest + within, "the light of step " + juce::String (index + 1) + " on its frame");
+        }
+        open.sent.clear();
+        require (open.log.isEmpty(), open.log.joinIntoString ("\n"));
+    }
+    open.session->stop();
+    const auto toggle = juce::JSON::parse (R"(["toggle", { "row": "snare", "step": 0 }])");
+    open.call ("request", *toggle.getArray());
+    const std::scoped_lock lock (open.mutex);
+    require (open.sent.size() == steps, "Stop puts every light out");
+    require (made.folder.getChildFile ("songs/first/song.yaml").loadFileAsString().contains ("snare: x...X"), "a step is kept in the song");
+}
+
 void midiAtOnce()
 {
-    Open open ("export default studio({ requests: { send: bytes => sendMidi('Lights', bytes) } });");
+    Open open ("export default studio({ requests: { send: bytes => sendMidi('Launchpad', bytes) } });");
     const juce::Array<juce::var> note { 0x90, 60, 127 }, exclusive { 0xf0, 0, 0x20, 0x29, 0xf7 };
     for (const auto& bytes : { note, exclusive })
         open.call ("request", { "send", bytes });
@@ -659,10 +700,10 @@ void midiAtOnce()
 
 void anOutputThatIsNotThere()
 {
-    Open open ("export default studio({ span: span => within(span, beat => [bass(beat), ...[0, 1, 2, 3].map(at => ({ output: 'Launchpad', beat: beat + at / 4, bytes: [0x90, 60, 127] }))]) });");
+    Open open ("export default studio({ span: span => within(span, beat => [bass(beat), ...[0, 1, 2, 3].map(at => ({ output: 'Nowhere', beat: beat + at / 4, bytes: [0x90, 60, 127] }))]) });");
     open.play();
     requireStarts (open.hear (4 * beat), { 0, beat, 2 * beat, 3 * beat }, "the notes go on");
-    open.waitToBeTold ("no MIDI output \"Launchpad\"");
+    open.waitToBeTold ("no MIDI output \"Nowhere\"");
     juce::Thread::sleep (50);
     const std::scoped_lock lock (open.mutex);
     require (open.refused == 16 && open.log.size() == 1, "one line for many messages: " + open.log.joinIntoString ("\n"));
@@ -670,7 +711,7 @@ void anOutputThatIsNotThere()
 
 void aPlannedMessageThatIsNone()
 {
-    Open open ("export default studio({ span: span => beats(span).map(beat => ({ output: 'Lights', beat, bytes: [0xf0, 1, 2, 3, 0xf7] })) });");
+    Open open ("export default studio({ span: span => beats(span).map(beat => ({ output: 'Launchpad', beat, bytes: [0xf0, 1, 2, 3, 0xf7] })) });");
     open.play();
     open.waitToBeTold ("A MIDI message has an output, a beat and the one to three bytes of a message.");
 }
@@ -708,6 +749,7 @@ int main()
         { "a new song", aNewSong },
         { "data is edited from outside", dataIsEditedFromOutside },
         { "a light follows the step", aLightFollowsTheStep },
+        { "the sequencer's lights follow", theSequencersLightsFollow },
         { "MIDI at once", midiAtOnce },
         { "an output that is not there", anOutputThatIsNotThere },
         { "a planned message that is none", aPlannedMessageThatIsNone },

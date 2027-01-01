@@ -1,8 +1,8 @@
-// Lets an editor find the types of the studio API and of React for a studio, which has no packages of its own.
+// Tells an editor where the types of the studio API and of React are, and an agent where Dandrum is. A studio has no
+// packages of its own.
 import { writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import ts from 'typescript';
-import { apiFile, apiName, packagesFolder, pageApiFile, pageApiName } from './runtime-paths.mjs';
+import { apiFile, apiName, dandrumFolder, packagesFolder, pageApiFile, pageApiName } from './runtime-paths.mjs';
 
 /** The settings file an editor reads. It names where Dandrum is on this computer, so a studio's git leaves it out. */
 export const editorSettingsFile = 'tsconfig.json';
@@ -30,12 +30,17 @@ const settings = {
   include: ['script', 'pages', 'starter'],
 };
 
+/** Holds the path of Dandrum on this computer. The scaffold writes it too. */
+export const dandrumPathFile = '.dandrum';
+
 export async function writeEditorSettings(folder) {
   await writeFile(join(folder, editorSettingsFile), `${JSON.stringify(settings, null, 2)}\n`);
+  await writeFile(join(folder, dandrumPathFile), `${dandrumFolder}\n`);
 }
 
 /** What an editor would underline in a studio's files, each as `file:line: message`. */
-export function typeErrors(folder) {
+export async function typeErrors(folder) {
+  const { default: ts } = await import('typescript'); // large, and no studio needs it to play
   const read = ts.readConfigFile(join(folder, editorSettingsFile), ts.sys.readFile);
   const { options, fileNames } = ts.parseJsonConfigFileContent(read.config, ts.sys, folder);
   return ts.getPreEmitDiagnostics(ts.createProgram(fileNames, options)).map(({ file, start, messageText }) => {
