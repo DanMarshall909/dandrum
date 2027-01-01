@@ -31,7 +31,7 @@ An app's screen SHALL have built-in calls to read the audio output and input (na
 - **THEN** the answer gives the reason and no device, and the page still loads
 
 ### Requirement: The starter app is a diagnostics window
-The starter app's page SHALL show whether it is connected, the audio output and input with the input's level, the MIDI inputs with the last message of each, the transport with its late count, and a button that plays a test sound: a short phrase through the scheduler, written with the look-ahead helper. Its browser preview SHALL show the same and say that it is silent.
+The starter app's patch SHALL be a simple synth with a delay on it. Its page SHALL show whether it is connected, the audio output and input with the input's level, the MIDI inputs with the last message of each, the transport with its late count, and a button that plays a test sound: a short phrase through the scheduler, written with the look-ahead helper. Its browser preview SHALL show the same and say that it is silent.
 
 #### Scenario: Everything is connected
 - **WHEN** the starter app runs with a sound card and a MIDI keyboard
@@ -41,6 +41,21 @@ The starter app's page SHALL show whether it is connected, the audio output and 
 - **WHEN** the test sound is played in the running app
 - **THEN** its notes start on their frames, the position moves on the page, and the late count stays 0
 
+#### Scenario: The delay is heard
+- **WHEN** one note of the test sound has ended and its release is over
+- **THEN** its echo sounds again after the delay's time, quieter than the note
+
 #### Scenario: Nothing is connected
 - **WHEN** the starter app runs with no sound card
 - **THEN** its window says that there is no audio output and why, and the test sound's button says it cannot be heard
+
+### Requirement: The starter's example is removed by deleting its folder
+Everything of the starter app's example SHALL be in one folder of its page's source, one folder of its page's tests and its patch file, and the page SHALL use it through one line. With the folders and that line removed the app SHALL build, pass its checks and show an empty page. No generated or host file SHALL name the example.
+
+#### Scenario: Deleting the example
+- **WHEN** the example's folders and its one line are removed from a newly scaffolded app
+- **THEN** the app builds, its remaining tests and `./scaffold check` pass, and its window is empty
+
+#### Scenario: The example leaks
+- **WHEN** a generated file or a host file names something in the example's folder
+- **THEN** the scaffold's check fails and names the file

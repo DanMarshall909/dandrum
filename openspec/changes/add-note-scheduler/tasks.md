@@ -9,7 +9,8 @@
 - [ ] 2.1 [standard] The built-in calls and the event, declared and generated. Done when the scenarios of "Screen calls for the transport" pass in the starter app's real web view, and `./scaffold check` passes for every product.
 - [ ] 2.2 [standard] The look-ahead helper in the generated client. Done when its scenarios pass, including a page stalled for half a bar.
 - [ ] 2.3 [standard] The device calls and events for an app's screen. Done when the scenarios of "An app's screen can see its devices" pass on a test device, including no device.
-- [ ] 2.4 [standard] The diagnostics page, in the template and the reference product together. Done when "The starter app is a diagnostics window" passes and the silent preview shows the same.
+- [ ] 2.4 [standard] The synth-with-delay patch and the diagnostics page, in the template and the reference product together. Done when "The starter app is a diagnostics window" passes, with the echo measured, and the silent preview shows the same.
+- [ ] 2.5 [standard] The example in its own folders. Done when both scenarios of "The starter's example is removed by deleting its folder" pass, the second by fault injection.
 
 ## 3. The dev page
 

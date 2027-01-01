@@ -25,7 +25,10 @@ in time through a small, fixed Rust scheduler, and that the page can be changed 
   to the page is heard without a build.
 - The starter app becomes a **diagnostics window**: the audio output and input, the MIDI inputs and what they last
   sent, the transport, and a test sound. The test sound is a short phrase played through the scheduler with that
-  helper, so it is also the worked example an agent copies.
+  helper, so it is also the worked example an agent copies. Its patch is a simple synth with a delay on it, so that
+  hearing it shows that synths and effects work.
+- Everything of the starter's example sits in one folder of the page and one patch file, so starting your own app
+  is deleting that folder and one line.
 - Stop fades what is sounding to silence over half a second.
 
 ## Capabilities

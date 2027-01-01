@@ -57,6 +57,12 @@ what the page plays.
 Answered by the owner on 2027-01-01: the names stand; Stop fades out over half a second; the starter app is a
 diagnostics window that shows audio and MIDI in and out and can play a test sound.
 
+- **The starter's example is removable by its file structure** (owner, 2027-01-01). The diagnostics panel and the
+  test sound live in `screen/src/starter/`, with its tests in `screen/tests/starter/`; `Screen.tsx` holds one
+  import and one element for them. `patch.yaml` is the simple synth with a delay. Deleting the two folders and that
+  line leaves an app that builds and passes its checks with an empty page. Nothing outside those places knows of
+  the example, and the scaffold's check fails if a generated or host file names it.
+
 Still open:
 
 1. Whether the diagnostics window should also choose devices, or only show them. Proposed: only show.
