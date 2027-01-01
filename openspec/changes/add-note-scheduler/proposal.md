@@ -21,8 +21,10 @@ groovebox, a scaffolded product must be built before it runs, and a page can onl
   order) with best practices, for an agent to copy and change.
 - **Pages** are React, and are dumb terminals: they show the host's state and send requests. They hold no logic,
   no timing and no state of their own that the music depends on, and nothing a page does is promised on time.
-- **Controllers are realtime.** `studio.yaml` binds a controller's knob or fader to a control on a track, and the
-  host applies it on the audio path without the script or a page.
+- **Time-critical things are realtime, and composable.** `studio.yaml` wires a controller's knob, fader, pad or key
+  to what it does through a small set of parts the host runs on the audio path (a source, optional shaping, a
+  target, and when it takes effect), without the script or a page. Mute on the bar, a filter on a knob and a pad
+  that plays a note are all the same kind of wiring.
 - **Git is the save.** Saving a studio is a commit; its versions are listed; an earlier version of the studio or of
   one file, such as a patch, is brought back without rewriting history. Between saves the host takes a **snapshot**
   before and after every change it applies. Every snapshot is kept: the history is the undo, as far back as the

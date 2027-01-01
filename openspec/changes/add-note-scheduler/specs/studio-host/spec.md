@@ -181,17 +181,36 @@ The host SHALL check that what a studio needs is present (git, Node at a version
 - **WHEN** the check runs on a computer without Node
 - **THEN** it lists Node as missing with the command that installs it, lists what was found, and changes nothing
 
-### Requirement: Bound controllers are realtime
-`studio.yaml` SHALL bind a MIDI control message from an input to a named control of a track, over a range. The host SHALL apply a bound message in the block it arrives in, at its frame, without the script or a page taking part, and SHALL then tell the script and the pages the value. A binding that names a control its track does not have SHALL be refused when the studio opens, naming both.
+### Requirement: Realtime bindings are built from parts
+`studio.yaml` SHALL bind a source (a MIDI control, a note or a key range) through optional shaping to a target (a track's control, level or mute, a note on a track, the transport, or a named value), taking effect at once, on the next beat or on the next bar. The host SHALL run a binding on the audio path without the script or a page, and SHALL then tell them the value. Any source SHALL work with any target it can drive.
 
 #### Scenario: A filter sweep from a knob
-- **WHEN** a bound knob is turned while the script is busy and every window is closed
+- **WHEN** a knob bound to a track's control is turned while the script is busy and every window is closed
 - **THEN** the control follows each message in the block it arrived in
+
+#### Scenario: Mute on the bar
+- **WHEN** a pad bound as a toggle to a track's mute, on the next bar, is pressed in the middle of a bar
+- **THEN** the track is silent from the first frame of the next bar and not before
+
+#### Scenario: A pad plays a note
+- **WHEN** a pad bound to a note on a track is hit hard and then softly
+- **THEN** the note starts in the block of each hit, louder for the hard one
+
+#### Scenario: A value for the script
+- **WHEN** a knob bound through steps to a named value is turned to its third position
+- **THEN** the script reads 3 for that value in the next span it answers, and the pages show 3
 
 #### Scenario: The value is shown
 - **WHEN** a bound knob is turned while a window is open
 - **THEN** the page shows the new value, and the sound did not wait for the page
 
+### Requirement: A binding that cannot work is refused
+A binding that names a part the host does not have, a target its track does not have, or a source and target that cannot be joined SHALL be refused when the studio opens, with a message that names the binding, what is wrong and what would be accepted.
+
 #### Scenario: A binding to a missing control
 - **WHEN** `studio.yaml` binds a knob to a control its track's patch does not have
 - **THEN** the studio does not open, and the message names the control, the track and the controls it has
+
+#### Scenario: An unknown part
+- **WHEN** a binding names a shaping the host does not have
+- **THEN** the studio does not open, and the message lists the shapings there are

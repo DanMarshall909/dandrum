@@ -48,9 +48,23 @@ Decided by the owner on 2027-01-01 unless marked *proposed*.
 
   The state a page shows is held by the host. The script publishes into the host, and a page only reads from it;
   a page draws a control from the host's value, not from its own last gesture.
-- **Controller bindings.** `studio.yaml` binds a MIDI control message (input, channel, controller number) to a
-  named control of a track, over a range. The host applies it in the block it arrives in, at its own frame, with
-  the patch's usual smoothing. The script and the pages are told the new value afterwards.
+- **Realtime bindings, built from parts** (owner: "there could be exceptions made for time critical things to be
+  in c++ / rust, but we should make it as composable as we can so that we can provide a wide range of this kind of
+  functionality out of the box"). A binding in `studio.yaml` is a short chain the host runs on the audio path:
+
+  | Part | First set, *proposed* |
+  |---|---|
+  | source | a MIDI control, a note or pad (with how hard), a key range |
+  | shaping | range, curve, toggle, hold, steps (a knob that picks one of N) |
+  | target | a track's control, level or mute; a note on a track; play, stop, tempo; a named value the script reads |
+  | when | at once, on the next beat, on the next bar |
+
+  Any source may feed any target through any shaping, so a new behaviour is usually new wiring and not new Rust.
+  A part is added to the host only by the project's rule for a new built-in (time-critical, reusable across many
+  studios, awkward in a script, testable). The last target, a named value, is how a script's logic is steered in
+  time: the host changes the value on the bar, and the script reads it when it answers the next span. Bound
+  controls use the patch's usual smoothing, and scheduled control changes glide the same way. The script and the
+  pages are told each value afterwards.
 - **Hooks.** The script calls `studio({...})` once with the hooks it wants. *Proposed* set: `span(from, to)`
   returns the events of that span of beats; `midi(message)`; `message(name, value)` from a page; `start()` and
   `stop()`. The host calls `span` so that a set number of beats ahead of the playhead is always filled; a script
