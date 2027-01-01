@@ -1,0 +1,96 @@
+## Purpose
+
+A prebuilt app that opens a studio: a folder of patches, a script and pages in the musician's own space. It owns
+audio, MIDI and timing, so that a studio is built and changed without compiling anything.
+
+## ADDED Requirements
+
+### Requirement: A studio is a folder
+A studio SHALL be a folder holding a `studio.yaml` that names its title, its tracks with a patch file each, its windows with a page each, and its script. The host SHALL open a studio given its path, play each track's patch, show each window and run the script. A studio SHALL need no build step and no files outside its folder except the host.
+
+#### Scenario: Opening a studio
+- **WHEN** the host is started with the path of a studio that has two tracks and one window
+- **THEN** both patches are loaded, the window shows its page, the script is running, and a note on either track sounds that track's patch
+
+#### Scenario: A mistake in studio.yaml
+- **WHEN** `studio.yaml` names a patch file that is not there, or has an unknown key
+- **THEN** the host says which file or key is wrong and opens nothing
+
+#### Scenario: Copied to another place
+- **WHEN** a studio folder is copied to another path and opened there
+- **THEN** it opens and plays the same
+
+### Requirement: A saved file takes effect while the studio plays
+A saved change to a patch, the script or a page SHALL take effect without a restart and without stopping the transport. Events already scheduled SHALL still happen. A mistake in a saved file SHALL show a message naming the file and the mistake in every window, and the last version that worked SHALL play on.
+
+#### Scenario: A patch is saved
+- **WHEN** a track's patch file is saved with a changed sound while the studio plays
+- **THEN** the next notes on that track have the new sound and the other tracks are not interrupted
+
+#### Scenario: The script is saved
+- **WHEN** the script is saved with a changed pattern while the studio plays
+- **THEN** the new pattern is heard within the look-ahead, and no scheduled event is lost or played twice
+
+#### Scenario: A page is saved
+- **WHEN** a page's source is saved with a change
+- **THEN** its window shows the change and the music goes on
+
+#### Scenario: A saved mistake
+- **WHEN** the script is saved with a syntax error
+- **THEN** every window shows the file and the error, and the studio plays on as before the save
+
+### Requirement: Windows are views
+Each window SHALL show one page. A page SHALL see the state the script publishes and the transport, and SHALL send the script named messages. Closing, reopening or reloading a window SHALL NOT stop or change what plays. Every open window SHALL see the same state.
+
+#### Scenario: Closing a window
+- **WHEN** a window is closed while the studio plays
+- **THEN** the music goes on, and the window shows the current state when it is opened again
+
+#### Scenario: Two windows
+- **WHEN** a message sent from one window changes the script's state
+- **THEN** both windows show the new state
+
+### Requirement: Devices are the host's
+The host SHALL open the audio output and input and every MIDI input. MIDI notes SHALL play the studio's live track without passing through the script, and the script SHALL be told of every MIDI message. Pages and the script SHALL be able to read the devices' names, sample rate, block size and input level, and SHALL be told when they change. With no audio device the studio SHALL still open and say so.
+
+#### Scenario: A key on a MIDI keyboard
+- **WHEN** a key is pressed on a MIDI input while the script is busy
+- **THEN** the live track sounds the note in the next block, and the script is told the input's name and the message
+
+#### Scenario: Reading the devices
+- **WHEN** a page reads the devices of a host on a sound card at 48 kHz with one MIDI keyboard
+- **THEN** the answer names the sound card, its 48,000 Hz and its block size, and the keyboard
+
+#### Scenario: No sound card
+- **WHEN** the host could open no audio device
+- **THEN** the studio opens, the answer gives the reason and no device, and the windows load
+
+### Requirement: A studio reaches only its own API
+A studio's script and pages SHALL be able to use only the studio's calls and events. They SHALL NOT read or write files outside the studio's folder, and SHALL NOT reach the network. The host SHALL serve a studio only to itself on this computer.
+
+#### Scenario: A file outside the studio
+- **WHEN** a script asks for a file above the studio's folder
+- **THEN** the call is refused with a message naming the path
+
+#### Scenario: Another computer
+- **WHEN** another computer asks the host for a studio's page
+- **THEN** it gets nothing
+
+### Requirement: Git is the save
+A studio SHALL be a git repository. Saving SHALL record every change in the folder as one commit with a message. The host SHALL list a studio's versions, and SHALL bring back an earlier version of the whole studio or of one file as a new change that leaves every recorded version in place. The host SHALL NOT push, pull or change a remote. Without git, saving SHALL say so and the studio SHALL still play.
+
+#### Scenario: Saving
+- **WHEN** a patch and the script have changed and the studio is saved with a message
+- **THEN** one new version holds both changes and that message, and nothing is left unsaved
+
+#### Scenario: An earlier patch
+- **WHEN** one patch is brought back from an earlier version while the studio plays
+- **THEN** that track has the earlier sound, every other file is as it was, and all versions are still listed
+
+#### Scenario: Undoing a restore
+- **WHEN** the whole studio is brought back from an earlier version and then the version before that restore is brought back
+- **THEN** the studio is as it was before the first restore
+
+#### Scenario: No git
+- **WHEN** the studio is saved on a computer without git
+- **THEN** a message says that git is needed to save, and the studio plays on

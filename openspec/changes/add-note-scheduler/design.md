@@ -1,69 +1,87 @@
 ## Context
 
-An `app` product is `PatchPlayerProcessor` played by `product_app::ProductApp` through a JUCE audio callback, with
-the product's page in a web view (`ProductScreenEditor`). The page's `noteOn` reaches the engine on the next audio
-block. The engine already takes a note at a frame inside a block (`dandrum_kernel_note_on_at`). The groovebox has its
-own sequencer (`src/groovebox-core`), which stays as it is in this change.
+See proposal.md for why. What exists: `PatchPlayerProcessor` plays one YAML patch through the Rust engine and
+reloads it on save; `product_app::ProductApp` runs one as an app; `ProductScreenEditor` shows a built page in a JUCE
+web view with generated bindings; the engine takes a note at a frame inside a block
+(`dandrum_kernel_note_on_at`); the groovebox has its own compiled sequencer and is not touched here.
 
 ## Goals / Non-Goals
 
-**Goals:** sample-accurate playback of notes decided in a page; a page that reloads while the real app plays; a
-surface small enough that an agent learns it from one example.
+**Goals:** a musician's agent builds a sequencer and its screens in one folder outside the repository; a saved file
+is heard or seen without a build; timing is exact however busy a page is; every mistake is answered with a message
+that names it.
 
-**Non-Goals:** everything listed under "Not included" in the proposal. In particular this does not yet remove the
-build for a new product: an app is still scaffolded and compiled once. What no longer needs a build is a change to
-what the page plays.
+**Non-Goals:** those listed in the proposal. Also no pause, seek or loop in the transport: looping is logic.
 
 ## Decisions
 
-- **Time is in beats.** A note is `{ beat, note, velocity, length }` with `beat` counted from Play and `length` in
-  beats. Beats are what sequencers and hosts share (VST3, CLAP and AU all give position in quarter notes), and a
-  tempo change then needs no rescheduling. Alternative: seconds or frames, which tie a script to a tempo and a rate.
-- **The scheduler knows nothing of patterns.** No loops, swing, steps or songs: those are logic and live in the
-  page. This keeps the compiled part fixed while sequencers vary.
-- **Notes cross to the audio thread through a bounded queue** filled on the message thread and drained at the start
-  of each block into a fixed, sorted list. Nothing on the audio thread allocates or locks. A full list refuses the
-  call with how many notes were taken, so a page can tell.
-- **A late note plays at once and is counted.** Dropping it would leave holes that are hard to hear the cause of;
-  `getTransport` reports the count so a page, a test or an agent can see its look-ahead is too short.
-- **Stop fades out over half a second** (owner, 2027-01-01). The list is emptied at once, so nothing new starts.
-  The app's output falls to silence over 500 ms with the notes still held, then every sounding note is ended and
-  full level returns. The fade is the app host's, applied after the patch renders; the scheduler only says when the
-  fade is over. Play during a fade ends the notes and starts at full level at once. Play starts from beat 0. There
-  is no pause or seek yet.
-- **Devices are the host's to report.** An app's screen reads the audio output and input (name, sample rate, block
-  size, channels, input level) and the MIDI inputs, and is told of each MIDI message received, through built-in
-  calls. A page only reads them; choosing a device stays in the host.
-- **`transportChanged` is sent on play, stop and tempo change, and about 30 times a second while playing**, through
-  the existing `ScreenEventPump`. A page schedules from this position, so it must not try to keep its own clock.
-- **The helper** (`keepAhead` in the generated client) calls back for each window of beats not yet filled, a bar
-  ahead by default. It is plain JavaScript beside the bindings, so a page made without React uses it too.
-- **Dev page.** With `--dev`, the app loads `http://localhost:<port>` from the product's Vite server instead of its
-  built files, and `./demo` starts that server. Only a loopback address is accepted, and only with the flag, so a
-  shipped app never loads a page from the network. Native integration (the bindings) is enabled for that origin
-  alone.
-- **Apps only.** In a plugin the host owns tempo and position, and convention (VST3, AU, CLAP) is to follow it. A
-  scheduler that follows a host's transport is a later change with its own design.
+Decided by the owner on 2027-01-01 unless marked *proposed*.
+
+- **A studio folder, nothing compiled.** Layout, *proposed*:
+
+  ```
+  my-studio/
+    studio.yaml          title, tracks (name, patch), windows (name, page, size), the live track
+    patches/*.yaml       one per track
+    script/main.ts       the hooks
+    pages/<name>/        one React page per window: index.tsx and whatever it imports
+    starter/             only in a new studio: see "The starter deletes cleanly"
+  ```
+
+  A studio has no `package.json` and no `node_modules`: React, the studio API and Vite come from the host's own
+  installation, so a folder stays small, portable and safe to zip.
+- **Logic runs in a hidden script.** The host runs `script/main.ts` in a context with no window. Pages are views.
+  *Proposed:* that context is a web view that is never shown, so script and pages share one runtime, one bundler
+  and hot reload. A hidden web view may have its timers slowed; task 1.1 measures this first, and the fallback is
+  a Node process beside the host speaking the same messages. Either way a studio's files do not change.
+- **Hooks.** The script calls `studio({...})` once with the hooks it wants. *Proposed* set: `span(from, to)`
+  returns the events of that span of beats; `midi(message)`; `message(name, value)` from a page; `start()` and
+  `stop()`. The host calls `span` so that a set number of beats ahead of the playhead is always filled; a script
+  sets no timers. `publish(state)` sends plain data to every page.
+- **Ready-made patterns** (my reading of "prebuilt patterns for implementing hooks"): a library of small pure
+  functions that a `span` hook is built from, each with tests and an example: `steps` (a row of steps to events),
+  `loop` (repeat a length of beats), `swing`. An agent composes them instead of writing beat arithmetic.
+- **The scheduler carries notes and control changes on tracks.** An event is `{ track, beat, ... }`; a note has
+  `note`, `velocity`, `length`; a control change has a patch control's `name` and a `value` in its own range. Time
+  is in beats from Play, which is what hosts share (VST3, CLAP and AU give position in quarter notes) and needs no
+  rescheduling on a tempo change. It knows nothing of patterns.
+- **Threads.** Events cross to the audio thread through a bounded queue and are merged into a fixed sorted list at
+  the start of each block. Nothing on the audio thread allocates or locks. A full list takes what fits and answers
+  with the count.
+- **Late events happen at once and are counted**, per kind, so a script, a test or an agent can see its look-ahead
+  is too short.
+- **Stop fades out over half a second.** The list empties at once; the host's output falls to silence over 500 ms
+  with notes held; then notes end, controls keep their last values, and full level returns. Play during a fade ends
+  the notes and starts at full level.
+- **Tracks.** Each is a `PatchPlayerProcessor` with its patch file, mixed to the output, with a level. MIDI input
+  plays the studio's live track straight through Rust, and the script is told of it.
+- **Reloading.** A saved patch reloads as Patch Player does now. A saved script is replaced between `span` calls:
+  what the old one scheduled plays on, and the new one is asked from the next span. A saved page reloads by itself.
+  A mistake in any of them shows a message in every window and the last good version plays on.
+- **Git is the save.** `./scaffold new studio` runs `git init` and makes the first commit. Save commits every change
+  in the folder with a message; versions are the commits; restoring writes that version's files (all, or one path)
+  into the folder as a new change, so history is never rewritten and a restore can itself be undone. The host calls
+  the `git` program; without it, saving says so and the studio still plays. The host never pushes, pulls or changes
+  a remote.
+- **Trust.** A script and a page can reach only the studio API: no files outside the studio, no network beyond the
+  host's own loopback server.
+- **The starter deletes cleanly.** The diagnostics page, the test phrase and the synth-with-delay patch live in
+  `starter/` with one line each in `studio.yaml`, `script/main.ts` and the page. Removing the folder and those
+  lines leaves a studio that opens with an empty window.
 
 ## Risks / Trade-offs
 
-- A page stalled for longer than its look-ahead makes notes late. Mitigation: a bar ahead by default, the late
-  count, and a test that stalls the page.
-- Logic in the page stops when the window closes. Accepted for this slice; the next one moves logic out of windows.
-- Two sequencers exist for a while (this and the groovebox's). The groovebox is rebuilt on this later, or retired.
+- A hidden web view may not keep time. Mitigation: measured first; the Node fallback is designed for.
+- Node is required. Accepted for now; a host with its own bundler is a later change.
+- A script that stalls makes events late. Mitigation: a bar of look-ahead by default, and the late counts.
+- Two sequencers exist for a while, this and the groovebox's.
+- The change is named for the scheduler but now covers the host. The name is kept so the history stays in one place.
 
 ## Open Questions
 
-Answered by the owner on 2027-01-01: the names stand; Stop fades out over half a second; the starter app is a
-diagnostics window that shows audio and MIDI in and out and can play a test sound.
+None block the first tasks. For the owner, when convenient:
 
-- **The starter's example is removable by its file structure** (owner, 2027-01-01). The diagnostics panel and the
-  test sound live in `screen/src/starter/`, with its tests in `screen/tests/starter/`; `Screen.tsx` holds one
-  import and one element for them. `patch.yaml` is the simple synth with a delay. Deleting the two folders and that
-  line leaves an app that builds and passes its checks with an empty page. Nothing outside those places knows of
-  the example, and the scaffold's check fails if a generated or host file names it.
-
-Still open:
-
-1. Whether the diagnostics window should also choose devices, or only show them. Proposed: only show.
-2. The app sends no MIDI today, so "MIDI out" is shown as "none" until a product can send notes.
+1. The hook names and the three first patterns, above.
+2. Whether Save should also be automatic (a commit on every file save) or only when asked. Proposed: only when
+   asked, so history stays readable.
+3. Where a new studio goes by default. Proposed: `~/Music/Dandrum/studios/<name>`.
