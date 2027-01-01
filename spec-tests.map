@@ -3954,6 +3954,11 @@ AC studio-host :: A file is removed from all history :: An older state is brough
   fp 366ab8b4b866
   test rust:an_older_state_does_not_bring_back_what_was_forgotten
 
+AC studio-host :: A file is removed from all history :: New work under a name that was removed from history
+  fp b463a880f9e4
+  test rust:new_work_under_a_forgotten_name_is_recorded
+  test rust:what_is_left_out_as_it_was_forgotten_is_told
+
 AC studio-host :: A file is removed from all history :: Not confirmed
   fp 2441cb9c4750
   test rust:a_file_is_forgotten_once_it_is_confirmed

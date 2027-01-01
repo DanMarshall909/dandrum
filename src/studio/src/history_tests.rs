@@ -875,8 +875,7 @@ fn the_studios_rules_are_kept_when_a_file_is_forgotten() {
     assert!(history.forget("three.wav").unwrap().is_let_in);
     fs::remove_dir(&rules).unwrap();
     history.record().unwrap();
-    let back = fs::read(&rules).unwrap();
-    assert_eq!(back, b"/one.wav\n/three.wav\n/two?songs\n", "once it can");
+    assert!(!rules.exists(), "only `forget` and a restore write rules");
 }
 
 /// A studio with a sample in one version, and the sample's name in git's store.
@@ -1182,27 +1181,130 @@ fn another_file_of_a_forgotten_ones_name_can_be_recorded() {
 
 #[test]
 fn a_forgotten_folder_stays_out_and_what_is_new_in_it_does_not() {
-    for (new, rule) in [
-        (None, "/kit\n"),
-        (Some("kit/new.wav"), "/kit/a.wav\n/kit/b.wav\n"),
-    ] {
+    let (studio, history) = repository();
+    studio.save("kit/a.wav", "one");
+    studio.save("kit/b.wav", "two");
+    studio.save("kitchen.wav", "three");
+    history.save("With a kit").unwrap();
+    history.forget("kit").unwrap();
+    assert!(history.left_out().unwrap().is_empty(), "a rule does it");
+    studio.save(".gitignore", "");
+    studio.save("kit/new.wav", "mine");
+    history.record().unwrap();
+    assert_eq!(history.left_out().unwrap(), ["kit/a.wav", "kit/b.wav"]);
+    let head = git(studio.path(), &["ls-tree", "-r", "--name-only", TIMELINE]);
+    assert!(!head.contains("kit/a.wav") && head.contains("kitchen.wav"));
+    assert!(head.contains("kit/new.wav"));
+}
+
+#[test]
+fn new_work_under_a_forgotten_name_is_recorded() {
+    let (studio, history) = repository();
+    studio.save("songs/demo/steps.yaml", "[]");
+    history.save("A song").unwrap();
+    fs::remove_dir_all(studio.path().join("songs/demo")).unwrap();
+    history.forget("songs/demo").unwrap();
+
+    studio.save("songs/demo/steps.yaml", "[]");
+    history.save("Another song").unwrap();
+    assert_eq!(history.left_out().unwrap(), ["songs/demo/steps.yaml"]);
+    studio.save("songs/demo/steps.yaml", "[hours of work]");
+    studio.save("songs/demo/bass.yaml", "more");
+    let version = history.save("Worked on").unwrap();
+    assert!(history.left_out().unwrap().is_empty());
+    let rules = fs::read_to_string(studio.path().join(".gitignore")).unwrap_or_default();
+    assert!(!rules.contains("demo"), "{rules}");
+
+    fs::remove_dir_all(studio.path().join("songs/demo")).unwrap();
+    history
+        .restore(&version.name, Part::Path("songs/demo"))
+        .unwrap();
+    let steps = fs::read_to_string(studio.path().join("songs/demo/steps.yaml"));
+    assert_eq!(steps.unwrap(), "[hours of work]");
+}
+
+#[test]
+fn a_forgotten_file_that_has_changed_stays_out_when_an_older_state_is_brought_back() {
+    for (file, folder_rules) in [("odd.wav", None), ("kit/odd.wav", Some("!odd.wav\n"))] {
         let (studio, history) = repository();
-        studio.save("kit/a.wav", "one");
-        studio.save("kit/b.wav", "two");
-        studio.save("kitchen.wav", "three");
-        history.save("With a kit").unwrap();
-        history.forget("kit").unwrap();
-        studio.save(".gitignore", "");
-        if let Some(file) = new {
-            studio.save(file, "mine");
+        if let Some(rules) = folder_rules {
+            studio.save("kit/.gitignore", rules);
         }
-        history.record().unwrap();
-        let rules = fs::read_to_string(studio.path().join(".gitignore")).unwrap();
-        assert_eq!(rules, rule);
-        let head = git(studio.path(), &["ls-tree", "-r", "--name-only", TIMELINE]);
-        assert!(!head.contains("kit/a.wav") && head.contains("kitchen.wav"));
-        assert_eq!(head.contains("kit/new.wav"), new.is_some());
+        studio.save(file, "secret");
+        let old = history.save("Old").unwrap();
+        history.forget(file).unwrap();
+        studio.save(file, "another secret");
+        history.restore(&old.name, Part::Everything).unwrap();
+        history.save("Goes on").unwrap();
+        assert!(!ever_recorded(studio.path()).contains("odd.wav"), "{file}");
     }
+}
+
+#[test]
+fn a_rule_that_the_musician_took_away_stays_away() {
+    let (studio, history, _) = with_sample();
+    let old = history.versions().unwrap()[0].name.clone();
+    history.forget("odd.wav").unwrap();
+    studio.save(".gitignore", "");
+    studio.save("odd.wav", "one of my own");
+    history.restore(&old, Part::Everything).unwrap();
+    history.record().unwrap();
+    assert!(ever_recorded(studio.path()).contains("odd.wav"));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_forgotten_link_stays_out() {
+    let (studio, history) = repository();
+    std::os::unix::fs::symlink("/home/me/secret", studio.path().join("link")).unwrap();
+    let old = history.save("With a link").unwrap();
+    history.forget("link").unwrap();
+    studio.save(".gitignore", "");
+    history
+        .restore(&old.name, Part::Path("studio.yaml"))
+        .unwrap();
+    history.record().unwrap();
+    assert!(!ever_recorded(studio.path()).contains("link"));
+}
+
+#[test]
+fn a_forgotten_file_stays_out_whatever_becomes_of_the_ends_of_its_lines() {
+    const AUTO: &str = "* text=auto\n";
+    for (before, after) in [("", AUTO), (AUTO, "")] {
+        let (studio, history) = repository();
+        studio.save(".gitattributes", before);
+        studio.save("keys.txt", "one\r\ntwo\r\n");
+        history.save("With keys").unwrap();
+        history.forget("keys.txt").unwrap();
+        studio.save(".gitignore", "");
+        studio.save(".gitattributes", after);
+        history.record().unwrap();
+        assert!(
+            !ever_recorded(studio.path()).contains("keys.txt"),
+            "{after:?}"
+        );
+    }
+}
+
+#[test]
+fn a_damaged_list_of_what_was_forgotten_is_told_and_nothing_recorded() {
+    let (studio, history, _) = with_sample();
+    history.forget("odd.wav").unwrap();
+    studio.save(".gitignore", "");
+    let list = studio.path().join(".git/studio-forgotten");
+    let whole = fs::read(&list).unwrap();
+    for damaged in [&whole[..whole.len() - 1], &whole[..3], &[]] {
+        fs::write(&list, damaged).unwrap();
+        let reason = history.record().unwrap_err();
+        assert!(reason.contains("studio-forgotten"), "{reason}");
+    }
+    fs::remove_file(&list).unwrap();
+    fs::create_dir(&list).unwrap();
+    assert!(history.record().is_err(), "nor if it cannot be read");
+    fs::remove_dir(&list).unwrap();
+    fs::write(&list, whole).unwrap();
+    history.record().unwrap();
+    assert!(!ever_recorded(studio.path()).contains("odd.wav"));
 }
 
 #[test]

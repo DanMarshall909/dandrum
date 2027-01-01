@@ -228,3 +228,21 @@ fn a_forgotten_file_that_no_rule_leaves_out_is_told() {
     let done = terminal.says(&["forget", "take.wav", "take.wav"]);
     assert!(done.contains("Move it out of the studio"), "{done}");
 }
+
+#[test]
+fn what_is_left_out_as_it_was_forgotten_is_told() {
+    let terminal = Terminal::new();
+    let files = ["a.wav", "b.wav", "c.wav", "d.wav"].map(|name| format!("kit/{name}"));
+    for file in &files {
+        terminal.0.save(file, file);
+    }
+    terminal.says(&["save", "With a kit"]);
+    terminal.says(&["forget", "kit", "kit"]);
+    assert!(!terminal.says(&["save"]).contains("Not recorded"));
+    std::fs::remove_file(terminal.0.path().join(".gitignore")).unwrap();
+    for words in [&["save"][..], &["changes"]] {
+        let said = terminal.says(words);
+        let named = "under its name: kit/a.wav, kit/b.wav, kit/c.wav and 1 other file. It is recorded once it changes.";
+        assert!(said.contains(named), "{said}");
+    }
+}

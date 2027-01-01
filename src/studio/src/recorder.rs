@@ -9,7 +9,7 @@ use std::thread::{self, JoinHandle};
 
 use serde::Serialize;
 
-use crate::command::not_held;
+use crate::command::{not_held, same_as_forgotten};
 use crate::history::{History, Snapshot};
 
 /// From how many bytes on a file is told of, as git keeps every version of it whole.
@@ -123,7 +123,7 @@ impl Worker {
             Err(reason) => self.was_not_recorded(&reason),
         }
         let mut told = HashSet::new();
-        self.warn_of_repositories(&history, &mut told);
+        self.warn_of_what_is_left_out(&history, &mut told);
         for task in asked {
             match task {
                 Task::Record => match history.record() {
@@ -135,7 +135,7 @@ impl Worker {
                     Err(reason) => self.tell(format!("The studio was not saved. {reason}"), true),
                 },
             }
-            self.warn_of_repositories(&history, &mut told);
+            self.warn_of_what_is_left_out(&history, &mut told);
         }
         history.tidy();
     }
@@ -145,12 +145,17 @@ impl Worker {
     }
 
     /// Once for each.
-    fn warn_of_repositories(&self, history: &History, told: &mut HashSet<String>) {
+    fn warn_of_what_is_left_out(&self, history: &History, told: &mut HashSet<String>) {
         for folder in history.repositories_within().unwrap_or_default() {
             let text = not_held(&folder);
             if told.insert(folder) {
                 self.tell(text, true);
             }
+        }
+        let mut left_out = history.left_out().unwrap_or_default();
+        left_out.retain(|file| told.insert(file.clone()));
+        if let Some(text) = same_as_forgotten(&left_out) {
+            self.tell(text, true);
         }
     }
 

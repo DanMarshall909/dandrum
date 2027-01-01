@@ -5,7 +5,7 @@ use std::path::{Component, Path};
 
 use crate::description::FILE;
 use crate::git::name_of;
-use crate::history::{Changes, History, Part, Snapshot, Version};
+use crate::history::{Changes, History, NAMED_FILES, Part, Snapshot, Version};
 
 /// The commands that `run` knows, with what each is given.
 pub const USAGE: &str = "  \
@@ -38,8 +38,13 @@ pub fn run(words: &[&str]) -> Option<Result<String, String>> {
                 _ => snapshots(&all),
             }),
         ["changes", folder] => open(folder)
-            .and_then(|history| history.changes())
-            .map(|found| changes(&found)),
+            .and_then(|history| Ok((history.changes()?, history.left_out()?)))
+            .map(|(found, left_out)| {
+                [changes(&found)]
+                    .into_iter()
+                    .chain(same_as_forgotten(&left_out))
+            })
+            .map(|parts| parts.collect::<Vec<_>>().join("\n\n")),
         ["restore", folder, which] => restore(folder, which, Part::Everything),
         ["restore", folder, which, INSTRUMENT] => restore(folder, which, Part::Instrument),
         ["restore", folder, which, path] => {
@@ -92,6 +97,9 @@ fn save(history: &History, message: &str) -> Result<String, String> {
     for folder in history.repositories_within()? {
         told += &format!("\n{}", not_held(&folder));
     }
+    if let Some(text) = same_as_forgotten(&history.left_out()?) {
+        told += &format!("\n{text}");
+    }
     Ok(told)
 }
 
@@ -100,6 +108,21 @@ pub fn not_held(folder: &str) -> String {
     format!(
         "{folder} is a git repository of its own, so no snapshot and no version of the studio holds what is in it."
     )
+}
+
+/// What there is to know of files that are left out as they hold just what was forgotten, if there are any.
+pub fn same_as_forgotten(files: &[String]) -> Option<String> {
+    let named = files.iter().take(NAMED_FILES).cloned().collect::<Vec<_>>();
+    let others = match files.len().saturating_sub(NAMED_FILES) {
+        0 => String::new(),
+        more => format!(" and {}", counted(more, "other file")),
+    };
+    (!files.is_empty()).then(|| {
+        format!(
+            "Not recorded, as it holds just what was forgotten under its name: {}{others}. It is recorded once it changes.",
+            named.join(", ")
+        )
+    })
 }
 
 fn restore(folder: &str, which: &str, part: Part) -> Result<String, String> {

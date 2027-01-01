@@ -159,3 +159,21 @@ fn a_repository_within_it_is_told_of_once() {
     let notice = next_notice(&recorder);
     assert!(notice.text.starts_with("Saved as"), "{notice:?}");
 }
+
+#[test]
+fn a_file_that_holds_what_was_forgotten_is_told_of_once() {
+    let studio = repository();
+    studio.save(PATCH, "warm");
+    let history = History::open(studio.path()).unwrap();
+    history.record().unwrap();
+    history.forget(PATCH).unwrap();
+    fs::remove_file(studio.path().join(".gitignore")).unwrap();
+    let recorder = Recorder::start(studio.path());
+    let notice = next_notice(&recorder);
+    assert!(notice.is_shown && notice.text.contains(PATCH), "{notice:?}");
+    recorder.save("Goes on");
+    assert!(next_notice(&recorder).text.starts_with("Saved as "));
+    studio.save("patches/other.yaml", "new");
+    recorder.save("And on");
+    assert!(next_notice(&recorder).text.starts_with("Saved as "));
+}

@@ -220,6 +220,33 @@ void aRampGoesOnWhenItsPatchIsSaved()
     requireNear (heard[static_cast<std::size_t> (2 * beat) + 100], 1.0f, "and arrives");
 }
 
+void aNewDefaultIsHeardUntilTheControlIsMoved()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { control: 74 }, to: { track: bass, control: level } }" });
+    auto player = studio.open();
+    std::vector<PlannedEvent> events { change ("bass", 32.0, "level", 1.0f) };
+    for (int at = 0; at < 8; ++at)
+        events.push_back (note ("bass", at, 0.75));
+    require (player->schedule (events));
+    player->play();
+    const auto inTheNextBeat = [&] { return listen (*player, beat, 480)[beat / 2]; };
+    const auto save = [&] (float level) {
+        studio.write ("patches/bass.yaml", steady (level));
+        require (player->reloadPatch ("bass").isEmpty(), "it is saved");
+    };
+    requireNear (inTheNextBeat(), bassLevel, "as the patch has it");
+    save (0.8f);
+    requireNear (inTheNextBeat(), 0.8f, "a control that is bound and scheduled, and that nothing has moved yet");
+    press (*player, knob (0));
+    requireNear (inTheNextBeat(), 0.0f, "a knob moves it");
+    for (const auto level : { 0.6f, 0.7f })
+    {
+        save (level);
+        requireNear (inTheNextBeat(), 0.0f, "it stays there, however often the patch is saved");
+    }
+}
+
 void aControlTakenFromARampStaysInTheHand()
 {
     const juce::String bound = "{ from: { control: 74 }, to: { track: bass, control: level } }";
@@ -631,6 +658,7 @@ int main()
         { "what plays goes on with another sound card", whatPlaysGoesOnWithAnotherSoundCard },
         { "a key ends where it began", aKeyEndsWhereItBegan },
         { "a ramp goes on when its patch is saved", aRampGoesOnWhenItsPatchIsSaved },
+        { "a new default is heard until the control is moved", aNewDefaultIsHeardUntilTheControlIsMoved },
         { "a control taken from a ramp stays in the hand", aControlTakenFromARampStaysInTheHand },
         { "a key let go while nothing plays is ended", aKeyLetGoWhileNothingPlaysIsEnded },
         { "a patch is judged at the sound card's rate", aPatchIsJudgedAtTheSoundCardsRate },

@@ -1,5 +1,6 @@
 #include "StudioPlayer.h"
 
+#include <array>
 #include <map>
 
 #include "ScriptProblem.h"
@@ -91,8 +92,12 @@ struct StudioPlayer::Track
         if (! isReady)
             return;
         for (const auto& [control, value] : before)
-            if (std::find (controls.begin(), controls.end(), control) != controls.end() && processor.controlError (control, value).isEmpty())
+        {
+            const auto found = std::find (controls.begin(), controls.end(), control);
+            // One that is only bound or scheduled so far has the patch's own default, which may be a new one.
+            if (found != controls.end() && isMoved[static_cast<std::size_t> (found - controls.begin())] && processor.controlError (control, value).isEmpty())
                 processor.setControlAt (control, value, 0);
+        }
         // A patch glides to a value, from its default now. It gets there before it is heard.
         for (auto left = static_cast<int> (rate * settleSeconds); left > 0; left -= longestPart)
         {
@@ -101,6 +106,22 @@ struct StudioPlayer::Track
             processor.processBlock (audio, midi);
         }
         midi.clear();
+    }
+
+    /// Takes over what the track had before its patch was made anew: its names for the controls, and where they were.
+    void goOnFrom (const Track& old)
+    {
+        controls = old.controls;
+        for (std::size_t control = 0; control < controls.size(); ++control)
+            isMoved[control] = old.isMoved[control].load();
+        moveBack (old.values());
+    }
+
+    /// Moves a control that `controls` has. From the audio thread.
+    void move (std::uint32_t control, float value, int frame, int rampFrames = 0) noexcept
+    {
+        isMoved[control] = true;
+        processor.setControlAt (controls[control], value, frame, rampFrames);
     }
 
     juce::String error() const
@@ -129,6 +150,7 @@ struct StudioPlayer::Track
     std::atomic<bool> isMuted { false };
     patch_player::PatchPlayerProcessor processor;
     std::vector<juce::String> controls; // the scheduler's queue hands a new name over to the audio thread
+    std::array<std::atomic<bool>, mostControls> isMoved {}; // by a page, a knob or the script, for each of them
 
     // Audio thread only.
     juce::SmoothedValue<float> gain;
@@ -440,8 +462,7 @@ juce::String StudioPlayer::reloadPatch (const juce::String& name)
     track->gain.setCurrentAndTargetValue (track->level);
     track->isMuted = old->isMuted.load();
     track->planned = old->planned;
-    track->controls = old->controls;
-    track->moveBack (old->values());
+    track->goOnFrom (*old);
     auto next = copyOfCurrent();
     next->slots[static_cast<std::size_t> (index)] = track;
     wrongBinding = bind (*next, bindings);
@@ -692,9 +713,9 @@ void StudioPlayer::applyMoves() noexcept
     waiting.forEach ([this] (int at) {
         const auto& move = moves[static_cast<std::size_t> (at)];
         // A track or a control that came with a set of tracks the next block plays is none yet.
-        if (const auto* track = move.track < playing->slots.size() ? playing->slots[move.track].get() : nullptr; track != nullptr && move.control < track->controls.size())
+        if (auto* track = move.track < playing->slots.size() ? playing->slots[move.track].get() : nullptr; track != nullptr && move.control < track->controls.size())
         {
-            playing->slots[move.track]->processor.setControlAt (track->controls[move.control], move.value, 0);
+            track->move (static_cast<std::uint32_t> (move.control), move.value, 0);
             note_scheduler_take_over (scheduler.get(), static_cast<std::uint32_t> (move.track), static_cast<std::uint32_t> (move.control), note_scheduler::allFrames);
         }
     });
@@ -778,7 +799,7 @@ void StudioPlayer::give (const note_scheduler::Output& event, int start) noexcep
             track.midi.addEvent (juce::MidiMessage::noteOff (noteChannel, static_cast<int> (event.number)), frame);
             break;
         case Kind::change:
-            track.processor.setControlAt (track.controls[event.number], event.value, frame, static_cast<int> (event.rampFrames));
+            track.move (event.number, event.value, frame, static_cast<int> (event.rampFrames));
             break;
         case Kind::rampEnd:
             track.processor.endRampAt (track.controls[event.number], frame);
@@ -916,7 +937,7 @@ void StudioPlayer::carryOut (const BindingAction& action) noexcept
         case Kind::control:
             if (track != nullptr)
             {
-                track->processor.setControlAt (track->controls[action.number], action.value, frame);
+                track->move (action.number, action.value, frame);
                 note_scheduler_take_over (scheduler.get(), action.track, action.number, action.frame);
             }
             break;
