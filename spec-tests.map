@@ -3955,13 +3955,17 @@ AC studio-host :: A file is removed from all history :: An older state is brough
   test rust:an_older_state_does_not_bring_back_what_was_forgotten
 
 AC studio-host :: A file is removed from all history :: New work under a name that was removed from history
-  fp b463a880f9e4
+  fp 055fba6a28c0
   test rust:new_work_under_a_forgotten_name_is_recorded
   test rust:what_is_left_out_as_it_was_forgotten_is_told
 
 AC studio-host :: A file is removed from all history :: Not confirmed
   fp 2441cb9c4750
   test rust:a_file_is_forgotten_once_it_is_confirmed
+
+AC studio-host :: A file is removed from all history :: The file that was removed from history is still in the folder
+  fp c06683719767
+  test rust:what_becomes_of_a_forgotten_file_that_is_still_there_is_told
 
 AC studio-host :: A save marks a version :: Many changes, one version
   fp 125f02e958e1

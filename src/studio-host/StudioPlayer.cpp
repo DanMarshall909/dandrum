@@ -91,12 +91,17 @@ struct StudioPlayer::Track
     {
         if (! isReady)
             return;
-        for (const auto& [control, value] : before)
+        for (std::size_t control = 0; control < controls.size(); ++control)
         {
-            const auto found = std::find (controls.begin(), controls.end(), control);
             // One that is only bound or scheduled so far has the patch's own default, which may be a new one.
-            if (found != controls.end() && isMoved[static_cast<std::size_t> (found - controls.begin())] && processor.controlError (control, value).isEmpty())
-                processor.setControlAt (control, value, 0);
+            if (! isMoved[control])
+                continue;
+            const auto& name = controls[control];
+            const auto found = std::find_if (before.begin(), before.end(), [&] (const auto& one) { return one.first == name; });
+            // So has one that was gone, or that cannot be where it was any more.
+            isMoved[control] = found != before.end() && processor.controlError (name, found->second).isEmpty();
+            if (isMoved[control])
+                processor.setControlAt (name, found->second, 0);
         }
         // A patch glides to a value, from its default now. It gets there before it is heard.
         for (auto left = static_cast<int> (rate * settleSeconds); left > 0; left -= longestPart)
@@ -114,7 +119,8 @@ struct StudioPlayer::Track
         controls = old.controls;
         for (std::size_t control = 0; control < controls.size(); ++control)
             isMoved[control] = old.isMoved[control].load();
-        moveBack (old.values());
+        lastValues = old.isReady ? old.values() : old.lastValues;
+        moveBack (lastValues);
     }
 
     /// Moves a control that `controls` has. From the audio thread.

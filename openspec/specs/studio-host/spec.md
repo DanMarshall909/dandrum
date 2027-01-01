@@ -281,8 +281,12 @@ The host SHALL provide one command that removes a named path from every snapshot
 - **THEN** no snapshot made from then on holds that file's removed content, and the file is still in the folder
 
 #### Scenario: New work under a name that was removed from history
-- **WHEN** a song is removed from all history and its folder deleted, and a new song of that name begins with the same content and is then changed
+- **WHEN** a song is removed from all history and its folder deleted, in either order, and a new song of that name begins with the same content and is then changed
 - **THEN** a save made before the change names the file as not recorded, and every snapshot after the change holds the new song's files
+
+#### Scenario: The file that was removed from history is still in the folder
+- **WHEN** a file is removed from all history and left in the folder
+- **THEN** the command says that the file is not recorded as it is, that it will be once it changes and how to keep it out then too, and the studio's own ignore file is as it was
 
 ### Requirement: A save says what changed
 The host SHALL list what has changed since the last version: each changed file, its differences, and the snapshots recorded since, with their times. A save given no message SHALL be recorded with a list of the changed files. A note SHALL be addable to a version afterwards without changing that version.

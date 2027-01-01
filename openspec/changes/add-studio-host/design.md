@@ -210,7 +210,9 @@ things are still saved. tags could be set every major change."
   - *No way out of "kept for good".* A sample that may not be shared, or a password, saved once is in the history
     for ever. `dandrum-studio forget <path>` is the one deliberate exception: it rewrites the timeline and the
     versions without that path, says how many snapshots and versions it changed, and needs the path typed again
-    to confirm. Nothing else ever rewrites history.
+    to confirm. Nothing else ever rewrites history. What was forgotten is known by its content and never recorded
+    again. No rule is added to `.gitignore`, as it would outlast the file and silently keep out new work of that
+    name.
   - *A clone gets less than the whole.* It brings the versions and the snapshots leading to them, but not what
     follows the newest version or lines that were gone back from; those travel only if the timeline's ref is
     pushed. `dandrum-studio check` says when a studio has a remote that is not set to receive the timeline, with

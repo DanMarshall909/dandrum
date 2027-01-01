@@ -247,6 +247,30 @@ void aNewDefaultIsHeardUntilTheControlIsMoved()
     }
 }
 
+void aControlThatWasGoneBeginsAnew()
+{
+    const juce::String ways[] = { steady (0.4f).replace ("name: level", "name: volume"), steady (0.4f).replace ("min: 0, max: 1", "min: 0.2, max: 0.5") };
+    for (const auto& without : ways)
+    {
+        const Studio studio;
+        auto player = studio.open();
+        const auto save = [&] (const juce::String& patch) {
+            studio.write ("patches/bass.yaml", patch);
+            require (player->reloadPatch ("bass").isEmpty(), "it is saved");
+            listen (*player, 2 * oneBlock, oneBlock);
+        };
+        const auto level = [&] { return player->controlValues ("bass").front().second; };
+        player->setControl ("bass", "level", 0.1f);
+        listen (*player, 2 * oneBlock, oneBlock);
+        requireNear (level(), 0.1f, "it is moved");
+        for (const auto& patch : { without, steady (0.5f) })
+            save (patch);
+        requireNear (level(), 0.5f, "it is back, where the patch has it");
+        save (steady (0.8f));
+        requireNear (level(), 0.8f, "and follows the patch until it is moved again");
+    }
+}
+
 void aControlTakenFromARampStaysInTheHand()
 {
     const juce::String bound = "{ from: { control: 74 }, to: { track: bass, control: level } }";
@@ -659,6 +683,7 @@ int main()
         { "a key ends where it began", aKeyEndsWhereItBegan },
         { "a ramp goes on when its patch is saved", aRampGoesOnWhenItsPatchIsSaved },
         { "a new default is heard until the control is moved", aNewDefaultIsHeardUntilTheControlIsMoved },
+        { "a control that was gone begins anew", aControlThatWasGoneBeginsAnew },
         { "a control taken from a ramp stays in the hand", aControlTakenFromARampStaysInTheHand },
         { "a key let go while nothing plays is ended", aKeyLetGoWhileNothingPlaysIsEnded },
         { "a patch is judged at the sound card's rate", aPatchIsJudgedAtTheSoundCardsRate },

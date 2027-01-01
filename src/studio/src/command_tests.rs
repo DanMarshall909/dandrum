@@ -218,15 +218,18 @@ fn a_repository_within_it_is_told_of() {
 }
 
 #[test]
-#[cfg(unix)]
-fn a_forgotten_file_that_no_rule_leaves_out_is_told() {
+fn what_becomes_of_a_forgotten_file_that_is_still_there_is_told() {
     let terminal = Terminal::new();
-    let folder = terminal.0.path();
+    terminal.0.save(".gitignore", "log/\n");
     terminal.0.save("take.wav", "a take");
-    std::os::unix::fs::symlink("rules", folder.join(".gitignore")).unwrap();
     terminal.says(&["save", "With a take"]);
     let done = terminal.says(&["forget", "take.wav", "take.wav"]);
-    assert!(done.contains("Move it out of the studio"), "{done}");
+    assert!(
+        done.contains("not recorded as it is now, but is once it changes"),
+        "{done}"
+    );
+    let rules = std::fs::read_to_string(terminal.0.path().join(".gitignore"));
+    assert_eq!(rules.unwrap(), "log/\n", "the rules are the musician's");
 }
 
 #[test]
@@ -238,11 +241,9 @@ fn what_is_left_out_as_it_was_forgotten_is_told() {
     }
     terminal.says(&["save", "With a kit"]);
     terminal.says(&["forget", "kit", "kit"]);
-    assert!(!terminal.says(&["save"]).contains("Not recorded"));
-    std::fs::remove_file(terminal.0.path().join(".gitignore")).unwrap();
     for words in [&["save"][..], &["changes"]] {
         let said = terminal.says(words);
-        let named = "under its name: kit/a.wav, kit/b.wav, kit/c.wav and 1 other file. It is recorded once it changes.";
+        let named = "under its name: kit/a.wav, kit/b.wav, kit/c.wav and 1 other file. It is recorded once it changes, unless .gitignore names it.";
         assert!(said.contains(named), "{said}");
     }
 }

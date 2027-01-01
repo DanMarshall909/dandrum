@@ -167,7 +167,6 @@ fn a_file_that_holds_what_was_forgotten_is_told_of_once() {
     let history = History::open(studio.path()).unwrap();
     history.record().unwrap();
     history.forget(PATCH).unwrap();
-    fs::remove_file(studio.path().join(".gitignore")).unwrap();
     let recorder = Recorder::start(studio.path());
     let notice = next_notice(&recorder);
     assert!(notice.is_shown && notice.text.contains(PATCH), "{notice:?}");
