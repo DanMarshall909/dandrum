@@ -24,6 +24,7 @@ constexpr int trackHeight = 48;
 constexpr int chainHeight = 32;
 constexpr int knobHeight = 112;
 constexpr int patternHeight = 28;
+constexpr int songHeight = 28;
 constexpr int stepHeight = 84;
 constexpr int editHeight = 30;
 constexpr int captionWidth = 70;
@@ -447,6 +448,7 @@ private:
     void openEditor (std::size_t index);
     void closeRemovedPlugins();
     juce::String hint() const;
+    juce::String arrangementText() const;
     int stepAt (int button) const { return page * stepsPerPage + button; }
 
     Look look;
@@ -465,6 +467,8 @@ private:
     Field swing { "Swing", minimumSwing, maximumSwing, 1.0, "%" };
     Pad play { "PLAY", playColour }, stop { "STOP" }, record { "REC", recordColour };
     Pad click { "CLICK" }, quantise { "QUANTISE" }, undo { "UNDO" }, rest { "REST" }, clear { "CLEAR" };
+    Pad song { "FOLLOW", playColour }, addSection { "+ ADD" };
+    juce::Label arrangement;
     std::vector<std::unique_ptr<TrackPad>> tracks;
     Pads mutes, patterns, pages, slotPads;
     Pad addSlot { "+ Plugin" };
@@ -526,7 +530,15 @@ void GrooveboxView::Panel::addTransport()
     add (undo, undoId, "Undo the last recording or change to this pattern. Again to redo",
          [this] { send (Op::undo); });
     add (rest, "rest", "Leave this step empty and move on (return)", [this] { send (Op::rest); });
-    add (clear, "clear", "Clear the track, the pattern or a knob", [this] { showClearMenu(); });
+    add (clear, "clear", "Clear the track, the pattern, a knob or the song", [this] { showClearMenu(); });
+    add (song, songId, "Play goes through the song from its first section and stops at its end. Choose a pattern to take over",
+         [this] { send (Op::followArrangement, 0, now.isFollowing ? 0.0 : 1.0); });
+    add (addSection, addSectionId, "Add this pattern to the end of the song. Again to play it once more",
+         [this] { send (Op::addSection); });
+    arrangement.setComponentID (arrangementId);
+    arrangement.setFont (juce::FontOptions (15.0f));
+    arrangement.setMinimumHorizontalScale (0.5f);
+    view.addAndMakeVisible (arrangement);
 }
 
 void GrooveboxView::Panel::addTracks()
@@ -622,6 +634,9 @@ void GrooveboxView::Panel::refresh()
     record.show (now.isRecording);
     click.show (now.click);
     quantise.show (now.quantise);
+    song.show (now.isFollowing);
+    arrangement.setText (arrangementText(), juce::dontSendNotification);
+    arrangement.setColour (juce::Label::textColourId, now.section != none ? queuedColour : quietText);
     undo.setEnabled (now.canUndo);
     const auto isStepRecording = now.isRecording && ! now.isPlaying;
     rest.setEnabled (now.editing != none);
@@ -688,6 +703,21 @@ void GrooveboxView::Panel::refresh()
     rebuildChain();
 }
 
+/// Each section is its pattern's number, with its plays when more than one. The playing one is in brackets.
+juce::String GrooveboxView::Panel::arrangementText() const
+{
+    if (now.sectionCount == 0)
+        return "Select a pattern and press + ADD to start a song.";
+    juce::StringArray sections;
+    for (int index = 0; index < now.sectionCount; ++index)
+    {
+        const auto& section = now.sections[index];
+        const auto text = juce::String (section.pattern + 1) + (section.repeats > 1 ? " x" + juce::String (section.repeats) : "");
+        sections.add (index == now.section ? "[" + text + "]" : text);
+    }
+    return sections.joinIntoString ("   ");
+}
+
 juce::String GrooveboxView::Panel::hint() const
 {
     if (now.learning != none)
@@ -739,6 +769,7 @@ void GrooveboxView::Panel::paint (juce::Graphics& g) const
     caption ("PLUGINS", addSlot);
     caption ("KNOBS", *knobs.front());
     caption ("PATTERN", *patterns.front());
+    caption ("SONG", song);
     caption ("STEPS", *steps.front());
 }
 
@@ -808,6 +839,10 @@ void GrooveboxView::Panel::layOutAll()
 
     layOut (knobs, labelled (knobHeight), knobCount);
     layOut (patterns, labelled (patternHeight), stepsPerGroup);
+    auto songRow = labelled (songHeight);
+    left (songRow, 74, song);
+    left (songRow, 62, addSection);
+    arrangement.setBounds (songRow);
     layOut (steps, labelled (stepHeight), stepsPerGroup);
 
     auto edit = labelled (editHeight);
@@ -885,6 +920,7 @@ void GrooveboxView::Panel::showClearMenu()
     for (int index = 0; index < knobCount; ++index)
         stored.addItem ("Knob " + juce::String (index + 1), [this, index] { send (Op::clearKnob, index); });
     menu.addSubMenu ("Clear stored values of", stored);
+    menu.addItem ("Clear the song", [this] { send (Op::clearArrangement); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (clear));
 }
 

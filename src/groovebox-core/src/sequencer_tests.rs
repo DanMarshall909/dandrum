@@ -783,3 +783,236 @@ fn a_pattern_that_ends_does_not_start_its_early_first_step_again() {
     let events = run(&mut sequencer, LOOP, &[]);
     assert_eq!(starts(&events, 0), [(LOOP - STEP * 2, 60)]);
 }
+
+// ---- The arrangement ----
+
+/// Pattern 0 starts with `KEY` and pattern 3 with key 60, which lasts two loops.
+fn arranged(sections: &[(u8, u8)]) -> Song {
+    let mut song = song(&[(0, 0, note(KEY))]);
+    song.patterns[3].tracks[0].steps[0].put(Note {
+        ticks: (LOOP_TICKS * 2) as u16,
+        ..note(60)
+    });
+    song.arrangement = sections
+        .iter()
+        .map(|(pattern, repeats)| Section {
+            pattern: *pattern,
+            repeats: *repeats,
+        })
+        .collect();
+    song
+}
+const LOOP_TICKS: i64 = TICKS_PER_STEP * STEPS_PER_PAGE as i64;
+
+fn following(song: Song) -> Sequencer {
+    let mut sequencer = Sequencer::new(song);
+    sequencer.command(Command::FollowArrangement(true));
+    sequencer.command(Command::Play);
+    sequencer
+}
+
+#[test]
+fn sections_play_in_order_and_playing_stops_after_the_last() {
+    for block in [1, 480, LOOP * 5] {
+        let mut sequencer = following(arranged(&[(0, 2), (3, 1)]));
+        assert_eq!(sequencer.section(), Some(0));
+        let events = run_in_blocks(&mut sequencer, LOOP * 5, block, &[]);
+        assert_eq!(
+            events,
+            [
+                (0, 0, [0x90, KEY, 90]),
+                (STEP, 0, [0x80, KEY, 0]),
+                (LOOP, 0, [0x90, KEY, 90]),
+                (LOOP + STEP, 0, [0x80, KEY, 0]),
+                (LOOP * 2, 0, [0x90, 60, 90]),
+                (LOOP * 3, 0, [0x80, 60, 0]),
+            ],
+            "in blocks of {block}"
+        );
+        assert!(!sequencer.is_playing());
+        assert_eq!((sequencer.section(), sequencer.pattern()), (None, 3));
+        assert!(sequencer.is_following(), "ready to play it again");
+    }
+}
+
+#[test]
+fn the_playing_section_is_known() {
+    let mut sequencer = following(arranged(&[(0, 2), (3, 1)]));
+    run(&mut sequencer, LOOP + STEP, &[]);
+    assert_eq!((sequencer.section(), sequencer.pattern()), (Some(0), 0));
+    run(&mut sequencer, LOOP, &[]);
+    assert_eq!((sequencer.section(), sequencer.pattern()), (Some(1), 3));
+}
+
+#[test]
+fn a_chosen_pattern_takes_over_from_the_arrangement() {
+    let mut song = arranged(&[(0, 1), (3, 1)]);
+    song.patterns[5].tracks[0].steps[0].put(note(72));
+    let mut sequencer = following(song);
+    run(&mut sequencer, STEP * 4, &[]);
+    sequencer.command(Command::SelectPattern(5));
+    assert!(!sequencer.is_following());
+    let events = run(&mut sequencer, LOOP * 3, &[]);
+    assert_eq!(
+        starts(&events, 0),
+        [(STEP * 12, 72), (STEP * 28, 72), (STEP * 44, 72)],
+        "it starts at the end of the loop, and loops"
+    );
+    assert!(sequencer.is_playing());
+}
+
+#[test]
+fn choosing_the_playing_pattern_loops_it() {
+    let mut sequencer = following(arranged(&[(0, 1), (3, 1)]));
+    sequencer.command(Command::SelectPattern(0));
+    let events = run(&mut sequencer, LOOP * 3, &[]);
+    assert_eq!(starts(&events, 0), [(0, KEY), (LOOP, KEY), (LOOP * 2, KEY)]);
+    assert_eq!(
+        (sequencer.is_following(), sequencer.section()),
+        (false, None)
+    );
+}
+
+#[test]
+fn an_arrangement_turned_on_while_playing_starts_when_the_loop_ends() {
+    let mut song = arranged(&[(3, 1)]);
+    song.patterns[5].tracks[0].steps[4].put(note(72));
+    let mut sequencer = Sequencer::open(
+        song,
+        Place {
+            pattern: 5,
+            ..Place::default()
+        },
+    );
+    sequencer.command(Command::Play);
+    run(&mut sequencer, STEP, &[]);
+    sequencer.command(Command::FollowArrangement(true));
+    assert_eq!(sequencer.section(), None);
+    let events = run(&mut sequencer, LOOP * 3, &[]);
+    assert_eq!(starts(&events, 0), [(STEP * 3, 72), (STEP * 15, 60)]);
+    assert!(!sequencer.is_playing(), "its one section has played");
+}
+
+#[test]
+fn an_empty_arrangement_loops_the_selected_pattern() {
+    let mut sequencer = following(arranged(&[]));
+    let events = run(&mut sequencer, LOOP * 2 + 1, &[]);
+    assert_eq!(starts(&events, 0), [(0, KEY), (LOOP, KEY), (LOOP * 2, KEY)]);
+    assert!(sequencer.is_playing());
+}
+
+#[test]
+fn play_starts_the_arrangement_again_and_turning_it_off_loops() {
+    let mut sequencer = following(arranged(&[(0, 1), (3, 1)]));
+    run(&mut sequencer, LOOP + STEP, &[]);
+    sequencer.command(Command::Play);
+    assert_eq!((sequencer.section(), sequencer.pattern()), (Some(0), 0));
+    sequencer.command(Command::FollowArrangement(false));
+    assert_eq!(sequencer.section(), None);
+    let events = run(&mut sequencer, LOOP * 2 + 1, &[]);
+    assert_eq!(
+        starts(&events, 0),
+        [(0, KEY), (LOOP, KEY), (LOOP * 2, KEY)],
+        "after the end of the note that Play cut short"
+    );
+}
+
+#[test]
+fn a_section_that_repeats_keeps_its_early_first_step() {
+    let mut song = Song::default();
+    song.patterns[0].tracks[0].steps[0].put(Note {
+        nudge: -10,
+        ..note(KEY)
+    });
+    song.patterns[3].tracks[0].steps[0].put(note(60));
+    song.arrangement = vec![
+        Section {
+            pattern: 0,
+            repeats: 2,
+        },
+        Section {
+            pattern: 0,
+            repeats: 1,
+        },
+        Section {
+            pattern: 3,
+            repeats: 1,
+        },
+    ];
+    let mut sequencer = following(song);
+    let early = STEP * 10 / TICKS_PER_STEP as u32;
+    let events = run(&mut sequencer, LOOP * 4, &[]);
+    assert_eq!(
+        starts(&events, 0),
+        [
+            (0, KEY),
+            (LOOP - early, KEY),
+            (LOOP * 2 - early, KEY),
+            (LOOP * 3, 60)
+        ],
+        "early into its second play and into the next section of the same pattern, but not into pattern 3"
+    );
+}
+
+#[test]
+fn sections_are_added_for_the_selected_pattern_and_cleared() {
+    let mut sequencer = Sequencer::new(Song::default());
+    let room = sequencer.song().arrangement.as_ptr();
+    let add = |sequencer: &mut Sequencer, pattern| {
+        sequencer.command(Command::SelectPattern(pattern));
+        sequencer.command(Command::AddSection);
+    };
+    add(&mut sequencer, 1);
+    sequencer.command(Command::AddSection);
+    add(&mut sequencer, 4);
+    add(&mut sequencer, 1);
+    let sections = |sequencer: &Sequencer| -> Vec<(u8, u8)> {
+        let sections = sequencer.song().arrangement.iter();
+        sections
+            .map(|section| (section.pattern, section.repeats))
+            .collect()
+    };
+    assert_eq!(sections(&sequencer), [(1, 2), (4, 1), (1, 1)]);
+
+    for _ in 0..MAX_REPEATS {
+        sequencer.command(Command::AddSection);
+    }
+    assert_eq!(
+        sections(&sequencer)[2..],
+        [(1, MAX_REPEATS), (1, 1)],
+        "a full section is followed by another"
+    );
+    for pattern in 0..MAX_SECTIONS * 2 {
+        add(&mut sequencer, pattern % 2);
+    }
+    assert_eq!(sequencer.song().arrangement.len(), MAX_SECTIONS);
+    assert_eq!(
+        sequencer.song().arrangement.as_ptr(),
+        room,
+        "the room was there from the start, so nothing was allocated"
+    );
+
+    sequencer.command(Command::FollowArrangement(true));
+    sequencer.command(Command::Play);
+    sequencer.command(Command::ClearArrangement);
+    assert_eq!(sequencer.song().arrangement, []);
+    assert_eq!((sequencer.section(), sequencer.is_playing()), (None, true));
+}
+
+#[test]
+fn a_song_opens_with_room_for_its_arrangement_and_where_it_was_left() {
+    let place = Place {
+        following: true,
+        ..Place::default()
+    };
+    let mut sequencer = Sequencer::open(arranged(&[(3, 1)]), place);
+    assert!(sequencer.is_following() && sequencer.place().following);
+    let room = sequencer.song().arrangement.as_ptr();
+    for _ in 0..MAX_SECTIONS {
+        sequencer.command(Command::SelectPattern(
+            sequencer.song().arrangement.len() % 2,
+        ));
+        sequencer.command(Command::AddSection);
+    }
+    assert_eq!(sequencer.song().arrangement.as_ptr(), room);
+}

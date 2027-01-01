@@ -118,6 +118,24 @@ pub enum Command {
     /// These two change every note of the step being edited.
     SetStepVelocity(u8),
     SetStepTicks(u16),
+    /// Whether Play goes through the arrangement and stops at its end.
+    FollowArrangement(bool),
+    /// Adds the selected pattern to the end of the arrangement, or one more play
+    /// of it when it is the last section already.
+    AddSection,
+    ClearArrangement,
+}
+
+/// What follows the loop that is playing.
+#[derive(Clone, Copy, PartialEq)]
+enum Next {
+    /// The same pattern again.
+    Loop,
+    /// A pattern chosen by hand.
+    Chosen(usize),
+    Section(usize),
+    /// The arrangement is over.
+    End,
 }
 
 pub struct Sequencer {
@@ -128,6 +146,11 @@ pub struct Sequencer {
     track: usize,
     pattern: usize,
     queued: Option<usize>,
+    /// Whether the arrangement decides what plays next.
+    following: bool,
+    /// The section that is playing, and how many plays of it are left after this one.
+    section: Option<usize>,
+    repeats_left: u8,
     editing: Option<usize>,
     learning: Option<usize>,
     /// The next tick to play, counted from the start of the pattern.
@@ -155,6 +178,10 @@ pub struct Sequencer {
 impl Sequencer {
     pub fn new(mut song: Song) -> Self {
         song.patterns.resize(PATTERNS, Pattern::default());
+        song.arrangement.truncate(MAX_SECTIONS);
+        // Room for every section now, so that adding one never asks for memory.
+        song.arrangement
+            .reserve_exact(MAX_SECTIONS - song.arrangement.len());
         Self {
             song,
             playing: false,
@@ -163,6 +190,9 @@ impl Sequencer {
             track: 0,
             pattern: 0,
             queued: None,
+            following: false,
+            section: None,
+            repeats_left: 0,
             editing: None,
             learning: None,
             tick: 0,
@@ -193,6 +223,7 @@ impl Sequencer {
             track: place.track.min(TRACKS - 1),
             pattern: place.pattern.min(PATTERNS - 1),
             click: place.click,
+            following: place.following,
             ..Self::new(song)
         }
     }
@@ -202,6 +233,7 @@ impl Sequencer {
             track: self.track,
             pattern: self.pattern,
             click: self.click,
+            following: self.following,
         }
     }
 
@@ -225,6 +257,13 @@ impl Sequencer {
     }
     pub fn queued(&self) -> Option<usize> {
         self.queued
+    }
+    pub fn is_following(&self) -> bool {
+        self.following
+    }
+    /// The section of the arrangement that is playing.
+    pub fn section(&self) -> Option<usize> {
+        self.section
     }
     pub fn editing(&self) -> Option<usize> {
         self.editing
@@ -354,6 +393,17 @@ impl Sequencer {
             Command::SetStepTicks(ticks) => {
                 self.change_edited_notes(|note| note.ticks = ticks.clamp(1, MAX_NOTE_TICKS));
             }
+            Command::FollowArrangement(following) => {
+                self.following = following;
+                if !following {
+                    self.section = None;
+                }
+            }
+            Command::AddSection => self.add_section(),
+            Command::ClearArrangement => {
+                self.song.arrangement.clear();
+                self.section = None;
+            }
             _ => {}
         }
     }
@@ -364,6 +414,10 @@ impl Sequencer {
         self.rewind();
         self.sent = [[None; KNOBS]; TRACKS];
         self.playing = true;
+        self.section = None;
+        if self.following && !self.song.arrangement.is_empty() {
+            self.start_section(0);
+        }
         if self.recording {
             self.editing = None;
         }
@@ -377,7 +431,12 @@ impl Sequencer {
     }
 
     fn stop(&mut self) {
-        self.end_voices(0, |_| true);
+        self.stop_at(0);
+    }
+
+    fn stop_at(&mut self, frame: u32) {
+        self.section = None;
+        self.end_voices(frame, |_| true);
         self.finish_recorded_keys();
         self.rewind();
         self.turns = [None; KNOBS];
@@ -408,8 +467,71 @@ impl Sequencer {
         }
     }
 
+    fn add_section(&mut self) {
+        let pattern = self.pattern as u8;
+        let sections = &mut self.song.arrangement;
+        let count = sections.len();
+        let last = sections
+            .last_mut()
+            .filter(|last| last.pattern == pattern && last.repeats < MAX_REPEATS);
+        if let Some(last) = last {
+            last.repeats += 1;
+            // The section may be the one that is playing.
+            if self.section == Some(count - 1) {
+                self.repeats_left += 1;
+            }
+        } else if count < MAX_SECTIONS {
+            sections.push(Section {
+                pattern,
+                repeats: 1,
+            });
+        }
+    }
+
+    fn start_section(&mut self, index: usize) {
+        let section = self.song.arrangement[index];
+        self.section = Some(index);
+        self.repeats_left = section.repeats.max(1) - 1;
+        let pattern = usize::from(section.pattern).min(PATTERNS - 1);
+        if pattern != self.pattern {
+            self.switch_pattern(pattern);
+        }
+    }
+
+    /// What plays when this loop ends.
+    fn next(&self) -> Next {
+        if let Some(pattern) = self.queued {
+            return Next::Chosen(pattern);
+        }
+        let sections = self.song.arrangement.len();
+        if !self.following || sections == 0 {
+            return Next::Loop;
+        }
+        match self.section {
+            None => Next::Section(0),
+            Some(_) if self.repeats_left > 0 => Next::Loop,
+            Some(section) if section + 1 < sections => Next::Section(section + 1),
+            Some(_) => Next::End,
+        }
+    }
+
+    /// Whether the pattern that is playing goes round again, so that its first
+    /// step may start early.
+    fn loops_on(&self) -> bool {
+        match self.next() {
+            Next::Loop => true,
+            Next::Section(index) => {
+                usize::from(self.song.arrangement[index].pattern) == self.pattern
+            }
+            Next::Chosen(_) | Next::End => false,
+        }
+    }
+
     fn select_pattern(&mut self, pattern: usize) {
         if self.playing {
+            // The musician takes over from the arrangement.
+            self.following = false;
+            self.section = None;
             self.queued = (pattern != self.pattern).then_some(pattern);
         } else {
             self.switch_pattern(pattern);
@@ -767,6 +889,10 @@ impl Sequencer {
             let offset = ((self.wait - tolerance) / ticks_per_frame).ceil();
             let frame = (start + offset.max(0.0) as u32).min(end - 1);
             self.play_tick(frame);
+            if !self.playing {
+                // The arrangement ended on this tick.
+                return;
+            }
             self.tick += 1;
             self.wait += 1.0;
         }
@@ -780,13 +906,25 @@ impl Sequencer {
     }
 
     fn play_tick(&mut self, frame: u32) {
-        let length = self.song.patterns[self.pattern].ticks();
-        if self.tick > 0
-            && self.tick % length == 0
-            && let Some(next) = self.queued.take()
-        {
-            self.switch_pattern(next);
-            self.tick = 0;
+        let mut length = self.song.patterns[self.pattern].ticks();
+        if self.tick > 0 && self.tick % length == 0 {
+            let before = self.pattern;
+            match self.next() {
+                Next::Loop => self.repeats_left = self.repeats_left.saturating_sub(1),
+                Next::Chosen(pattern) => {
+                    self.queued = None;
+                    self.switch_pattern(pattern);
+                }
+                Next::Section(index) => self.start_section(index),
+                Next::End => {
+                    self.stop_at(frame);
+                    return;
+                }
+            }
+            if self.pattern != before {
+                self.tick = 0;
+                length = self.song.patterns[self.pattern].ticks();
+            }
         }
         for recording in self.recorded.iter_mut().flatten() {
             recording.ticks = recording.ticks.saturating_add(1);
@@ -807,10 +945,10 @@ impl Sequencer {
         let near = self.tick / TICKS_PER_STEP;
         // The first step of the next loop, which can start early, belongs to
         // another pattern if one is waiting.
-        let end = if self.queued.is_some() {
-            (self.tick / length + 1) * length / TICKS_PER_STEP
-        } else {
+        let end = if self.loops_on() {
             i64::MAX
+        } else {
+            (self.tick / length + 1) * length / TICKS_PER_STEP
         };
         for track in 0..TRACKS {
             for step in ((near - 1).max(0)..=near + 1).filter(|step| *step < end) {

@@ -73,10 +73,24 @@ struct FileRoot {
     selected_track: usize,
     #[serde(default = "default_number", skip_serializing_if = "is_first")]
     selected_pattern: usize,
+    /// Whether Play goes through the arrangement.
+    #[serde(default, skip_serializing_if = "is_default")]
+    play_arrangement: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    arrangement: Vec<FileSection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tracks: Vec<FileTrack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     patterns: Vec<FilePattern>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileSection {
+    pattern: usize,
+    /// How many times the pattern plays.
+    #[serde(default = "default_repeats", skip_serializing_if = "is_once")]
+    repeats: u8,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -160,6 +174,12 @@ fn is_one_step(length: &f64) -> bool {
 }
 fn is_first(number: &usize) -> bool {
     *number == default_number()
+}
+fn is_once(repeats: &u8) -> bool {
+    *repeats == default_repeats()
+}
+fn default_repeats() -> u8 {
+    1
 }
 fn default_number() -> usize {
     1
@@ -260,6 +280,15 @@ impl Project {
             click: self.place.click,
             selected_track: self.place.track + 1,
             selected_pattern: self.place.pattern + 1,
+            play_arrangement: self.place.following,
+            arrangement: song
+                .arrangement
+                .iter()
+                .map(|section| FileSection {
+                    pattern: usize::from(section.pattern) + 1,
+                    repeats: section.repeats,
+                })
+                .collect(),
             tracks,
             patterns,
         };
@@ -282,7 +311,22 @@ impl Project {
             track: check("", "selected_track", file.selected_track, 1, TRACKS)? - 1,
             pattern: check("", "selected_pattern", file.selected_pattern, 1, PATTERNS)? - 1,
             click: file.click,
+            following: file.play_arrangement,
         };
+        check(
+            "",
+            "arrangement length",
+            file.arrangement.len(),
+            0,
+            MAX_SECTIONS,
+        )?;
+        for (index, section) in file.arrangement.iter().enumerate() {
+            let place = format!("section {}", index + 1);
+            project.song.arrangement.push(Section {
+                pattern: check(&place, "pattern", section.pattern, 1, PATTERNS)? as u8 - 1,
+                repeats: check(&place, "repeats", section.repeats, 1, MAX_REPEATS)?,
+            });
+        }
         let mut used = Vec::new();
         for track in file.tracks {
             let index = index("", "track", track.track, TRACKS, &mut used)?;

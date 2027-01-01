@@ -147,3 +147,43 @@ fn failures_return_nothing_and_a_message() {
         groovebox_text_free(null_mut());
     }
 }
+
+#[test]
+fn the_arrangement_is_commanded_and_viewed_by_number() {
+    let sequencer = groovebox_sequencer_new();
+    let send = |op, index, value| unsafe {
+        groovebox_sequencer_command(sequencer, op, index, value);
+    };
+    for (op, index, value) in [
+        (4, 2, 0.0),
+        (26, 0, 0.0),
+        (26, 0, 0.0),
+        (4, 6, 0.0),
+        (26, 0, 0.0),
+        (25, 0, 1.0),
+        (0, 0, 0.0),
+    ] {
+        send(op, index, value);
+    }
+    let view = view_of(sequencer);
+    assert_eq!(
+        (view.is_following, view.section, view.section_count),
+        (true, 0, 2)
+    );
+    assert_eq!((view.is_playing, view.pattern), (true, 2));
+    let section = |pattern, repeats| SectionView { pattern, repeats };
+    assert_eq!(
+        view.sections[..3],
+        [section(2, 2), section(6, 1), section(0, 0)]
+    );
+
+    send(25, 0, 0.0);
+    send(27, 0, 0.0);
+    let view = view_of(sequencer);
+    assert_eq!(
+        (view.is_following, view.section, view.section_count),
+        (false, NONE, 0)
+    );
+    assert_eq!(view.sections[0], section(0, 0));
+    unsafe { groovebox_sequencer_free(sequencer) };
+}

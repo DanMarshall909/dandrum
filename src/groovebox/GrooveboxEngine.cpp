@@ -253,7 +253,7 @@ juce::Result GrooveboxEngine::contents (const juce::String& stateFolder, Content
     result.yaml = write();
     if (result.yaml.isEmpty())
         return juce::Result::fail (error.toString());
-    for (const auto op : { Op::selectTrack, Op::selectPattern, Op::setClick })
+    for (const auto op : { Op::selectTrack, Op::selectPattern, Op::setClick, Op::followArrangement })
         groovebox_sequencer_command (copy.get(), op, 0, 0.0);
     result.work = write();
     return juce::Result::ok();

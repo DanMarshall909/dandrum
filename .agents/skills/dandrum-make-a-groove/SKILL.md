@@ -50,6 +50,9 @@ patterns:
   `assignments` out is fine: the patch then plays at its defaults.
 - A pattern is at most 64 steps (4 bars). Split a longer form, such as a 12-bar blues, over several patterns. A
   pattern chosen while playing starts when the current one ends, so the musician steps through them.
+- To play the patterns from beginning to end, write the song at the top level: `play_arrangement: true` and
+  `arrangement: [{ pattern: 1, repeats: 2 }, { pattern: 4 }]`. Up to 64 sections, `repeats` 1 to 64 and 1 if left
+  out. PLAY then goes through it and stops; a pattern the musician chooses while it plays takes over.
 - A step's `knobs` are how a filter moves across a pattern. A value lasts for its step only; the next step without
   one returns to the track's knob value. To hold a tone, write it on every step.
 - Unknown keys are refused when the file is opened, with a message. Nothing checks a project file before the app

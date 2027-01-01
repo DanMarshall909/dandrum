@@ -7,6 +7,8 @@ pub const STEPS_PER_PAGE: usize = 16;
 pub const MAX_STEPS: usize = 64;
 pub const KNOBS: usize = 8;
 pub const NOTES_PER_STEP: usize = 8;
+pub const MAX_SECTIONS: usize = 64;
+pub const MAX_REPEATS: u8 = 64;
 /// A step is a sixteenth note.
 pub const STEPS_PER_BEAT: usize = 4;
 pub const TICKS_PER_STEP: i64 = 96;
@@ -128,12 +130,21 @@ pub struct Track {
     pub knobs: [Knob; KNOBS],
 }
 
-/// What was selected and whether the metronome was on when a project was saved.
+/// One part of the arrangement: a pattern, and how many times it plays before the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Section {
+    pub pattern: u8,
+    pub repeats: u8,
+}
+
+/// What was selected, and whether the metronome and the arrangement were on, when a
+/// project was saved.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Place {
     pub track: usize,
     pub pattern: usize,
     pub click: bool,
+    pub following: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -144,6 +155,8 @@ pub struct Song {
     pub tracks: [Track; TRACKS],
     /// Always `PATTERNS` long.
     pub patterns: Vec<Pattern>,
+    /// The order to play patterns in, from beginning to end. At most `MAX_SECTIONS`.
+    pub arrangement: Vec<Section>,
 }
 
 impl Default for Song {
@@ -162,6 +175,7 @@ impl Default for Song {
                 }),
             }),
             patterns: vec![Pattern::default(); PATTERNS],
+            arrangement: Vec::new(),
         }
     }
 }

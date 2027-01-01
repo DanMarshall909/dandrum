@@ -33,6 +33,14 @@ pub struct StepView {
     pub ticks: u16,
 }
 
+/// One section of the arrangement. Sections past the last have no plays.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SectionView {
+    pub pattern: u8,
+    pub repeats: u8,
+}
+
 /// Everything the panel shows.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,11 +53,15 @@ pub struct View {
     pub quantise: bool,
     pub click: bool,
     pub can_undo: bool,
+    pub is_following: bool,
     pub track: i32,
     pub pattern: i32,
     pub queued: i32,
     pub editing: i32,
     pub learning: i32,
+    /// The playing section of the arrangement, and how many it has.
+    pub section: i32,
+    pub section_count: i32,
     /// One bit for each pattern that is not empty.
     pub used_patterns: u32,
     pub playing_step: [i32; TRACKS],
@@ -61,6 +73,7 @@ pub struct View {
     pub controllers: [i32; KNOBS],
     pub knob_values: [i32; KNOBS],
     pub steps: [StepView; MAX_STEPS],
+    pub sections: [SectionView; MAX_SECTIONS],
 }
 
 fn number(value: Option<usize>) -> i32 {
@@ -81,11 +94,14 @@ fn view(sequencer: &Sequencer) -> View {
         quantise: song.quantise,
         click: sequencer.click(),
         can_undo: sequencer.can_undo(),
+        is_following: sequencer.is_following(),
         track: sequencer.track() as i32,
         pattern: sequencer.pattern() as i32,
         queued: number(sequencer.queued()),
         editing: number(sequencer.editing()),
         learning: number(sequencer.learning()),
+        section: number(sequencer.section()),
+        section_count: song.arrangement.len() as i32,
         used_patterns: song
             .patterns
             .iter()
@@ -112,6 +128,14 @@ fn view(sequencer: &Sequencer) -> View {
                     .fold(0, |bits, (knob, _)| bits | 1 << knob),
                 ticks: first.ticks,
             }
+        }),
+        sections: std::array::from_fn(|index| {
+            song.arrangement
+                .get(index)
+                .map_or(SectionView::default(), |section| SectionView {
+                    pattern: section.pattern,
+                    repeats: section.repeats,
+                })
         }),
     }
 }
@@ -147,6 +171,9 @@ fn command(op: u32, index: i32, value: f64) -> Option<Command> {
         22 => Command::Rest,
         23 => Command::SetStepVelocity(byte()),
         24 => Command::SetStepTicks(value.clamp(1.0, MAX_NOTE_TICKS.into()) as u16),
+        25 => Command::FollowArrangement(is_on),
+        26 => Command::AddSection,
+        27 => Command::ClearArrangement,
         _ => return None,
     })
 }

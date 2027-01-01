@@ -50,6 +50,9 @@ public:
     static constexpr const char* recordId = "record";
     static constexpr const char* undoId = "undo";
     static constexpr const char* padsId = "pads";
+    static constexpr const char* songId = "song";
+    static constexpr const char* addSectionId = "add-section";
+    static constexpr const char* arrangementId = "arrangement";
     static juce::String stepId (int index) { return "step" + juce::String (index); }
     static juce::String pageId (int index) { return "page" + juce::String (index); }
     static juce::String trackId (int index) { return "track" + juce::String (index); }

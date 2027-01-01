@@ -11,6 +11,7 @@ constexpr int trackCount = 8;
 constexpr int patternCount = 16;
 constexpr int stepsPerPage = 16;
 constexpr int maxSteps = 64;
+constexpr int maxSections = 64;
 constexpr int pageCount = maxSteps / stepsPerPage;
 constexpr int knobCount = 8;
 constexpr int channelCount = 16;
@@ -60,7 +61,10 @@ enum class Op : std::uint32_t
     clearKnob = 21,       // knob
     rest = 22,
     setStepVelocity = 23, // -, 1 to 127
-    setStepTicks = 24     // -, ticks
+    setStepTicks = 24,    // -, ticks
+    followArrangement = 25, // -, 0 or 1
+    addSection = 26,
+    clearArrangement = 27
 };
 
 struct Event
@@ -81,17 +85,23 @@ struct StepView
     std::uint16_t ticks;
 };
 
+struct SectionView
+{
+    std::uint8_t pattern, repeats;
+};
+
 struct View
 {
     double tempo, swing, beats;
-    bool isPlaying, isRecording, quantise, click, canUndo;
-    std::int32_t track, pattern, queued, editing, learning;
+    bool isPlaying, isRecording, quantise, click, canUndo, isFollowing;
+    std::int32_t track, pattern, queued, editing, learning, section, sectionCount;
     std::uint32_t usedPatterns;
     std::int32_t playingStep[trackCount], lengths[trackCount], channels[trackCount];
     bool muted[trackCount];
     float volumes[trackCount];
     std::int32_t controllers[knobCount], knobValues[knobCount];
     StepView steps[maxSteps];
+    SectionView sections[maxSections];
 };
 
 struct Transport

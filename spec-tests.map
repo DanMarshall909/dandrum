@@ -1601,6 +1601,39 @@ AC groovebox :: Loop patterns of steps :: Tracks of different lengths
   fp 5d10618b2e94
   test rust:tracks_repeat_after_their_own_number_of_steps
 
+AC groovebox :: Play an arrangement :: A mistake in the arrangement
+  fp eeba422bc2d6
+  test rust:a_mistake_in_the_arrangement_is_refused_with_its_section
+
+AC groovebox :: Play an arrangement :: Building it on the panel
+  fp a7e7d3d76873
+  test cpp:tests/cpp/GrooveboxTest.cpp
+  test rust:sections_are_added_for_the_selected_pattern_and_cleared
+
+AC groovebox :: Play an arrangement :: Nothing arranged
+  fp c08d78d79554
+  test rust:an_empty_arrangement_loops_the_selected_pattern
+
+AC groovebox :: Play an arrangement :: Saved with the project
+  fp 307869ea2909
+  test rust:a_saved_project_opens_the_same
+  test rust:an_arrangement_is_written_as_patterns_and_plays
+  test cpp:tests/cpp/GrooveboxTest.cpp
+
+AC groovebox :: Play an arrangement :: Sections play in order and stop
+  fp 170dfdfd0e49
+  test rust:sections_play_in_order_and_playing_stops_after_the_last
+  test rust:a_section_that_repeats_keeps_its_early_first_step
+
+AC groovebox :: Play an arrangement :: The musician takes over
+  fp cef8bf61a308
+  test rust:a_chosen_pattern_takes_over_from_the_arrangement
+  test rust:choosing_the_playing_pattern_loops_it
+
+AC groovebox :: Play an arrangement :: Turned on while playing
+  fp fafcb6ece241
+  test rust:an_arrangement_turned_on_while_playing_starts_when_the_loop_ends
+
 AC groovebox :: Plugin chains :: A CLAP instrument and effect
   fp 23934b025c73
   test cpp:tests/cpp/GrooveboxTest.cpp

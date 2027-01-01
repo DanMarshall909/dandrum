@@ -455,6 +455,7 @@ The `Dandrum` TB-303 plugin embeds its default patch and Sound Lab fixture, then
 
 - **Program**: click a step to turn it on. Right-click it to edit that step alone: turn knobs, play its notes, or set velocity and length.
 - **Record**: press REC while playing to record keys and knobs over the loop. Press REC while stopped to enter one step at a time; REST leaves a step empty.
+- **Song**: `+ ADD` puts the selected pattern at the end of the song, and once more for each further press. With `FOLLOW` on, PLAY goes through the song from its first section and stops after the last. Choose a pattern while it plays to take over: that pattern starts when the current one ends, and loops. `CLEAR` empties the song.
 - **Plugins**: `+ Plugin` adds an instrument or effect to the selected track. Right-click a plugin to bypass, move or remove it. `Scan plugins` finds the ones installed on this computer.
 - **Knobs**: right-click a knob to learn a controller or to assign a plugin parameter.
 - **MIDI**: every track sends on its own channel to the "Dandrum Groovebox" port (not on Windows) and to the output chosen in `Audio & MIDI`.
@@ -487,9 +488,18 @@ patterns:
       knobs: { 1: 110 }
 ```
 
+A song is a list under `arrangement`, played when `play_arrangement` is true. This plays pattern 1 twice, then pattern 4:
+
+```yaml
+play_arrangement: true
+arrangement:
+- { pattern: 1, repeats: 2 }
+- { pattern: 4 }
+```
+
 The pad screen is a React page (`web/groovebox`) that talks to the groovebox only through the named calls Trigger's screens make to their host, so a screen made with something else can do the same: see [the screen contract](web/groovebox/README.md).
 
-Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. The project also remembers the selected track and pattern and the metronome. Comments in a file written by hand are lost when the app saves it. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
+Plugins keep their own settings in a folder beside the file, such as `beat.plugins/`. The project also remembers the selected track and pattern, the metronome and whether the song is followed. The song holds up to 64 sections of up to 64 plays each, and has no undo. Comments in a file written by hand are lost when the app saves it. Plugins run inside the app, so one that crashes takes the app with it. VST2 plugins, MIDI clock, audio tracks and latency compensation between tracks are not supported.
 
 ## Patch Player: try patches in a DAW
 

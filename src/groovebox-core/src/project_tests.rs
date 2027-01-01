@@ -17,6 +17,7 @@ fn full_project() -> Project {
             track: TRACKS - 1,
             pattern: PATTERNS - 1,
             click: true,
+            following: true,
         },
         ..Project::default()
     };
@@ -24,6 +25,16 @@ fn full_project() -> Project {
     song.tempo = 97.5;
     song.swing = 62.0;
     song.quantise = false;
+    song.arrangement = vec![
+        Section {
+            pattern: 4,
+            repeats: 1,
+        },
+        Section {
+            pattern: PATTERNS as u8 - 1,
+            repeats: MAX_REPEATS,
+        },
+    ];
     song.tracks[1].channel = 9;
     song.tracks[1].volume = 0.8;
     song.tracks[1].muted = true;
@@ -241,5 +252,54 @@ fn a_selection_out_of_range_is_refused() {
     ] {
         let error = Project::from_yaml(yaml).expect_err("it is out of range");
         assert!(error.contains(name), "{error}");
+    }
+}
+
+#[test]
+fn an_arrangement_is_written_as_patterns_and_plays() {
+    let yaml = full_project().to_yaml();
+    assert!(
+        yaml.contains(
+            "play_arrangement: true\narrangement:\n- pattern: 5\n- pattern: 16\n  repeats: 64\n"
+        ),
+        "{yaml}"
+    );
+    let by_hand = "groovebox: 1\narrangement: [{ pattern: 2, repeats: 3 }, { pattern: 1 }]";
+    let project = Project::from_yaml(by_hand).expect("it is a valid file");
+    let sections = project.song.arrangement.iter();
+    assert_eq!(
+        sections
+            .map(|section| (section.pattern, section.repeats))
+            .collect::<Vec<_>>(),
+        [(1, 3), (0, 1)]
+    );
+    assert!(!project.place.following, "off unless the file turns it on");
+}
+
+#[test]
+fn a_mistake_in_the_arrangement_is_refused_with_its_section() {
+    let many = vec!["{ pattern: 1 }"; MAX_SECTIONS + 1].join(", ");
+    for (arrangement, message) in [
+        (
+            "{ pattern: 1 }, { pattern: 17 }",
+            "section 2: pattern is 17, but must be 1 to 16",
+        ),
+        (
+            "{ pattern: 3, repeats: 0 }",
+            "section 1: repeats is 0, but must be 1 to 64",
+        ),
+        (
+            "{ pattern: 3, repeats: 65 }",
+            "section 1: repeats is 65, but must be 1 to 64",
+        ),
+        ("{ pattern: 3, times: 2 }", "unknown field `times`"),
+        (
+            many.as_str(),
+            "arrangement length is 65, but must be 0 to 64",
+        ),
+    ] {
+        let yaml = format!("groovebox: 1\narrangement: [{arrangement}]");
+        let error = Project::from_yaml(&yaml).expect_err("it has a mistake");
+        assert!(error.contains(message), "{error}");
     }
 }

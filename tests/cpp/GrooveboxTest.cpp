@@ -848,6 +848,58 @@ void programsABeat()
     expect (rig.engine.view().track == 5, "a click should select a track");
 }
 
+void buildsAndPlaysASong()
+{
+    PanelRig rig;
+    const auto shown = [&rig]
+    {
+        const auto* label = dynamic_cast<juce::Label*> (rig.view.findChildWithID (GrooveboxView::arrangementId));
+        expect (label != nullptr, "the panel should show the arrangement");
+        return label->getText();
+    };
+    rig.click (GrooveboxView::stepId (0));
+    rig.click (GrooveboxView::patternId (1));
+    rig.click (GrooveboxView::addSectionId);
+    rig.click (GrooveboxView::addSectionId);
+    rig.click (GrooveboxView::patternId (4));
+    rig.click (GrooveboxView::addSectionId);
+    auto view = rig.engine.view();
+    expect (view.sectionCount == 2 && view.sections[0].pattern == 1 && view.sections[0].repeats == 2
+                && view.sections[1].pattern == 4 && view.sections[1].repeats == 1,
+            "the arrangement should be pattern 2 twice, then pattern 5");
+    expect (shown() == "2 x2   5", "the panel should show it, not " + shown());
+    expect (rig.engine.hasUnsavedChanges(), "a new section is a change to save");
+
+    const auto file = juce::File::createTempFile (".yaml");
+    juce::StringArray warnings;
+    expect (rig.engine.save (file, warnings).wasOk(), "it should save");
+    expect (! rig.button (GrooveboxView::songId).getToggleState(), "the arrangement should start off");
+    rig.click (GrooveboxView::songId);
+    expect (rig.button (GrooveboxView::songId).getToggleState() && rig.engine.view().isFollowing, "SONG should turn it on");
+    expect (! rig.engine.hasUnsavedChanges(), "turning it on is no reason to ask on quitting");
+    expect (rig.engine.save (file, warnings).wasOk(), "it should save again");
+
+    rig.click (GrooveboxView::playId);
+    rig.run (stepFrames);
+    rig.view.refresh();
+    expect (rig.engine.view().pattern == 1 && shown() == "[2 x2]   5", "the first section should play and be marked, not " + shown());
+    rig.save ("song");
+    rig.run (loopFrames * 2);
+    rig.view.refresh();
+    expect (rig.engine.view().pattern == 4 && shown() == "2 x2   [5]", "the second section should follow, not " + shown());
+    rig.run (loopFrames);
+    rig.view.refresh();
+    expect (! rig.engine.view().isPlaying && shown() == "2 x2   5", "playing should stop after the last section");
+
+    rig.engine.command (Op::clearArrangement);
+    rig.view.refresh();
+    expect (shown().containsIgnoreCase ("add"), "an empty arrangement should say how to start one, not " + shown());
+    expect (rig.engine.open (file, warnings).wasOk(), "it should open");
+    rig.view.refresh();
+    expect (shown() == "2 x2   5" && rig.engine.view().isFollowing, "the arrangement should be back, and on");
+    file.deleteFile();
+}
+
 void showsPages()
 {
     PanelRig rig;
@@ -960,6 +1012,7 @@ int main (int argc, char** argv)
     run ("closing a screen ends its notes", closingAScreenEndsItsNotes);
     run ("pads are played and recorded", padsArePlayedAndRecorded);
     run ("programs a beat on the panel", programsABeat);
+    run ("builds and plays a song on the panel", buildsAndPlaysASong);
     run ("shows pages of steps", showsPages);
     run ("offers pads only with a screen", offersPadsOnlyWithAScreen);
     run ("the panel fits its window", looksRight);
