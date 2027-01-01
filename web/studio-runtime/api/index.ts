@@ -62,6 +62,36 @@ export interface Hooks {
   start?(): Answer<void>;
   /** The transport stops. */
   stop?(): Answer<void>;
+  /** An audio or MIDI device came, went or changed. */
+  devices?(devices: Devices): Answer<void>;
+}
+
+/** What the host holds: every page is shown it, and the script reads it with `host()`. */
+export interface HostState {
+  readonly apiVersion: number;
+  readonly title: string;
+  readonly transport: {
+    readonly isPlaying: boolean;
+    /** The beat that is heard, counted from Play. */
+    readonly beat: number;
+    readonly tempo: number;
+    /** How many notes started late since Play. */
+    readonly lateNotes: number;
+  };
+  readonly tracks: Readonly<Record<string, { readonly level: number; readonly controls: Readonly<Record<string, number>> }>>;
+  /** The pages of `studio.yaml`'s windows. */
+  readonly windows: readonly string[];
+  readonly devices: Devices;
+}
+
+export interface Devices {
+  /** The audio device that is open, or null and why in `problem`. */
+  readonly audio: { readonly name: string; readonly sampleRate: number; readonly blockSize: number } | null;
+  readonly problem: string | null;
+  /** How loud the audio input is, from 0 to 1. */
+  readonly inputLevel: number;
+  readonly midiInputs: readonly string[];
+  readonly midiOutputs: readonly string[];
 }
 
 /** Marks an object as a studio's script: `export default studio({ … })`. */
@@ -69,11 +99,27 @@ export function studio(hooks: Hooks): Hooks {
   return hooks;
 }
 
-function ask(name: string, ...args: unknown[]): void {
-  const host = (globalThis as Record<symbol, unknown>)[hostKey] as ((name: string, ...args: unknown[]) => void) | undefined;
-  if (!host) throw new Error(`${name}() is for the studio's script. A page sends a request instead.`);
-  host(name, ...args);
+interface Link {
+  ask(name: string, ...args: unknown[]): void;
+  state(): HostState;
 }
+
+function link(name: string): Link {
+  const found = (globalThis as Record<symbol, unknown>)[hostKey] as Link | undefined;
+  if (!found) throw new Error(`${name}() is for the studio's script. A page imports "@dandrum/studio/page" instead.`);
+  return found;
+}
+
+const ask = (name: string, ...args: unknown[]): void => link(name).ask(name, ...args);
+
+/** What the host holds, as of a moment ago. */
+export const host = (): HostState => link('host').state();
+/** Shows `state` to every open page, and to each that opens later. It is plain data: what JSON can hold. */
+export const publish = (state: Plain): void => ask('publish', state);
+/** Moves a control of a track's patch at once. Give a `Change` from the span hook to move it in time. */
+export const setControl = (track: string, control: string, value: number): void => ask('setControl', track, control, value);
+/** Opens a window of `studio.yaml` by its page's name, or brings it to the front. */
+export const openWindow = (page: string): void => ask('openWindow', page);
 
 /** Plays from beat 0. */
 export const play = (): void => ask('play');

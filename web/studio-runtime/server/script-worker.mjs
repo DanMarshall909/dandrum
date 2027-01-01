@@ -4,7 +4,15 @@ import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
 import { hostKey, hookNames } from '../api/host.mjs';
 
-globalThis[hostKey] = (name, ...args) => parentPort.postMessage({ call: { name, args: args.map(value => value ?? null) } });
+let hostState = workerData.hostState;
+const plain = value => JSON.parse(JSON.stringify(value ?? null));
+globalThis[hostKey] = {
+  ask: (name, ...args) => parentPort.postMessage({ call: { name, args: args.map(plain) } }),
+  state: () => {
+    if (!hostState) throw new Error('The host is not known while the script loads. Ask for it from a hook.');
+    return hostState;
+  },
+};
 
 // The first place in the script, as `script/main.ts:3:12`, stands in for a stack of this program's own lines.
 function explain(error) {
@@ -38,12 +46,16 @@ try {
 
 // One call is finished before the next begins, so that a script need not guard against itself.
 let last = Promise.resolve();
-parentPort.on('message', ({ id, hook, args }) => {
+parentPort.on('message', ({ id, hook, args, host }) => {
+  if (host) {
+    hostState = host;
+    return;
+  }
   last = last.then(async () => {
     parentPort.postMessage({ began: id });
     try {
       const result = hook === 'request' ? await request(hooks.requests, args) : await hooks[hook]?.(...args);
-      parentPort.postMessage({ id, result: JSON.parse(JSON.stringify(result ?? null)) ?? undefined });
+      parentPort.postMessage({ id, result: plain(result) ?? undefined });
     } catch (error) {
       parentPort.postMessage({ id, error: { hook, message: explain(error) } });
     }

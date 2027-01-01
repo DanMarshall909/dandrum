@@ -60,6 +60,27 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     add_test(NAME studio-session COMMAND dandrum-studio-session-test)
     set_tests_properties(studio-session PROPERTIES TIMEOUT 120)
 
+    # The app itself.
+    set(STUDIO_RUNTIME_DEFINITIONS DANDRUM_NODE="${DANDRUM_NODE_EXECUTABLE}"
+        DANDRUM_STUDIO_RUNTIME="${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime")
+    juce_add_gui_app(dandrum-studio COMPANY_NAME Dandrum PRODUCT_NAME dandrum-studio
+        NEEDS_WEB_BROWSER TRUE NEEDS_WEBVIEW2 TRUE)
+    target_sources(dandrum-studio PRIVATE src/studio-host/Main.cpp src/studio-host/StudioHost.cpp)
+    dandrum_configure_studio_host(dandrum-studio BROWSER)
+    target_link_libraries(dandrum-studio PRIVATE juce::juce_gui_extra)
+    target_compile_definitions(dandrum-studio PRIVATE ${STUDIO_RUNTIME_DEFINITIONS}
+        JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:dandrum-studio,JUCE_PRODUCT_NAME>"
+        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:dandrum-studio,JUCE_VERSION>")
+
+    # The app's parts with real web views, a test sound device and a test keyboard.
+    add_executable(dandrum-studio-host-test tests/cpp/StudioHostTest.cpp src/studio-host/StudioHost.cpp)
+    dandrum_configure_studio_host(dandrum-studio-host-test BROWSER)
+    target_compile_definitions(dandrum-studio-host-test PRIVATE ${STUDIO_RUNTIME_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
+    _dandrum_product_web_view_program(dandrum-studio-host-test)
+    add_test(NAME studio-host COMMAND dandrum-studio-host-test)
+    set_tests_properties(studio-host PROPERTIES LABELS "runtime" SKIP_RETURN_CODE 77 TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT "NO_AT_BRIDGE=1")
+
     # Shows a page in a real web view and prints its text, for the tests of what a person would see.
     add_executable(dandrum-studio-page-viewer tests/cpp/StudioPageViewer.cpp)
     target_compile_definitions(dandrum-studio-page-viewer PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=1)

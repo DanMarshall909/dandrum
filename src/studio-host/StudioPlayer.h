@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -48,6 +50,12 @@ public:
     /// Why the level was refused, or nothing.
     juce::String setLevel (const juce::String& track, float level);
     float level (const juce::String& track) const;
+    /// Moves a control of a track's patch in the next block, as a knob does. Gives why it was refused, or nothing.
+    juce::String setControl (const juce::String& track, const juce::String& control, float value);
+    /// What each control of a track's patch is at, by its name.
+    std::vector<std::pair<juce::String, float>> controlValues (const juce::String& track) const;
+    juce::StringArray trackNames() const;
+    double beatsPerMinute() const;
     note_scheduler::Status status() const;
     /// How many blocks have been played. What is asked for is done once two more have been.
     std::uint64_t blocksPlayed() const noexcept { return blocks.load(); }
@@ -77,6 +85,7 @@ private:
     juce::String toSchedulerEvent (const PlannedEvent& planned, note_scheduler::Event& event);
     void renderPart (juce::AudioBuffer<float>& output, int start, int frames) noexcept;
     void give (const note_scheduler::Output& event) noexcept;
+    void applyMoves() noexcept;
 
     std::vector<std::unique_ptr<Track>> tracks;
     int liveTrack = -1;
@@ -85,6 +94,16 @@ private:
     double rate = 0.0, tempo = 0.0;
     std::vector<float> levels;
     std::atomic<std::uint64_t> blocks { 0 };
+    /// A control that is moved now and not on a beat.
+    struct Move
+    {
+        std::size_t track;
+        std::uint32_t control; // its number, as in the scheduler's events
+        float value;
+    };
+    static constexpr int mostMoves = 1024; // that wait for one block
+    juce::AbstractFifo waitingMoves { mostMoves };
+    std::array<Move, mostMoves> moves {};
     juce::MidiMessageCollector keys;
     juce::MidiBuffer keyMidi;
 

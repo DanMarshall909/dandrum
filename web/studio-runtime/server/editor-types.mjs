@@ -2,7 +2,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
-import { apiFile, apiName, packagesFolder } from './runtime-paths.mjs';
+import { apiFile, apiName, packagesFolder, pageApiFile, pageApiName } from './runtime-paths.mjs';
 
 /** The settings file an editor reads. It names where Dandrum is on this computer, so a studio's git leaves it out. */
 export const editorSettingsFile = 'tsconfig.json';
@@ -21,6 +21,7 @@ const settings = {
     types: [],
     paths: {
       [apiName]: [apiFile],
+      [pageApiName]: [pageApiFile],
       react: [join(packagesFolder, '@types/react')],
       'react/*': [join(packagesFolder, '@types/react/*')],
       'react-dom/*': [join(packagesFolder, '@types/react-dom/*')],

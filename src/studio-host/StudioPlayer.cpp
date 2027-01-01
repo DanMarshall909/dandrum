@@ -73,10 +73,7 @@ int StudioPlayer::indexOf (const juce::String& name) const
 
 juce::String StudioPlayer::unknownTrack (const juce::String& name) const
 {
-    juce::StringArray names;
-    for (const auto& track : tracks)
-        names.add (track->name);
-    return "There is no track \"" + name + "\". The tracks are: " + names.joinIntoString (", ") + ".";
+    return "There is no track \"" + name + "\". The tracks are: " + trackNames().joinIntoString (", ") + ".";
 }
 
 void StudioPlayer::prepare (double sampleRate)
@@ -131,10 +128,15 @@ bool StudioPlayer::takeBack (const juce::String& track, double fromBeat)
     return note_scheduler_clear (scheduler.get(), index < 0 ? note_scheduler::allTracks : static_cast<std::uint32_t> (index), fromBeat);
 }
 
-double StudioPlayer::beatsIn (double seconds) const
+double StudioPlayer::beatsPerMinute() const
 {
     const std::scoped_lock lock (controlMutex);
-    return seconds * (tempo > 0.0 ? tempo : startTempo) / 60.0;
+    return tempo > 0.0 ? tempo : startTempo;
+}
+
+double StudioPlayer::beatsIn (double seconds) const
+{
+    return seconds * beatsPerMinute() / 60.0;
 }
 
 note_scheduler::Status StudioPlayer::status() const
@@ -196,6 +198,54 @@ float StudioPlayer::level (const juce::String& name) const
     return index < 0 ? 0.0f : tracks[static_cast<std::size_t> (index)]->level.load();
 }
 
+juce::String StudioPlayer::setControl (const juce::String& name, const juce::String& control, float value)
+{
+    const auto index = indexOf (name);
+    if (index < 0)
+        return unknownTrack (name);
+    auto& track = *tracks[static_cast<std::size_t> (index)];
+    if (const auto reason = track.processor.controlError (control, value); reason.isNotEmpty())
+        return "Track \"" + track.name + "\": " + reason;
+    const std::scoped_lock lock (controlMutex); // one thread at a time adds to what waits
+    const auto space = waitingMoves.write (1);
+    if (space.blockSize1 + space.blockSize2 == 0)
+        return "Too many controls were moved at once.";
+    moves[static_cast<std::size_t> (space.blockSize1 > 0 ? space.startIndex1 : space.startIndex2)]
+        = { static_cast<std::size_t> (index), track.numberOf (control), value };
+    return {};
+}
+
+void StudioPlayer::applyMoves() noexcept
+{
+    const auto waiting = waitingMoves.read (waitingMoves.getNumReady());
+    waiting.forEach ([this] (int at) {
+        const auto& move = moves[static_cast<std::size_t> (at)];
+        auto& track = *tracks[move.track];
+        track.processor.setControlAt (track.controls[move.control], move.value, 0);
+    });
+}
+
+std::vector<std::pair<juce::String, float>> StudioPlayer::controlValues (const juce::String& name) const
+{
+    std::vector<std::pair<juce::String, float>> values;
+    const auto index = indexOf (name);
+    if (index < 0)
+        return values;
+    const auto& processor = tracks[static_cast<std::size_t> (index)]->processor;
+    const auto inputs = processor.surface().controlInputs;
+    for (std::size_t input = 0; input < inputs.size(); ++input)
+        values.emplace_back (inputs[input].name, processor.controlInputValue (input));
+    return values;
+}
+
+juce::StringArray StudioPlayer::trackNames() const
+{
+    juce::StringArray names;
+    for (const auto& track : tracks)
+        names.add (track->name);
+    return names;
+}
+
 void StudioPlayer::playKey (const juce::MidiMessage& message)
 {
     keys.addMessageToQueue (message);
@@ -246,6 +296,7 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
 {
     for (auto& track : tracks)
         track->midi.clear();
+    applyMoves();
     std::size_t count = 0;
     const auto* events = note_scheduler_render (scheduler.get(), levels.data(), static_cast<std::uint32_t> (frames), &count);
     for (std::size_t index = 0; index < count; ++index)

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { get } from 'node:http';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
@@ -64,6 +65,19 @@ test('a page that is not there is refused, naming it', async () => {
   const answer = await fetch(server.pageUrl('mixer'));
   assert.equal(answer.status, 404);
   assert.match(await answer.text(), /pages\/mixer\/main\.tsx/);
+});
+
+test('a page is served to this computer alone', async t => {
+  const { port } = new URL(server.pages);
+  const elsewhere = Object.values(networkInterfaces()).flat().filter(({ internal, family }) => !internal && family === 'IPv4');
+  for (const { address } of elsewhere)
+    await assert.rejects(fetch(`http://${address}:${port}/pages/${pageName}/`), /fetch failed/, address);
+  if (elsewhere.length === 0) t.diagnostic('this computer has no other address to try');
+
+  const answer = await new Promise((resolve, reject) =>
+    get(server.pageUrl(pageName), { headers: { Host: `studio.example:${port}` } }, resolve).on('error', reject));
+  answer.resume();
+  assert.equal(answer.statusCode, 403, 'a name elsewhere that leads here');
 });
 
 test('an editor sees the types of the API and of React', { timeout: patience * 2 }, async () => {

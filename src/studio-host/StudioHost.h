@@ -1,0 +1,50 @@
+#pragma once
+
+#include <memory>
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include "StudioSession.h"
+
+namespace studio_host
+{
+/// A studio played through this computer's devices: its audio output, and every MIDI input as its keys. It is made, used
+/// and destroyed on the message thread.
+class StudioHost final : private juce::MidiInputCallback, private juce::ChangeListener
+{
+public:
+    static constexpr int inputChannels = 2;
+    using OpenWindow = std::function<juce::String (const juce::String& page)>;
+
+    /// `devices` must outlive this object.
+    StudioHost (const StudioDescription& studio, StudioRuntime runtime, StudioSession::Log log, juce::AudioDeviceManager& devices);
+    ~StudioHost() override;
+
+    /// Opens the devices and starts the script. Without an audio device the studio is open all the same, and its
+    /// devices say why. Gives why the script and the pages cannot be there, or nothing.
+    juce::String start (OpenWindow openWindow);
+    StudioSession& session() noexcept { return open; }
+
+    /// The devices, as the studio API's `Devices`.
+    juce::var devices() const;
+    /// A message as from a MIDI input of that name.
+    void receive (const juce::String& input, const juce::MidiMessage& message) { open.receive (input, message); }
+
+private:
+    void handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message) override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void openMidiInputs();
+    void look();
+
+    juce::AudioDeviceManager& manager;
+    StudioSession open;
+    juce::AudioDeviceManager::LevelMeter::Ptr inputLevel;
+    juce::MidiDeviceListConnection midiChanges;
+    mutable std::mutex mutex;
+    juce::var found;     // what `devices` gives but for the input's level
+    juce::String problem;
+    bool isStarted = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioHost)
+};
+} // namespace studio_host

@@ -1,5 +1,5 @@
 // What the API and the thread that runs a script agree on.
 
-/** Where the function that passes a call on to the host is kept. */
+/** Where a script's link to the host is kept: `ask(name, ...args)` and `state()`. */
 export const hostKey = Symbol.for('dandrum.studio.host');
-export const hookNames = ['span', 'midi', 'requests', 'value', 'data', 'song', 'start', 'stop'];
+export const hookNames = ['span', 'midi', 'requests', 'value', 'data', 'song', 'start', 'stop', 'devices'];

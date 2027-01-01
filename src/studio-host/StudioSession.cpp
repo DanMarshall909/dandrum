@@ -5,10 +5,13 @@ namespace studio_host
 namespace
 {
 constexpr int lookEveryMilliseconds = 10;
+constexpr int looksPerShow = 4; // so that a page sees the beat move 25 times a second
+constexpr int apiVersion = 1;    // as web/studio-runtime/api/index.ts has it
 const juce::String scriptProgram = "server/studio-process.mjs";
 
 // The hooks the host itself calls, as the studio API names them.
-const juce::String spanHook = "span", startHook = "start", stopHook = "stop", midiHook = "midi";
+const juce::String spanHook = "span", startHook = "start", stopHook = "stop", midiHook = "midi",
+                   devicesHook = "devices";
 
 juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
 {
@@ -44,8 +47,10 @@ juce::String readEvent (const juce::var& given, PlannedEvent& event)
 
 StudioSession::StudioSession (const StudioDescription& studio, StudioRuntime runtimeToUse, Log logToUse)
     : juce::Thread ("Studio look-ahead"), tracks (studio), runtime (std::move (runtimeToUse)), folder (studio.folder),
-      script (studio.script), log (std::move (logToUse)), process (nullptr, &studio_process_end)
+      title (studio.title), script (studio.script), log (std::move (logToUse)), process (nullptr, &studio_process_end)
 {
+    for (const auto& window : studio.windows)
+        windowPages.add (window.page);
 }
 
 StudioSession::~StudioSession()
@@ -99,6 +104,46 @@ void StudioSession::tell (const juce::String& message)
         return; // a script that fails for every span says so once
     lastTold = message;
     log (message);
+    write (object ({ { "problem", message } }));
+}
+
+bool StudioSession::write (const juce::var& message)
+{
+    return process != nullptr && studio_process_send (process.get(), juce::JSON::toString (message, true).toRawUTF8());
+}
+
+void StudioSession::showState()
+{
+    const auto status = tracks.status();
+    juce::var shownTracks (new juce::DynamicObject);
+    for (const auto& name : tracks.trackNames())
+    {
+        juce::var controls (new juce::DynamicObject);
+        for (const auto& [control, value] : tracks.controlValues (name))
+            controls.getDynamicObject()->setProperty (control, value);
+        shownTracks.getDynamicObject()->setProperty (name, object ({ { "level", tracks.level (name) }, { "controls", controls } }));
+    }
+    const auto state = object ({
+        { "apiVersion", apiVersion },
+        { "title", title },
+        { "transport", object ({ { "isPlaying", transport != Transport::stopped }, { "beat", playhead() },
+                                 { "tempo", tracks.beatsPerMinute() }, { "lateNotes", static_cast<juce::int64> (status.lateNotes) } }) },
+        { "tracks", shownTracks },
+        { "windows", windowPages },
+        { "devices", app.devices ? app.devices() : juce::var() },
+    });
+    auto text = juce::JSON::toString (state, true);
+    if (text == lastShown)
+        return;
+    lastShown = std::move (text);
+    write (object ({ { "host", state } }));
+}
+
+void StudioSession::devicesChanged()
+{
+    const Lock lock (mutex);
+    showState();
+    call (devicesHook, juce::Array<juce::var> { app.devices() }, {});
 }
 
 void StudioSession::play()
@@ -159,9 +204,8 @@ void StudioSession::call (const juce::String& hook, const juce::var& arguments, 
 {
     const Lock lock (mutex);
     const auto id = ++lastCall;
-    const auto line = juce::JSON::toString (object ({ { "id", id }, { "hook", hook }, { "args", arguments } }), true);
     awaited[id] = std::move (answered);
-    if (process == nullptr || ! studio_process_send (process.get(), line.toRawUTF8()))
+    if (! write (object ({ { "id", id }, { "hook", hook }, { "args", arguments } })))
     {
         const auto failed = std::move (awaited[id]);
         awaited.erase (id);
@@ -254,6 +298,8 @@ void StudioSession::hearMessage (const juce::var& message)
         if (answered)
             answered ({ message["result"], error["message"].toString() });
     }
+    else if (message.hasProperty ("error"))
+        tell ("The hook \"" + message["error"]["hook"].toString() + "\" failed: " + message["error"]["message"].toString());
     else if (message.hasProperty ("call"))
         carryOut (message["call"]["name"], message["call"]["args"]);
     else if (message.hasProperty ("log"))
@@ -285,6 +331,10 @@ void StudioSession::carryOut (const juce::String& name, const juce::var& argumen
         tell (tracks.setLevel (arguments[0], arguments[1]));
     else if (name == "retake")
         retake (arguments[0], arguments[1]);
+    else if (name == "setControl")
+        tell (tracks.setControl (arguments[0], arguments[1], arguments[2]));
+    else if (name == "openWindow")
+        tell (app.openWindow ? app.openWindow (arguments[0]) : juce::String());
 }
 
 bool StudioSession::waitUntilAhead (int milliseconds)
@@ -299,11 +349,13 @@ bool StudioSession::waitUntilAhead (int milliseconds)
 
 void StudioSession::run()
 {
-    while (! threadShouldExit())
+    for (int looks = 0; ! threadShouldExit(); ++looks)
     {
         {
             const Lock lock (mutex);
             lookAhead();
+            if (looks % looksPerShow == 0)
+                showState();
         }
         wait (lookEveryMilliseconds);
     }

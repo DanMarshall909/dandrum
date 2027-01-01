@@ -56,6 +56,17 @@ public:
     /// Takes back what the script answered from a beat on, for one track or with an empty name for all.
     void retake (double fromBeat, const juce::String& track);
 
+    /// What only the host's app can do.
+    struct App
+    {
+        std::function<juce::var()> devices;                                  // as the API's `Devices`
+        std::function<juce::String (const juce::String& page)> openWindow; // why it was not opened, or nothing
+    };
+    /// Call it before `start`.
+    void setApp (App toUse) { app = std::move (toUse); }
+    /// Tells the script that `App::devices` has changed.
+    void devicesChanged();
+
     /// Calls a hook of the script. `answered` is called once, from a thread of the session's, and may be empty.
     void call (const juce::String& hook, const juce::var& arguments, Answered answered);
     /// A message came from a MIDI input: the live track plays it, and the script is told.
@@ -84,13 +95,18 @@ private:
     void takeAnswer (std::uint64_t id, const Answer& answer);
     void startPlaying();
     double playhead() const;
+    /// Tells the log and every window of something that went wrong.
     void tell (const juce::String& message);
+    void showState();
+    bool write (const juce::var& message);
 
     StudioPlayer tracks;
     const StudioRuntime runtime;
     const juce::File folder;
-    const juce::String script;
+    const juce::String title, script;
+    juce::Array<juce::var> windowPages;
     const Log log;
+    App app;
 
     mutable std::recursive_mutex mutex; // over all below
     std::condition_variable_any changed;
@@ -98,7 +114,7 @@ private:
     Transport transport = Transport::stopped;
     std::uint64_t startedAtBlock = 0;
     bool isReady = false, hasScript = false;
-    juce::String pagesAddress, lastTold;
+    juce::String pagesAddress, lastTold, lastShown;
     std::map<juce::int64, Answered> awaited;
     juce::int64 lastCall = 0;
     Process process; // last, as it is heard from until it has ended

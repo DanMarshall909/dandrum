@@ -19,6 +19,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
   let worker, timer;
   let isProven = false; // it has answered a call since it was last started
   let settled = Promise.resolve(); // once no restart is under way
+  let hostState;
   let calls = new Map(); // by id, in the order they were made
 
   const tooSlow = what => `${what} did not answer within ${hookLimit} ms.`;
@@ -36,7 +37,7 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
 
   const start = () => new Promise((resolve, reject) => {
     const made = new Worker(workerFile, {
-      workerData: { folder, file }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
+      workerData: { folder, file, hostState }, execArgv: ['--enable-source-maps'], stdout: true, stderr: true,
     });
     worker = made;
     isProven = false;
@@ -106,6 +107,11 @@ export async function runScript({ folder, code, cacheDir, hookLimit, say }) {
         calls.set(id, { hook, resolve });
         worker.postMessage({ id, hook, args });
       });
+    },
+    /** What the script reads as `host()`. */
+    show(state) {
+      hostState = state;
+      worker?.postMessage({ host: state });
     },
     async end() {
       await settled;
