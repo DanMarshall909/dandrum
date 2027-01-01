@@ -177,6 +177,22 @@ fn what_sounds_takes_room() {
 }
 
 #[test]
+fn only_what_is_over_gives_room_back() {
+    let full = vec![note(9, 9.0, 60, 1.0); CAPACITY];
+    let mut rig = Rig::playing();
+    rig.schedule(&[1.0, 2.0, 3.0].map(|beat| note(1, beat, 60, 1.0)));
+    rig.control.clear(1, 3.0);
+    rig.run(512, 512);
+    assert_eq!(rig.control.schedule(&full), CAPACITY - 2, "two still wait");
+
+    let mut rig = Rig::playing();
+    rig.schedule(&[1, 2, 3].map(|control| change(1, 0.0, control, 1.0, 4.0)));
+    rig.schedule(&[change(1, 1.0, 3, 0.0, 0.0)]);
+    rig.run(2 * BEAT as usize, 512);
+    assert_eq!(rig.control.schedule(&full), CAPACITY - 2, "two still move");
+}
+
+#[test]
 fn events_after_one_that_is_refused_are_refused_too() {
     let mut rig = Rig::playing();
     let events = [

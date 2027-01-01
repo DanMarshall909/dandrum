@@ -70,10 +70,13 @@ struct NoteScheduler;
 
 /// Null if the rate is not a positive number of frames per second.
 NoteScheduler* note_scheduler_create (double sampleRate);
+/// Only once no other call is running or will follow, the audio thread's included.
 void note_scheduler_destroy (NoteScheduler* scheduler);
 
 // From one thread at a time, and at any time. Each takes effect at the start of the next
-// block. An answer of false means that the call was refused and changes nothing.
+// block. An answer of false means that the call was refused and changes nothing. To start
+// again with new events, call stop, schedule and then play: a block may be rendered between
+// any two calls, and what is scheduled while the old run still plays belongs to it.
 bool note_scheduler_play (NoteScheduler* scheduler);
 bool note_scheduler_stop (NoteScheduler* scheduler);
 bool note_scheduler_set_tempo (NoteScheduler* scheduler, double beatsPerMinute);

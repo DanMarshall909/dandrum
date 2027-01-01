@@ -393,7 +393,8 @@ impl Player {
     }
 }
 
-/// 0 would say that there is no ramp, so the shortest is one frame.
+/// 0 would say that there is no ramp, so the shortest is one frame. The longest, over
+/// twelve hours at 48 kHz, still fits the `int` that a C++ host counts frames in.
 fn ramp_frames(frames: u64) -> u32 {
-    frames.clamp(1, u32::MAX.into()) as u32
+    frames.clamp(1, i32::MAX as u64) as u32
 }

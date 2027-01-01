@@ -74,6 +74,15 @@ fn even_the_shortest_ramp_is_a_ramp() {
     assert_eq!(rig.heard[0].1.ramp_frames, 1);
 }
 
+/// A host in C++ counts frames in an `int`.
+#[test]
+fn even_the_longest_ramp_fits_a_signed_number() {
+    let mut rig = Rig::playing();
+    rig.schedule(&[change(1, 0.0, CUTOFF, 1.0, 1.0e6)]);
+    rig.run(64, 64);
+    assert_eq!(rig.heard[0].1.ramp_frames, i32::MAX as u32);
+}
+
 #[test]
 fn a_ramp_keeps_to_its_beats_when_the_tempo_changes() {
     let mut rig = Rig::playing();

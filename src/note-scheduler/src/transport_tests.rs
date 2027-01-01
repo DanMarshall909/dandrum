@@ -75,3 +75,13 @@ fn a_sample_rate_must_be_a_positive_number() {
         assert!(scheduler(rate).is_none(), "{rate} is no sample rate");
     }
 }
+
+#[test]
+fn a_block_without_frames_moves_nothing() {
+    let mut rig = Rig::playing();
+    rig.player.render(&mut []);
+    rig.schedule(&[note(1, 0.0, 60, 1.0)]);
+    rig.run(512, 512);
+    assert_eq!(rig.starts(), [(0, 1, 60)]);
+    assert_eq!(rig.control.status().late_notes, 0);
+}

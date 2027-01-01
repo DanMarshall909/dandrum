@@ -88,6 +88,10 @@ pub fn scheduler(sample_rate: f64) -> Option<(Control, Player)> {
 
 impl Control {
     /// Starts from beat 0, also while playing. Notes that sound are ended first.
+    ///
+    /// To start again with new events, call `stop`, `schedule` and then `play`. A block
+    /// may be rendered between any two calls, and what is scheduled while the old run
+    /// still plays belongs to it.
     pub fn play(&mut self) -> bool {
         self.send(Command::Play)
     }

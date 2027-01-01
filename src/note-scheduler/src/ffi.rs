@@ -1,8 +1,9 @@
 //! The C interface. `NoteSchedulerBindings.h` declares the same.
 //!
-//! A handle must come from `note_scheduler_create` and must not be used after
-//! `note_scheduler_destroy`. `note_scheduler_render` belongs to the audio thread. Every
-//! other function may be called while it runs, from one thread at a time.
+//! A handle must come from `note_scheduler_create`. `note_scheduler_destroy` may be
+//! called only once no other call is running or will follow. `note_scheduler_render`
+//! belongs to the audio thread. Every other function may be called while it runs, from
+//! one thread at a time.
 #![allow(
     clippy::missing_safety_doc,
     reason = "the same rules hold for every function and are given above"
