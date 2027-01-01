@@ -49,6 +49,9 @@ if(DANDRUM_NODE_EXECUTABLE AND NOT DANDRUM_NATIVE_ONLY)
     _dandrum_product_web_view_program(dandrum-studio-page-viewer)
     add_test(NAME studio-runtime
         COMMAND ${DANDRUM_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime/tests/server.test.mjs)
+    add_test(NAME studio-script-process
+        COMMAND ${DANDRUM_NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/web/studio-runtime/tests/process.test.mjs)
+    set_tests_properties(studio-script-process PROPERTIES TIMEOUT 120)
     set_tests_properties(studio-runtime PROPERTIES LABELS "runtime" TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT
         "DANDRUM_STUDIO_PAGE_VIEWER=$<TARGET_FILE:dandrum-studio-page-viewer>;NO_AT_BRIDGE=1")
 endif()

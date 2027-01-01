@@ -1,4 +1,4 @@
-// Serves a studio's pages and loads its script from their TypeScript sources. React, Vite and the studio API come from
+// Serves a studio's pages from their TypeScript sources. React, Vite and the studio API come from
 // this package, so that a studio needs no package.json, no node_modules and no build.
 import { existsSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
@@ -65,16 +65,10 @@ export async function startStudioServer({ folder, cacheDir, port = 0 }) {
     }));
   await new Promise((resolve, reject) => http.once('error', reject).listen(port, host, resolve));
 
+  const pages = `http://${host}:${http.address().port}/pages/`;
   return {
-    pageUrl: name => `http://${host}:${http.address().port}/pages/${encodeURIComponent(name)}/`,
-    /** The hooks that a script in the studio exports, from its source as it was last saved. */
-    async loadScript(file) {
-      try {
-        return { hooks: (await vite.ssrLoadModule(join(folder, file))).default };
-      } catch (error) {
-        throw new Error(`${file}: ${error.message}`, { cause: error });
-      }
-    },
+    pages,
+    pageUrl: name => `${pages}${encodeURIComponent(name)}/`,
     async close() {
       await vite.close();
       http.closeAllConnections();

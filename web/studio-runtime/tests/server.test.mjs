@@ -9,11 +9,10 @@ import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 import { typeErrors, writeEditorSettings } from '../server/editor-types.mjs';
 import { startStudioServer } from '../server/studio-server.mjs';
-import { makeStudio, pageFile, pageName, pageSaying, scriptFile, scriptPlaying } from './studio-folder.mjs';
+import { makeStudio, pageFile, pageName, pageSaying } from './studio-folder.mjs';
 
 const patience = 20_000;
 const noDisplay = 77;
-const span = { from: 4, to: 5 };
 let studio, server, cacheDir;
 
 before(async () => {
@@ -61,23 +60,6 @@ test('a saved page is shown in its web view without a build', { timeout: patienc
   assert.deepEqual(await studio.files(), start, 'the folder holds only what it started with');
 });
 
-test('a script is loaded from its source, and again once it is saved', async () => {
-  const start = await studio.files();
-  const first = await server.loadScript(scriptFile);
-  assert.equal(first.hooks.span(span)[0].note, 36);
-  await studio.save(scriptFile, scriptPlaying(40));
-  const deadline = performance.now() + patience;
-  let note;
-  while (note !== 40 && performance.now() < deadline) note = (await server.loadScript(scriptFile)).hooks.span(span)[0].note;
-  assert.equal(note, 40);
-  assert.deepEqual(await studio.files(), start);
-});
-
-test('a script with a mistake is refused, naming its file', async () => {
-  await studio.save('script/broken.ts', 'export default studio({');
-  await assert.rejects(server.loadScript('script/broken.ts'), /script\/broken\.ts/);
-});
-
 test('a page that is not there is refused, naming it', async () => {
   const answer = await fetch(server.pageUrl('mixer'));
   assert.equal(answer.status, 404);
@@ -85,7 +67,7 @@ test('a page that is not there is refused, naming it', async () => {
 });
 
 test('an editor sees the types of the API and of React', { timeout: patience * 2 }, async () => {
-  assert.deepEqual(typeErrors(studio.folder).filter(error => !error.includes('broken.ts')), []);
+  assert.deepEqual(typeErrors(studio.folder), []);
   await studio.save('script/wrong.ts', "import { studio } from '@dandrum/studio';\nexport default studio({ spam: () => [] });\n");
   const errors = typeErrors(studio.folder).filter(error => error.includes('wrong.ts'));
   assert.equal(errors.length, 1);

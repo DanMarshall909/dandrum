@@ -4,16 +4,28 @@
     reason = "each function says what it needs in its own words"
 )]
 
-use std::ffi::{CStr, CString, c_char};
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
+use std::ptr;
 
 use crate::Description;
+use crate::process::Process;
 
 /// A text that is the caller's to give back to `studio_text_free`.
 #[repr(C)]
 pub struct StudioText {
     pub is_error: bool,
     pub text: *mut c_char,
+}
+
+fn give_text(answer: Result<String, String>) -> StudioText {
+    let is_error = answer.is_err();
+    // C's text ends at the first 0. YAML may hold one.
+    let text = answer.unwrap_or_else(|reason| reason).replace('\0', "\\0");
+    StudioText {
+        is_error,
+        text: CString::new(text).unwrap_or_default().into_raw(),
+    }
 }
 
 fn read(folder: &CStr) -> Result<String, String> {
@@ -28,18 +40,71 @@ fn read(folder: &CStr) -> Result<String, String> {
 /// it is refused.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn studio_read(folder: *const c_char) -> StudioText {
-    let answer = read(unsafe { CStr::from_ptr(folder) });
-    let is_error = answer.is_err();
-    // C's text ends at the first 0. YAML may hold one, and JSON and {:?} escape it.
-    let text = answer.unwrap_or_else(|reason| reason).replace('\0', "\\0");
-    StudioText {
-        is_error,
-        text: CString::new(text).unwrap_or_default().into_raw(),
-    }
+    give_text(read(unsafe { CStr::from_ptr(folder) }))
 }
 
 /// Gives back the text of an answer, once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn studio_text_free(text: *mut c_char) {
     drop(unsafe { CString::from_raw(text) });
+}
+
+/// Is given each line a program prints, and then null once. The text is the caller's
+/// for the length of the call, which comes from a thread of its own.
+pub type HearLine = unsafe extern "C" fn(context: *mut c_void, line: *const c_char);
+
+/// Lets the thread that reads have the host's pointer.
+struct Hearer {
+    hear: HearLine,
+    context: *mut c_void,
+}
+
+// SAFETY: `studio_process_start` asks for a context that may be used on another thread.
+unsafe impl Send for Hearer {}
+
+impl Hearer {
+    fn give(&self, line: Option<&str>) {
+        // No line of JSON holds a 0, and C's text would end there.
+        let text = line.map(|line| CString::new(line.replace('\0', "")).unwrap_or_default());
+        let line = text.as_ref().map_or(ptr::null(), |text| text.as_ptr());
+        unsafe { (self.hear)(self.context, line) };
+    }
+}
+
+/// Starts `program` with one argument. Null if it cannot be started; `refusal` then
+/// holds why. `context` must be usable on another thread until `studio_process_end`
+/// has returned. Both texts end in 0 and are UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_process_start(
+    program: *const c_char,
+    argument: *const c_char,
+    hear: HearLine,
+    context: *mut c_void,
+    refusal: *mut StudioText,
+) -> *mut Process {
+    let text = |text| unsafe { CStr::from_ptr(text) }.to_string_lossy();
+    let hearer = Hearer { hear, context };
+    let started = Process::start(&text(program), &[&*text(argument)], move |line| {
+        hearer.give(line);
+    });
+    match started {
+        Ok(process) => Box::into_raw(Box::new(process)),
+        Err(reason) => {
+            unsafe { *refusal = give_text(Err(reason)) };
+            ptr::null_mut()
+        }
+    }
+}
+
+/// Hands over a line without waiting. False if the program has ended or is far behind.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_process_send(process: *const Process, line: *const c_char) -> bool {
+    unsafe { (*process).send(&CStr::from_ptr(line).to_string_lossy()) }
+}
+
+/// Ends the program, and waits until nothing more is heard from it. Not to be called
+/// from `hear`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_process_end(process: *mut Process) {
+    drop(unsafe { Box::from_raw(process) });
 }
