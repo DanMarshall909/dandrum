@@ -9,6 +9,8 @@ use std::path::Path;
 use std::ptr;
 
 use crate::Description;
+use crate::binding::Binding;
+use crate::binding_runner::{Action, Block, Midi, Place, Runner, Standing, runner};
 use crate::process::Process;
 
 /// A text that is the caller's to give back to `studio_text_free`.
@@ -107,4 +109,67 @@ pub unsafe extern "C" fn studio_process_send(process: *const Process, line: *con
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn studio_process_end(process: *mut Process) {
     drop(unsafe { Box::from_raw(process) });
+}
+
+/// Bindings that play. The halves are reached apart and never through a reference to the
+/// whole, as two threads use them at once.
+pub struct StudioBindings {
+    standing: Standing,
+    runner: Runner,
+}
+
+/// Makes `bindings`, a list as `studio_read` gives it, ready to play, with one of `places`
+/// for each. A binding that `old` has too goes on from how it stands there. `old` may be
+/// null, and may play meanwhile. Null if the list is none.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_bindings_create(
+    bindings: *const c_char,
+    places: *const Place,
+    count: usize,
+    old: *const StudioBindings,
+) -> *mut StudioBindings {
+    let text = unsafe { CStr::from_ptr(bindings) }.to_bytes();
+    let bindings: Vec<Binding> = match serde_json::from_slice(text) {
+        Ok(bindings) => bindings,
+        Err(_) => return ptr::null_mut(),
+    };
+    let places = unsafe { slice(places, count) };
+    // SAFETY: the audio thread has no reference to this half.
+    let old = (!old.is_null()).then(|| unsafe { &(*old).standing });
+    let (standing, runner) = runner(bindings, places, old);
+    Box::into_raw(Box::new(StudioBindings { standing, runner }))
+}
+
+/// Once the audio thread is done with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_bindings_destroy(bindings: *mut StudioBindings) {
+    drop(unsafe { Box::from_raw(bindings) });
+}
+
+/// From the audio thread: marks the messages that are bound, and answers what happens in
+/// the block, which stays until the next call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn studio_bindings_render(
+    bindings: *mut StudioBindings,
+    midi: *mut Midi,
+    count: usize,
+    block: Block,
+    action_count: *mut usize,
+) -> *const Action {
+    let midi = if count == 0 {
+        &mut []
+    } else {
+        unsafe { std::slice::from_raw_parts_mut(midi, count) }
+    };
+    let actions = unsafe { &mut (*bindings).runner }.render(midi, block);
+    unsafe { *action_count = actions.len() };
+    actions.as_ptr()
+}
+
+/// What C gives as a place and a count, where the place may be null for none.
+unsafe fn slice<'a, T>(first: *const T, count: usize) -> &'a [T] {
+    if count == 0 {
+        return &[];
+    }
+    unsafe { std::slice::from_raw_parts(first, count) }
 }

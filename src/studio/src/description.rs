@@ -2,7 +2,10 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path};
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::binding::Binding;
 
 /// The file that makes a folder a studio.
 pub const FILE: &str = "studio.yaml";
@@ -21,6 +24,8 @@ pub struct Description {
     pub tracks: Vec<Track>,
     #[serde(default)]
     pub windows: Vec<Window>,
+    #[serde(default, deserialize_with = "read_bindings")]
+    pub bindings: Vec<Binding>,
 }
 
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
@@ -48,6 +53,16 @@ struct Versioned {
 
 fn full_level() -> f32 {
     1.0
+}
+
+/// Names the binding that is refused by its place in the list.
+fn read_bindings<'a, D: Deserializer<'a>>(from: D) -> Result<Vec<Binding>, D::Error> {
+    let written = Vec::<serde_yaml::Value>::deserialize(from)?;
+    let read = |(index, binding)| {
+        Binding::read(binding)
+            .map_err(|reason| D::Error::custom(format!("binding {} {reason}", index + 1)))
+    };
+    written.iter().enumerate().map(read).collect()
 }
 
 /// Where the source of a window's page is.
@@ -111,6 +126,20 @@ impl Description {
                 "live names the track {live:?}, which there is not. The tracks are: {}.",
                 tracks.join(", ")
             ));
+        }
+        for (index, binding) in self.bindings.iter().enumerate() {
+            if let Some(track) = binding
+                .target
+                .track()
+                .filter(|track| !self.tracks.iter().any(|known| known.name == *track))
+            {
+                let tracks: Vec<_> = self.tracks.iter().map(|track| &*track.name).collect();
+                return Err(format!(
+                    "binding {} is to the track {track:?}, which there is not. The tracks are: {}.",
+                    index + 1,
+                    tracks.join(", ")
+                ));
+            }
         }
         for window in &self.windows {
             check_file(folder, &page_file(&window.page))

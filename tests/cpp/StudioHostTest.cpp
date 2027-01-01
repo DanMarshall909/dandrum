@@ -42,7 +42,7 @@ function Page() {
   (window as any).draws.push(JSON.stringify(script?.steps ?? null));
   return <main><p id="steps">{script?.steps.join(',')}</p><p id="note">{script?.note}</p>
     <p id="playing">{host?.transport.isPlaying ? 'playing' : 'stopped'}</p><p id="level">{host?.tracks.bass.controls.level}</p>
-    <p id="devices">{JSON.stringify(host?.devices)}</p></main>;
+    <p id="scene">{host?.values.scene}</p><p id="devices">{JSON.stringify(host?.devices)}</p></main>;
 }
 createRoot(document.getElementById('root')!).render(<Page />);
 )";
@@ -70,7 +70,9 @@ struct Open
             devices.manager.addAudioDeviceType (std::make_unique<product_app_checks::TestDeviceType> ([] (auto*) {}, false));
         studio.write ("script/main.ts", script);
         studio.write ("pages/steps/main.tsx", page);
-        studio.write ("studio.yaml", Studio::yaml + "windows:\n  - { page: steps, title: Steps }\n");
+        studio.write ("studio.yaml", Studio::yaml + "windows:\n  - { page: steps, title: Steps }\n"
+                                     "bindings:\n  - { from: { control: 74 }, to: { track: bass, control: level } }\n"
+                                     "  - { from: { control: 75 }, through: { steps: 4 }, to: { value: scene } }\n");
         description = std::get<StudioDescription> (readStudio (studio.folder));
         host = std::make_unique<StudioHost> (description, StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
                                              [this] (const auto& line) { const std::scoped_lock lock (mutex); log.add (line); }, devices.manager);
@@ -119,8 +121,8 @@ struct Open
     void requireShown (StudioWindow& shown, const juce::String& id, const juce::String& wanted)
     {
         juce::String last;
-        require (waitFor ([&] { last = text (shown, id); return last.contains (wanted); }),
-                 "\"" + wanted + "\" is shown as " + id + ", and not \"" + last + "\"; " + told());
+        const auto isShown = waitFor ([&] { last = text (shown, id); return last.contains (wanted); });
+        require (isShown, "\"" + wanted + "\" is shown as " + id + ", and not \"" + last + "\"; " + told());
     }
 
     juce::String told() const { const std::scoped_lock lock (mutex); return log.joinIntoString ("\n"); }
@@ -255,6 +257,18 @@ void readingTheDevices()
         require (devices[kind].isArray(), juce::String (kind) + " are listed");
 }
 
+void aBoundKnobIsShown()
+{
+    Open open;
+    auto& window = open.window();
+    for (const auto& [control, value] : { std::pair { 74, 127 }, std::pair { 75, 70 } })
+        open.host->receive ("Knobs", juce::MidiMessage::controllerEvent (1, control, value).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    juce::Thread::sleep (20);
+    open.hear (beat / 10); // longer than a control glides
+    open.requireShown (window, "level", "1");
+    open.requireShown (window, "scene", "3");
+}
+
 void aPageIsSaved()
 {
     Open open;
@@ -308,7 +322,8 @@ private:
             { "a page shows the host's value", aPageShowsTheHostsValue },
             { "a key while the script is stalled", aKeyWhileTheScriptIsStalled },
             { "reading the devices", readingTheDevices },
-            { "a page is saved", aPageIsSaved },
+            { "a bound knob is shown", aBoundKnobIsShown },
+        { "a page is saved", aPageIsSaved },
             { "no sound card", noSoundCard },
         };
         tests.erase (std::remove_if (tests.begin(), tests.end(), [&] (const auto& test) { return ! juce::String (test.first).contains (part); }),

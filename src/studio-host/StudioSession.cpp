@@ -6,12 +6,13 @@ namespace
 {
 constexpr int lookEveryMilliseconds = 10;
 constexpr int looksPerShow = 4; // so that a page sees the beat move 25 times a second
+const juce::String patchEnding = ".yaml";
 constexpr int apiVersion = 1;    // as web/studio-runtime/api/index.ts has it
 const juce::String scriptProgram = "server/studio-process.mjs";
 
 // The hooks the host itself calls, as the studio API names them.
 const juce::String spanHook = "span", startHook = "start", stopHook = "stop", midiHook = "midi",
-                   devicesHook = "devices";
+                   devicesHook = "devices", valueHook = "value";
 
 juce::var object (std::initializer_list<std::pair<const char*, juce::var>> fields)
 {
@@ -150,9 +151,10 @@ void StudioSession::settle (const juce::String& file, const juce::String& mistak
 void StudioSession::apply (const juce::StringArray& changed)
 {
     const Lock lock (mutex);
-    if (changed.contains (StudioDescription::file))
-        applyDescription();
+    // A binding may be to a control that a patch has only now, or has no longer.
     applyPatches (changed);
+    if (changed.contains (StudioDescription::file) || mistakes.count (StudioDescription::file) > 0 || tracks.bindingError().isNotEmpty())
+        applyDescription();
     juce::Array<juce::var> files;
     for (const auto& file : changed)
         files.add (file);
@@ -170,6 +172,8 @@ void StudioSession::applyDescription()
     if (made.error.isNotEmpty())
         return settle (StudioDescription::file, made.error);
     studio = next;
+    for (auto mistake = mistakes.begin(); mistake != mistakes.end();) // of a patch that is no longer a track's
+        mistake = mistake->first.endsWith (patchEnding) && ! isPatch (mistake->first) ? mistakes.erase (mistake) : std::next (mistake);
     settle (StudioDescription::file, {});
     for (const auto& [track, dropped] : made.removed)
         log ("Track \"" + track + "\" was removed, and " + juce::String (dropped) + (dropped == 1 ? " event" : " events") + " that waited for it dropped.");
@@ -179,15 +183,22 @@ void StudioSession::applyDescription()
         retake (0.0, {}); // for the tracks that are new
 }
 
+bool StudioSession::isPatch (const juce::String& file) const
+{
+    return std::any_of (studio.tracks.begin(), studio.tracks.end(), [&] (const auto& track) { return track.patch == folder.getChildFile (file); });
+}
+
 void StudioSession::applyPatches (const juce::StringArray& changed)
 {
     juce::StringArray others;
     for (const auto& file : changed)
-        if (std::none_of (studio.tracks.begin(), studio.tracks.end(), [&] (const auto& track) { return track.patch == folder.getChildFile (file); }))
+        if (! isPatch (file))
             others.add (file.fromLastOccurrenceOf ("/", false, false));
     for (const auto& track : studio.tracks)
     {
         const auto file = track.patch.getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+        if (! track.patch.existsAsFile() && changed.contains (StudioDescription::file))
+            continue; // the track has most likely gone with it
         // A sample or a module that the patch names is part of it.
         const auto text = changed.contains (file) ? juce::String() : track.patch.loadFileAsString();
         if (changed.contains (file) || std::any_of (others.begin(), others.end(), [&] (const auto& name) { return text.contains (name); }))
@@ -236,14 +247,18 @@ void StudioSession::showState()
         juce::var controls (new juce::DynamicObject);
         for (const auto& [control, value] : tracks.controlValues (name))
             controls.getDynamicObject()->setProperty (control, value);
-        shownTracks.getDynamicObject()->setProperty (name, object ({ { "level", tracks.level (name) }, { "controls", controls } }));
+        shownTracks.getDynamicObject()->setProperty (name, object ({ { "level", tracks.level (name) }, { "isMuted", tracks.isMuted (name) }, { "controls", controls } }));
     }
+    juce::var shownValues (new juce::DynamicObject);
+    for (const auto& [name, value] : values)
+        shownValues.getDynamicObject()->setProperty (name, value);
     const auto state = object ({
         { "apiVersion", apiVersion },
         { "title", studio.title },
         { "transport", object ({ { "isPlaying", transport != Transport::stopped }, { "beat", playhead() },
                                  { "tempo", tracks.beatsPerMinute() }, { "lateNotes", static_cast<juce::int64> (status.lateNotes) } }) },
         { "tracks", shownTracks },
+        { "values", shownValues },
         { "windows", pages },
         { "devices", app.devices ? app.devices() : noDevices() },
     });
@@ -252,6 +267,25 @@ void StudioSession::showState()
         return;
     lastShown = std::move (text);
     write (object ({ { "host", state } }));
+}
+
+void StudioSession::followBindings()
+{
+    for (const auto& [kind, name, value] : tracks.takeBound())
+    {
+        if (kind == BindingActionKind::play)
+            play();
+        else if (kind == BindingActionKind::stop)
+            stop();
+        else if (kind == BindingActionKind::tempo)
+            tell (setTempo (value));
+        else if (const auto known = values.find (name); known == values.end() || ! juce::exactlyEqual (known->second, value))
+        {
+            values[name] = value;
+            showState(); // so that the hook, and the next span, read it
+            call (valueHook, juce::Array<juce::var> { name, value }, {});
+        }
+    }
 }
 
 void StudioSession::devicesChanged()
@@ -490,6 +524,7 @@ void StudioSession::run()
     {
         {
             const Lock lock (mutex);
+            followBindings();
             lookAhead();
             if (looks % looksPerShow == 0)
                 showState();

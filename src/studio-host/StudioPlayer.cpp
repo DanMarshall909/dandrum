@@ -12,6 +12,24 @@ constexpr double levelGlideSeconds = 0.01; // as a knob's
 constexpr std::size_t midiBytes = 2 * note_scheduler::capacity * 9;
 constexpr std::size_t keyBytes = 4096;
 constexpr std::size_t mostControls = 1024; // of one track, over all versions of its patch
+constexpr std::uint32_t noTrack = UINT32_MAX;
+const juce::String controlTarget = "Control", noteTarget = "Note", muteTarget = "Mute", valueTarget = "Value", tempoTarget = "Tempo"; // as Rust names them
+
+bool isIn (const juce::var& list, const juce::var& wanted)
+{
+    const auto text = juce::JSON::toString (wanted, true);
+    for (int index = 0; index < list.size(); ++index)
+        if (juce::JSON::toString (list[index], true) == text)
+            return true;
+    return false;
+}
+
+void startNote (juce::MidiBuffer& midi, std::uint32_t note, float velocity, int frame) noexcept
+{
+    // Even the softest note is one: MIDI takes a velocity of 0 for a note's end.
+    const auto byte = juce::jmax (juce::uint8 { 1 }, juce::MidiMessage::floatValueToMidiByte (velocity));
+    midi.addEvent (juce::MidiMessage::noteOn (noteChannel, static_cast<int> (note), byte), frame);
+}
 } // namespace
 
 struct StudioPlayer::Track
@@ -45,6 +63,7 @@ struct StudioPlayer::Track
     float describedLevel; // in `studio.yaml`
     std::vector<double> planned; // the beats of events that may wait
     std::atomic<float> level;
+    std::atomic<bool> isMuted { false };
     patch_player::PatchPlayerProcessor processor;
     std::vector<juce::String> controls; // the scheduler's queue hands a new name over to the audio thread
 
@@ -64,10 +83,13 @@ StudioPlayer::StudioPlayer (const StudioDescription& studio)
         if (track.name == studio.live)
             first->live = static_cast<int> (first->slots.size()) - 1;
     }
+    auto* set = first.get();
     exchange (std::move (first));
     keyMidi.ensureSize (keyBytes);
     keys.ensureStorageAllocated (keyBytes);
     prepare (startRate);
+    wrongBinding = bind (*set, studio.bindings); // nothing plays it yet
+    bindings = studio.bindings;
 }
 
 StudioPlayer::~StudioPlayer() = default;
@@ -93,6 +115,57 @@ juce::String StudioPlayer::prepareTrack (Track& track) const
     return track.error();
 }
 
+juce::String StudioPlayer::bind (Tracks& set, const juce::var& next)
+{
+    juce::String wrong;
+    const auto slotOf = [&set] (const juce::var& target) {
+        const auto found = std::find_if (set.slots.begin(), set.slots.end(), [&] (const auto& track) { return track != nullptr && track->name == target["track"].toString(); });
+        return found == set.slots.end() ? noTrack : static_cast<std::uint32_t> (found - set.slots.begin());
+    };
+    std::vector<BindingPlace> places;
+    for (int index = 0; index < next.size(); ++index)
+    {
+        const auto& target = next[index]["target"];
+        const auto kind = target["kind"].toString();
+        BindingPlace place { slotOf (target), 0, 0.0f, 1.0f };
+        if (kind == controlTarget)
+        {
+            auto& track = *set.slots[place.track];
+            const auto control = target["control"].toString();
+            const auto surface = track.processor.surface();
+            const auto found = std::find_if (surface.controlInputs.begin(), surface.controlInputs.end(), [&] (const auto& input) { return input.name == control; });
+            if (found != surface.controlInputs.end())
+                place = { place.track, track.numberOf (control), found->range.minimum, found->range.maximum };
+            else
+            {
+                if (wrong.isEmpty())
+                    wrong = "binding " + juce::String (index + 1) + " is to a control of track \"" + track.name + "\". " + track.processor.controlError (control, 0.0f);
+                place.track = noTrack;
+            }
+        }
+        else if (kind == noteTarget)
+            place.number = static_cast<std::uint32_t> (static_cast<int> (target["note"]));
+        else if (kind == valueTarget)
+        {
+            const auto name = target["name"].toString();
+            const auto known = std::find (valueNames.begin(), valueNames.end(), name);
+            place.number = static_cast<std::uint32_t> (known - valueNames.begin());
+            if (known == valueNames.end())
+                valueNames.push_back (name);
+        }
+        else if (kind == tempoTarget)
+        {
+            place.minimum = static_cast<float> (note_scheduler::minimumTempo);
+            place.maximum = static_cast<float> (note_scheduler::maximumTempo);
+        }
+        places.push_back (place);
+    }
+    const auto* old = current().bindings.get();
+    const auto list = next.isArray() ? juce::JSON::toString (next, true) : juce::String ("[]");
+    set.bindings = { studio_bindings_create (list.toRawUTF8(), places.data(), places.size(), old), &studio_bindings_destroy };
+    return wrong;
+}
+
 StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
 {
     const std::scoped_lock lock (controlMutex);
@@ -108,6 +181,7 @@ StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
             const auto old = std::exchange (track, std::make_shared<Track> (described));
             if (old != nullptr)
             {
+                track->isMuted = old->isMuted.load();
                 track->controls = old->controls; // what is scheduled names them by their numbers
                 track->planned = old->planned;
             }
@@ -121,7 +195,36 @@ StudioPlayer::Changed StudioPlayer::setTracks (const StudioDescription& studio)
         if (described.name == studio.live)
             next->live = index < 0 ? static_cast<int> (next->slots.size()) - 1 : index;
     }
+    if (const auto wrong = bind (*next, studio.bindings); wrong.isNotEmpty())
+    {
+        changed.error = StudioDescription::file + juce::String (": ") + wrong;
+        return changed;
+    }
     // Nothing is refused from here on.
+    wrongBinding.clear();
+    // What a binding that is gone had muted or started, no pad could end any more.
+    for (int index = 0; index < bindings.size(); ++index)
+    {
+        const auto& target = bindings[index]["target"];
+        const auto slot = indexOf (target["track"].toString());
+        if (slot < 0 || isIn (studio.bindings, bindings[index]))
+            continue;
+        if (target["kind"] == muteTarget)
+        {
+            // The track may be a new one in the place of the one that plays.
+            for (const auto* set : { &current(), static_cast<const Tracks*> (next.get()) })
+                if (const auto& track = set->slots[static_cast<std::size_t> (slot)]; track != nullptr)
+                    track->isMuted = false;
+        }
+        else if (target["kind"] == noteTarget)
+        {
+            const auto& range = bindings[index]["source"]["Keys"];
+            const auto more = range.isArray() ? static_cast<int> (range[1]) - static_cast<int> (range[0]) : 0;
+            for (int note = target["note"]; note <= juce::jmin (127, static_cast<int> (target["note"]) + more); ++note)
+                next->toEnd.push_back ({ static_cast<std::size_t> (slot), note });
+        }
+    }
+    bindings = studio.bindings;
     for (const auto& described : studio.tracks)
         for (const auto& track : next->slots)
             if (track != nullptr && track->name == described.name && ! juce::exactlyEqual (track->describedLevel, described.level))
@@ -147,6 +250,7 @@ juce::String StudioPlayer::reloadPatch (const juce::String& name)
     const auto& old = current().slots[static_cast<std::size_t> (index)];
     const auto track = std::make_shared<Track> (StudioDescription::Track { old->name, old->patch, old->describedLevel });
     track->level = old->level.load();
+    track->isMuted = old->isMuted.load();
     track->planned = old->planned;
     track->controls = old->controls;
     if (const auto error = prepareTrack (*track); error.isNotEmpty())
@@ -156,6 +260,7 @@ juce::String StudioPlayer::reloadPatch (const juce::String& name)
             track->processor.setControlAt (control, value, 0); // nothing plays it yet
     auto next = std::make_unique<Tracks> (current());
     next->slots[static_cast<std::size_t> (index)] = track;
+    wrongBinding = bind (*next, bindings);
     exchange (std::move (next));
     return {};
 }
@@ -166,7 +271,13 @@ juce::String StudioPlayer::error() const
     for (const auto& track : current().slots)
         if (track != nullptr && track->error().isNotEmpty())
             return track->error();
-    return {};
+    return wrongBinding.isEmpty() ? wrongBinding : StudioDescription::file + juce::String (": ") + wrongBinding;
+}
+
+juce::String StudioPlayer::bindingError() const
+{
+    const std::scoped_lock lock (controlMutex);
+    return wrongBinding;
 }
 
 int StudioPlayer::indexOf (const juce::String& name) const
@@ -310,6 +421,25 @@ float StudioPlayer::level (const juce::String& name) const
     return index < 0 ? 0.0f : current().slots[static_cast<std::size_t> (index)]->level.load();
 }
 
+bool StudioPlayer::isMuted (const juce::String& name) const
+{
+    const std::scoped_lock lock (controlMutex);
+    const auto index = indexOf (name);
+    return index >= 0 && current().slots[static_cast<std::size_t> (index)]->isMuted;
+}
+
+std::vector<StudioPlayer::Bound> StudioPlayer::takeBound()
+{
+    const std::scoped_lock lock (controlMutex);
+    std::vector<Bound> taken;
+    const auto waiting = waitingBound.read (waitingBound.getNumReady());
+    waiting.forEach ([&] (int at) {
+        const auto& action = bound[static_cast<std::size_t> (at)];
+        taken.push_back ({ action.kind, action.kind == BindingActionKind::value ? valueNames[action.number] : juce::String(), action.value });
+    });
+    return taken;
+}
+
 juce::String StudioPlayer::setControl (const juce::String& name, const juce::String& control, float value)
 {
     const std::scoped_lock lock (controlMutex); // one thread at a time adds to what waits
@@ -383,10 +513,7 @@ void StudioPlayer::give (const note_scheduler::Output& event) noexcept
     switch (event.kind)
     {
         case Kind::noteStart:
-            // Even the softest note is one: MIDI takes a velocity of 0 for a note's end.
-            track.midi.addEvent (juce::MidiMessage::noteOn (noteChannel, static_cast<int> (event.number),
-                                                            juce::jmax (juce::uint8 { 1 }, juce::MidiMessage::floatValueToMidiByte (event.value))),
-                                 frame);
+            startNote (track.midi, event.number, event.value, frame);
             break;
         case Kind::noteEnd:
             track.midi.addEvent (juce::MidiMessage::noteOff (noteChannel, static_cast<int> (event.number)), frame);
@@ -419,9 +546,10 @@ void StudioPlayer::report (const note_scheduler::Output& event, int start) const
 
 void StudioPlayer::render (juce::AudioBuffer<float>& output) noexcept
 {
-    playing = newest.load();
+    const auto* before = std::exchange (playing, newest.load());
     inUse = playing;
     output.clear();
+    isNewSet = before != playing;
     for (int start = 0; start < output.getNumSamples(); start += longestPart)
         renderPart (output, start, juce::jmin (longestPart, output.getNumSamples() - start));
     ++blocks;
@@ -441,33 +569,104 @@ void StudioPlayer::renderPart (juce::AudioBuffer<float>& output, int start, int 
         if (listener != nullptr)
             report (events[index], start);
     }
+    if (std::exchange (isNewSet, false))
+        for (const auto& [track, note] : playing->toEnd)
+            if (playing->slots[track] != nullptr)
+                playing->slots[track]->midi.addEvent (juce::MidiMessage::noteOff (noteChannel, note), 0);
+    playKeysAndBindings (frames);
+    for (std::size_t index = 0; index < playing->slots.size(); ++index)
+        if (playing->slots[index] != nullptr)
+            mix (index, output, start, frames);
+}
+
+void StudioPlayer::playKeysAndBindings (int frames) noexcept
+{
     keyMidi.clear();
     keys.removeNextBlockOfMessages (keyMidi, frames);
-    if (playing->live >= 0)
-        playing->slots[static_cast<std::size_t> (playing->live)]->midi.addEvents (keyMidi, 0, frames, 0);
-
-    for (std::size_t index = 0; index < playing->slots.size(); ++index)
-    {
-        const auto& track = playing->slots[index];
-        if (track == nullptr)
-            continue;
-        juce::AudioBuffer<float> audio (track->audio.getArrayOfWritePointers(), track->audio.getNumChannels(), frames);
-        audio.clear();
-        track->processor.processBlock (audio, track->midi);
-        track->gain.setTargetValue (track->level);
-        for (int frame = 0; frame < frames; ++frame)
+    std::size_t heard = 0;
+    const auto canBeBound = [&] (const auto& message) { return message.numBytes <= 3 && heard < keysHeard.size(); };
+    for (const auto message : keyMidi)
+        if (canBeBound (message))
         {
-            const auto gain = track->gain.getNextValue() * levels[static_cast<std::size_t> (frame)];
-            for (int channel = 0; channel < juce::jmin (outputChannels, output.getNumChannels()); ++channel)
-            {
-                const auto sample = audio.getSample (channel, frame) * gain;
-                audio.setSample (channel, frame, sample);
-                output.addSample (channel, start + frame, sample);
-            }
+            auto& key = keysHeard[heard++] = { static_cast<std::uint32_t> (message.samplePosition), {}, false };
+            std::copy_n (message.data, message.numBytes, key.bytes);
         }
-        if (listener != nullptr)
-            listener->trackPlayed (index, audio);
+    const auto clock = note_scheduler_clock (scheduler.get());
+    actions = studio_bindings_render (playing->bindings.get(), keysHeard.data(), heard, { static_cast<std::uint32_t> (frames), clock.beat, clock.beatsPerFrame }, &actionCount);
+    for (std::size_t index = 0; index < actionCount; ++index)
+        carryOut (actions[index]);
+    if (playing->live < 0)
+        return;
+    auto& live = playing->slots[static_cast<std::size_t> (playing->live)]->midi;
+    heard = 0;
+    for (const auto message : keyMidi)
+        if (! canBeBound (message) || ! keysHeard[heard++].isBound)
+            live.addEvent (message.data, message.numBytes, message.samplePosition);
+}
+
+void StudioPlayer::carryOut (const BindingAction& action) noexcept
+{
+    using Kind = BindingActionKind;
+    const auto frame = static_cast<int> (action.frame);
+    auto* track = action.track < playing->slots.size() ? playing->slots[action.track].get() : nullptr;
+    switch (action.kind)
+    {
+        case Kind::control:
+            if (track != nullptr)
+                track->processor.setControlAt (track->controls[action.number], action.value, frame);
+            break;
+        case Kind::noteStart:
+            if (track != nullptr)
+                startNote (track->midi, action.number, action.value, frame);
+            break;
+        case Kind::noteEnd:
+            if (track != nullptr)
+                track->midi.addEvent (juce::MidiMessage::noteOff (noteChannel, static_cast<int> (action.number)), frame);
+            break;
+        case Kind::level:
+        case Kind::mute:
+            break; // `mix` does it, on its frame
+        case Kind::value:
+        case Kind::play:
+        case Kind::stop:
+        case Kind::tempo:
+            if (const auto space = waitingBound.write (1); space.blockSize1 + space.blockSize2 > 0)
+                bound[static_cast<std::size_t> (space.blockSize1 > 0 ? space.startIndex1 : space.startIndex2)] = action;
+            break;
     }
+}
+
+void StudioPlayer::mix (std::size_t index, juce::AudioBuffer<float>& output, int start, int frames) noexcept
+{
+    auto& track = *playing->slots[index];
+    juce::AudioBuffer<float> audio (track.audio.getArrayOfWritePointers(), track.audio.getNumChannels(), frames);
+    audio.clear();
+    track.processor.processBlock (audio, track.midi);
+    track.gain.setTargetValue (track.level);
+    bool isMuted = track.isMuted;
+    std::size_t next = 0;
+    for (int frame = 0; frame < frames; ++frame)
+    {
+        for (; next < actionCount && static_cast<int> (actions[next].frame) <= frame; ++next)
+        {
+            if (actions[next].track != index)
+                continue;
+            if (actions[next].kind == BindingActionKind::level)
+                track.gain.setTargetValue (track.level = actions[next].value);
+            else if (actions[next].kind == BindingActionKind::mute)
+                track.isMuted = isMuted = actions[next].value > 0.0f;
+        }
+        const auto gain = isMuted ? 0.0f : levels[static_cast<std::size_t> (frame)];
+        const auto level = track.gain.getNextValue();
+        for (int channel = 0; channel < juce::jmin (outputChannels, output.getNumChannels()); ++channel)
+        {
+            const auto sample = audio.getSample (channel, frame) * level * gain;
+            audio.setSample (channel, frame, sample);
+            output.addSample (channel, start + frame, sample);
+        }
+    }
+    if (listener != nullptr)
+        listener->trackPlayed (index, audio);
 }
 
 void StudioPlayer::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputs, int outputCount, int frames,

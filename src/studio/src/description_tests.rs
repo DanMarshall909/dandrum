@@ -37,6 +37,7 @@ fn a_studio_is_read_from_its_file() {
                 page: "steps".into(),
                 title: "Steps".into(),
             }],
+            bindings: vec![],
         })
     );
 }
@@ -184,4 +185,32 @@ fn a_link_out_of_the_studio_is_refused() {
     folder.change("patches/bass.yaml", "patches/link.yaml");
     let message = Description::read(folder.path()).unwrap_err();
     assert_says(&message, &["patches/link.yaml", "inside the studio"]);
+}
+
+#[test]
+fn a_binding_that_cannot_work_is_named_by_its_place() {
+    let folder = TestFolder::new();
+    let good = "{ from: { note: 36 }, to: { mute: drums } }";
+    folder.bind(good);
+    assert_eq!(Description::read(folder.path()).unwrap().bindings.len(), 1);
+    let refusal = |second: &str| {
+        folder.bind(&format!("{good}\n  - {second}"));
+        Description::read(folder.path()).unwrap_err()
+    };
+    assert_says(
+        &refusal("{ from: { control: 1 }, through: wobble, to: tempo }"),
+        &[
+            "studio.yaml",
+            "binding 2 goes through",
+            "wobble",
+            "toggle, hold",
+        ],
+    );
+    assert_says(
+        &refusal("{ from: { control: 1 }, to: { level: lead } }"),
+        &[
+            "binding 2 is to the track \"lead\"",
+            "The tracks are: bass, drums",
+        ],
+    );
 }

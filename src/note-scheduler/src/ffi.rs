@@ -2,14 +2,14 @@
 //!
 //! A handle must come from `note_scheduler_create`. `note_scheduler_destroy` may be
 //! called only once no other call is running or will follow. `note_scheduler_render`
-//! belongs to the audio thread. Every other function may be called while it runs, from
+//! and `note_scheduler_clock` belong to the audio thread. Every other function may be called while it runs, from
 //! one thread at a time.
 #![allow(
     clippy::missing_safety_doc,
     reason = "the same rules hold for every function and are given above"
 )]
 
-use crate::{Action, Control, Event, Output, Player, Status, scheduler};
+use crate::{Action, Clock, Control, Event, Output, Player, Status, scheduler};
 
 /// The halves are reached apart and never through a reference to the whole, as two
 /// threads use them at once.
@@ -138,4 +138,10 @@ pub unsafe extern "C" fn note_scheduler_render(
     let outputs = unsafe { &mut (*handle).player }.render(levels);
     unsafe { *output_count = outputs.len() };
     outputs.as_ptr()
+}
+
+/// Where the block that was rendered last lies in the music.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn note_scheduler_clock(handle: *const NoteScheduler) -> Clock {
+    unsafe { &(*handle).player }.clock()
 }

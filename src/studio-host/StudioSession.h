@@ -112,10 +112,13 @@ private:
     void fail (const juce::String& message);
     void applyDescription();
     void applyPatches (const juce::StringArray& changed);
+    /// Whether a file is the patch of a track.
+    bool isPatch (const juce::String& file) const;
     /// Says that a file was applied or, with what is wrong with it, that it was not.
     void settle (const juce::String& file, const juce::String& mistake);
     void showProblems();
     void showState();
+    void followBindings();
     void tellOfLateEvents (const note_scheduler::Status& status);
     bool write (const juce::var& message);
 
@@ -129,6 +132,7 @@ private:
     std::condition_variable_any changed;
     StudioDescription studio; // as it was last applied
     std::map<juce::String, juce::String> mistakes; // of saved files that are not applied, by their paths
+    std::map<juce::String, float> values; // that bindings have given the script, by their names
     LookAhead look;
     Transport transport = Transport::stopped;
     std::uint64_t startedAtBlock = 0, lateEvents = 0;

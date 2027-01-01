@@ -78,10 +78,20 @@ export interface HostState {
     /** How many notes started late since Play. */
     readonly lateNotes: number;
   };
-  readonly tracks: Readonly<Record<string, { readonly level: number; readonly controls: Readonly<Record<string, number>> }>>;
+  readonly tracks: Readonly<Record<string, Track>>;
+  /** What `studio.yaml` binds to a named value, by that name. One is not there until its knob or pad was first moved. */
+  readonly values: Readonly<Record<string, number | undefined>>;
   /** The pages of `studio.yaml`'s windows. */
   readonly windows: readonly string[];
   readonly devices: Devices;
+}
+
+export interface Track {
+  readonly level: number;
+  /** Whether a binding mutes it. */
+  readonly isMuted: boolean;
+  /** What each control of its patch is at. */
+  readonly controls: Readonly<Record<string, number>>;
 }
 
 export interface Devices {

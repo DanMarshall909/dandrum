@@ -15,7 +15,7 @@ std::variant<StudioDescription, juce::String> readStudio (const juce::File& fold
         return text;
 
     const auto json = juce::JSON::parse (text);
-    StudioDescription studio { folder, json["title"], json["script"], json["live"], {}, {} };
+    StudioDescription studio { folder, json["title"], json["script"], json["live"], {}, {}, json["bindings"] };
     for (const auto& track : *json["tracks"].getArray())
         studio.tracks.push_back ({ track["name"], folder.getChildFile (track["patch"].toString()),
                                    static_cast<float> (track["level"]) });

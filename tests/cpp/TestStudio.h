@@ -75,6 +75,14 @@ connections:
 )";
 }
 
+/// The same as `steady`, as loud as the note was hit.
+inline juce::String playedLevel (float level)
+{
+    return steady (level).replace ("maps_from: one.out", "maps_from: hit.audio_out")
+        .replace ("{ id: one, type: control_to_audio }", "{ id: one, type: control_to_audio }\n      - { id: hit, type: gain }")
+        .replace ("to: one.in }", "to: one.in }\n      - { from: one.out, to: hit.audio_in }\n      - { from: voice.velocity, to: hit.gain }");
+}
+
 /// A place that no other run of the tests has.
 inline juce::File newFolder (const juce::String& name)
 {
@@ -92,6 +100,12 @@ struct Studio
         const auto file = folder.getChildFile (name);
         file.getParentDirectory().createDirectory();
         file.replaceWithText (text, false, false, "\n");
+    }
+
+    /// Saves `studio.yaml` with these bindings.
+    void bind (const juce::StringArray& bindings) const
+    {
+        write ("studio.yaml", bindings.isEmpty() ? yaml : yaml + "bindings:\n  - " + bindings.joinIntoString ("\n  - ") + "\n");
     }
 
     std::unique_ptr<StudioPlayer> open() const

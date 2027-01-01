@@ -59,6 +59,11 @@ impl TestFolder {
         assert!(YAML.contains(from), "{from} is in the file");
         self.save(FILE, &YAML.replacen(from, to, 1));
     }
+
+    /// Saves `studio.yaml` with one binding.
+    pub fn bind(&self, binding: &str) {
+        self.save(FILE, &format!("{YAML}bindings:\n  - {binding}\n"));
+    }
 }
 
 impl Drop for TestFolder {

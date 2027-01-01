@@ -61,6 +61,14 @@ struct Status
     std::uint64_t refused;
 };
 
+/// Where a block lies in the music.
+struct Clock
+{
+    double beat;          // of its first frame
+    double beatsPerFrame; // 0 while playback stands still
+};
+
+static_assert (std::is_trivially_copyable_v<Clock> && sizeof (Clock) == 16);
 static_assert (std::is_trivially_copyable_v<Event> && sizeof (Event) == 32);
 static_assert (std::is_trivially_copyable_v<Output> && sizeof (Output) == 24);
 static_assert (std::is_trivially_copyable_v<Status> && sizeof (Status) == 48);
@@ -92,4 +100,6 @@ note_scheduler::Status note_scheduler_status (const NoteScheduler* scheduler);
 // by, and answers what happens in the block. The outputs stay until the next call.
 const note_scheduler::Output* note_scheduler_render (NoteScheduler* scheduler, float* levels, std::uint32_t frames,
                                                      std::size_t* outputCount);
+/// Where the block that was rendered last lies. From the audio thread.
+note_scheduler::Clock note_scheduler_clock (const NoteScheduler* scheduler);
 }

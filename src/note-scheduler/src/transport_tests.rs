@@ -85,3 +85,35 @@ fn a_block_without_frames_moves_nothing() {
     assert_eq!(rig.starts(), [(0, 1, 60)]);
     assert_eq!(rig.control.status().late_notes, 0);
 }
+
+#[test]
+fn a_block_says_where_it_lies() {
+    let (mut control, mut player) = scheduler(RATE).unwrap();
+    let render = |player: &mut Player| {
+        player.render(&mut [0.0; 24_000]);
+        player.clock()
+    };
+    let still = |beat| Clock {
+        beat,
+        beats_per_frame: 0.0,
+    };
+    assert_eq!(render(&mut player), still(0.0));
+    control.play();
+    control.set_tempo(60.0);
+    let moving = |beat| Clock {
+        beat,
+        beats_per_frame: 1.0 / RATE,
+    };
+    assert_eq!(
+        render(&mut player),
+        moving(0.0),
+        "Play counts from the block it is taken in"
+    );
+    assert_eq!(render(&mut player), moving(0.5));
+    control.stop();
+    assert_eq!(
+        render(&mut player),
+        still(1.0),
+        "it stands still while it fades"
+    );
+}

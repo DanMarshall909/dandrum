@@ -57,6 +57,8 @@ fn c_plays_notes_and_changes_and_stops() {
             ]
         );
         assert!(levels.iter().all(|level| *level == 1.0));
+        let clock = note_scheduler_clock(handle);
+        assert_eq!((clock.beat, clock.beats_per_frame), (0.0, 1.0 / 48_000.0));
         let status = note_scheduler_status(handle);
         assert_eq!((status.position, status.is_playing), (1.25, true));
 

@@ -49,6 +49,10 @@ impl Transport {
         self.base + frames as f64 * self.tempo / (SECONDS_PER_MINUTE * self.sample_rate)
     }
 
+    pub fn beats_per_frame(&self) -> f64 {
+        self.tempo / (SECONDS_PER_MINUTE * self.sample_rate)
+    }
+
     /// Whether the frame of `beat` has been rendered.
     pub fn has_passed(&self, beat: f64) -> bool {
         self.last.is_some_and(|last| is_at_or_past(last, beat))

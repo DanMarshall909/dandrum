@@ -147,9 +147,181 @@ void aRefusedStudioSaysWhy()
     require (std::holds_alternative<juce::String> (answer) && std::get<juce::String> (answer).contains ("two tracks"), "it is refused");
 }
 
+/// Longer than a block takes a sound card, so that a message before it is heard from early in the next one.
+constexpr int pressMilliseconds = 30;
+
+/// Gives a message from a pad or a knob, to be heard in the next block.
+void press (StudioPlayer& player, const juce::MidiMessage& message)
+{
+    player.playKey (message.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
+    juce::Thread::sleep (pressMilliseconds);
+}
+const auto knob = [] (int value) { return juce::MidiMessage::controllerEvent (1, 74, value); };
+const auto hit = [] (float velocity = 1.0f) { return juce::MidiMessage::noteOn (1, 36, velocity); };
+const auto letGo = [] { return juce::MidiMessage::noteOff (1, 36); };
+constexpr int oneBlock = 1024; // a control and a level have glided to their value by its end
+
+StudioDescription read (const Studio& studio)
+{
+    const auto description = readStudio (studio.folder);
+    if (const auto* refusal = std::get_if<juce::String> (&description))
+        throw std::runtime_error (refusal->toStdString());
+    return std::get<StudioDescription> (description);
+}
+
+void aKnobMovesAControlInItsBlock()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { control: 74 }, to: { track: bass, control: level } }" });
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 64.0) }));
+    player->play();
+    requireNear (listen (*player, oneBlock, oneBlock).back(), bassLevel, "until it is turned");
+    for (const auto value : { 0, 100, 127, 31 })
+    {
+        press (*player, knob (value));
+        requireNear (listen (*player, oneBlock, oneBlock).back(), static_cast<float> (value) / 127.0f, "each message in its own block");
+    }
+    requireNear (listen (*player, oneBlock).back(), 31.0f / 127.0f, "it stays there, and the drums are not played by the knob");
+}
+
+void aPadMutesOnTheBar()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { note: 36 }, through: toggle, to: { mute: bass }, when: bar }" });
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 64.0), note ("drums", 0.0, 64.0) }));
+    player->play();
+    auto heard = listen (*player, 2 * beat + 100);
+    const auto pressPad = [&] (int frames) {
+        press (*player, hit());
+        press (*player, letGo());
+        const auto more = listen (*player, frames);
+        heard.insert (heard.end(), more.begin(), more.end());
+    };
+    pressPad (4 * beat); // in the middle of the first bar
+    pressPad (4 * beat); // and of the second
+    const auto expect = [&] (int from, int to, float level, const juce::String& reason) {
+        for (int frame = from; frame < to; ++frame)
+            requireNear (heard[static_cast<std::size_t> (frame)], level, reason + " at frame " + juce::String (frame));
+    };
+    expect (0, 4 * beat, bassLevel + drumLevel, "both until the bar");
+    expect (4 * beat, 8 * beat, drumLevel, "the drums alone from its first frame");
+    expect (8 * beat, 10 * beat, bassLevel + drumLevel, "both again from the next one");
+}
+
+void aPadPlaysANoteOnATrack()
+{
+    const Studio studio;
+    studio.write ("patches/bass.yaml", playedLevel (0.8f));
+    studio.bind ({ "{ from: { note: 36 }, to: { track: bass, note: 60 } }" });
+    auto player = studio.open();
+    listen (*player, oneBlock);
+    for (const auto velocity : { 1.0f, 0.25f })
+    {
+        press (*player, hit (velocity));
+        requireNear (listen (*player, oneBlock, oneBlock).back(), 0.8f * velocity, "in the block of the hit, on the bass alone", 0.005);
+        press (*player, letGo());
+        requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "until it is let go");
+    }
+    press (*player, juce::MidiMessage::noteOn (1, 40, 1.0f));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "another key plays the live track");
+}
+
+void aPadSetsALevelOnItsFrame()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { control: 74 }, to: { level: bass }, when: beat }" });
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 64.0) }));
+    player->play();
+    listen (*player, beat / 2);
+    press (*player, knob (0));
+    const auto heard = listen (*player, beat);
+    requireNear (heard[beat / 2 - 1], bassLevel, "until the beat");
+    require (heard[beat / 2 + 10] < bassLevel && heard[beat / 2 + 10] > 0.0f, "it glides from there");
+    requireNear (heard[beat / 2 + oneBlock], 0.0f, "and is there");
+    requireNear (player->level ("bass"), 0.0f, "it can be read");
+}
+
+void whatIsNotThePlayersOwnIsHandedOver()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { control: 74 }, through: { steps: 4 }, to: { value: scene } }", "{ from: { note: 36 }, to: play }",
+                   "{ from: { control: 74 }, to: tempo }" });
+    auto player = studio.open();
+    press (*player, knob (70));
+    listen (*player, oneBlock);
+    press (*player, hit());
+    listen (*player, oneBlock);
+    const auto bound = player->takeBound();
+    require (bound.size() == 3, "three things happened: " + juce::String (bound.size()));
+    require (bound[0].kind == BindingActionKind::value && bound[0].name == "scene", "the value by its name");
+    requireNear (bound[0].value, 3.0, "the third of four steps");
+    requireNear (bound[1].value, 20.0 + 280.0 * 70.0 / 127.0, "a tempo within its range", 0.001);
+    require (bound[1].kind == BindingActionKind::tempo && bound[2].kind == BindingActionKind::play, "and Play");
+    require (player->takeBound().empty(), "each once");
+}
+
+void aBindingToAMissingControlIsRefused()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { note: 36 }, to: play }", "{ from: { control: 74 }, to: { track: bass, control: cutoff } }" });
+    const StudioPlayer player (read (studio));
+    for (const auto* part : { "studio.yaml", "binding 2", "\"cutoff\"", "\"bass\"", "It has: level" })
+        require (player.error().contains (part), juce::String (part) + " is named: " + player.error());
+}
+
+void bindingsFollowTheStudio()
+{
+    const Studio studio;
+    const juce::String mute = "{ from: { note: 36 }, through: toggle, to: { mute: bass } }",
+                       held = "{ from: { note: 40 }, to: { track: drums, note: 50 } }",
+                       knobbed = "{ from: { control: 74 }, to: { track: bass, control: level } }";
+    studio.bind ({ mute, held });
+    auto player = studio.open();
+    require (player->schedule ({ note ("bass", 0.0, 64.0) }));
+    player->play();
+    press (*player, hit());
+    press (*player, juce::MidiMessage::noteOn (1, 40, 1.0f));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "the bass is muted and a drum is held");
+    require (player->isMuted ("bass") && ! player->isMuted ("drums"), "it can be read");
+
+    studio.bind ({ knobbed, mute, held });
+    require (player->setTracks (read (studio)).error.isEmpty(), "a binding is added");
+    requireNear (listen (*player, oneBlock, oneBlock).back(), drumLevel, "nothing else changes");
+    studio.write ("patches/other.yaml", steady (0.3f));
+    studio.write ("studio.yaml", Studio::yaml.replace ("bass.yaml", "other.yaml"));
+    require (player->setTracks (read (studio)).error.isEmpty(), "all are removed, and the patch is another");
+    listen (*player, oneBlock, oneBlock);
+    require (! player->isMuted ("bass"), "no pad could unmute it any more");
+    press (*player, juce::MidiMessage::noteOff (1, 60)); // of the live track
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.0f, "nor end the drum");
+}
+
+void aPatchLosesAControlThatIsBound()
+{
+    const Studio studio;
+    studio.bind ({ "{ from: { control: 74 }, to: { track: drums, control: level } }" });
+    auto player = studio.open();
+    studio.write ("patches/drums.yaml", steady (0.2f).replace ("name: level", "name: volume"));
+    require (player->reloadPatch ("drums").isEmpty(), "the patch is good");
+    require (player->bindingError().contains ("\"level\"") && player->bindingError().contains ("It has: volume"), player->bindingError());
+    press (*player, knob (127));
+    press (*player, juce::MidiMessage::noteOn (1, 40, 1.0f));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 0.2f, "it plays, and the knob does nothing");
+    studio.bind ({ "{ from: { control: 74 }, to: { track: drums, control: volume } }" });
+    require (player->setTracks (read (studio)).error.isEmpty() && player->bindingError().isEmpty(), "put right");
+    press (*player, knob (127));
+    requireNear (listen (*player, oneBlock, oneBlock).back(), 1.0f, "it turns");
+}
+
 void renderingDoesNotAllocate()
 {
     const Studio studio;
+    studio.bind ({ "{ from: { control: 74 }, to: { track: bass, control: level } }", "{ from: { control: 74 }, to: { level: drums }, when: beat }",
+                   "{ from: { note: 36 }, through: toggle, to: { mute: bass } }", "{ from: { keys: [40, 60] }, to: { track: bass, note: 60 } }",
+                   "{ from: { control: 74 }, through: { steps: 9 }, to: { value: scene } }" });
     auto player = studio.open();
     std::vector<PlannedEvent> events;
     for (int step = 0; step < 64; ++step)
@@ -161,6 +333,9 @@ void renderingDoesNotAllocate()
     player->play();
     juce::AudioBuffer<float> output (StudioPlayer::outputChannels, 3000);
     player->render (output);
+    for (int message = 0; message < 60; ++message)
+        for (const auto& sent : { knob (message), hit(), letGo(), juce::MidiMessage::noteOn (1, 40 + message, 1.0f) })
+            player->playKey (sent.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
     allocations = 0;
     countAllocations = true;
     player->render (output);
@@ -183,6 +358,14 @@ int main()
         { "a tempo is kept when the rate changes", aTempoIsKeptWhenTheRateChanges },
         { "a patch that cannot load is named", aPatchThatCannotLoadIsNamed },
         { "a refused studio says why", aRefusedStudioSaysWhy },
+        { "a knob moves a control in its block", aKnobMovesAControlInItsBlock },
+        { "a pad mutes on the bar", aPadMutesOnTheBar },
+        { "a pad plays a note on a track", aPadPlaysANoteOnATrack },
+        { "a level is set on its frame", aPadSetsALevelOnItsFrame },
+        { "what is not the player's own is handed over", whatIsNotThePlayersOwnIsHandedOver },
+        { "a binding to a missing control is refused", aBindingToAMissingControlIsRefused },
+        { "bindings follow the studio", bindingsFollowTheStudio },
+        { "a patch loses a control that is bound", aPatchLosesAControlThatIsBound },
         { "rendering does not allocate", renderingDoesNotAllocate },
     };
     return run (tests);

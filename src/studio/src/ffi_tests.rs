@@ -2,9 +2,10 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
 use std::sync::Mutex;
 
+use crate::binding_runner::{ActionKind, Block, Midi, Place};
 use crate::ffi::{
-    StudioText, studio_process_end, studio_process_send, studio_process_start, studio_read,
-    studio_text_free,
+    StudioText, studio_bindings_create, studio_bindings_destroy, studio_bindings_render,
+    studio_process_end, studio_process_send, studio_process_start, studio_read, studio_text_free,
 };
 use crate::test_folder::TestFolder;
 
@@ -98,4 +99,56 @@ fn c_talks_to_a_program_in_lines() {
 fn c_is_told_why_a_program_cannot_start() {
     let reason = start(c"dandrum-no-such-program", &Mutex::default()).unwrap_err();
     assert!(reason.contains("dandrum-no-such-program"), "{reason}");
+}
+
+#[test]
+fn c_plays_the_bindings_of_a_studio() {
+    let folder = TestFolder::new();
+    folder.bind("{ from: { note: 36 }, through: toggle, to: { mute: bass } }");
+    let (_, text) = read(path(&folder).as_ptr());
+    let studio: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(studio["bindings"][0]["target"]["kind"], "Mute");
+    let list = CString::new(studio["bindings"].to_string()).unwrap();
+    let place = Place {
+        track: 2,
+        number: 0,
+        minimum: 0.0,
+        maximum: 1.0,
+    };
+    let block = Block {
+        frames: 100,
+        beat: 0.0,
+        beats_per_frame: 0.0,
+    };
+    let hit = |bindings, value| unsafe {
+        let mut midi = Midi {
+            frame: 7,
+            bytes: [0x90, 36, 100],
+            is_bound: false,
+        };
+        let mut count = usize::MAX;
+        let actions = studio_bindings_render(bindings, &raw mut midi, 1, block, &raw mut count);
+        assert!(midi.is_bound && count == 1);
+        let action = *actions;
+        assert_eq!(
+            (action.kind, action.track, action.frame),
+            (ActionKind::Mute, 2, 7)
+        );
+        assert_eq!(action.value, value);
+        studio_bindings_render(bindings, ptr::null_mut(), 0, block, &raw mut count);
+        assert_eq!(count, 0);
+        midi.bytes[0] = 0x80;
+        studio_bindings_render(bindings, &raw mut midi, 1, block, &raw mut count);
+    };
+    unsafe {
+        let first = studio_bindings_create(list.as_ptr(), &raw const place, 1, ptr::null());
+        hit(first, 1.0);
+        let second = studio_bindings_create(list.as_ptr(), &raw const place, 1, first);
+        studio_bindings_destroy(first);
+        hit(second, 0.0);
+        studio_bindings_destroy(second);
+        let none = studio_bindings_create(c"[]".as_ptr(), ptr::null(), 0, ptr::null());
+        studio_bindings_destroy(none);
+        assert!(studio_bindings_create(c"?".as_ptr(), ptr::null(), 0, ptr::null()).is_null());
+    }
 }

@@ -26,6 +26,16 @@ enum State {
     Fading,
 }
 
+/// Where a block lies in the music.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Clock {
+    /// The beat of its first frame.
+    pub beat: f64,
+    /// 0 while playback stands still.
+    pub beats_per_frame: f64,
+}
+
 struct Note {
     number: u8,
     velocity: f32,
@@ -75,6 +85,7 @@ pub struct Player {
     /// them all on every frame would take long with many.
     next_end: u64,
     outputs: Vec<Output>,
+    clock: Clock,
 }
 
 impl Player {
@@ -95,6 +106,7 @@ impl Player {
             sounding: Vec::with_capacity(CAPACITY),
             next_end: 0,
             outputs: Vec::with_capacity(OUTPUTS),
+            clock: Clock::default(),
         }
     }
 
@@ -107,6 +119,7 @@ impl Player {
             self.level = Level::FULL;
         }
         self.take_commands();
+        self.clock = self.find_clock();
         match self.state {
             State::Stopped => {}
             State::Playing => self.play_through(levels.len()),
@@ -117,6 +130,23 @@ impl Player {
         self.shared
             .publish(self.transport.position(), self.state == State::Playing);
         &self.outputs
+    }
+
+    /// Where the block that was rendered last lies.
+    pub fn clock(&self) -> Clock {
+        self.clock
+    }
+
+    fn find_clock(&self) -> Clock {
+        let is_playing = self.state == State::Playing;
+        Clock {
+            beat: self.transport.position(),
+            beats_per_frame: if is_playing {
+                self.transport.beats_per_frame()
+            } else {
+                0.0
+            },
+        }
     }
 
     /// Takes what had arrived when it was called, so that a busy sender cannot

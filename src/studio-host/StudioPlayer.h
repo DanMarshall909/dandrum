@@ -64,10 +64,13 @@ public:
     /// plays on untouched.
     Changed setTracks (const StudioDescription& studio);
     /// Plays a track's patch as it is in its file now, from the next block on. Its notes and tails are cut; what is
-    /// scheduled for it and where its controls were moved to are kept. Gives why it was refused, when the old one plays on.
+    /// scheduled for it and where its controls were moved to are kept. Gives why it was refused, when the old one plays
+    /// on. A binding to a control that it no longer has does nothing; see `bindingError`.
     juce::String reloadPatch (const juce::String& track);
 
-    /// Why a patch could not be loaded, or nothing. The studio is not to be played then.
+    /// Which binding is to a control that its track's patch does not have, with those it has, or nothing.
+    juce::String bindingError() const;
+    /// Why a patch could not be loaded or a binding cannot work, or nothing. The studio is not to be played then.
     juce::String error() const;
 
     bool play();
@@ -86,13 +89,23 @@ public:
     /// What each control of a track's patch is at, by its name.
     std::vector<std::pair<juce::String, float>> controlValues (const juce::String& track) const;
     juce::StringArray trackNames() const;
+    /// Whether a binding mutes the track now.
+    bool isMuted (const juce::String& track) const;
+    /// What bindings did that is not the player's own to do: it is the transport's, or the script's to know.
+    struct Bound
+    {
+        BindingActionKind kind; // value, play, stop or tempo
+        juce::String name;      // of a value
+        float value;
+    };
+    std::vector<Bound> takeBound();
     double beatsPerMinute() const;
     note_scheduler::Status status() const;
     /// How many blocks have been played. What is asked for is done once two more have been.
     std::uint64_t blocksPlayed() const noexcept { return blocks.load(); }
     double beatsIn (double seconds) const;
 
-    /// Gives the live track a message from a MIDI input, to be heard in the next block.
+    /// Gives bindings, or else the live track, a message from a MIDI input, to take effect in the next block.
     void playKey (const juce::MidiMessage& message);
 
     /// Told of everything that is played, on the thread that renders. For a render, as it may take its time.
@@ -127,6 +140,9 @@ private:
     void renderPart (juce::AudioBuffer<float>& output, int start, int frames) noexcept;
     void give (const note_scheduler::Output& event) noexcept;
     void applyMoves() noexcept;
+    void playKeysAndBindings (int frames) noexcept;
+    void carryOut (const BindingAction& action) noexcept;
+    void mix (std::size_t index, juce::AudioBuffer<float>& output, int start, int frames) noexcept;
     void report (const note_scheduler::Output& event, int start) const;
 
     /// The tracks by the numbers the scheduler knows them by. A number is never given to another track, so that what
@@ -135,7 +151,16 @@ private:
     {
         std::vector<std::shared_ptr<Track>> slots; // empty where a track was removed
         int live = -1;
+        std::shared_ptr<StudioBindings> bindings;
+        struct Held
+        {
+            std::size_t track;
+            int note;
+        };
+        std::vector<Held> toEnd; // notes that a binding may have started and no longer ends
     };
+    /// Makes the bindings ready that a set of tracks plays with. Gives which one cannot work, and lets it do nothing.
+    juce::String bind (Tracks& set, const juce::var& next);
     const Tracks& current() const { return *sets.back(); } // with the control mutex held
     void exchange (std::unique_ptr<Tracks> next);
     juce::String prepareTrack (Track& track) const;
@@ -146,6 +171,7 @@ private:
     std::vector<std::unique_ptr<Tracks>> sets;
     std::atomic<const Tracks*> newest { nullptr }, inUse { nullptr };
     const Tracks* playing = nullptr; // audio callback only
+    bool isNewSet = false;           // as well
     Scheduler scheduler;
     double rate = 0.0, tempo = 0.0;
     std::vector<float> levels;
@@ -163,6 +189,17 @@ private:
     juce::MidiMessageCollector keys;
     juce::MidiBuffer keyMidi;
     Listener* listener = nullptr;
+
+    juce::var bindings; // of the current set
+    juce::String wrongBinding;
+    std::vector<juce::String> valueNames; // by the numbers that the actions of bindings have for them
+    static constexpr int mostKeys = 1024; // in one block that bindings are asked about
+    std::array<BindingMidi, mostKeys> keysHeard {};
+    // What bindings do in this block, which stays theirs until the next one.
+    const BindingAction* actions = nullptr;
+    std::size_t actionCount = 0;
+    juce::AbstractFifo waitingBound { mostMoves };
+    std::array<BindingAction, mostMoves> bound {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioPlayer)
 };

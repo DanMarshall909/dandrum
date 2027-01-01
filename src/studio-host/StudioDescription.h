@@ -27,6 +27,7 @@ struct StudioDescription
     juce::String title, script, live; // `live` is empty if keys play no track
     std::vector<Track> tracks;
     std::vector<Window> windows;
+    juce::var bindings; // a list, as Rust read it and takes it
 };
 
 /// The studio in a folder, or why it is refused.

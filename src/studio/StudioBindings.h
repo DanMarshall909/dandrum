@@ -2,6 +2,61 @@
 
 #include "NoteSchedulerBindings.h"
 
+#include <type_traits>
+
+namespace studio_host
+{
+/// What a binding's target is known by on the audio thread.
+struct BindingPlace
+{
+    std::uint32_t track;
+    std::uint32_t number; // of a control or a named value, or the note to play
+    float minimum, maximum;
+};
+
+/// A MIDI message of up to three bytes.
+struct BindingMidi
+{
+    std::uint32_t frame; // from the start of the block
+    std::uint8_t bytes[3];
+    bool isBound; // set if a binding has it, so that it plays nothing else
+};
+
+enum class BindingActionKind : std::uint32_t
+{
+    control = 0,
+    noteStart = 1,
+    noteEnd = 2,
+    level = 3,
+    mute = 4,
+    value = 5,
+    play = 6,
+    stop = 7,
+    tempo = 8,
+};
+
+struct BindingAction
+{
+    std::uint32_t frame;
+    BindingActionKind kind;
+    std::uint32_t track;
+    std::uint32_t number; // the control, the note or the named value
+    float value;
+};
+
+struct BindingBlock
+{
+    std::uint32_t frames;
+    double beat;          // of its first frame
+    double beatsPerFrame; // 0 while the transport stands still
+};
+
+static_assert (std::is_trivially_copyable_v<BindingPlace> && sizeof (BindingPlace) == 16);
+static_assert (std::is_trivially_copyable_v<BindingMidi> && sizeof (BindingMidi) == 8);
+static_assert (std::is_trivially_copyable_v<BindingAction> && sizeof (BindingAction) == 20);
+static_assert (std::is_trivially_copyable_v<BindingBlock> && sizeof (BindingBlock) == 24);
+} // namespace studio_host
+
 /// The C interface of the Rust crate `src/studio`, which holds the note scheduler's as well.
 extern "C"
 {
@@ -29,4 +84,17 @@ StudioProcess* studio_process_start (const char* program, const char* file, cons
 bool studio_process_send (const StudioProcess* process, const char* line);
 /// Ends the program and waits until nothing more is heard from it. Not to be called from `hear`.
 void studio_process_end (StudioProcess* process);
+
+/// The bindings of a studio, which play on the audio path.
+struct StudioBindings;
+/// Makes `bindings`, a list as `studio_read` gives it in JSON, ready to play, with one of `places` for each. A binding
+/// that `old` has too goes on from how it stands there. `old` may be null, and may play meanwhile.
+StudioBindings* studio_bindings_create (const char* bindings, const studio_host::BindingPlace* places, std::size_t count,
+                                        const StudioBindings* old);
+/// Once the audio thread is done with them.
+void studio_bindings_destroy (StudioBindings* bindings);
+/// From the audio thread: marks the messages that are bound, and answers what happens in the block, in order. The
+/// actions stay until the next call.
+const studio_host::BindingAction* studio_bindings_render (StudioBindings* bindings, studio_host::BindingMidi* midi, std::size_t count,
+                                                          studio_host::BindingBlock block, std::size_t* actionCount);
 }

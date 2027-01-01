@@ -10,7 +10,7 @@ Begin only when `add-note-scheduler` is complete.
 - [x] 2.1 [standard] `studio.yaml`: reading, checking, versions and refusals. Done when "A mistake in studio.yaml" and "A studio from a later host" pass, each refusal naming what would be accepted.
 - [x] 2.2 [frontier] The host app: named tracks of Patch Player mixed to the output with levels, the scheduler before them, the fade and reset after them, MIDI to the live track. Done when "Opening a studio", the scenarios of "The transport and levels are asked for" with measured levels, and "A key on a MIDI keyboard" pass on a test device.
 - [x] 2.3 [frontier] The script where 1.1 decided, its hooks, the look-ahead and the first span before Play. Done when the scenarios of "A script is a set of hooks" and "The host keeps events ahead of the playhead" pass.
-- [ ] 2.4 [standard] Taking answers back, and restarting a script that hangs. Done when the scenarios of "The script takes back what it answered" and "A script that hangs is restarted" pass.
+- [x] 2.4 [standard] Taking answers back, and restarting a script that hangs. Done when the scenarios of "The script takes back what it answered" and "A script that hangs is restarted" pass.
 
 ## 3. A studio you can see and check
 
@@ -22,7 +22,7 @@ Begin only when `add-note-scheduler` is complete.
 ## 4. Changing it while it plays
 
 - [x] 4.1 [frontier] The host watches the folder and applies a saved patch, script, page or `studio.yaml`, batching saves. Done when the scenarios of "A saved file takes effect while the studio plays" pass with measured output and event lists.
-- [ ] 4.2 [frontier] Realtime bindings as sources, shaping, targets and when, each part tested alone and in a chain. Done when the scenarios of "Realtime bindings are built from parts" and "A binding that cannot work is refused" pass with the script stalled and no window open.
+- [x] 4.2 [frontier] Realtime bindings as sources, shaping, targets and when, each part tested alone and in a chain. Done when the scenarios of "Realtime bindings are built from parts" and "A binding that cannot work is refused" pass with the script stalled and no window open.
 - [ ] 4.3 [frontier] Script modules play live in Patch Player and as a binding's shaping; first characterise why they do not today. Done when the scenarios of "Engine scripts are realtime logic" pass, and the realtime-safety tests of Patch Player pass unchanged.
 
 ## 5. The starter and the guide

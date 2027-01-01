@@ -24,8 +24,9 @@ const bass = beat => ({ track: 'bass', beat, note: 60, velocity: 1, length: 0.5 
 /// A studio with a script, open and ready.
 struct Open
 {
-    explicit Open (const juce::String& script)
+    explicit Open (const juce::String& script, const juce::StringArray& bindings = {})
     {
+        studio.bind (bindings);
         studio.write ("script/main.ts", imports + everyBeat + script);
         session = std::make_unique<StudioSession> (std::get<StudioDescription> (readStudio (studio.folder)),
                                                    StudioRuntime { DANDRUM_NODE, juce::File (DANDRUM_STUDIO_RUNTIME), cache, hookLimit },
@@ -83,6 +84,12 @@ struct Open
         session->call (hook, arguments, [&] (const auto& given) { answer = given; done.signal(); });
         require (done.wait (patience), hook + " is answered");
         return answer.error.isEmpty() ? answer.result : juce::var ("error: " + answer.error);
+    }
+
+    /// Gives a message as an input does.
+    void press (const juce::MidiMessage& message)
+    {
+        session->receive ("Pads", message.withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001));
     }
 
     juce::String told() const { const std::scoped_lock lock (mutex); return log.joinIntoString ("\n"); }
@@ -403,6 +410,70 @@ void aScriptThatNeverWorkedIsPutRight()
     requireStarts (open.hear (2 * beat), { 0, beat }, "it plays from where the playhead is");
     require (open.session->player().status().lateNotes == 0, "and not what has passed");
 }
+
+void aBindingWorksWhileTheScriptIsStalled()
+{
+    Open open ("export default studio({ span: () => [{ track: 'bass', beat: 0, note: 60, velocity: 1, length: 64 }], start: () => { }, requests: { hang: () => { for (;;); } } });",
+               { "{ from: { control: 74 }, to: { track: bass, control: level } }", "{ from: { note: 36 }, to: stop }", "{ from: { control: 75 }, to: tempo }" });
+    open.play();
+    open.hear (beat / 2);
+    open.session->call ("request", juce::Array<juce::var> { "hang", {} }, {});
+    for (const auto value : { 127, 20 })
+    {
+        open.press (juce::MidiMessage::controllerEvent (1, 74, value));
+        requireNear (open.hearInTime (2 * block).back(), value / 127.0, "the knob is heard at once");
+    }
+    open.press (juce::MidiMessage::controllerEvent (1, 75, 0));
+    open.hearInTime (4 * block);
+    requireNear (open.session->player().beatsPerMinute(), note_scheduler::minimumTempo, "the tempo");
+    open.press (juce::MidiMessage::noteOn (1, 36, 1.0f));
+    open.hearInTime (4 * block);
+    require (! open.session->player().status().isPlaying, "and Stop");
+    require (! open.told().contains ("started again"), "all that before the script was given up: " + open.told());
+}
+
+void aKnobGivesTheScriptAValue()
+{
+    Open open (R"(import { host } from '@dandrum/studio';
+export default studio({
+  span: s => host().values.scene === 3 ? beats(s).map(bass) : [],
+  value: (name, value) => console.log(`${name} is ${value}`),
+});)", { "{ from: { control: 74 }, through: { steps: 4 }, to: { value: scene } }", "{ from: { note: 36 }, to: play }" });
+    open.press (juce::MidiMessage::noteOn (1, 36, 1.0f));
+    open.hearInTime (beat / 2);
+    require (open.session->player().status().isPlaying, "a pad plays");
+    requireStarts (open.hear (2 * beat), {}, "the value is not there yet");
+    for (const auto value : { 70, 72 }) // both on the third step
+        open.press (juce::MidiMessage::controllerEvent (1, 74, value));
+    open.hearInTime (beat);
+    open.waitToBeTold ("scene is 3");
+    require (open.told().indexOf ("scene is 3") == open.told().lastIndexOf ("scene is 3"), "it is told once: " + open.told());
+    require (starts (open.hear (2 * beat)).size() == 2, "the script reads 3");
+}
+
+void aControlIsRenamed()
+{
+    const auto to = [] (const juce::String& control) { return "{ from: { control: 74 }, to: { track: bass, control: " + control + " } }"; };
+    Open open ("export default studio({ span: s => beats(s).map(beat => ({ ...bass(beat), length: 1 })) });", { to ("level") });
+    open.watch();
+    open.play();
+    open.hearInTime (beat);
+    const auto renamed = steady (0.2f).replace ("name: level", "name: volume");
+    open.save ("patches/bass.yaml", renamed, "Not applied: studio.yaml: binding 1 is to a control of track \"bass\"");
+    requireNear (open.hear (beat)[beat / 4], 0.2, "the patch is applied");
+    open.studio.bind ({ to ("volume") });
+    open.hearInTime (2 * beat);
+    require (open.told().contains ("studio.yaml was applied"), open.told());
+    open.press (juce::MidiMessage::controllerEvent (1, 74, 127));
+    requireNear (open.hearInTime (beat / 2).back(), 1.0, "the knob turns it");
+
+    open.studio.write ("patches/bass.yaml", steady (0.2f));
+    open.studio.bind ({ to ("level") });
+    const auto before = open.told().length();
+    open.hearInTime (2 * beat);
+    const auto both = open.told().substring (before);
+    require (both.contains ("studio.yaml was applied") && both.contains ("bass.yaml was applied") && ! both.contains ("Not applied"), "both at once: " + both);
+}
 } // namespace
 
 int main()
@@ -426,6 +497,9 @@ int main()
         { "the script is saved", theScriptIsSaved },
         { "a track is added and removed", aTrackIsAddedAndRemoved },
         { "a saved mistake", aSavedMistake },
+        { "a binding works while the script is stalled", aBindingWorksWhileTheScriptIsStalled },
+        { "a knob gives the script a value", aKnobGivesTheScriptAValue },
+        { "a control is renamed", aControlIsRenamed },
         { "a script that never worked is put right", aScriptThatNeverWorkedIsPutRight },
         { "without Node it says what is missing", withoutNodeItSaysWhatIsMissing },
     };

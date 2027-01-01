@@ -31,5 +31,5 @@ mod transport_tests;
 
 pub use control::{CAPACITY, Control, Status, scheduler};
 pub use event::{ALL_TRACKS, Action, Event, Output, OutputKind};
-pub use player::Player;
+pub use player::{Clock, Player};
 pub use transport::{MAXIMUM_TEMPO, MINIMUM_TEMPO, START_TEMPO};
